@@ -14,6 +14,10 @@ include("solvers/FilipRemez.jl")
 include("solvers/ConvexAutocorr.jl")
 include("solvers/SparseAndFWL.jl")
 
+# Layer 1b: Multirate & ASRC Synthesis (OpenStrata + TesseraSyn)
+include("multirate/HalfBandAndCIC.jl")
+include("multirate/FarrowAndSplines.jl")
+
 # Layer 2: Multi-Objective Optimization & MCDM
 include("optimize/MCDM.jl")
 include("optimize/OptimizationMOO.jl")
@@ -39,6 +43,8 @@ using .Synthesis
 using .FilipRemez
 using .ConvexAutocorr
 using .SparseAndFWL
+using .HalfBandAndCIC
+using .FarrowAndSplines
 using .MCDM
 using .OptimizationMOO
 using .SparseConvexFIR
@@ -58,6 +64,8 @@ export Spec,
     FilipRemez,
     ConvexAutocorr,
     SparseAndFWL,
+    HalfBandAndCIC,
+    FarrowAndSplines,
     MCDM,
     OptimizationMOO,
     SparseConvexFIR,
