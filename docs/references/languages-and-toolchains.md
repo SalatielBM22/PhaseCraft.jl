@@ -1,0 +1,36 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Languages, Toolchains, and Verified Package Ecosystem
+
+All dependencies of `ScientificFIRCompiler` are permissively licensed (`MIT`, `Apache-2.0`, `BSD-2/3-Clause`, `PSF`) with **zero `GPL`/`AGPL`** libraries.
+
+## 1. Runtime & Verification Toolchains
+
+| Toolchain | Version / Profile | Role | Notes |
+| :--- | :--- | :--- | :--- |
+| **Julia** | `1.11.4+` (`aarch64-linux-gnu` / `x86_64-linux-gnu`) | Offline FIR compiler, conic/MILP solvers, `BigFloat(256)` golden oracles, MOO/MCDM, `ManifestV0Exporter` | On Termux/Android glibc hosts, run via `JULIA_NUM_PRECOMPILE_TASKS=1` (unset `LD_PRELOAD`) to avoid Android LMKD OOM kills during parallel precompilation. |
+| **Python 3** | `3.11+` (`jsonschema`, `numpy`, `matplotlib`) | Cross-language `dsp-coeff-manifest.schema.json` verification (`scripts/verify_manifest_python.py`) and ABNT NBR 14724 vector plotting (`scripts/render_abnt_*.py`) | Guarantees byte-for-byte SHA-256 parity with `OpenStrata` and `TesseraSyn` Amaranth HDL consumers. |
+
+## 2. Verified Julia Package Dependencies (`Project.toml`)
+
+| Package | License | Role in `ScientificFIRCompiler` |
+| :--- | :--- | :--- |
+| `FFTL.jl` | `MIT` | Zero-allocation `Float64` RFFT/IRFFT/FFT/DHT (`threads=1`) and generic `BigFloat` FFT oracle |
+| `GenericFFT.jl` | `MIT` | Pure-Julia arbitrary-precision `BigFloat`/`Double64` FFT cross-check oracle |
+| `DoubleFloats.jl` | `MIT` | 106-bit `Double64` intermediate precision for BMOA attribution and conditioning audits |
+| `DSP.jl` | `MIT` | Reference digital signal processing primitives, windows, and cross-check utilities |
+| `JuMP.jl` | `MPL-2.0` | Algebraic conic/LP/MILP modeling layer for `ConvexAutocorr`, `SparseAndFWL`, and `FarrowAndSplines` |
+| `Clarabel.jl` | `Apache-2.0` | Interior-point LP/SOCP/SDP solver (supports both `Float64` and `BigFloat` arithmetic) |
+| `HiGHS.jl` | `MIT` | High-performance LP and MILP solver for Baran (2010) sparse LP and Kodek/Karpinski FWL MILP |
+| `AllocCheck.jl` | `MIT` | Static LLVM IR zero-allocation proof (`@check_allocs ignore_throw=false`) on hot kernels |
+| `Metaheuristics.jl` | `MIT` | Constrained MOO (`NSGA2`, `SMS_EMOA`, `NSGA3`, `CCMO`, `ECA`, `SHADE`) + Hypervolume / IGD+ |
+| `Sobol.jl` | `MIT` | Low-discrepancy Sobol QMC initialization |
+| `JSON3.jl` | `MIT` | Fast JSON parsing and emission |
+| `JSONSchema.jl` | `MIT` | Draft 2020-12 JSON Schema validation directly inside Julia tests and exporters |
+| `WAV.jl` | `MIT` | IEEE `Float32`/`Float64` and TPDF-dithered `PCM16`/`PCM24` WAV artifact emission |
+| `SHA`, `TOML`, `LinearAlgebra`, `Statistics`, `Random`, `Printf`, `Dates`, `Test` | `MIT` (Julia stdlib) | Cryptographic SHA-256, TOML recipes, Householder QR / Cholesky / Eigen, testing |
+
+## 3. Downstream Consumer Integration
+
+* **`SalatielBM22/OpenStrata`:** Consumes `spec/dsp-coeff-manifest.schema.json` manifests (Hogenauer CIC exact width, low-rate inverse-sinc compensation FIR, Half-Band cascades, VSB SAW equalizer) in `rtl/core/` Amaranth HDL generators (`ADR-0007`) and `sim/cocotb/` scoreboards.
+* **`SalatielBM22/TesseraSyn`:** Consumes `spec/dsp-coeff-manifest.schema.json` manifests (Vesma–Saramäki Modified & Transposed Farrow ASRC banks, polyphase resamplers, C-slowed filters) in `rtl/core/accel/` Amaranth HDL generators (`ADR-0011`) and `sim/cocotb/` scoreboards.

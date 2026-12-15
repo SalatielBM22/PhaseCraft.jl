@@ -1,0 +1,51 @@
+# SPDX-License-Identifier: Apache-2.0
+# Declarative recipe replacing bin/compile_kz_hires_sparse_fpga.jl
+# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/kz_hires_sparse_fpga.toml --out ./out_kz_hires
+
+schemaVersion = "0.2.0"
+name = "kz_edx_pro_hires_sparse"
+workflow = "SPARSE_FPGA_MOO"
+projectScope = "SHARED"
+seed = 20260402
+measured_phase_unit = "deg"
+target = "harman"
+align_band_hz = [100.0, 4000.0]
+phase_classes = ["MINIMUM_KOLMOGOROV"]
+
+[constraints]
+fs_hz = 48000.0
+n_min = 64
+n_max = 512
+max_group_delay_ms = 6.0
+max_preringing_db = -1.0
+max_band_error_db = 0.75
+min_stopband_atten_db = 0.0
+max_true_peak_dbtp = -1.0
+band_low_hz = 20.0
+band_high_hz = 20000.0
+quantization = "Q1.17"
+
+[eq_policy]
+smoothing_mode = "ERB"
+smoothing_fraction = 6.0
+fdw_cycles = 15.0
+max_boost_db = 16.0
+max_cut_db = -22.0
+kirkeby_beta_inband = 0.0001
+kirkeby_beta_outband = 0.08
+ref_level_dbfs = -18.0
+headroom_db = 1.5
+
+[optimizer]
+algorithm = "NSGA2"
+pop_size = 28
+f_calls_limit = 196
+n_objectives = 4
+mcdm_weights = [0.50, 0.20, 0.22, 0.08]
+
+[fpga_export]
+architecture = "TDM"
+module_name = "fir_sparse_kz_edx_pro_tdm"
+emit_manifest_v0 = true
+emit_wav_f32 = true
+plot_prefix = "kz_hires"

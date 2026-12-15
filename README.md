@@ -1,0 +1,54 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# ScientificFIRCompiler
+
+**Research-grade offline FIR filter, multirate/ASRC, and fixed-point VLSI manifest compiler in Julia (`1.11+`), engineered as the shared `>128-bit` mathematical oracle and coefficient compiler for [`OpenStrata`](https://github.com/SalatielBM22/OpenStrata) and [`TesseraSyn`](https://github.com/SalatielBM22/TesseraSyn).**
+
+* **Stratified Licensing (`REUSE.toml`):** `MPL-2.0` (`src/`, `bin/`, `scripts/`, `test/`, `Project.toml`) + `Apache-2.0` (`spec/`, `docs/`, `examples/`, governance). **Zero `GPL`/`AGPL` code.**
+* **Architectural Discipline:** Ports & Adapters modular tree (`150–400 LOC` target, `<= 500 LOC` hard ceiling per `.jl` file).
+* **Contract Authority:** Byte-for-byte shared [`spec/dsp-coeff-manifest.schema.json`](spec/dsp-coeff-manifest.schema.json) (`v0.1.0`) verified against Python/Amaranth consumers with dual SHA-256 integrity (`payloadSha256`, `tapsBinarySha256`).
+
+---
+
+## Core Capabilities
+
+1. **Linear-Phase & Complex FIR Solvers (`src/solvers/`):**
+   * **Filip (2016) Improved Parks–McClellan / Remez** (`FilipRemez.jl`) with second-form barycentric Lagrange interpolation, Chebyshev colleague-matrix continuous extrema rootfinding, Clenshaw tap recovery, and automatic `BigFloat(256)` promotion when $\delta_s < 10^{-8}$.
+   * **Householder-QR WLS & IRLS/PCLS** (`LinearWLS.jl`) — never forming normal equations $A^T A$.
+   * **Convex Autocorrelation Fejér–Riesz LP/SOCP/KYP-SDP** (`ConvexAutocorr.jl`) over `JuMP + Clarabel` with exact `D = r[0]/2` positive-real half-spectrum and intersample margin $R(\omega_k) \ge \epsilon > 0$.
+   * **Sparse Reweighted-$L_1$ & FWL MILP** (`SparseAndFWL.jl`) over `JuMP + HiGHS` (with clean `Clarabel` LP/SOCP fallback) plus adaptive-restart FISTA for fast MOO inner loops.
+2. **Phase Engineering & Spectral Factorization (`src/phase/`):**
+   * Strict separation of **Problem A** (Magnitude $\to$ intrinsic minimum phase via Kolmogorov FFT, purely real Bracewell DHT/DHCT, and structurally independent zero-FFT composite Simpson 1/3 quadrature), **Problem B** (same-length minimum-phase conversion via Pei–Lin 2006 and Mian–Nainer 1982 off-circle complex cepstrum, with **zero DC normalization**), and **Problem C** (Herrmann–Schüssler / Convex Autocorrelation + **Olivier–Barnard 2022 strictly PD Cholesky + Orchard–Willson 2003** waterfall-point refinement).
+   * Root-free `BigFloat(256)` **Schur–Cohn** reflection-coefficient certification (`SchurCohn.jl`), **Natural Phase / Operator C** (`OperatorC.jl`), and **Arbitrary / Prescribed Phase** (`ArbitraryPhase.jl`).
+3. **Multirate & ASRC Synthesis (`src/multirate/`):**
+   * **Vaidyanathan–Nguyen Half-Band** (exact Type-II prototype of length $2K = (N+1)/2$), **Hogenauer CIC** exact bit-growth $W_{\text{in}} + \lceil N\log_2(RM) \rceil$, and low-rate **inverse-sinc compensation FIR** (`HalfBandAndCIC.jl`) for `OpenStrata`.
+   * **Vesma–Saramäki Modified & Transposed Farrow ASRC** ($\tilde{\mu} = \mu - 0.5$, Type-II/IV midpoint symmetry via `JuMP + Clarabel`, audited over `64–256` fractional phases to `< -140 dB` imaging) + **Unser B-Splines / O-MOMS** causal/anti-causal IIR prefilters (`FarrowAndSplines.jl`) for `TesseraSyn`.
+4. **Verification, BMOA & Fail-Closed Exporters (`src/verify/`, `src/export/`):**
+   * `>128-bit` (`BigFloat(256)`) quantized-input $x_q$ oracle evaluation, **5 BMOA (`<B, M, O>`) stress families**, and static LLVM IR zero-allocation proofs (`AllocCheck.@check_allocs ignore_throw=false`).
+   * Closed-loop `PlantValidation` + fail-closed `ExportGate` (rePhase WAV `f32`/`f64`/`PCM24`/`PCM16`, TXT, BIN, C header) and canonical **`ManifestV0Exporter`** (`spec/dsp-coeff-manifest.schema.json`) verified cross-language by `scripts/verify_manifest_python.py`.
+   * Constrained Multi-Objective Optimization (`Metaheuristics.jl` + Sobol QMC + `MCDM` Knee/TOPSIS/VIKOR/ASF + GUM uncertainty) and ABNT NBR 5891 / 14724 / IBGE reporting.
+
+---
+
+## Quick Start
+
+```bash
+# Run full test suite (G1..G5, convex solvers, >128-bit oracles, Python manifest parity)
+JULIA_NUM_PRECOMPILE_TASKS=1 julia --project=. -e 'using Pkg; Pkg.test()'
+
+# Run declarative CLI recipe
+julia --project=. bin/fir_compiler.jl --demo --out ./out_demo
+julia --project=. bin/fir_compiler.jl --recipe examples/recipes/kz_sparse_fpga.toml --out ./out_kz
+```
+
+---
+
+## Repository Layout
+
+* `spec/` — Authoritative JSON Schemas (`dsp-coeff-manifest.schema.json`, `compiler-recipe.schema.json`).
+* `docs/` — Architecture Decision Records (`adr/0001..0003`), system architecture, literature review, and bibliography.
+* `src/` — Layered modular Julia compiler (`core/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `cli/`).
+* `examples/recipes/` — Declarative TOML recipes (`kz_sparse_fpga.toml`, `kz_hires_sparse_fpga.toml`).
+* `bin/` — Unified CLI entrypoint (`bin/fir_compiler.jl`).
+* `scripts/` — Python cross-language manifest verifier (`verify_manifest_python.py`) and ABNT plot renderers.
+* `test/` — Comprehensive unit, oracle, BMOA, multirate, and cross-language contract tests.

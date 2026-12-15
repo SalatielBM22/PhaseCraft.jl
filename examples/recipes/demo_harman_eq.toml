@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: Apache-2.0
+# Built-in synthetic transducer + Harman perceptual EQ recipe
+# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/demo_harman_eq.toml --out ./out_demo
+
+schemaVersion = "0.2.0"
+name = "headphone_harman_48k"
+workflow = "EQ_MOO"
+projectScope = "SHARED"
+seed = 20260401
+target = "harman"
+phase_classes = ["MINIMUM_DHCT", "MINIMUM_KOLMOGOROV", "APODIZING", "MIXED_KIRKEBY", "LINEAR"]
+
+[constraints]
+fs_hz = 48000.0
+n_min = 63
+n_max = 511
+max_group_delay_ms = 6.0
+max_preringing_db = -18.0
+max_band_error_db = 2.5
+min_stopband_atten_db = 12.0
+max_true_peak_dbtp = -1.0
+band_low_hz = 20.0
+band_high_hz = 20000.0
+quantization = "Q1.23"
+
+[eq_policy]
+smoothing_mode = "ERB"
+smoothing_fraction = 3.0
+fdw_cycles = 15.0
+max_boost_db = 6.0
+max_cut_db = -12.0
+kirkeby_beta_inband = 0.001
+kirkeby_beta_outband = 0.05
+ref_level_dbfs = -18.0
+headroom_db = 1.5
+
+[optimizer]
+algorithm = "NSGA2"
+pop_size = 40
+f_calls_limit = 320
+n_objectives = 3

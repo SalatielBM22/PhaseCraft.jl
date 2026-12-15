@@ -1,0 +1,20 @@
+# SPDX-License-Identifier: Apache-2.0
+# Julia & local artifacts
+*.jl.cov
+*.jl.*.cov
+*.jl.mem
+out_*/
+output/
+tmp/
+.julia_depot/
+
+# Python & rendering caches
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+
+# OS / editor artifacts
+.DS_Store
+*.swp
+*~

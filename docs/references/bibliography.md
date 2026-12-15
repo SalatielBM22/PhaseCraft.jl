@@ -1,0 +1,60 @@
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+
+# Canonical Bibliography
+
+## FIR Synthesis, Minimax, WLS/IRLS & Convex Optimization
+
+* Adams, J. W. (1991). FIR digital filters with least-squares stopbands subject to peak-gain constraints. *IEEE Trans. Circuits Syst.*, 38(4), 376–388.
+* Baran, T., Wei, D., & Oppenheim, A. V. (2010). Linear programming algorithms for sparse filter design. *IEEE Trans. Signal Process.*, 58(3), 1605–1617.
+* Burrus, C. S., Barreto, J. A., & Selesnick, I. W. (1994). Iterative reweighted least-squares design of FIR filters. *IEEE Trans. Signal Process.*, 42(11), 2926–2936. DOI `10.1109/78.330353`.
+* Candès, E. J., Wakin, M. B., & Boyd, S. P. (2008). Enhancing sparsity by reweighted $\ell_1$ minimization. *J. Fourier Anal. Appl.*, 14, 877–905.
+* Filip, S.-I. (2016). A robust and scalable implementation of the Parks–McClellan algorithm for designing FIR filters. *ACM Trans. Math. Softw.*, 43(1), Article 7. DOI `10.1145/2904902`.
+* Karpinski, M., et al. (2024). Exact finite word-length FIR filter optimization via MILP. *Digital Signal Processing*. DOI `10.1016/j.dsp.2023.104275`.
+* Kodek, D. M. (1980). Design of optimal finite wordlength FIR digital filters using integer programming techniques. *IEEE Trans. Acoust., Speech, Signal Process.*, 28(3), 304–308. DOI `10.1109/TASSP.1980.1163407`.
+* McClellan, J. H., & Parks, T. W. (1973). A unified approach to the design of optimum FIR linear-phase digital filters. *IEEE Trans. Circuit Theory*, 20(6), 697–701.
+* O'Donoghue, B., & Candès, E. (2015). Adaptive restart for accelerated gradient schemes. *Found. Comput. Math.*, 15, 715–732.
+* Selesnick, I. W., Lang, M., & Burrus, C. S. (1996). Constrained least square design of FIR filters without specified transition bands. *IEEE Trans. Signal Process.*, 44(8), 1879–1892.
+* Wu, S.-P., Boyd, S., & Vandenberghe, L. (1996, 1998). FIR filter design via spectral factorization and convex optimization. *Applied and Computational Control, Signals, and Circuits*, Vol. 1.
+
+## Phase Engineering & Spectral Factorization
+
+* Bracewell, R. N. (1983). Discrete Hartley transform. *J. Opt. Soc. Am.*, 73(12), 1832–1835.
+* Chen, X., & Parks, T. W. (1986). Design of optimal minimum phase FIR filters by direct factorization. *Signal Processing*, 10(4), 369–383.
+* Craven, P. G. (2004). Antialias filters and system transient response at high sample rates. *J. Audio Eng. Soc.*, 52(3), 216–242.
+* Damera-Venkata, N., Evans, B. L., & McCaslin, S. R. (2000). Design of optimal minimum-phase digital FIR filters using discrete Hilbert transforms. *IEEE Trans. Signal Process.*, 48(5), 1491–1495. DOI `10.1109/78.840000`.
+* Hatziantoniou, P. D., & Mourjopoulos, J. N. (2000). Generalized fractional-octave smoothing of audio and acoustic responses. *J. Audio Eng. Soc.*, 48(4), 259–280.
+* Herrmann, O., & Schüssler, H. W. (1970). Design of nonrecursive digital filters with minimum phase. *Electron. Lett.*, 6(11), 329–330. DOI `10.1049/el:19700232`.
+* Karjalainen, M., & Paatero, T. (2001). Frequency-dependent signal windowing. *IEEE WASPAA*.
+* Kirkeby, O., Nelson, P. A., Hamada, H., & Orduna-Bustamante, F. (1998). Fast deconvolution of multichannel systems using regularization. *IEEE Trans. Speech Audio Process.*, 6(2), 189–194.
+* Kolmogorov, A. N. (1939, 1941). Stationary sequences in Hilbert space. *Bull. Moscow Univ.*, 2(6), 1–40.
+* Mian, G. A., & Nainer, A. P. (1982). A fast procedure to design equiripple minimum-phase FIR filters. *IEEE Trans. Circuits Syst.*, CAS-29(5), 327–331.
+* Olivier, J. C., & Barnard, E. (2022). Spectral factorization of linear-phase FIR filters via strictly positive-definite banded Cholesky. *IET Signal Process.* DOI `10.1049/sil2.12166`.
+* Orchard, H. J., & Willson, A. N. (2003). On the computation of a minimum-phase spectral factor. *IEEE Trans. Circuits Syst. I*, 50(3), 365–375.
+* Pei, S.-C., & Jaw, S.-B. (1989). Computation of discrete Hilbert transform through fast Hartley transform. *IEEE Trans. Circuits Syst.*, 36(9), 1251–1252.
+* Pei, S.-C., & Lin, H.-S. (2006). Minimum-phase FIR filter design using real cepstrum. *IEEE Trans. Circuits Syst. II*, 53(10), 1113–1117. DOI `10.1109/TCSII.2006.882193`.
+* Wilson, G. (1969). Factorization of the covariance generating function of a pure moving average process. *SIAM J. Numer. Anal.*, 6(1), 1–7.
+
+## Multirate DSP, Farrow ASRC, B-Splines & VLSI Architecture
+
+* Blu, T., Thévenaz, P., & Unser, M. (2001). MOMS: Maximal-order interpolation of minimal support. *IEEE Trans. Image Process.*, 10(7), 1069–1080.
+* Farrow, C. W. (1988). A continuously variable digital delay element. *Proc. IEEE ISCAS*, 2641–2645.
+* Hogenauer, E. B. (1981). An economical class of digital filters for decimation and interpolation. *IEEE Trans. Acoust., Speech, Signal Process.*, 29(2), 155–162.
+* Laakso, T. I., Välimäki, V., Karjalainen, M., & Laine, U. K. (1996). Splitting the unit delay. *IEEE Signal Process. Mag.*, 13(1), 30–60.
+* Parhi, K. K. (1999). *VLSI Digital Signal Processing Systems: Design and Implementation*. Wiley.
+* Unser, M. (1999). Splines: A perfect fit for signal and image processing. *IEEE Signal Process. Mag.*, 16(6), 22–38.
+* Vaidyanathan, P. P., & Nguyen, T. Q. (1987). A "trick" for the design of FIR half-band filters. *IEEE Trans. Circuits Syst.*, 34(3), 297–300.
+* Vesma, J., Saramäki, T., & Renfors, M. (2002). Implementation of the transposed Farrow structure. *Proc. IEEE ISCAS*, IV-5–IV-8.
+* Vesma, J., & Saramäki, T. (2007). Polynomial-based interpolation filters — Part I: Filter synthesis. *Circuits, Systems, and Signal Processing*, 26(2), 115–146.
+
+## Metrology, Audio Standards, Numerical Analysis & Software Architecture
+
+* ABNT NBR 5891:2014 — *Regras de arredondamento na numeração decimal*.
+* ABNT NBR 14724:2024 — *Trabalhos acadêmicos — Apresentação*; IBGE (1993) — *Normas de apresentação tabular*.
+* AES17-2020 — *AES standard method for digital audio engineering — Measurement of digital audio equipment*.
+* Cockburn, A. (2005). *Hexagonal Architecture (Ports and Adapters)*; Ousterhout, J. (2018). *A Philosophy of Software Design*; Parnas, D. L. (1972). *Commun. ACM*, 15(12), 1053–1058.
+* Glasberg, B. R., & Moore, B. C. J. (1990). Derivation of auditory filter shapes from notched-noise data. *Hearing Research*, 47(1–2), 103–138.
+* IEEE Std 754-2019 — *IEEE Standard for Floating-Point Arithmetic*.
+* ITU-R BS.1770-5 (2023) — *Algorithms to measure audio programme loudness and true-peak audio level*.
+* JCGM 100:2008 (GUM) — *Evaluation of measurement data — Guide to the expression of uncertainty in measurement*.
+* Lipshitz, S. P., Wannamaker, R. A., & Vanderkooy, J. (1992). Quantization and dither: A theoretical survey. *J. Audio Eng. Soc.*, 40(5), 355–375.
+* Muller, J.-M., et al. (2018). *Handbook of Floating-Point Arithmetic* (2nd ed.). Birkhäuser.

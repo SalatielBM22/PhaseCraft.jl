@@ -1,0 +1,380 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://salatielbm22.github.io/spec/v0/dsp-coeff-manifest.schema.json",
+  "title": "Shared Pre-Quantized DSP Coefficient & VLSI Schedule Manifest",
+  "description": "Authoritative contract bridging >128-bit offline Python/Julia oracles (sim/oracles/) and vendor-neutral Amaranth HDL DSP generators across OpenStrata and TesseraSyn.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "manifestId",
+    "projectScope",
+    "oracleProvenance",
+    "payload",
+    "integrity"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "type": "string",
+      "const": "0.1.0"
+    },
+    "manifestId": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9_.-]{2,63}$",
+      "description": "Opaque deterministic identifier for the synthesized filter/operator realization."
+    },
+    "projectScope": {
+      "type": "string",
+      "enum": ["OPENSTRATA", "TESSERASYN", "SHARED"]
+    },
+    "oracleProvenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "producerLanguage",
+        "producerVersion",
+        "oraclePrecisionBits",
+        "synthesisMethod",
+        "quantizationMethod",
+        "realizedDenseGridFactor",
+        "verifiedMetrics"
+      ],
+      "properties": {
+        "producerLanguage": {
+          "type": "string",
+          "enum": ["PYTHON_MPMATH", "JULIA_BIGFLOAT", "HYBRID_JULIA_PYTHON"]
+        },
+        "producerVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "oraclePrecisionBits": {
+          "type": "integer",
+          "minimum": 129,
+          "description": "Strictly greater than 128 bits (e.g., 169 for mpmath mp.dps=50, >=256 for Julia BigFloat)."
+        },
+        "synthesisMethod": {
+          "type": "string",
+          "enum": [
+            "FILIP_REMEZ",
+            "HOUSEHOLDER_QR_WLS",
+            "IRLS_PCLS",
+            "CONVEX_AUTOCORR_PD_CHOLESKY_OW",
+            "COMPLEX_SOCP_LOW_DELAY",
+            "SPARSE_REWEIGHTED_L1",
+            "FWL_MILP",
+            "VAIDYANATHAN_NGUYEN_HALF_BAND",
+            "VESMA_SARAMAKI_MODIFIED_FARROW",
+            "VESMA_SARAMAKI_TRANSPOSED_FARROW",
+            "HOGENAUER_CIC_EXACT",
+            "MEHER_CORDIC_CIRCULAR",
+            "UNILOSSLESS_FDN_PROTOTYPE"
+          ]
+        },
+        "quantizationMethod": {
+          "type": "string",
+          "enum": ["ROUND_HALF_TO_EVEN", "FWL_MILP_OPTIMAL", "CSD_MCM_EXACT"]
+        },
+        "realizedDenseGridFactor": {
+          "type": "integer",
+          "minimum": 8,
+          "description": "Oversampling factor (>= 8N..16N) used to re-certify the realized quantized taps h_q[n]."
+        },
+        "seed": {
+          "type": ["integer", "null"],
+          "minimum": 0
+        },
+        "verifiedMetrics": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["passbandRippleDb", "stopbandAttenuationDb", "maxOracleErrorUlps"],
+          "properties": {
+            "passbandRippleDb": { "type": "number", "minimum": 0.0 },
+            "stopbandAttenuationDb": { "type": "number" },
+            "worstCaseImagingDb": { "type": ["number", "null"] },
+            "maxOracleErrorUlps": { "type": "number", "minimum": 0.0 },
+            "schurCohnMaxReflection": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0.0,
+              "exclusiveMaximum": 1.0,
+              "description": "Required < 1.0 for minimum-phase realizations; null otherwise."
+            }
+          }
+        }
+      }
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Hardware-authoritative block covered verbatim by integrity.payloadSha256.",
+      "required": [
+        "topology",
+        "clocking",
+        "fixedPoint",
+        "bitGrowthAndGain",
+        "parhiSchedule",
+        "banks"
+      ],
+      "properties": {
+        "topology": {
+          "type": "string",
+          "enum": [
+            "FIR_TRANSPOSED",
+            "FIR_SYSTOLIC",
+            "FIR_SYMMETRIC_FOLDED",
+            "FIR_HALF_BAND",
+            "FIR_POLYPHASE",
+            "FIR_IFIR_FRM",
+            "FARROW_MODIFIED",
+            "FARROW_TRANSPOSED",
+            "CIC_DECIMATOR",
+            "CORDIC_CIRCULAR",
+            "IIR_SOS_CSLOW",
+            "SVF_CYTOMIC_CSLOW",
+            "FDN_MATRIX_ATTEN"
+          ]
+        },
+        "clocking": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["inputSampleRateHz", "outputSampleRateHz", "fabricClockHz"],
+          "properties": {
+            "inputSampleRateHz": { "type": "integer", "minimum": 1 },
+            "outputSampleRateHz": { "type": "integer", "minimum": 1 },
+            "fabricClockHz": { "type": "integer", "minimum": 1 }
+          }
+        },
+        "fixedPoint": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "inputFormat",
+            "coeffFormat",
+            "accumulatorFormat",
+            "outputFormat",
+            "roundingMode",
+            "overflowPolicy"
+          ],
+          "properties": {
+            "inputFormat": { "$ref": "#/$defs/qFormat" },
+            "coeffFormat": { "$ref": "#/$defs/qFormat" },
+            "accumulatorFormat": { "$ref": "#/$defs/qFormat" },
+            "outputFormat": { "$ref": "#/$defs/qFormat" },
+            "roundingMode": {
+              "type": "string",
+              "enum": [
+                "CONVERGENT_HALF_TO_EVEN",
+                "TPDF_DITHER_2LSB",
+                "NONE_EXACT_WIDTH"
+              ]
+            },
+            "overflowPolicy": {
+              "type": "string",
+              "enum": [
+                "SYMMETRIC_SATURATE",
+                "TWOS_COMPLEMENT_SATURATE",
+                "EXACT_CIC_MODULO_WRAP"
+              ]
+            }
+          }
+        },
+        "bitGrowthAndGain": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "tapCountTotal",
+            "tapCountNonZero",
+            "l1NormInt",
+            "l1NormDecimal",
+            "dcGainInt",
+            "dcGainDecimal",
+            "nominalPassbandGainDecimal",
+            "minAccBitsTapBound",
+            "minAccBitsL1Bound",
+            "outputRightShiftBits"
+          ],
+          "properties": {
+            "tapCountTotal": { "type": "integer", "minimum": 1 },
+            "tapCountNonZero": { "type": "integer", "minimum": 1 },
+            "l1NormInt": {
+              "type": "string",
+              "pattern": "^[0-9]+$",
+              "description": "Exact arbitrary-precision decimal integer sum(|h_q[k]|) across the worst-case active bank."
+            },
+            "l1NormDecimal": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?$",
+              "description": "Exact real L1 norm = l1NormInt * 2^(-coeffFormat.fracBits)."
+            },
+            "dcGainInt": {
+              "type": "string",
+              "pattern": "^-?[0-9]+$",
+              "description": "Exact signed integer sum(h_q[k])."
+            },
+            "dcGainDecimal": {
+              "type": "string",
+              "pattern": "^-?[0-9]+(\\.[0-9]+)?$"
+            },
+            "nominalPassbandGainDecimal": {
+              "type": "string",
+              "pattern": "^[0-9]+(\\.[0-9]+)?$",
+              "description": "Expected passband gain (e.g. '1.0', 'L' for Lx polyphase upsampler, or exact 1/K_n for CORDIC)."
+            },
+            "minAccBitsTapBound": {
+              "type": "integer",
+              "minimum": 2,
+              "description": "Conservative bound W_x + W_h + ceil(log2(tapCountNonZero))."
+            },
+            "minAccBitsL1Bound": {
+              "type": "integer",
+              "minimum": 2,
+              "description": "Tight overflow-free bound ceil(log2(2^(W_x - 1) * l1NormInt + 1)) + 1."
+            },
+            "outputRightShiftBits": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Shift K = accumulatorFormat.fracBits - outputFormat.fracBits applied prior to rounding."
+            },
+            "cicExactWidthBits": {
+              "type": ["integer", "null"],
+              "minimum": 2,
+              "description": "Mandatory W_in + ceil(N * log2(R * M)) when topology == CIC_DECIMATOR; null otherwise."
+            }
+          }
+        },
+        "parhiSchedule": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "executionMode",
+            "foldingFactorN",
+            "cSlowFactorC",
+            "dspSlicePipelineStages",
+            "symmetryPreAdderFolded",
+            "preRetimingApplied",
+            "minFoldedEdgeDelay",
+            "foldedEdges",
+            "targetResourceBudgets"
+          ],
+          "properties": {
+            "executionMode": {
+              "type": "string",
+              "enum": ["UNFOLDED_PARALLEL", "FOLDED_TIME_MUX", "CSLOW_TDM", "SYSTOLIC_LOCAL"]
+            },
+            "foldingFactorN": { "type": "integer", "minimum": 1 },
+            "cSlowFactorC": { "type": "integer", "minimum": 1 },
+            "iterationBoundCycles": {
+              "type": ["number", "null"],
+              "exclusiveMinimum": 0.0,
+              "description": "Parhi iteration bound T_inf for recursive topologies (IIR/SVF/FDN); null for feed-forward blocks."
+            },
+            "dspSlicePipelineStages": { "type": "integer", "minimum": 1, "maximum": 8 },
+            "symmetryPreAdderFolded": { "type": "boolean" },
+            "preRetimingApplied": { "type": "boolean" },
+            "minFoldedEdgeDelay": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Must satisfy min D_F(U -> V) >= 0 across all foldedEdges."
+            },
+            "foldedEdges": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["edgeId", "srcOrderU", "dstOrderV", "algDelayW", "srcPipePu", "foldedDelayDf"],
+                "properties": {
+                  "edgeId": { "type": "string", "minLength": 1 },
+                  "srcOrderU": { "type": "integer", "minimum": 0 },
+                  "dstOrderV": { "type": "integer", "minimum": 0 },
+                  "algDelayW": { "type": "integer", "minimum": 0 },
+                  "srcPipePu": { "type": "integer", "minimum": 0 },
+                  "foldedDelayDf": { "type": "integer", "minimum": 0 }
+                }
+              }
+            },
+            "targetResourceBudgets": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["siliconFamily", "maxDspSlices", "maxBramTiles", "syncResetRequired"],
+                "properties": {
+                  "siliconFamily": {
+                    "type": "string",
+                    "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"]
+                  },
+                  "maxDspSlices": { "type": "integer", "minimum": 0 },
+                  "maxBramTiles": { "type": "integer", "minimum": 0 },
+                  "syncResetRequired": { "type": "boolean", "const": true }
+                }
+              }
+            }
+          }
+        },
+        "banks": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Ordered coefficient banks (1 bank for plain FIR; P+1 banks for Farrow C_p(z); L banks for polyphase).",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["bankId", "symmetry", "tapsInt"],
+            "properties": {
+              "bankId": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,31}$" },
+              "symmetry": {
+                "type": "string",
+                "enum": ["NONE", "EVEN_SYMMETRIC", "ODD_ANTISYMMETRIC", "HALF_BAND_SYMMETRIC"]
+              },
+              "tapsInt": {
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "integer",
+                  "minimum": -140737488355328,
+                  "maximum": 140737488355327,
+                  "description": "Exact signed two's-complement integer (up to 48-bit safe IEEE 754 JSON integer)."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "integrity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["hashAlgorithm", "canonicalization", "payloadSha256", "tapsBinarySha256"],
+      "properties": {
+        "hashAlgorithm": { "type": "string", "const": "SHA-256" },
+        "canonicalization": {
+          "type": "string",
+          "const": "CANONICAL_JSON_UTF8_SORTED_KEYS_COMPACT"
+        },
+        "payloadSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 over canonical UTF-8 JSON serialization of the 'payload' object."
+        },
+        "tapsBinarySha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "SHA-256 over concatenated little-endian signed int64 bytes of all banks[*].tapsInt in order."
+        }
+      }
+    }
+  },
+  "$defs": {
+    "qFormat": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["signed", "intBits", "fracBits", "totalBits"],
+      "properties": {
+        "signed": { "type": "boolean", "const": true },
+        "intBits": { "type": "integer", "minimum": 1, "maximum": 32 },
+        "fracBits": { "type": "integer", "minimum": 0, "maximum": 47 },
+        "totalBits": { "type": "integer", "minimum": 2, "maximum": 54 }
+      }
+    }
+  }
+}
