@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: MPL-2.0
+module RecipeRunner
+
+using JSON3
+using LinearAlgebra
+using Printf
+using Random
+using Statistics
+using TOML
+using WAV
+using ..Spec
+using ..SpectralFFTL
+using ..Synthesis
+using ..MCDM
+using ..OptimizationMOO
+using ..SparseConvexFIR
+using ..MetrologyExport
+using ..PlotsABNT
+
+export load_recipe_dict,
+    build_spec_from_recipe,
+    run_recipe
+
+"""
+    load_recipe_dict(path::AbstractString) -> Dict{String, Any}
+
+Load a declarative TOML or JSON compiler recipe conforming to `spec/compiler-recipe.schema.json`.
+"""
+function load_recipe_dict(path::AbstractString)::Dict{String, Any}
+    isfile(path) || throw(ArgumentError("Recipe file not found: $path"))
+    if endswith(lowercase(path), ".json")
+        return JSON3.read(read(path, String), Dict{String, Any})
+    else
+        return TOML.parsefile(path)
+    end
+end
+
+"""
+    build_spec_from_recipe(recipe::AbstractDict, base_dir::AbstractString) -> FIRDesignSpec
+
+Construct a validated `FIRDesignSpec` from a declarative recipe, applying optional phase-unit
+conversion (`deg` -> `rad`) and level alignment over `align_band_hz`.
+"""
+function build_spec_from_recipe(
+    recipe::AbstractDict,
+    base_dir::AbstractString,
+)::FIRDesignSpec
+    # Map Q1.17 / Q1.15 recipe quantization to Q1.23 for Spec HardConstraints while sparse solver uses Q1.17
+    d = Dict{String, Any}(String(k) => v for (k, v) in recipe)
+    if haskey(d, "constraints") && d["constraints"] isa AbstractDict
+        c_copy = Dict{String, Any}(String(k) => v for (k, v) in d["constraints"])
+        q = uppercase(String(get(c_copy, "quantization", "Q1.23")))
+        if q in ("Q1.15", "Q1.17")
+            c_copy["quantization"] = "Q1.23"
+        end
+        d["constraints"] = c_copy
+    end
+
+    spec = Spec._build_spec_from_dict(d, base_dir)
+
+    # Optional phase unit conversion (deg -> rad) for measured CSV files
+    meas = spec.measured
+    if lowercase(String(get(recipe, "measured_phase_unit", "rad"))) == "deg" && meas.phase_rad !== nothing
+        meas = FrequencyResponse(meas.freqs_hz, meas.mag_db, meas.phase_rad .* (π / 180.0))
+    end
+
+    # Optional level alignment of target curve over align_band_hz = [f_lo, f_hi]
+    targ = spec.target
+    if haskey(recipe, "align_band_hz")
+        ab = recipe["align_band_hz"]
+        length(ab) == 2 || throw(ArgumentError("align_band_hz must have 2 elements [f_lo, f_hi]"))
+        f_ref = exp.(range(log(Float64(ab[1])), log(Float64(ab[2])); length=128))
+        m_ref = makima_interp(meas.freqs_hz, meas.mag_db, f_ref)
+        t_ref = makima_interp(targ.freqs_hz, targ.mag_db, f_ref)
+        off_db = mean(t_ref .- m_ref)
+        targ = FrequencyResponse(targ.freqs_hz, targ.mag_db .- off_db, targ.phase_rad)
+    end
+
+    return FIRDesignSpec(
+        spec.name,
+        meas,
+        targ,
+        spec.constraints,
+        spec.eq_policy,
+        spec.phase_classes,
+        spec.seed,
+    )
+end
+
+function _run_sparse_fpga_recipe(
+    recipe::AbstractDict,
+    spec::FIRDesignSpec,
+    out_dir::AbstractString;
+    render_plots::Bool=true,
+)
+    mkpath(out_dir)
+    opt = get(recipe, "optimizer", Dict{String, Any}())
+    pop_size = Int(get(opt, "pop_size", 36))
+    f_calls_limit = Int(get(opt, "f_calls_limit", 360))
+    w_raw = get(opt, "mcdm_weights", [0.30, 0.30, 0.25, 0.15])
+    mcdm_weights = Float64[Float64(v) for v in w_raw]
+
+    moo = run_sparse_fpga_moo(
+        spec;
+        pop_size=pop_size,
+        f_calls_limit=f_calls_limit,
+        seed=spec.seed,
+        mcdm_weights=mcdm_weights,
+    )
+    w = moo.winner
+    sp = w.sparse
+    pz = compute_fir_zeros_and_poles(sp.taps_q17)
+
+    n_fft_bf = next_pow2(max(sp.n_taps_effective, 256))
+    ws_bf = SpectralWorkspace(n_fft_bf)
+    padded = zeros(Float64, n_fft_bf)
+    padded[1:length(sp.taps_q17)] .= sp.taps_q17
+    H_f64_bf = eval_freq_response!(Vector{ComplexF64}(undef, ws_bf.n_rfft), ws_bf, sp.taps_q17)
+    H_bf = bigfloat_fft_oracle(padded; bits=256)
+    H_ref = ComplexF64.(H_bf[1:(ws_bf.n_rfft)])
+    bf_rel_err = norm(H_f64_bf .- H_ref) / max(norm(H_ref), 1e-30)
+
+    fpga_cfg = get(recipe, "fpga_export", Dict{String, Any}())
+    arch = uppercase(String(get(fpga_cfg, "architecture", "PARALLEL")))
+    mod_name = String(get(fpga_cfg, "module_name", "$(spec.name)_fir"))
+    sv_path = joinpath(out_dir, "$(mod_name).sv")
+    if arch == "TDM"
+        export_fpga_sv_sparse_fir_tdm(sp, sv_path; module_name=mod_name)
+    else
+        export_fpga_sv_sparse_fir(sp, sv_path; module_name=mod_name)
+    end
+
+    stem = spec.name
+    fs = spec.constraints.fs_hz
+    wav_f64 = joinpath(out_dir, "$(stem)_f64.wav")
+    wavwrite(reshape(sp.taps_q17, :, 1), wav_f64; Fs=Int(round(fs)), nbits=64, compression=WAVE_FORMAT_IEEE_FLOAT)
+    wav_f32 = ""
+    if Bool(get(fpga_cfg, "emit_wav_f32", true))
+        wav_f32 = joinpath(out_dir, "$(stem)_f32.wav")
+        wavwrite(reshape(Float32.(sp.taps_q17), :, 1), wav_f32; Fs=Int(round(fs)), nbits=32, compression=WAVE_FORMAT_IEEE_FLOAT)
+    end
+
+    coeff_csv = joinpath(out_dir, "$(stem)_coefficients.csv")
+    open(coeff_csv, "w") do io
+        println(io, "tap_index,h_f64,h_q17,q17_int,active_fpga_mac")
+        for i in 1:sp.n_taps_effective
+            act = sp.q17_ints[i] != Int32(0) ? 1 : 0
+            @printf(io, "%d,%.15e,%.15e,%d,%d\n", i - 1, sp.taps_f64[i], sp.taps_q17[i], sp.q17_ints[i], act)
+        end
+    end
+
+    summary = Dict{String, Any}(
+        "name" => stem,
+        "workflow" => "SPARSE_FPGA_MOO",
+        "architecture" => arch,
+        "fs_hz" => fs,
+        "seed" => Int(spec.seed),
+        "feasible" => w.feasible,
+        "erb_rms_db" => abnt_round(w.erb_rms_err_db, 4),
+        "max_gd_ms" => abnt_round(w.max_gd_ms, 4),
+        "true_peak_dbtp" => abnt_round(w.true_peak_dbtp, 3),
+        "n_nominal" => sp.n_taps_nominal,
+        "n_eff" => sp.n_taps_effective,
+        "n_active" => sp.n_active_taps,
+        "mac_reduction_pct" => abnt_round(sp.mac_reduction_pct, 2),
+        "acc_bits_required" => sp.acc_bits_required,
+        "bigfloat_rel_err" => bf_rel_err,
+        "schur_status" => String(pz.schur_status),
+        "hypervolume" => abnt_round(moo.hypervolume, 4),
+    )
+    json_path = joinpath(out_dir, "$(stem)_metrology.json")
+    open(json_path, "w") do io
+        JSON3.pretty(io, summary)
+    end
+
+    return (
+        workflow="SPARSE_FPGA_MOO",
+        spec=spec,
+        moo=moo,
+        pole_zero=pz,
+        bigfloat_rel_err=bf_rel_err,
+        sv_path=sv_path,
+        wav_f64=wav_f64,
+        wav_f32=wav_f32,
+        coeff_csv=coeff_csv,
+        json_path=json_path,
+        summary=summary,
+    )
+end
+
+"""
+    run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
+
+Execute a declarative TOML/JSON recipe file (`EQ_MOO` or `SPARSE_FPGA_MOO`).
+"""
+function run_recipe(
+    recipe_path::AbstractString,
+    out_dir::AbstractString;
+    render_plots::Bool=true,
+)
+    recipe = load_recipe_dict(recipe_path)
+    workflow = uppercase(String(get(recipe, "workflow", "EQ_MOO")))
+    spec = build_spec_from_recipe(recipe, dirname(abspath(recipe_path)))
+    if workflow == "SPARSE_FPGA_MOO"
+        return _run_sparse_fpga_recipe(recipe, spec, out_dir; render_plots=render_plots)
+    elseif workflow == "EQ_MOO"
+        opt = get(recipe, "optimizer", Dict{String, Any}())
+        alg = Symbol(uppercase(String(get(opt, "algorithm", "NSGA2"))))
+        pop = Int(get(opt, "pop_size", 40))
+        evals = Int(get(opt, "f_calls_limit", 320))
+        n_obj = Int(get(opt, "n_objectives", 3))
+        moo = run_moo_compiler(
+            spec;
+            algorithm=alg,
+            pop_size=pop,
+            f_calls_limit=evals,
+            n_objectives=n_obj,
+            seed=spec.seed,
+        )
+        n_fft_bf = next_pow2(max(length(moo.winner.taps_q), 256))
+        ws_bf = SpectralWorkspace(n_fft_bf)
+        padded = zeros(Float64, n_fft_bf)
+        padded[1:length(moo.winner.taps_q)] .= moo.winner.taps_q
+        H_f64 = eval_freq_response!(Vector{ComplexF64}(undef, ws_bf.n_rfft), ws_bf, moo.winner.taps_q)
+        H_bf = bigfloat_fft_oracle(padded; bits=256)
+        H_ref = ComplexF64.(H_bf[1:(ws_bf.n_rfft)])
+        bf_rel_err = norm(H_f64 .- H_ref) / max(norm(H_ref), 1e-30)
+        exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
+        plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
+        return (workflow="EQ_MOO", spec=spec, moo=moo, bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)
+    else
+        throw(ArgumentError("Unsupported recipe workflow: $workflow"))
+    end
+end
+
+end # module RecipeRunner

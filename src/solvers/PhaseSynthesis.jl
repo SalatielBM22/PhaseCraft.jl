@@ -1,0 +1,302 @@
+# SPDX-License-Identifier: MPL-2.0
+# Phase-Class Synthesis Engines (Kolmogorov, Purely Real DHCT/DHT, Mixed Kirkeby, Apodizing, Unified Dispatcher)
+
+"""
+    synthesize_minphase_kolmogorov(mag_rfft, ws, N; mag_floor=1e-12) -> Vector{Float64}
+
+Problem A: Real minimum-phase FIR synthesis via Kolmogorov spectral factorization
+on `FFTL.jl` (`threads=1`) with strict positive floor `mag_floor > 0` and zero DC normalization.
+"""
+function synthesize_minphase_kolmogorov(
+    mag_rfft::AbstractVector{Float64},
+    ws::SpectralWorkspace,
+    N::Int;
+    mag_floor::Float64=1e-12,
+)::Vector{Float64}
+    M = ws.n_fft
+    half = M >> 1
+    @inbounds for k in 1:(ws.n_rfft)
+        ws.spec_buf[k] = ComplexF64(log(max(mag_rfft[k], mag_floor)), 0.0)
+    end
+    irfft!(ws.real_buf, ws, ws.spec_buf)
+    @inbounds begin
+        ws.real_buf2[1] = ws.real_buf[1]
+        for k in 2:half
+            ws.real_buf2[k] = 2.0 * ws.real_buf[k]
+        end
+        ws.real_buf2[half + 1] = ws.real_buf[half + 1]
+        for k in (half + 2):M
+            ws.real_buf2[k] = 0.0
+        end
+    end
+    rfft!(ws.spec_buf, ws, ws.real_buf2)
+    @inbounds for k in 1:(ws.n_rfft)
+        ws.spec_buf2[k] = exp(ws.spec_buf[k])
+    end
+    irfft!(ws.real_buf, ws, ws.spec_buf2)
+    h = Vector{Float64}(undef, N)
+    @inbounds for i in 1:N
+        h[i] = ws.real_buf[i]
+    end
+    return h
+end
+
+"""
+    synthesize_minphase_dhct(mag_rfft, ws, N; mag_floor=1e-12) -> Vector{Float64}
+
+Problem A: Purely real minimum-phase FIR synthesis via Bracewell's Discrete Hartley / Cosine Transform
+(Pei & Jaw 1989) using `FFTL.plan_r2r(..., FFTL.DHT; threads=1)` with zero complex arithmetic.
+"""
+function synthesize_minphase_dhct(
+    mag_rfft::AbstractVector{Float64},
+    ws::SpectralWorkspace,
+    N::Int;
+    mag_floor::Float64=1e-12,
+)::Vector{Float64}
+    M = ws.n_fft
+    half = M >> 1
+    inv_M = 1.0 / Float64(M)
+
+    @inbounds begin
+        ws.real_buf[1] = log(max(mag_rfft[1], mag_floor))
+        ws.real_buf[half + 1] = log(max(mag_rfft[half + 1], mag_floor))
+        for k in 2:half
+            v = log(max(mag_rfft[k], mag_floor))
+            ws.real_buf[k] = v
+            ws.real_buf[M - k + 2] = v
+        end
+    end
+
+    dht!(ws.dht_buf, ws, ws.real_buf)
+
+    @inbounds begin
+        ws.real_buf2[1] = ws.dht_buf[1] * inv_M
+        for k in 2:half
+            ws.real_buf2[k] = 2.0 * ws.dht_buf[k] * inv_M
+        end
+        ws.real_buf2[half + 1] = ws.dht_buf[half + 1] * inv_M
+        for k in (half + 2):M
+            ws.real_buf2[k] = 0.0
+        end
+    end
+
+    dht!(ws.dht_buf, ws, ws.real_buf2)
+
+    @inbounds begin
+        ws.real_buf[1] = exp(ws.dht_buf[1])
+        ws.real_buf[half + 1] = exp(ws.dht_buf[half + 1])
+        for k in 2:half
+            km = M - k + 2
+            xh_p = ws.dht_buf[k]
+            xh_m = ws.dht_buf[km]
+            re_log = 0.5 * (xh_p + xh_m)
+            phi = -0.5 * (xh_p - xh_m)
+            amp = exp(re_log)
+            s, c = sincos(phi)
+            ws.real_buf[k] = amp * (c - s)
+            ws.real_buf[km] = amp * (c + s)
+        end
+    end
+
+    dht!(ws.dht_buf, ws, ws.real_buf)
+    h = Vector{Float64}(undef, N)
+    @inbounds for i in 1:N
+        h[i] = ws.dht_buf[i] * inv_M
+    end
+    return h
+end
+
+"""
+    synthesize_mixed_kirkeby(mag_rfft, excess_phase_rfft, ws, N; excess_weight=0.5, kaiser_beta=5.5) -> Vector{Float64}
+
+Mixed-phase perceptual FIR (Kirkeby regularized excess-phase inversion + asymmetric temporal envelope).
+"""
+function synthesize_mixed_kirkeby(
+    mag_rfft::AbstractVector{Float64},
+    excess_phase_rfft::AbstractVector{Float64},
+    ws::SpectralWorkspace,
+    N::Int;
+    excess_weight::Float64=0.5,
+    kaiser_beta::Float64=5.5,
+    mag_floor::Float64=1e-12,
+)::Vector{Float64}
+    M = ws.n_fft
+    half = M >> 1
+    @inbounds for k in 1:(ws.n_rfft)
+        ws.spec_buf[k] = ComplexF64(log(max(mag_rfft[k], mag_floor)), 0.0)
+    end
+    irfft!(ws.real_buf, ws, ws.spec_buf)
+    @inbounds begin
+        ws.real_buf2[1] = ws.real_buf[1]
+        for k in 2:half
+            ws.real_buf2[k] = 2.0 * ws.real_buf[k]
+        end
+        ws.real_buf2[half + 1] = ws.real_buf[half + 1]
+        for k in (half + 2):M
+            ws.real_buf2[k] = 0.0
+        end
+    end
+    rfft!(ws.spec_buf, ws, ws.real_buf2)
+
+    pre_delay = max(1, round(Int, 0.15 * (N - 1) * clamp(excess_weight, 0.0, 1.0)))
+    @inbounds for k in 1:(ws.n_rfft)
+        w = 2π * (k - 1) / M
+        phi_min = imag(ws.spec_buf[k])
+        phi_ex = -excess_weight * excess_phase_rfft[k]
+        phi_tot = phi_min + phi_ex - w * pre_delay
+        ws.spec_buf2[k] = exp(real(ws.spec_buf[k])) * cis(phi_tot)
+    end
+    irfft!(ws.real_buf, ws, ws.spec_buf2)
+
+    win = kaiser_window(N, kaiser_beta)
+    h = Vector{Float64}(undef, N)
+    @inbounds for i in 1:N
+        w_env = i <= pre_delay ? (0.5 * (1.0 - cos(π * (i - 1) / max(pre_delay, 1)))) :
+                                 win[min(N, (N >> 1) + 1 + round(Int, (i - pre_delay) * ((N >> 1) / max(N - pre_delay, 1))))]
+        h[i] = ws.real_buf[i] * w_env
+    end
+    return h
+end
+
+"""
+    synthesize_apodizing(mag_rfft, ws, N; alpha=0.2, kaiser_beta=6.0, mag_floor=1e-12) -> Vector{Float64}
+
+Intermediate-phase / Apodizing FIR (Craven 2004): continuous interpolation `alpha in [0, 1]`
+between minimum phase (`alpha = 0`) and linear phase (`alpha = 1`).
+"""
+function synthesize_apodizing(
+    mag_rfft::AbstractVector{Float64},
+    ws::SpectralWorkspace,
+    N::Int;
+    alpha::Float64=0.2,
+    kaiser_beta::Float64=6.0,
+    mag_floor::Float64=1e-12,
+)::Vector{Float64}
+    a = clamp(alpha, 0.0, 1.0)
+    M = ws.n_fft
+    half = M >> 1
+    @inbounds for k in 1:(ws.n_rfft)
+        ws.spec_buf[k] = ComplexF64(log(max(mag_rfft[k], mag_floor)), 0.0)
+    end
+    irfft!(ws.real_buf, ws, ws.spec_buf)
+    @inbounds begin
+        ws.real_buf2[1] = ws.real_buf[1]
+        for k in 2:half
+            ws.real_buf2[k] = 2.0 * ws.real_buf[k]
+        end
+        ws.real_buf2[half + 1] = ws.real_buf[half + 1]
+        for k in (half + 2):M
+            ws.real_buf2[k] = 0.0
+        end
+    end
+    rfft!(ws.spec_buf, ws, ws.real_buf2)
+
+    delay_lin = 0.5 * (N - 1)
+    @inbounds for k in 1:(ws.n_rfft)
+        w = 2π * (k - 1) / M
+        phi_min = imag(ws.spec_buf[k])
+        phi_lin = -w * delay_lin
+        phi = (1.0 - a) * phi_min + a * phi_lin
+        ws.spec_buf2[k] = exp(real(ws.spec_buf[k])) * cis(phi)
+    end
+    irfft!(ws.real_buf, ws, ws.spec_buf2)
+
+    peak_idx = clamp(round(Int, 1 + a * delay_lin), 1, N)
+    win = kaiser_window(2 * N - 1, kaiser_beta)
+    h = Vector{Float64}(undef, N)
+    @inbounds for i in 1:N
+        w_idx = clamp(N + (i - peak_idx), 1, 2 * N - 1)
+        h[i] = ws.real_buf[i] * win[w_idx]
+    end
+    return h
+end
+
+"""
+    synthesize_fir(spec, ws, phase_class, N; ...) -> SynthesisResult
+
+Unified dispatcher across all 5 phase classes using `FFTL.jl` and `FIRDesignSpec`.
+"""
+function synthesize_fir(
+    spec::FIRDesignSpec,
+    ws::SpectralWorkspace,
+    phase_class::PhaseClass,
+    N::Int;
+    smoothing_fraction::Union{Nothing, Float64}=nothing,
+    beta_scale::Float64=1.0,
+    phase_alpha::Float64=0.2,
+    kaiser_beta::Float64=6.0,
+    hf_rolloff_db::Float64=0.0,
+    use_wls_qr::Bool=false,
+    irls_iters::Int=0,
+)::SynthesisResult
+    grid = build_target_grid(
+        spec,
+        ws;
+        smoothing_fraction=smoothing_fraction,
+        beta_scale=beta_scale,
+        hf_rolloff_db=hf_rolloff_db,
+    )
+
+    h = if phase_class == PHASE_LINEAR
+        if use_wls_qr && N <= 255
+            stride = max(1, length(grid.freqs) ÷ (4 * N))
+            idx = 1:stride:length(grid.freqs)
+            w_erb = compute_erb_weights(
+                grid.freqs[idx],
+                spec.constraints.band_low_hz,
+                spec.constraints.band_high_hz,
+            )
+            w_tot = Float64[
+                (grid.freqs[i] > spec.constraints.band_high_hz ? 0.05 : max(w_erb[j], 1e-4))
+                for (j, i) in enumerate(idx)
+            ]
+            synthesize_linear_wls_qr(
+                grid.freqs[idx],
+                grid.eq_mag_lin[idx],
+                w_tot,
+                spec.constraints.fs_hz,
+                N;
+                irls_iters=irls_iters,
+            )
+        else
+            synthesize_linear_windowed(grid.eq_mag_lin, ws, N; window_type=:kaiser, kaiser_beta=kaiser_beta)
+        end
+    elseif phase_class == PHASE_MINIMUM_KOLMOGOROV
+        synthesize_minphase_kolmogorov(grid.eq_mag_lin, ws, N)
+    elseif phase_class == PHASE_MINIMUM_DHCT
+        synthesize_minphase_dhct(grid.eq_mag_lin, ws, N)
+    elseif phase_class == PHASE_MIXED_KIRKEBY
+        ex_phase = if spec.measured.phase_rad !== nothing
+            makima_interp(spec.measured.freqs_hz, spec.measured.phase_rad, grid.freqs)
+        else
+            zeros(Float64, length(grid.freqs))
+        end
+        synthesize_mixed_kirkeby(
+            grid.eq_mag_lin,
+            ex_phase,
+            ws,
+            N;
+            excess_weight=clamp(phase_alpha, 0.0, 0.6),
+            kaiser_beta=kaiser_beta,
+        )
+    else # PHASE_APODIZING
+        synthesize_apodizing(grid.eq_mag_lin, ws, N; alpha=phase_alpha, kaiser_beta=kaiser_beta)
+    end
+
+    headroom_lin = 10.0^(-spec.eq_policy.headroom_db / 20.0)
+    eval_freq_response!(ws.spec_buf, ws, h)
+    max_mag = 0.0
+    @inbounds for k in 1:(ws.n_rfft)
+        m = abs(ws.spec_buf[k])
+        if m > max_mag
+            max_mag = m
+        end
+    end
+    if max_mag > headroom_lin && max_mag > 0.0
+        scale = headroom_lin / max_mag
+        h .*= scale
+    end
+
+    method_name = string(phase_class) * (phase_class == PHASE_LINEAR && use_wls_qr ? "_WLS_QR" : "")
+    return SynthesisResult(h, phase_class, length(h), spec.constraints.fs_hz, method_name)
+end

@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: MPL-2.0
+module PhaseEngine
+
+using LinearAlgebra
+using ..Spec
+using ..SpectralFFTL
+using ..Contracts
+
+export SchurCohnCertification,
+    MinimumPhaseFactorResult,
+    PhaseEvidenceItem,
+    OperatorCResult,
+    NaturalPhaseResult,
+    ArbitraryPhaseCurve,
+    ArbitraryPhaseBlend,
+    UnifiedPhaseTarget,
+    classify_phase_validity,
+    certify_schur_cohn,
+    certify_minphase_schur_cohn,
+    scaled_autocorrelation_residual,
+    factor_minimum_phase_pei_lin,
+    factor_minimum_phase_mian_nainer,
+    factor_minimum_phase_orchard_willson,
+    factor_minimum_phase_a9,
+    compute_operator_c,
+    build_natural_phase_target,
+    apply_causalization,
+    build_arbitrary_phase_target,
+    build_phase_target,
+    synthesize_prescribed_phase_fir
+
+include("SchurCohn.jl")
+include("OperatorC.jl")
+include("SpectralFactorization.jl")
+include("ArbitraryPhase.jl")
+
+end # module PhaseEngine

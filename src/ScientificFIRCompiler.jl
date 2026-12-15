@@ -1,44 +1,60 @@
+# SPDX-License-Identifier: MPL-2.0
 module ScientificFIRCompiler
 
-include("Spec.jl")
-include("SpectralFFTL.jl")
-include("Contracts.jl")
-include("PhaseEngine.jl")
-include("Synthesis.jl")
-include("MCDM.jl")
-include("OptimizationMOO.jl")
-include("SparseConvexFIR.jl")
-include("MetrologyExport.jl")
-include("PlantValidation.jl")
-include("ExportGate.jl")
-include("PlotsABNT.jl")
+# Layer 0: Core Contracts & Spectral Primitives
+include("core/Spec.jl")
+include("core/SpectralFFTL.jl")
+include("core/Contracts.jl")
+
+# Layer 1: Quantization, Phase Engine & Synthesis Solvers
+include("quantize/FixedPoint.jl")
+include("phase/PhaseEngine.jl")
+include("solvers/Synthesis.jl")
+
+# Layer 2: Multi-Objective Optimization & MCDM
+include("optimize/MCDM.jl")
+include("optimize/OptimizationMOO.jl")
+include("optimize/SparseConvexFIR.jl")
+
+# Layer 3: Independent Verification & Certification
+include("verify/PlantValidation.jl")
+
+# Layer 4: Exporters & Declarative CLI Runner
+include("export/MetrologyExport.jl")
+include("export/ExportGate.jl")
+include("export/PlotsABNT.jl")
+include("cli/RecipeRunner.jl")
 
 using LinearAlgebra
 using .Spec
 using .SpectralFFTL
 using .Contracts
+using .FixedPoint
 using .PhaseEngine
 using .Synthesis
 using .MCDM
 using .OptimizationMOO
 using .SparseConvexFIR
-using .MetrologyExport
 using .PlantValidation
+using .MetrologyExport
 using .ExportGate
 using .PlotsABNT
+using .RecipeRunner
 
 export Spec,
     SpectralFFTL,
     Contracts,
+    FixedPoint,
     PhaseEngine,
     Synthesis,
     MCDM,
     OptimizationMOO,
     SparseConvexFIR,
-    MetrologyExport,
     PlantValidation,
+    MetrologyExport,
     ExportGate,
     PlotsABNT,
+    RecipeRunner,
     compile_fir_pipeline
 
 """

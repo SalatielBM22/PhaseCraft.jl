@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: MPL-2.0
+module SparseConvexFIR
+
+using LinearAlgebra
+using Metaheuristics
+using Printf
+using Random
+using Sobol
+using Statistics
+using ..Spec
+using ..SpectralFFTL
+using ..FixedPoint: quantize_q1_17
+using ..Synthesis
+using ..MCDM
+using ..OptimizationMOO
+
+export SparseConvexResult,
+    SparseFPGACandidate,
+    SparseFPGAMOOResult,
+    quantize_q1_17,
+    convex_sparse_fir_fista,
+    compute_fir_zeros_and_poles,
+    run_sparse_fpga_moo,
+    export_fpga_sv_sparse_fir,
+    export_fpga_sv_sparse_fir_tdm
+
+include("../solvers/SparseFISTA.jl")
+include("SparseFPGAMOO.jl")
+include("../export/FPGASystemVerilog.jl")
+
+end # module SparseConvexFIR

@@ -1,57 +1,5 @@
-module OptimizationMOO
-
-using AllocCheck
-using LinearAlgebra
-using Metaheuristics
-using Random
-using Sobol
-using Statistics
-using ..Spec
-using ..SpectralFFTL
-using ..Synthesis
-using ..MCDM
-
-export EvalWorkerBuffer,
-    CandidateEval,
-    MOOResult,
-    MultiSeedStats,
-    compute_metrics_hot!,
-    verify_compute_metrics_hot!,
-    compute_true_peak_4x_dbtp!,
-    decode_decision_vector,
-    evaluate_candidate,
-    run_moo_compiler,
-    run_moo_multiseed
-
-"""
-    EvalWorkerBuffer
-
-Per-thread pre-allocated evaluation buffers with `FFTL` `threads=1` plans.
-Eliminates nested thread oversubscription and hot-loop spectral allocations.
-"""
-struct EvalWorkerBuffer{W1, W4}
-    ws::W1
-    ws_4x::W4
-    H_buf::Vector{ComplexF64}
-    gd_buf::Vector{Float64}
-    tp_spec_buf::Vector{ComplexF64}
-    tp_time_buf::Vector{Float64}
-    metrics_buf::Vector{Float64}
-end
-
-function EvalWorkerBuffer(n_fft::Int, n_fft_tp::Int)
-    ws = SpectralWorkspace(n_fft)
-    ws_4x = SpectralWorkspace(n_fft_tp)
-    return EvalWorkerBuffer(
-        ws,
-        ws_4x,
-        zeros(ComplexF64, ws.n_rfft),
-        zeros(Float64, ws.n_rfft),
-        zeros(ComplexF64, ws_4x.n_rfft),
-        zeros(Float64, ws_4x.n_fft),
-        zeros(Float64, 6),
-    )
-end
+# SPDX-License-Identifier: MPL-2.0
+# Constrained Multi-Objective FIR Optimization Runner (Metaheuristics.jl + Sobol QMC + BLAS=1 Guard)
 
 struct CandidateEval
     x::Vector{Float64}
@@ -111,214 +59,9 @@ struct MultiSeedStats
     best_run::MOOResult
 end
 
-"""
-    compute_metrics_hot!(out_metrics, H_spec, gd_samples, h_taps, meas_db, targ_db, erb_weights, band_mask, stop_mask, fs_hz)
-
-Statically verified zero-allocation (`AllocCheck.@check_allocs`) hot-loop metric kernel.
-Writes 6 metrics into `out_metrics`:
-1. `erb_rms_err_db`: perceptual ERB-weighted RMS tonal error in band (dB, level-aligned)
-2. `max_band_err_db`: maximum absolute tonal error in band (dB, level-aligned)
-3. `max_gd_ms`: maximum passband group delay (ms)
-4. `preringing_db`: peak pre-ringing relative to main impulse peak (dB)
-5. `max_gain_db`: peak full-band filter magnitude gain (dB)
-6. `stopband_atten_db`: out-of-band attenuation relative to mean passband gain (dB)
-"""
-function compute_metrics_hot!(
-    out_metrics::Vector{Float64},
-    H_spec::Vector{ComplexF64},
-    gd_samples::Vector{Float64},
-    h_taps::Vector{Float64},
-    meas_db::Vector{Float64},
-    targ_db::Vector{Float64},
-    erb_weights::Vector{Float64},
-    band_mask::Vector{Bool},
-    stop_mask::Vector{Bool},
-    fs_hz::Float64,
-)::Nothing
-    n_bins = length(H_spec)
-
-    # Pass 1: compute weighted mean level offset in band so headroom trim does not bias tonal error
-    w_sum = 0.0
-    offset_num = 0.0
-    pb_gain_sum = 0.0
-    pb_count = 0
-    max_mag2 = 1e-24
-    max_gd_samp = 0.0
-
-    @inbounds for k in 1:n_bins
-        c = H_spec[k]
-        m2 = real(c) * real(c) + imag(c) * imag(c)
-        if m2 > max_mag2
-            max_mag2 = m2
-        end
-        m2_safe = ifelse(m2 > 1e-24, m2, 1e-24)
-        h_db = 10.0 * @fastmath log10(m2_safe)
-        if band_mask[k]
-            w = erb_weights[k]
-            res_raw = (meas_db[k] + h_db) - targ_db[k]
-            offset_num += w * res_raw
-            w_sum += w
-            pb_gain_sum += h_db
-            pb_count += 1
-            gd = abs(gd_samples[k])
-            if gd > max_gd_samp
-                max_gd_samp = gd
-            end
-        end
-    end
-
-    mean_offset = w_sum > 0.0 ? (offset_num / w_sum) : 0.0
-    mean_pb_gain = pb_count > 0 ? (pb_gain_sum / Float64(pb_count)) : 0.0
-
-    # Pass 2: ERB-weighted RMS error, max abs band error, and stopband attenuation
-    err2_sum = 0.0
-    max_abs_err = 0.0
-    max_stop_db = -140.0
-    has_stop = false
-
-    @inbounds for k in 1:n_bins
-        c = H_spec[k]
-        m2 = real(c) * real(c) + imag(c) * imag(c)
-        m2_safe = ifelse(m2 > 1e-24, m2, 1e-24)
-        h_db = 10.0 * @fastmath log10(m2_safe)
-        if band_mask[k]
-            w = erb_weights[k]
-            e = (meas_db[k] + h_db - mean_offset) - targ_db[k]
-            ae = abs(e)
-            if ae > max_abs_err
-                max_abs_err = ae
-            end
-            err2_sum += w * e * e
-        elseif stop_mask[k]
-            has_stop = true
-            if h_db > max_stop_db
-                max_stop_db = h_db
-            end
-        end
-    end
-
-    erb_rms = w_sum > 0.0 ? (@fastmath sqrt(err2_sum / w_sum)) : 0.0
-    max_gd_ms = (max_gd_samp / fs_hz) * 1000.0
-    max_gain_db = 10.0 * @fastmath log10(max_mag2)
-    stop_atten_db = has_stop ? (mean_pb_gain - max_stop_db) : 140.0
-
-    # Pass 3: Pre-ringing level relative to main impulse peak
-    peak_val = 0.0
-    peak_idx = 1
-    n_taps = length(h_taps)
-    @inbounds for i in 1:n_taps
-        a = abs(h_taps[i])
-        if a > peak_val
-            peak_val = a
-            peak_idx = i
-        end
-    end
-    pre_db = -140.0
-    if peak_val > 0.0 && peak_idx > 1
-        pre_max = 0.0
-        @inbounds for i in 1:(peak_idx - 1)
-            a = abs(h_taps[i])
-            if a > pre_max
-                pre_max = a
-            end
-        end
-        if pre_max > 0.0
-            ratio = pre_max / peak_val
-            ratio_safe = ifelse(ratio > 1e-7, ratio, 1e-7)
-            pre_db = 20.0 * @fastmath log10(ratio_safe)
-        end
-    end
-
-    @inbounds begin
-        out_metrics[1] = erb_rms
-        out_metrics[2] = max_abs_err
-        out_metrics[3] = max_gd_ms
-        out_metrics[4] = pre_db
-        out_metrics[5] = max_gain_db
-        out_metrics[6] = stop_atten_db
-    end
-    return nothing
-end
-
-@check_allocs function verify_compute_metrics_hot!(
-    out_metrics::Vector{Float64},
-    H_spec::Vector{ComplexF64},
-    gd_samples::Vector{Float64},
-    h_taps::Vector{Float64},
-    meas_db::Vector{Float64},
-    targ_db::Vector{Float64},
-    erb_weights::Vector{Float64},
-    band_mask::Vector{Bool},
-    stop_mask::Vector{Bool},
-    fs_hz::Float64,
-)::Nothing
-    return compute_metrics_hot!(
-        out_metrics, H_spec, gd_samples, h_taps, meas_db, targ_db, erb_weights, band_mask, stop_mask, fs_hz
-    )
-end
-
-# Provide a fast non-throwing log10 helper if Base.Math.log10_fast is unavailable in Julia 1.11
-@inline function _safe_log10(x::Float64)::Float64
-    # x is guaranteed > 0 by caller clamping; Base.log10 on positive Float64 has zero allocations
-    # when branch-free via fastmath or llvm intrinsic.
-    return log10(x)
-end
-
-"""
-    compute_true_peak_4x_dbtp!(buf::EvalWorkerBuffer, h::AbstractVector{Float64}, max_gain_db::Float64) -> Float64
-
-Compute worst-case ITU-R BS.1770-5 True Peak (dBTP) via 4× bandlimited sinc oversampling
-using pre-allocated `FFTL` `threads=1` plans, taking `max(TP_4x(h), max_gain_db)` so neither
-a 0 dBFS impulse nor a 0 dBFS steady-state sine wave can exceed the reported dBTP.
-"""
-function compute_true_peak_4x_dbtp!(
-    buf::EvalWorkerBuffer,
-    h::AbstractVector{Float64},
-    max_gain_db::Float64,
-)::Float64
-    # Zero-pad spectrum of h (length ws.n_fft) to 4x length (ws_4x.n_fft)
-    ws = buf.ws
-    ws4 = buf.ws_4x
-    n_r1 = ws.n_rfft
-    n_r4 = ws4.n_rfft
-    tp_spec = buf.tp_spec_buf
-    @inbounds for k in 1:n_r1
-        tp_spec[k] = buf.H_buf[k]
-    end
-    # Nyquist bin of original spectrum split by 0.5 for exact real-valued 4x interpolation
-    @inbounds tp_spec[n_r1] *= 0.5
-    @inbounds for k in (n_r1 + 1):n_r4
-        tp_spec[k] = zero(ComplexF64)
-    end
-    irfft!(buf.tp_time_buf, ws4, tp_spec)
-    scale = Float64(ws4.n_fft) / Float64(ws.n_fft)
-    pk = 1e-12
-    @inbounds for i in 1:(ws4.n_fft)
-        a = abs(buf.tp_time_buf[i]) * scale
-        if a > pk
-            pk = a
-        end
-    end
-    tp_impulse_db = 20.0 * log10(pk)
-    return max(tp_impulse_db, max_gain_db)
-end
-
-"""
-    decode_decision_vector(x, spec) -> NamedTuple
-
-Map continuous decision vector `x ∈ [lb, ub]` to concrete FIR synthesis parameters:
-- `x[1] ∈ [0, 1]` -> odd integer `n_taps ∈ [n_min, n_max]`
-- `x[2] ∈ [0, 1]` -> `phase_class ∈ spec.phase_classes`
-- `x[3] ∈ [0, 1]` -> `phase_alpha`
-- `x[4] ∈ [2.0, 11.0]` -> `kaiser_beta`
-- `x[5] ∈ [-1.5, 1.5]` -> `log10(beta_scale)` for Kirkeby regularization
-- `x[6] ∈ [0.0, 48.0]` -> `hf_rolloff_db` above `band_high_hz`
-- `x[7] ∈ [-6.0, 0.0]` -> `gain_trim_db` extra headroom trim
-"""
 function decode_decision_vector(x::AbstractVector{Float64}, spec::FIRDesignSpec)
     c = spec.constraints
     n_raw = round(Int, c.n_min + clamp(x[1], 0.0, 1.0) * (c.n_max - c.n_min))
-    # Force odd length for Type-I linear phase symmetry
     n_taps = isodd(n_raw) ? n_raw : (n_raw + 1 <= c.n_max ? n_raw + 1 : max(c.n_min, n_raw - 1))
 
     n_pc = length(spec.phase_classes)
@@ -358,7 +101,7 @@ function _build_eval_grid(spec::FIRDesignSpec, n_fft::Int)::_PrecomputedGrid
     eq = spec.eq_policy
     meas_raw_sm = if eq.smoothing_mode == SMOOTH_ERB
         smooth_erb(spec.measured.freqs_hz, spec.measured.mag_db)
-    elseif eq.smoothing_mode == SMOOTH_FRACTIONAL_OCTAVE
+    elseif eq.smoothing_mode == SMOOTH_FRAC_OCTAVE
         smooth_fractional_octave(spec.measured.freqs_hz, spec.measured.mag_db, eq.smoothing_fraction)
     elseif eq.smoothing_mode == SMOOTH_FDW
         smooth_fdw(spec.measured.freqs_hz, spec.measured.mag_db; cycles=eq.fdw_cycles)
@@ -372,7 +115,6 @@ function _build_eval_grid(spec::FIRDesignSpec, n_fft::Int)::_PrecomputedGrid
     stop_start = c.band_high_hz + 0.625 * max(0.5 * c.fs_hz - c.band_high_hz, 1.0)
     stop_mask = Bool[f >= stop_start for f in freqs]
 
-    # Compute un-equalized baseline ERB-weighted RMS error (level-aligned)
     w_sum = 0.0
     off_num = 0.0
     for k in 1:n_rfft
@@ -418,7 +160,6 @@ function evaluate_candidate(
     end
     taps_q = quantize_taps(taps, spec.constraints.quantization)
 
-    # Evaluate quantized filter so optimization accounts for FWL degradation
     eval_freq_response!(buf.H_buf, buf.ws, taps_q)
     group_delay_samples!(buf.gd_buf, buf.ws, taps_q)
     compute_metrics_hot!(
@@ -443,7 +184,6 @@ function evaluate_candidate(
     tp_dbtp = compute_true_peak_4x_dbtp!(buf, taps_q, max_gain_db)
 
     c = spec.constraints
-    # Inequality constraints g_i(x) <= 0
     g = Float64[
         erb_rms - c.max_band_error_db,
         max_gd_ms - c.max_group_delay_ms,
@@ -453,7 +193,6 @@ function evaluate_candidate(
     ]
     feasible = all(<=(0.0), g)
 
-    # Objectives (all minimized)
     f = if n_objectives == 4
         Float64[erb_rms, max_gd_ms, Float64(p.n_taps), pre_db + 140.0]
     else
@@ -488,7 +227,6 @@ end
 function _sobol_initial_matrix(lb::Vector{Float64}, ub::Vector{Float64}, n_pts::Int)::Matrix{Float64}
     d = length(lb)
     seq = SobolSeq(lb, ub)
-    # Skip first point (often boundary/zero)
     Sobol.next!(seq)
     X = Matrix{Float64}(undef, n_pts, d)
     for i in 1:n_pts
@@ -501,12 +239,11 @@ function _sobol_initial_matrix(lb::Vector{Float64}, ub::Vector{Float64}, n_pts::
 end
 
 """
-    run_moo_compiler(spec; algorithm=:NSGA2, pop_size=40, f_calls_limit=400, n_objectives=3,
+    run_moo_compiler(spec; algorithm=:NSGA2, pop_size=40, f_calls_limit=320, n_objectives=3,
                      mcdm_weights=nothing, seed=spec.seed, hv_ref_point=nothing, ref_front=nothing) -> MOOResult
 
 Execute constrained multi-objective FIR compilation using `Metaheuristics.jl` (`NSGA2`, `SMS_EMOA`,
-`NSGA3`, `CCMO`, `ECA`, `SHADE`) with Sobol QMC initialization, strict `BLAS.set_num_threads(1)` +
-`FFTL` `threads=1` per-worker isolation, Hypervolume & IGD+ indicators, and MCDM winner selection.
+`NSGA3`, `CCMO`, `ECA`, `SHADE`) with Sobol QMC initialization and `BLAS.set_num_threads(1)` isolation.
 """
 function run_moo_compiler(
     spec::FIRDesignSpec;
@@ -527,7 +264,6 @@ function run_moo_compiler(
     n_fft_tp = 4 * n_fft
     pgrid = _build_eval_grid(spec, n_fft)
 
-    # Pre-allocate per-thread worker buffers (FFTL threads=1 inside each SpectralWorkspace)
     n_slots = max(Threads.maxthreadid(), 1)
     workers = [EvalWorkerBuffer(n_fft, n_fft_tp) for _ in 1:n_slots]
 
@@ -543,7 +279,6 @@ function run_moo_compiler(
         copy(mcdm_weights)
     end
 
-    # Explicit Hypervolume reference point (strictly dominated by feasible region)
     ref_pt = if hv_ref_point !== nothing
         copy(hv_ref_point)
     elseif n_objectives == 4
@@ -564,7 +299,6 @@ function run_moo_compiler(
     blas_observed = Ref{Int}(0)
     prev_blas = BLAS.get_num_threads()
 
-    # Batch parallel evaluator for multi-objective algorithms
     function f_batch_moo(X::AbstractMatrix)
         n = size(X, 1)
         F = Matrix{Float64}(undef, n, n_objectives)
@@ -584,7 +318,6 @@ function run_moo_compiler(
         return F, G, H
     end
 
-    # Batch parallel evaluator for single-objective algorithms (ECA, SHADE) via scalarized ASF + constraints
     function f_batch_so(X::AbstractMatrix)
         n = size(X, 1)
         F = Vector{Float64}(undef, n)
@@ -594,7 +327,6 @@ function run_moo_compiler(
         Threads.@threads for i in 1:n
             tid = clamp(Threads.threadid(), 1, length(workers))
             ev = evaluate_candidate(@view(X[i, :]), spec, workers[tid], pgrid; n_objectives=n_objectives)
-            # Scalarized normalized cost
             sc = 0.0
             for j in 1:n_objectives
                 sc += weights[j] * (ev.objectives[j] / max(ref_pt[j], 1e-6))
@@ -632,11 +364,9 @@ function run_moo_compiler(
         throw(ArgumentError("Unsupported algorithm: $algorithm. Use :NSGA2, :SMS_EMOA, :NSGA3, :CCMO, :ECA, or :SHADE."))
     end
 
-    # Sobol QMC initialization matrix
     X_sobol = _sobol_initial_matrix(lb, ub, min(pop_size, 32))
 
     res = try
-        # Mandatory HPC guard: prevent nested BLAS thread oversubscription
         BLAS.set_num_threads(1)
         if !is_so && algorithm != :CCMO
             f_single_moo = (x_vec::AbstractVector) -> begin
@@ -650,7 +380,6 @@ function run_moo_compiler(
         BLAS.set_num_threads(prev_blas)
     end
 
-    # Extract final population and evaluate exact CandidateEval records
     pop = res.population
     n_pop = length(pop)
     all_X = Matrix{Float64}(undef, n_pop, length(lb))
@@ -669,12 +398,10 @@ function run_moo_compiler(
         feas_mask[i] = ev.feasible
     end
 
-    # Filter feasible non-dominated Pareto front (fallback to least-infeasible if none feasible)
     feas_idx = findall(feas_mask)
     pool_idx = if !isempty(feas_idx)
         feas_idx
     else
-        # Rank by total constraint violation sum(max(0, g))
         viols = [sum(max.(0.0, all_G[i, :])) for i in 1:n_pop]
         [argmin(viols)]
     end
@@ -684,9 +411,7 @@ function run_moo_compiler(
     pareto_F = all_F[pareto_indices, :]
     pareto_cands = cands[pareto_indices]
 
-    # Hypervolume & IGD+ via Metaheuristics.PerformanceIndicators
     hv_val = if !isempty(feas_idx) && size(pareto_F, 1) >= 1
-        # Filter points strictly within reference point for valid HV
         valid_hv = [all(pareto_F[i, j] < ref_pt[j] for j in 1:n_objectives) for i in 1:size(pareto_F, 1)]
         if any(valid_hv)
             Metaheuristics.PerformanceIndicators.hypervolume(pareto_F[valid_hv, :], ref_pt)
@@ -703,7 +428,6 @@ function run_moo_compiler(
         0.0
     end
 
-    # MCDM selection with GUM uncertainty (estimated from quantization floor & spectral grid)
     obj_u = n_objectives == 4 ? [0.02, 0.01, 1.0, 0.05] : [0.02, 0.01, 1.0]
     mcdm = run_mcdm_selection(pareto_F, weights; obj_uncertainties=obj_u)
     winner = pareto_cands[mcdm.consensus_idx]
@@ -733,8 +457,7 @@ end
 """
     run_moo_multiseed(spec; seeds, algorithm=:NSGA2, kwargs...) -> MultiSeedStats
 
-Run deterministic multi-seed statistical evaluation and report Hypervolume mean/std/median/IQR,
-feasibility ratios, and the highest-HV run.
+Run deterministic multi-seed statistical evaluation and report Hypervolume summary statistics.
 """
 function run_moo_multiseed(
     spec::FIRDesignSpec;
@@ -765,5 +488,3 @@ function run_moo_multiseed(
         runs[best_idx],
     )
 end
-
-end # module OptimizationMOO

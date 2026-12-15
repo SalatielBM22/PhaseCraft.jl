@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 using Test
 using ScientificFIRCompiler
 using ScientificFIRCompiler.Spec

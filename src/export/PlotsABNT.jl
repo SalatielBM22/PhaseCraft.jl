@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MPL-2.0
 module PlotsABNT
 
 using JSON3
@@ -118,7 +119,7 @@ function generate_abnt_plots(
         JSON3.write(io, bundle)
     end
 
-    script_path = normpath(joinpath(@__DIR__, "..", "scripts", "render_abnt_plots.py"))
+    script_path = normpath(joinpath(@__DIR__, "..", "..", "scripts", "render_abnt_plots.py"))
     cmd = `python3 $script_path $json_path $out_dir $prefix`
     out_str = read(cmd, String)
     rendered = JSON3.read(out_str)
