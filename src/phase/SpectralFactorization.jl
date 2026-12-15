@@ -265,6 +265,33 @@ function factor_minimum_phase_orchard_willson(
 end
 
 """
+    herrmann_schuessler_power_poly(h_lin, delta_2; gamma_eps=1e-9) -> Vector{Float64}
+
+Problem C: Herrmann-Schuessler (1970) + Olivier-Barnard (2022) strictly positive-definite lifting
+of a `(2N-1)`-tap Type-I linear-phase equiripple prototype `h_lin` into a strictly positive
+power polynomial `p[n]` ready for PD Cholesky + Orchard-Willson spectral factorization.
+"""
+function herrmann_schuessler_power_poly(
+    h_lin::AbstractVector{Float64},
+    delta_2::Float64;
+    gamma_eps::Float64=1e-9,
+)::Vector{Float64}
+    Lp = length(h_lin)
+    isodd(Lp) && Lp >= 3 || throw(ArgumentError("Herrmann-Schuessler prototype must have odd length 2N-1 >= 3"))
+    M = (Lp - 1) >> 1
+    p = Float64.(h_lin)
+    # Symmetrize exact Type-I center
+    @inbounds for k in 1:M
+        avg = 0.5 * (p[M + 1 - k] + p[M + 1 + k])
+        p[M + 1 - k] = avg
+        p[M + 1 + k] = avg
+    end
+    # Lift center tap strictly above semi-definite boundary (Olivier-Barnard waterfall margin)
+    p[M + 1] += abs(delta_2) + abs(gamma_eps)
+    return p
+end
+
+"""
     factor_minimum_phase_a9(h_proto; method=MP_AUTO_A9, certify_bits=256) -> MinimumPhaseFactorResult
 
 A9 Minimum-Phase Factorization Policy Selector (Problem B/C, strictly zero DC normalization).

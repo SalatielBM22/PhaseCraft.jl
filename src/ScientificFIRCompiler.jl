@@ -10,6 +10,9 @@ include("core/Contracts.jl")
 include("quantize/FixedPoint.jl")
 include("phase/PhaseEngine.jl")
 include("solvers/Synthesis.jl")
+include("solvers/FilipRemez.jl")
+include("solvers/ConvexAutocorr.jl")
+include("solvers/SparseAndFWL.jl")
 
 # Layer 2: Multi-Objective Optimization & MCDM
 include("optimize/MCDM.jl")
@@ -17,6 +20,7 @@ include("optimize/OptimizationMOO.jl")
 include("optimize/SparseConvexFIR.jl")
 
 # Layer 3: Independent Verification & Certification
+include("verify/OracleBMOA.jl")
 include("verify/PlantValidation.jl")
 
 # Layer 4: Exporters & Declarative CLI Runner
@@ -32,9 +36,13 @@ using .Contracts
 using .FixedPoint
 using .PhaseEngine
 using .Synthesis
+using .FilipRemez
+using .ConvexAutocorr
+using .SparseAndFWL
 using .MCDM
 using .OptimizationMOO
 using .SparseConvexFIR
+using .OracleBMOA
 using .PlantValidation
 using .MetrologyExport
 using .ExportGate
@@ -47,9 +55,13 @@ export Spec,
     FixedPoint,
     PhaseEngine,
     Synthesis,
+    FilipRemez,
+    ConvexAutocorr,
+    SparseAndFWL,
     MCDM,
     OptimizationMOO,
     SparseConvexFIR,
+    OracleBMOA,
     PlantValidation,
     MetrologyExport,
     ExportGate,
