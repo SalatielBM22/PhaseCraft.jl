@@ -31,6 +31,7 @@ include("verify/PlantValidation.jl")
 include("export/MetrologyExport.jl")
 include("export/ExportGate.jl")
 include("export/PlotsABNT.jl")
+include("export/ManifestV0Exporter.jl")
 include("cli/RecipeRunner.jl")
 
 using LinearAlgebra
@@ -53,6 +54,7 @@ using .PlantValidation
 using .MetrologyExport
 using .ExportGate
 using .PlotsABNT
+using .ManifestV0Exporter
 using .RecipeRunner
 
 export Spec,
@@ -74,6 +76,7 @@ export Spec,
     MetrologyExport,
     ExportGate,
     PlotsABNT,
+    ManifestV0Exporter,
     RecipeRunner,
     compile_fir_pipeline
 

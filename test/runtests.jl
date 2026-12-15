@@ -318,3 +318,7 @@ using WAV
 
     include("test_phase_plant_export.jl")
 end
+
+include("test_wo03_solvers_oracles.jl")
+include("test_wo04_multirate_farrow.jl")
+include("test_manifest_v0_contract.jl")
