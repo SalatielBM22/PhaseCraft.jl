@@ -5,6 +5,7 @@ using JSON3
 using JSONSchema
 using Printf
 using SHA
+using ..FixedPoint: QFormatSpec, compute_l1_acc_bits
 
 export QFormatSpec,
     ParhiFoldedEdge,
@@ -35,19 +36,6 @@ const MIN_SAFE_INT48 = Int64(-140737488355328)
 const VALID_SILICON_FAMILIES = Set([
     "XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"
 ])
-
-struct QFormatSpec
-    int_bits::Int
-    frac_bits::Int
-    total_bits::Int
-    function QFormatSpec(int_bits::Int, frac_bits::Int)
-        total = int_bits + frac_bits
-        1 <= int_bits <= 32 || throw(ArgumentError("int_bits=$int_bits outside [1, 32]"))
-        0 <= frac_bits <= 47 || throw(ArgumentError("frac_bits=$frac_bits outside [0, 47]"))
-        2 <= total <= 54 || throw(ArgumentError("total_bits=$total outside [2, 54]"))
-        return new(int_bits, frac_bits, total)
-    end
-end
 
 struct ParhiFoldedEdge
     edge_id::String
@@ -162,18 +150,6 @@ function exact_dyadic_decimal_string(val_int::BigInt, frac_bits::Int)::String
     frac_part = rstrip(digits[(split_at + 1):end], '0')
     prefix = neg ? "-" : ""
     return isempty(frac_part) ? (prefix * int_part) : (prefix * int_part * "." * frac_part)
-end
-
-"""
-    compute_l1_acc_bits(w_x::Int, l1_norm_int::BigInt) -> Int
-
-Exact overflow-free accumulator bit width `ceil(log2(2^(w_x - 1) * l1_norm_int + 1)) + 1`.
-"""
-function compute_l1_acc_bits(w_x::Int, l1_norm_int::BigInt)::Int
-    w_x >= 2 || throw(ArgumentError("Input width w_x must be >= 2"))
-    l1_norm_int >= 0 || throw(ArgumentError("l1_norm_int must be >= 0"))
-    max_abs_sum = (BigInt(1) << (w_x - 1)) * l1_norm_int
-    return max_abs_sum > 0 ? (ndigits(max_abs_sum; base=2) + 1) : 2
 end
 
 """
