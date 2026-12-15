@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MPL-2.0
 """
 ABNT NBR 14724:2024 + IBGE publication-grade vector plot renderer for
 Sparse Convex FPGA FIR Compiler (6 figures: Magnitude x Phase, Group Delay,
