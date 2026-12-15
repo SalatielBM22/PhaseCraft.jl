@@ -22,12 +22,12 @@ from jsonschema import Draft202012Validator
 
 
 def canonical_json_bytes(obj) -> bytes:
-    """Canonical UTF-8 compact JSON with sorted keys (CANONICAL_JSON_UTF8_SORTED_KEYS_COMPACT)."""
+    """Canonical ASCII-escaped UTF-8 compact JSON with sorted keys (CANONICAL_JSON_UTF8_SORTED_KEYS_COMPACT)."""
     return json.dumps(
         obj,
         sort_keys=True,
         separators=(",", ":"),
-        ensure_ascii=False,
+        ensure_ascii=True,
     ).encode("utf-8")
 
 

@@ -1,11 +1,15 @@
 # SPDX-License-Identifier: MPL-2.0
 using Test
 using JSON3
+using WAV
 using ScientificFIRCompiler
+using ScientificFIRCompiler.Contracts
 using ScientificFIRCompiler.HalfBandAndCIC
 using ScientificFIRCompiler.FarrowAndSplines
 using ScientificFIRCompiler.OracleBMOA
 using ScientificFIRCompiler.ManifestV0Exporter
+using ScientificFIRCompiler.ExportGate
+using ScientificFIRCompiler.SparseConvexFIR
 
 const REPO_ROOT = normpath(joinpath(@__DIR__, ".."))
 const SCHEMA_PATH = joinpath(REPO_ROOT, "spec", "dsp-coeff-manifest.schema.json")
@@ -299,5 +303,206 @@ end
             write(io, canonical_json_string(m))
         end
         @test !success(`python3 $PY_VERIFIER $bad_path $SCHEMA_PATH`)
+    end
+
+    @testset "5.5 WO-05.5: ensure_ascii=True Canonical JSON Hash Hygiene (Julia <-> Python)" begin
+        sample = Dict{String,Any}(
+            "ascii" => "plain_ok",
+            "bmp" => "μs — Filtro αβγ",
+            "del" => "a\x7fb",
+            "astral" => "audio 🎵 DSP",
+        )
+        jl_canon = canonical_json_string(sample)
+        @test all(b < 0x80 for b in codeunits(jl_canon))
+        @test occursin("\\u03bcs", jl_canon)
+        @test occursin("\\u007f", jl_canon)
+        @test occursin("\\ud83c\\udfb5", jl_canon)
+
+        py_cmd = """
+import json
+obj = {"ascii": "plain_ok", "bmp": "\\u03bcs \\u2014 Filtro \\u03b1\\u03b2\\u03b3", "del": "a\\x7fb", "astral": "audio \\U0001f3b5 DSP"}
+print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True), end="")
+"""
+        py_canon = read(`python3 -c $py_cmd`, String)
+        @test jl_canon == py_canon
+
+        # End-to-end manifest with non-ASCII edgeId must produce byte-identical payloadSha256
+        prov = OracleProvenanceSpec(
+            "JULIA_BIGFLOAT", "0.2.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 42,
+            0.01, 80.0, nothing, 0.5, nothing,
+        )
+        parhi_uni = ParhiScheduleSpec(
+            "FOLDED_TIME_MUX", 4, 1, nothing, 2, true, true,
+            [ParhiFoldedEdge("edge_μs_αβ", 0, 1, 1, 2)],
+            [SiliconResourceBudget("XC7A50T", 2, 1)],
+        )
+        m_uni = build_manifest_v0(
+            manifest_id="unicode_ascii_hash_v0",
+            project_scope="SHARED",
+            provenance=prov,
+            topology="FIR_SYMMETRIC_FOLDED",
+            input_sample_rate_hz=48_000,
+            output_sample_rate_hz=48_000,
+            fabric_clock_hz=48_000_000,
+            input_format=QFormatSpec(1, 15),
+            coeff_format=QFormatSpec(1, 17),
+            accumulator_format=QFormatSpec(6, 32),
+            output_format=QFormatSpec(1, 23),
+            rounding_mode="CONVERGENT_HALF_TO_EVEN",
+            overflow_policy="SYMMETRIC_SATURATE",
+            parhi_schedule=parhi_uni,
+            banks=[ManifestBankSpec("b0", "EVEN_SYMMETRIC", Int64[1000, 2000, 1000])],
+            schema_path=SCHEMA_PATH,
+        )
+        tmp = mktempdir()
+        upath = joinpath(tmp, "unicode_edge.manifest.json")
+        write_manifest_v0(upath, m_uni; schema_path=SCHEMA_PATH)
+        @test all(b < 0x80 for b in read(upath))
+        py_u = _run_python_verifier(upath)
+        @test py_u["status"] == "PASS"
+        @test py_u["payloadSha256"] == m_uni["integrity"]["payloadSha256"]
+    end
+
+    @testset "5.6 WO-05.5: Complete rePhase Formats, Stereo/Dual-Mono WAV & Manifest ExportGate" begin
+        cic = CICSpec(5, 16, 1, 16)
+        comp = design_cic_compensation_fir(cic, 31, 0.25 * π, 0.45 * π; method=:remez, pb_weight=4.0, sb_weight=1.0)
+        q_in = QFormatSpec(1, 15)
+        q_coeff = QFormatSpec(2, 16)
+        taps_int = quantize_taps_to_int64(comp.taps, q_coeff)
+        taps_f64 = Float64.(taps_int) ./ ldexp(1.0, q_coeff.frac_bits)
+        # Normalize to [-0.5, 0.5] copy for exact PCM32 / INT32 / INT16 saturation-free round-trip test
+        taps_int_norm = quantize_taps_to_int64(0.5 .* comp.taps, q_coeff)
+        taps_f64_norm = Float64.(taps_int_norm) ./ ldexp(1.0, q_coeff.frac_bits)
+        l1_int = sum(abs(BigInt(t)) for t in taps_int_norm)
+        q_acc = QFormatSpec(max(6, compute_l1_acc_bits(16, l1_int) - 31 + 1), 31)
+
+        prov = OracleProvenanceSpec(
+            "JULIA_BIGFLOAT", "0.2.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 7,
+            comp.cascade_passband_ripple_db, abs(comp.cascade_stopband_atten_db), nothing, 0.5, nothing,
+        )
+        parhi = ParhiScheduleSpec(
+            "UNFOLDED_PARALLEL", 1, 1, nothing, 2, true, false,
+            ParhiFoldedEdge[], [SiliconResourceBudget("LFE5U_25F", 2, 1)],
+        )
+        manifest = build_manifest_v0(
+            manifest_id="sdr_exportgate_rephase_v0",
+            project_scope="OPENSTRATA",
+            provenance=prov,
+            topology="FIR_SYMMETRIC_FOLDED",
+            input_sample_rate_hz=768_000,
+            output_sample_rate_hz=48_000,
+            fabric_clock_hz=98_304_000,
+            input_format=q_in,
+            coeff_format=q_coeff,
+            accumulator_format=q_acc,
+            output_format=QFormatSpec(1, 23),
+            rounding_mode="CONVERGENT_HALF_TO_EVEN",
+            overflow_policy="SYMMETRIC_SATURATE",
+            parhi_schedule=parhi,
+            banks=[ManifestBankSpec("b0", "EVEN_SYMMETRIC", taps_int_norm)],
+            schema_path=SCHEMA_PATH,
+        )
+
+        out_dir = mktempdir()
+        all_11_fmts = (
+            REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_WAV_PCM32, REPHASE_WAV_PCM24, REPHASE_WAV_PCM16,
+            REPHASE_TXT_ASCII, REPHASE_BIN_F32, REPHASE_BIN_F64, REPHASE_BIN_INT32, REPHASE_BIN_INT16,
+            REPHASE_C_HEADER,
+        )
+        receipt = export_rephase_bundle(manifest, out_dir, "sdr_mono"; formats=all_11_fmts, schema_path=SCHEMA_PATH)
+        @test receipt.gate_status == VALIDATION_PASS
+        @test receipt.sha256 == manifest["integrity"]["payloadSha256"]
+        @test all(isfile(receipt.paths[f]) for f in all_11_fmts)
+
+        # Verify PCM32 WAV round-trip (signed 32-bit LPCM)
+        y_p32, fs_p32, nbits_p32, _ = WAV.wavread(receipt.paths[REPHASE_WAV_PCM32])
+        @test fs_p32 == 48_000.0 && nbits_p32 == 32 && size(y_p32) == (31, 1)
+        @test maximum(abs.(vec(y_p32) .- taps_f64_norm)) < 1e-7
+
+        # Verify raw INT32 and INT16 little-endian binary formats
+        i32_vals = reinterpret(Int32, read(receipt.paths[REPHASE_BIN_INT32]))
+        @test length(i32_vals) == 31
+        @test maximum(abs.(Float64.(i32_vals) ./ ldexp(1.0, 31) .- taps_f64_norm)) < 1e-7
+        i16_vals = reinterpret(Int16, read(receipt.paths[REPHASE_BIN_INT16]))
+        @test length(i16_vals) == 31
+        @test maximum(abs.(Float64.(i16_vals) ./ ldexp(1.0, 15) .- taps_f64_norm)) < 1e-4
+
+        # Dual-Mono WAV (channels=2)
+        p_dm = export_rephase_artifact(manifest, REPHASE_WAV_F64, out_dir, "sdr_dualmono"; channels=2, schema_path=SCHEMA_PATH)
+        y_dm, _ = WAV.wavread(p_dm)
+        @test size(y_dm) == (31, 2)
+        @test y_dm[:, 1] == y_dm[:, 2]
+        @test maximum(abs.(y_dm[:, 1] .- taps_f64_norm)) < 1e-14
+
+        # True Stereo WAV (distinct right channel)
+        h_right = 0.5 .* reverse(taps_f64_norm) .- 0.01
+        p_st = export_rephase_artifact(manifest, REPHASE_WAV_PCM32, out_dir, "sdr_stereo"; channels=2, taps_right=h_right, schema_path=SCHEMA_PATH)
+        y_st, _, nb_st, _ = WAV.wavread(p_st)
+        @test size(y_st) == (31, 2) && nb_st == 32
+        @test maximum(abs.(y_st[:, 1] .- taps_f64_norm)) < 1e-7
+        @test maximum(abs.(y_st[:, 2] .- h_right)) < 1e-7
+
+        # Fail-closed on mismatched stereo length and tampered manifest
+        @test_throws ArgumentError export_rephase_artifact(manifest, REPHASE_WAV_F32, out_dir, "bad_len"; taps_right=[0.1, 0.2], schema_path=SCHEMA_PATH)
+        tampered = deepcopy(manifest)
+        tampered["payload"]["banks"][1]["tapsInt"][1] += 1
+        @test_throws ErrorException export_rephase_artifact(tampered, REPHASE_WAV_F32, out_dir, "bad_sha"; schema_path=SCHEMA_PATH)
+    end
+
+    @testset "5.7 WO-05.5: Auxiliary FPGA ROM (.mem / .coe) & Sync-Reset SystemVerilog Audit" begin
+        # Exact 18-bit signed two's-complement corner values: [-1, 0, 1, -2^17, 2^17-1]
+        corner_taps = Int64[-1, 0, 1, -(1 << 17), (1 << 17) - 1]
+        prov = OracleProvenanceSpec(
+            "JULIA_BIGFLOAT", "0.2.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 9,
+            0.01, 80.0, nothing, 0.25, nothing,
+        )
+        parhi = ParhiScheduleSpec(
+            "UNFOLDED_PARALLEL", 1, 1, nothing, 2, false, false,
+            ParhiFoldedEdge[], [SiliconResourceBudget("XC7A50T", 2, 1)],
+        )
+        m18 = build_manifest_v0(
+            manifest_id="rom_corner_18bit_v0",
+            project_scope="SHARED",
+            provenance=prov,
+            topology="FIR_TRANSPOSED",
+            input_sample_rate_hz=48_000,
+            output_sample_rate_hz=48_000,
+            fabric_clock_hz=98_304_000,
+            input_format=QFormatSpec(1, 15),
+            coeff_format=QFormatSpec(1, 17),
+            accumulator_format=QFormatSpec(8, 32),
+            output_format=QFormatSpec(1, 23),
+            rounding_mode="CONVERGENT_HALF_TO_EVEN",
+            overflow_policy="SYMMETRIC_SATURATE",
+            parhi_schedule=parhi,
+            banks=[ManifestBankSpec("b0", "NONE", corner_taps)],
+            schema_path=SCHEMA_PATH,
+        )
+
+        tmp = mktempdir()
+        mem_path = joinpath(tmp, "corner18.mem")
+        coe_path = joinpath(tmp, "corner18.coe")
+        export_verilog_memh(m18, mem_path; schema_path=SCHEMA_PATH)
+        export_xilinx_coe(m18, coe_path; schema_path=SCHEMA_PATH)
+
+        mem_lines = filter(l -> !isempty(l) && !startswith(l, "//"), strip.(readlines(mem_path)))
+        @test mem_lines == ["3FFFF", "00000", "00001", "20000", "1FFFF"]
+
+        coe_txt = read(coe_path, String)
+        @test occursin("memory_initialization_radix=16;", coe_txt)
+        @test occursin("memory_initialization_vector=", coe_txt)
+        @test occursin("3FFFF,\n00000,\n00001,\n20000,\n1FFFF;", coe_txt)
+
+        # Tampered manifest must fail ROM export
+        m18_bad = deepcopy(m18)
+        m18_bad["payload"]["banks"][1]["tapsInt"][1] = 0
+        @test_throws ErrorException export_verilog_memh(m18_bad, joinpath(tmp, "bad.mem"); schema_path=SCHEMA_PATH)
+        @test_throws ErrorException export_xilinx_coe(m18_bad, joinpath(tmp, "bad.coe"); schema_path=SCHEMA_PATH)
+
+        # Verify FPGASystemVerilog.jl uses strict synchronous reset and registered BRAM read
+        sv_src = read(joinpath(REPO_ROOT, "src", "export", "FPGASystemVerilog.jl"), String)
+        @test !occursin("negedge rst_n", sv_src)
+        @test occursin("always_ff @(posedge clk)", sv_src)
+        @test occursin("rd_sample <= sample_ram[rd_addr];", sv_src)
     end
 end

@@ -29,9 +29,9 @@ include("verify/PlantValidation.jl")
 
 # Layer 4: Exporters & Declarative CLI Runner
 include("export/MetrologyExport.jl")
+include("export/ManifestV0Exporter.jl")
 include("export/ExportGate.jl")
 include("export/PlotsABNT.jl")
-include("export/ManifestV0Exporter.jl")
 include("cli/RecipeRunner.jl")
 
 using LinearAlgebra
@@ -52,9 +52,9 @@ using .SparseConvexFIR
 using .OracleBMOA
 using .PlantValidation
 using .MetrologyExport
+using .ManifestV0Exporter
 using .ExportGate
 using .PlotsABNT
-using .ManifestV0Exporter
 using .RecipeRunner
 
 export Spec,

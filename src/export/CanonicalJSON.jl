@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MPL-2.0
-# Canonical UTF-8 compact sorted-key JSON serializer matching Python:
-#   json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode("utf-8")
+# Canonical ASCII-escaped UTF-8 compact sorted-key JSON serializer matching Python:
+#   json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
 
 function _write_json_escaped_string(io::IO, s::AbstractString)
     write(io, '"')
@@ -20,8 +20,14 @@ function _write_json_escaped_string(io::IO, s::AbstractString)
             write(io, "\\r")
         elseif ch == '\t'
             write(io, "\\t")
-        elseif cp < 0x20
+        elseif cp < 0x20 || (0x7f <= cp <= 0xffff)
             Printf.@printf(io, "\\u%04x", cp)
+        elseif cp > 0xffff
+            # UTF-16 surrogate pair matching Python json.dumps(..., ensure_ascii=True)
+            u = cp - 0x10000
+            hi = 0xd800 + (u >> 10)
+            lo = 0xdc00 + (u & 0x3ff)
+            Printf.@printf(io, "\\u%04x\\u%04x", hi, lo)
         else
             write(io, ch)
         end
@@ -84,7 +90,7 @@ end
     canonical_json_string(val) -> String
 
 Serialize `val` as `CANONICAL_JSON_UTF8_SORTED_KEYS_COMPACT`, byte-for-byte identical to
-Python `json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`.
+Python `json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True)`.
 """
 function canonical_json_string(val)::String
     io = IOBuffer()

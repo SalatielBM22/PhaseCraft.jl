@@ -24,7 +24,9 @@ export QFormatSpec,
     quantize_taps_to_int64,
     build_manifest_v0,
     verify_manifest_v0,
-    write_manifest_v0
+    write_manifest_v0,
+    export_verilog_memh,
+    export_xilinx_coe
 
 const DEFAULT_MANIFEST_SCHEMA_PATH = normpath(
     joinpath(@__DIR__, "..", "..", "spec", "dsp-coeff-manifest.schema.json")
@@ -99,6 +101,7 @@ struct OracleProvenanceSpec
 end
 
 include("CanonicalJSON.jl")
+include("FPGARomExporters.jl")
 
 """
     compute_payload_sha256(payload::AbstractDict) -> String

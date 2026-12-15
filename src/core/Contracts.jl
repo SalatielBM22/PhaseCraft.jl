@@ -46,11 +46,14 @@ export PhasePolicyMode,
     RePhaseExportFormat,
     REPHASE_WAV_F32,
     REPHASE_WAV_F64,
+    REPHASE_WAV_PCM32,
     REPHASE_WAV_PCM24,
     REPHASE_WAV_PCM16,
     REPHASE_TXT_ASCII,
     REPHASE_BIN_F32,
     REPHASE_BIN_F64,
+    REPHASE_BIN_INT32,
+    REPHASE_BIN_INT16,
     REPHASE_C_HEADER,
     AbstractPhaseSolver,
     AbstractExportGate,
@@ -124,6 +127,9 @@ end
     REPHASE_BIN_F32 = 6
     REPHASE_BIN_F64 = 7
     REPHASE_C_HEADER = 8
+    REPHASE_WAV_PCM32 = 9
+    REPHASE_BIN_INT32 = 10
+    REPHASE_BIN_INT16 = 11
 end
 
 abstract type AbstractPhaseSolver end
