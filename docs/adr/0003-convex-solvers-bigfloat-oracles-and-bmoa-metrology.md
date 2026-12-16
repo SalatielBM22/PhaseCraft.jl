@@ -5,7 +5,7 @@
 * **Status:** Accepted
 * **Date:** 2026-12-15
 * **Deciders:** SalatielBM22 (`ScientificFIRCompiler`)
-* **References:** Wu, Boyd & Vandenberghe (*IEEE CDC* 1996 / 1998); Filip (*ACM TOMS* 43(1), 2016); Olivier & Barnard (*IET Signal Process.*, 2022); Orchard & Willson (*IEEE TCAS-I* 50(3), 2003); Baran, Wei & Oppenheim (*IEEE TSP* 58(3), 2010); Kodek (*IEEE TASSP*, 1980); Karpinski et al. (*DSP*, 2024); Jiang et al. (2026, BMOA `<B, M, O>`).
+* **References:** Wu, Boyd & Vandenberghe (*IEEE CDC* 1996 / 1998); Filip (*ACM TOMS* 43(1), 2016); Olivier & Barnard (*IET Signal Process.*, 2022, DOI `10.1049/sil2.12166`); Orchard & Willson (*IEEE TCAS-I* 50(3), 2003); Baran, Wei & Oppenheim (*IEEE TSP* 58(3), 2010); Kodek (*IEEE TASSP*, 1980; *Digital Signal Process.* 144, 2024); Jiang et al. (2026, BMOA `<B, M, O>`).
 
 ## Context
 
@@ -15,7 +15,7 @@ Hand-rolled optimization loops (such as pure FISTA or heuristic grid-search Reme
 
 1. **Verified Permissive Conic/MILP Solvers via `JuMP`:**
    * **`Clarabel.jl`** (`Apache-2.0`): Primary interior-point solver for LP, SOCP, and KYP-SDP in `ConvexAutocorr.jl`, `FarrowAndSplines.jl`, and LP/SOCP fallbacks in `SparseAndFWL.jl` (supporting both `Float64` and arbitrary-precision `BigFloat` arithmetic).
-   * **`HiGHS.jl`** (`MIT`): Primary LP and MILP solver for Baran (2010) reweighted-$L_1$ sparse FIR and Kodek (1980) / Karpinski (2024) FWL MILP optimization in `SparseAndFWL.jl`, with deterministic time/node budgets and clean `Clarabel` continuous fallback.
+   * **`HiGHS.jl`** (`MIT`): Primary LP and MILP solver for Baran (2010) reweighted-$L_1$ sparse FIR and Kodek (1980, 2024) FWL MILP optimization in `SparseAndFWL.jl`, with deterministic time/node budgets and clean `Clarabel` continuous fallback.
    * **`GenericFFT.jl` + `FFTL.jl` + `DoubleFloats.jl` + `DSP.jl`:** Permissively licensed (`MIT`) numerical building blocks supporting `Float64`, `Double64` (106-bit intermediate), and `BigFloat(256)` (`>128-bit` golden oracle) paths.
 2. **Filip (2016) Improved Remez with `BigFloat(256)` Promotion:** Implement second-form barycentric Lagrange interpolation, Chebyshev colleague-matrix continuous extrema rootfinding, and Clenshaw tap recovery, automatically promoting to `BigFloat(256)` when $\delta_s < 10^{-8}$.
 3. **Strict Problem A/B/C Separation & Zero DC Normalization:** Separate magnitude-to-phase (Problem A, cross-checked against zero-FFT composite Simpson 1/3), same-length conversion (Problem B: Pei–Lin / Mian–Nainer), and direct equiripple/convex minimum-phase design (Problem C: Herrmann–Schüssler / Convex Autocorrelation + Olivier–Barnard PD Cholesky + Orchard–Willson + `BigFloat(256)` Schur–Cohn).

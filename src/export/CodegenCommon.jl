@@ -211,6 +211,13 @@ function extract_codegen_ir(
             Int64[Int64(t) for t in b["tapsInt"]],
         ) for (idx, b) in enumerate(payload["banks"])
     ]
+    # Generators fold x[k] +/- x[N-1-k] pre-adders on declared symmetry, so the claim must hold exactly
+    for b in banks
+        sgn = b.symmetry == "ODD_ANTISYMMETRIC" ? -1 : 1
+        if b.symmetry != "NONE" && b.taps_int != sgn .* reverse(b.taps_int)
+            throw(ArgumentError("Bank '$(b.bank_id)' declares $(b.symmetry) but its tapsInt are not $(b.symmetry)"))
+        end
+    end
 
     ps_dict = Dict{String,Any}(String(k) => v for (k, v) in payload["parhiSchedule"])
 

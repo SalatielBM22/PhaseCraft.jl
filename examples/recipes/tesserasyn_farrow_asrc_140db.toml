@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+# TesseraSyn Vesma-Saramaki minimax Modified Farrow ASRC (N=10, P=5, alpha=0.22), 48 kHz -> 96 kHz.
+# Imaging is re-measured on the quantized Q5.23 banks and must stay below -140 dB (fail-closed);
+# Q6.18 measures only ~-124 dB, so the coefficient format is part of the -140 dB contract.
+# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/tesserasyn_farrow_asrc_140db.toml --out ./out_farrow
+
+schemaVersion = "0.2.0"
+name = "tesserasyn_farrow_asrc_140db"
+workflow = "FARROW_ASRC"
+projectScope = "TESSERASYN"
+seed = 20260402
+n_taps = 10
+
+[constraints]
+fs_hz = 48000.0
+
+[multirate]
+output_sample_rate_hz = 96000
+passband_edge = 0.22
+farrow_degree = 5
+farrow_n_images = 4
+max_imaging_db = -140.0
+input_format = "Q1.23"
+coeff_format = "Q5.23"
+output_format = "Q1.23"
+fabric_clock_hz = 98304000
+silicon_families = ["XC7A50T", "LFE5U_45F"]
+
+[fpga_export]
+emit_manifest_v0 = true
+codegen_targets = ["RUST_FIR", "SV_FIR", "AMARANTH_FIR"]
+codegen_spdx_license = "MPL-2.0"

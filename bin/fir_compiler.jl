@@ -84,8 +84,9 @@ function main()
     if opts["mode"] == "recipe"
         res = run_recipe(opts["recipe"], out_dir)
         println("=== ScientificFIRCompiler Recipe ($(res.workflow)) ===")
-        println("Spec: $(res.spec.name) | Output: $(abspath(out_dir))")
-        println("BigFloat 256-bit rel_err = $(res.bigfloat_rel_err)")
+        println("Output: $(abspath(out_dir))")
+        hasproperty(res, :bigfloat_rel_err) && println("BigFloat 256-bit rel_err = $(res.bigfloat_rel_err)")
+        hasproperty(res, :manifest_path) && res.manifest_path !== nothing && println("Manifest v0: $(res.manifest_path)")
         return
     end
 

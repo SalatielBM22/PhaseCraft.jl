@@ -15,7 +15,7 @@
 1. **Linear-Phase & Complex FIR Solvers (`src/solvers/`):**
    * **Filip (2016) Improved Parks–McClellan / Remez** (`FilipRemez.jl`) with second-form barycentric Lagrange interpolation, Chebyshev colleague-matrix continuous extrema rootfinding, Clenshaw tap recovery, and automatic `BigFloat(256)` promotion when $\delta_s < 10^{-8}$.
    * **Householder-QR WLS & IRLS/PCLS** (`LinearWLS.jl`) — never forming normal equations $A^T A$.
-   * **Parametric / rePhase Acoustic Workbench (`src/io/AcousticImporters.jl`, `WindowCatalog.jl`, `ParametricEQ.jl`, `CrossoversAndPhase.jl`, `ParametricWorkbench.jl`):** REW / OpenSoundMeter (with coherence-gated `OperatorC` support) / `.frd` importers + REW AutoEQ parser; full window catalog (`DSP.Windows`, Kaiser, Dolph–Chebyshev, Blackman–Harris, Nuttall, ISO Flat-Top, Albrecht 2..11); Constant-Q / Proportional-Q / Constant-Shape / Raised-Cosine parametric EQ & shelving; arbitrary-order Butterworth, Linkwitz–Riley, Bessel–Thomson, Brickwall, and Horbach–Keele crossovers; 1st/2nd-order allpass & crossover phase linearizers; and generalized Linkwitz Transform.
+   * **Parametric / rePhase Acoustic Workbench (`src/io/AcousticImporters.jl`, `WindowCatalog.jl`, `ParametricEQ.jl`, `CrossoversAndPhase.jl`, `ParametricWorkbench.jl`):** REW / OpenSoundMeter (with coherence-gated `OperatorC` support) / `.frd` importers + REW AutoEQ parser; full window catalog (`DSP.Windows`, Kaiser, Dolph–Chebyshev, Blackman–Harris, Nuttall, ISO Flat-Top, Albrecht 2..11); Constant-Q / Proportional-Q / Constant-Shape / Raised-Cosine parametric EQ & shelving; arbitrary-order Butterworth, Linkwitz–Riley, Bessel–Thomson, Brickwall, Hermite-C2 complementary, and Horbach–Keele (AES 32nd Conf. 2007 off-axis directivity) crossovers; 1st/2nd-order allpass & crossover phase linearizers; and generalized Linkwitz Transform.
    * **Convex Autocorrelation Fejér–Riesz LP/SOCP/KYP-SDP** (`ConvexAutocorr.jl`) over `JuMP + Clarabel` with exact `D = r[0]/2` positive-real half-spectrum and intersample margin $R(\omega_k) \ge \epsilon > 0$.
    * **Sparse Reweighted-$L_1$ & FWL MILP** (`SparseAndFWL.jl`) over `JuMP + HiGHS` (with clean `Clarabel` LP/SOCP fallback) plus adaptive-restart FISTA for fast MOO inner loops.
 2. **Phase Engineering & Spectral Factorization (`src/phase/`):**
@@ -50,7 +50,7 @@ julia --project=. bin/fir_compiler.jl --recipe examples/recipes/kz_sparse_fpga.t
 * `spec/` — Authoritative JSON Schemas (`dsp-coeff-manifest.schema.json`, `compiler-recipe.schema.json`).
 * `docs/` — Architecture Decision Records (`adr/0001..0003`), system architecture, literature review, and bibliography.
 * `src/` — Layered modular Julia compiler (`core/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `cli/`).
-* `examples/recipes/` — Declarative TOML recipes (`kz_sparse_fpga.toml`, `kz_hires_sparse_fpga.toml`).
+* `examples/recipes/` — Declarative TOML recipes (`kz_sparse_fpga.toml`, `kz_hires_sparse_fpga.toml`, `rephase_loudspeaker_lr24_lt.toml`, `openstrata_cic_comp_fir.toml` (`MULTIRATE_CIC_COMP`), `tesserasyn_farrow_asrc_140db.toml` (`FARROW_ASRC`)); `MULTIRATE_HALF_BAND` is also supported. Multirate and sparse workflows emit a manifest v0, `.mem`/`.coe` ROMs and the requested `codegen_targets`.
 * `bin/` — Unified CLI entrypoint (`bin/fir_compiler.jl`).
 * `scripts/` — Python cross-language manifest verifier (`verify_manifest_python.py`) and ABNT plot renderers.
 * `test/` — Comprehensive unit, oracle, BMOA, multirate, and cross-language contract tests.

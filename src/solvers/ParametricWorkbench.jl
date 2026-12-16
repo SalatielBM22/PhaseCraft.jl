@@ -2,6 +2,7 @@
 module ParametricWorkbench
 
 using LinearAlgebra
+using ..Spec: FrequencyResponse
 using ..SpectralFFTL: SpectralWorkspace, eval_freq_response!, irfft!, group_delay_samples!, next_pow2
 using ..FixedPoint: QFormatSpec, compute_preringing_db, compute_l1_acc_bits
 using ..PhaseEngine: SchurCohnCertification, PhaseEvidenceItem, certify_schur_cohn, compute_operator_c
@@ -13,11 +14,14 @@ using ..CrossoversAndPhase: CrossoverSpec, AllpassSection, LinkwitzTransformSpec
     eval_crossover_response, eval_allpass_response, eval_linkwitz_transform, crossover_phase_linearizer
 using ..ManifestV0Exporter: DEFAULT_MANIFEST_SCHEMA_PATH, ParhiFoldedEdge, SiliconResourceBudget,
     ParhiScheduleSpec, ManifestBankSpec, OracleProvenanceSpec, quantize_taps_to_int64, build_manifest_v0
+using ..OracleBMOA: run_bmoa_audit
+using ..PlantValidation: PlantObservation, ValidationLimits, PlantValidationReport, validate_plant_closed_loop
 
 export WorkbenchSpec,
     WorkbenchResult,
     compile_parametric_workbench,
-    workbench_to_manifest_v0
+    workbench_to_manifest_v0,
+    validate_workbench_against_measurement
 
 struct WorkbenchSpec
     name::String
@@ -174,6 +178,34 @@ function _compute_true_peak_4x_dbtp(taps::Vector{Float64})::Float64
     return 20.0 * log10(max(pk, 1e-12))
 end
 
+# Bins scored for band error: inside [band_low_hz, min(band_high_hz, 0.49 fs)] with |H_target| >= 5% of its peak
+function _active_band_mask(wb::WorkbenchSpec, freqs::Vector{Float64}, H_target::Vector{ComplexF64})::BitVector
+    f_hi = min(wb.band_high_hz, 0.49 * wb.fs_hz)
+    floor_t = max(0.05 * maximum(abs, H_target), 1e-3)
+    return BitVector([wb.band_low_hz <= freqs[k] <= f_hi && abs(H_target[k]) >= floor_t for k in eachindex(freqs)])
+end
+
+# (rms, erb-weighted rms, max) |dB(H) - dB(H_target)| over `mask`
+function _band_error_db(H::Vector{ComplexF64}, H_target::Vector{ComplexF64}, erb_w::Vector{Float64}, mask::BitVector)
+    sq = 0.0; erb_sq = 0.0; erb_sum = 0.0; mx = 0.0; n = 0
+    @inbounds for k in eachindex(H)
+        mask[k] || continue
+        e = abs(20.0 * log10(max(abs(H[k]), 1e-12)) - 20.0 * log10(max(abs(H_target[k]), 1e-12)))
+        sq += e * e; erb_sq += erb_w[k] * e * e; erb_sum += erb_w[k]; mx = max(mx, e); n += 1
+    end
+    return (rms=n > 0 ? sqrt(sq / n) : 0.0, erb=erb_sum > 0.0 ? sqrt(erb_sq / erb_sum) : 0.0, max=mx)
+end
+
+# Stopband attenuation generalized to shaped targets: peak-relative magnitude error floor max||H| - |H_target||
+# (the realization carries the causal delay) where the target is below 5% of its peak; equals classical
+# attenuation when the target is zero there; 0.0 if the target has no stopband
+function _stopband_atten_db(H::Vector{ComplexF64}, H_target::Vector{ComplexF64})::Float64
+    peak_t = maximum(abs, H_target)
+    stop = findall(h -> abs(h) < max(0.05 * peak_t, 1e-3), H_target)
+    isempty(stop) && return 0.0 # no stopband in the target: claim no attenuation
+    return -20.0 * log10(max(maximum(k -> abs(abs(H[k]) - abs(H_target[k])), stop), 1e-15) / peak_t)
+end
+
 """
     compile_parametric_workbench(wb::WorkbenchSpec) -> WorkbenchResult
 
@@ -226,8 +258,14 @@ function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
     N = wb.n_taps
     is_zero_phase = maximum(abs.(imag.(H_target))) < 1e-11
     taps = if wb.synthesis_method == :windowed
-        irfft!(ws.real_buf, ws, H_target)
-        M = (N - 1) >> 1
+        H_w = H_target
+        if iseven(N)
+            # Exact half-sample centering at (N-1)/2: an integer index shift would leave a 0.5-sample bias
+            H_w = [H_target[k] * cis(-2π * (k - 1) / wb.n_fft * 0.5 * (N - 1)) for k in 1:n_rfft]
+            H_w[end] = ComplexF64(real(H_w[end]), 0.0) # C2R Nyquist bin must be real
+        end
+        irfft!(ws.real_buf, ws, H_w)
+        M = iseven(N) ? 0 : (N - 1) >> 1
         win = build_window(
             wb.window_kind, N;
             beta=wb.window_beta, atten_db=wb.window_atten_db, alpha=wb.window_alpha, nw=wb.window_nw,
@@ -237,7 +275,7 @@ function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
             src = mod(i - 1 - M, wb.n_fft) + 1
             h[i] = ws.real_buf[src] * win[i]
         end
-        if is_zero_phase && isodd(N)
+        if is_zero_phase
             @inbounds for i in 1:(N ÷ 2)
                 avg = 0.5 * (h[i] + h[N - i + 1])
                 h[i] = avg
@@ -269,38 +307,15 @@ function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
     # 3. Realized response & acoustic metrology
     H_real = eval_freq_response!(Vector{ComplexF64}(undef, n_rfft), ws, taps)
     gd_samps = group_delay_samples!(Vector{Float64}(undef, n_rfft), ws, taps)
-    f_hi = min(wb.band_high_hz, 0.49 * wb.fs_hz)
-    erb_w = compute_erb_weights(freqs, wb.band_low_hz, f_hi)
-    peak_t = maximum(abs, H_target)
-    active_floor = max(0.05 * peak_t, 1e-3)
-
-    sq_err = 0.0
-    erb_sq = 0.0
-    erb_wsum = 0.0
-    max_err = 0.0
-    max_gd_ms = 0.0
-    n_active = 0
-    @inbounds for k in 1:n_rfft
-        f = freqs[k]
-        if wb.band_low_hz <= f <= f_hi && abs(H_target[k]) >= active_floor
-            e_db = abs(20.0 * log10(max(abs(H_real[k]), 1e-12)) - 20.0 * log10(max(abs(H_target[k]), 1e-12)))
-            sq_err += e_db * e_db
-            erb_sq += erb_w[k] * e_db * e_db
-            erb_wsum += erb_w[k]
-            e_db > max_err && (max_err = e_db)
-            gd_ms = abs(gd_samps[k]) * 1000.0 / wb.fs_hz
-            gd_ms > max_gd_ms && (max_gd_ms = gd_ms)
-            n_active += 1
-        end
-    end
-
-    rms_db = n_active > 0 ? sqrt(sq_err / n_active) : 0.0
-    erb_db = erb_wsum > 0.0 ? sqrt(erb_sq / erb_wsum) : 0.0
+    erb_w = compute_erb_weights(freqs, wb.band_low_hz, min(wb.band_high_hz, 0.49 * wb.fs_hz))
+    mask = _active_band_mask(wb, freqs, H_target)
+    band = _band_error_db(H_real, H_target, erb_w, mask)
+    max_gd_ms = maximum((abs(gd_samps[k]) * 1000.0 / wb.fs_hz for k in eachindex(gd_samps) if mask[k]); init=0.0)
     pre_db = compute_preringing_db(taps)
     tp_dbtp = _compute_true_peak_4x_dbtp(taps)
     sc = certify_schur_cohn(taps; bits=256)
 
-    return WorkbenchResult(wb, taps, freqs, H_target, H_real, rms_db, erb_db, max_err, max_gd_ms, pre_db, tp_dbtp, sc)
+    return WorkbenchResult(wb, taps, freqs, H_target, H_real, band.rms, band.erb, band.max, max_gd_ms, pre_db, tp_dbtp, sc)
 end
 
 """
@@ -308,6 +323,9 @@ end
 
 Quantize a compiled `WorkbenchResult` and emit a schema-verified `spec/dsp-coeff-manifest.schema.json`
 (v0.1.0) manifest ready for `ExportGate` (rePhase WAV/TXT/BIN) and `Codegen*` (Rust/SV/Amaranth).
+Every `verifiedMetrics` entry is measured on the quantized taps `taps_q`: band error and stopband
+attenuation on the workbench grid, `maxOracleErrorUlps` from a 256-bit `run_bmoa_audit`, and the
+Schur-Cohn reflection bound recertified (`null` if quantization breaks minimum phase).
 """
 function workbench_to_manifest_v0(
     res::WorkbenchResult;
@@ -322,6 +340,14 @@ function workbench_to_manifest_v0(
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
 )::Dict{String, Any}
     taps_int = quantize_taps_to_int64(res.taps_f64, coeff_format)
+    taps_q = Float64.(taps_int) ./ exp2(coeff_format.frac_bits) # exact: |taps_int| < 2^48
+    ws = SpectralWorkspace(res.spec.n_fft)
+    H_q = eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, taps_q)
+    erb_w = compute_erb_weights(res.freqs_hz, res.spec.band_low_hz, min(res.spec.band_high_hz, 0.49 * res.spec.fs_hz))
+    band_q = _band_error_db(H_q, res.H_target, erb_w, _active_band_mask(res.spec, res.freqs_hz, res.H_target))
+    # >= N + 128 samples so the stimulus reaches every tap (128 alone leaves a long filter's main lobe unexercised)
+    audit = run_bmoa_audit(taps_q; n_samples=max(128, length(taps_q) + 128), bits=256)
+    sc_q = res.schur_cohn.status == :strictly_minimum_phase ? certify_schur_cohn(taps_q; bits=256) : nothing
     l1_int = sum(abs(BigInt(t)) for t in taps_int; init=BigInt(0))
     min_l1 = compute_l1_acc_bits(input_format.total_bits, l1_int)
     acc_frac = input_format.frac_bits + coeff_format.frac_bits
@@ -331,12 +357,13 @@ function workbench_to_manifest_v0(
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
     topo = sym == "EVEN_SYMMETRIC" ? "FIR_SYMMETRIC_FOLDED" : "FIR_TRANSPOSED"
     synth_str = res.spec.synthesis_method == :iterative_wls_irls ? "IRLS_PCLS" : "HOUSEHOLDER_QR_WLS"
-    sc_ref = res.schur_cohn.status == :strictly_minimum_phase ? res.schur_cohn.max_reflection : nothing
+    sc_ref = (sc_q !== nothing && sc_q.status == :strictly_minimum_phase) ? sc_q.max_reflection_coeff : nothing
 
     prov = OracleProvenanceSpec(
-        "JULIA_BIGFLOAT", "ScientificFIRCompiler 0.2.0", 256,
-        synth_str, "ROUND_HALF_TO_EVEN", 16, Int(res.spec.seed),
-        res.max_band_err_db, 80.0, nothing, 0.5, sc_ref,
+        "JULIA_BIGFLOAT", "ScientificFIRCompiler 0.2.0", audit.oracle_bits,
+        synth_str, "ROUND_HALF_TO_EVEN", res.spec.n_fft ÷ length(taps_q), Int(res.spec.seed),
+        band_q.max, _stopband_atten_db(H_q, res.H_target), nothing,
+        max(audit.worst_direct_ulps, audit.worst_fma_ulps), sc_ref,
     )
     parhi = ParhiScheduleSpec(
         "UNFOLDED_PARALLEL", 1, 1, nothing, 2, sym == "EVEN_SYMMETRIC", false,
@@ -360,6 +387,35 @@ function workbench_to_manifest_v0(
         parhi_schedule=parhi,
         banks=[ManifestBankSpec("wb_main", sym, taps_int)],
         schema_path=schema_path,
+    )
+end
+
+"""
+    validate_workbench_against_measurement(res; limits=ValidationLimits(), compare_phase=false)
+        -> PlantValidationReport
+
+Closed-loop validation of `measurement * H_realized` against the workbench target `H_target`
+through `PlantValidation.validate_plant_closed_loop` (`weighted_erb_rms_mag_err_db` is the
+closed-loop ERB-RMS error). The measurement is shifted to 0 dB mean over the validation band, since
+its absolute SPL is not part of the correction target.
+"""
+function validate_workbench_against_measurement(
+    res::WorkbenchResult;
+    limits::ValidationLimits=ValidationLimits(),
+    compare_phase::Bool=false,
+)::PlantValidationReport
+    meas = res.spec.measurement
+    meas === nothing && throw(ArgumentError("WorkbenchSpec.measurement is required for closed-loop validation"))
+    r = meas.response
+    f_hi = min(res.spec.band_high_hz, 0.49 * res.spec.fs_hz)
+    in_band = [res.spec.band_low_hz <= f <= f_hi for f in r.freqs_hz]
+    any(in_band) || throw(ArgumentError("Measurement has no points inside [band_low_hz, band_high_hz]"))
+    offset_db = sum(r.mag_db[in_band]) / count(in_band)
+    obs = PlantObservation("measurement", FrequencyResponse(r.freqs_hz, r.mag_db .- offset_db, r.phase_rad))
+    desired = FrequencyResponse(res.freqs_hz, [20.0 * log10(max(abs(h), 1e-12)) for h in res.H_target])
+    return validate_plant_closed_loop(
+        res.taps_f64, [obs], desired, res.spec.fs_hz;
+        limits=limits, compare_phase=compare_phase, band_low_hz=res.spec.band_low_hz, band_high_hz=f_hi,
     )
 end
 

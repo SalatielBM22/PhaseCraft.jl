@@ -4,8 +4,10 @@
 
 * **License:** `Apache-2.0` (`REUSE.toml`).
 
-Automated CI workflows enforce `ScientificFIRCompiler`'s five engineering gates (`G1..G5`), file-size discipline, and cross-language contract parity with `OpenStrata` and `TesseraSyn`:
+[`workflows/ci.yml`](workflows/ci.yml) runs on every `push` and `pull_request`:
 
-1. **`reuse-and-structure-ci.yml`:** Verifies `REUSE.toml` / SPDX compliance (`MPL-2.0` + `Apache-2.0`, zero `GPL`/`AGPL`), enforces the `<= 500 LOC` ceiling across all `src/**/*.jl` files, and checks byte-for-byte alignment of `spec/dsp-coeff-manifest.schema.json`.
-2. **`julia-oracles-and-solvers-ci.yml`:** Executes `julia --project=. -e 'using Pkg; Pkg.test()'` covering `FilipRemez`, `ConvexAutocorr` (`JuMP + Clarabel`), `SparseAndFWL` (`JuMP + HiGHS`), `PhaseEngine` (Problems A/B/C + 256-bit Schur–Cohn + zero-FFT Simpson oracle), `HalfBandAndCIC`, `FarrowAndSplines`, `OracleBMOA` (5 BMOA families + `AllocCheck` `ignore_throw=false`), `PlantValidation`, `ExportGate`, and MOO/MCDM pipelines.
-3. **`manifest-v0-cross-language-ci.yml`:** Synthesizes live `OpenStrata` (CIC inverse-sinc compensation FIR) and `TesseraSyn` (Vesma–Saramäki Modified Farrow ASRC) manifests in Julia and validates JSON Schema 2020-12 compliance plus byte-identical `payloadSha256` and `tapsBinarySha256` hashes via `scripts/verify_manifest_python.py`.
+1. **`structure`:** enforces the `<= 500 LOC` ceiling across `src/**/*.jl`, requires an `SPDX-License-Identifier` header on every source, test, CLI, script and recipe file, parses `REUSE.toml`, and rejects any `GPL`/`AGPL`-licensed repository file.
+2. **`julia-python-rust`:**
+   * Julia 1.11 `Pkg.test(; julia_args=["--check-bounds=yes"])`, including the WO-09 adversarial suite (Bessel HP causality, Horbach–Keele directivity crossover, even/odd-`N` windowed centering, metrics measured on quantized taps, and bit-exact Icarus Verilog simulation of symmetry-folded SystemVerilog against the `Int128` oracle).
+   * Python 3.12 `jsonschema` validation of the official recipes (`openstrata_cic_comp_fir`, `tesserasyn_farrow_asrc_140db`, `rephase_loudspeaker_lr24_lt`), CLI execution of each, and `scripts/verify_manifest_python.py` on the emitted manifests (JSON Schema 2020-12 plus byte-identical `payloadSha256` / `tapsBinarySha256`).
+   * `rustc --edition=2024 -D warnings` on every generated Rust drop-in.

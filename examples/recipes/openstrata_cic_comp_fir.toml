@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+# OpenStrata Hogenauer CIC (N=5, R=16, M=1) + low-rate inverse-sinc compensation FIR (31 taps, Filip Remez).
+# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/openstrata_cic_comp_fir.toml --out ./out_cic
+
+schemaVersion = "0.2.0"
+name = "openstrata_cic_comp_fir"
+workflow = "MULTIRATE_CIC_COMP"
+projectScope = "OPENSTRATA"
+seed = 20260401
+n_taps = 31
+
+[constraints]
+fs_hz = 768000.0
+min_stopband_atten_db = 40.0
+
+[multirate]
+cic_stages = 5
+cic_rate_change = 16
+cic_diff_delay = 1
+cic_input_bits = 16
+passband_edge = 0.25
+stopband_edge = 0.45
+pb_weight = 4.0
+sb_weight = 1.0
+input_format = "Q1.15"
+coeff_format = "Q2.16"
+output_format = "Q1.23"
+fabric_clock_hz = 98304000
+silicon_families = ["LFE5U_25F", "XC7A50T", "GW5A_25"]
+
+[fpga_export]
+emit_manifest_v0 = true
+codegen_targets = ["RUST_FIR", "SV_PKG", "SV_FIR", "AMARANTH_FIR"]
+codegen_spdx_license = "MPL-2.0"

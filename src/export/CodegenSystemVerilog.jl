@@ -86,7 +86,9 @@ function export_sv_coeffs_pkg(
     return String(out_path)
 end
 
-function _emit_sv_rounding_block(io::IO, ir::CodegenManifestIR, n_banks::Int)
+const _SV_FOLDABLE = ("EVEN_SYMMETRIC", "HALF_BAND_SYMMETRIC", "ODD_ANTISYMMETRIC")
+
+function _emit_sv_rounding_block(io::IO, ir::CodegenManifestIR, prod_w::Int)
     k = ir.right_shift
     println(io, "    logic signed [ACC_W-1:0] rounded_val [0:N_BANKS-1];")
     if k == 1
@@ -114,8 +116,7 @@ function _emit_sv_rounding_block(io::IO, ir::CodegenManifestIR, n_banks::Int)
         println(io, "            sticky_bit[b]  = 1'b0;")
         println(io, "            round_up[b]    = 1'b0;")
     end
-            println(io, "            for (int t = 0; t < N_TAPS; t++) begin")
-            prod_w = ir.w_in + ir.w_coeff
+            println(io, "            for (int t = 0; t < N_MULT; t++) begin")
             if ir.w_acc > prod_w
                 println(io, "                acc_comb[b] = acc_comb[b] + {{(ACC_W-PROD_W){prod_reg[b][t][PROD_W-1]}}, prod_reg[b][t]};")
             elseif ir.w_acc == prod_w
@@ -150,7 +151,9 @@ end
 Emit a vendor-neutral IEEE 1800-2017 synthesizable FIR / Farrow subfilter-bank RTL module
 with strict synchronous reset (`always_ff @(posedge clk)`), registered DSP pipeline stages,
 exact convergent rounding, and explicit saturation (`SYMMETRIC_SATURATE` or `TWOS_COMPLEMENT_SATURATE`).
-Supports `interface=:valid_ready` and `interface=:axi4_stream`.
+Supports `interface=:valid_ready` and `interface=:axi4_stream`. When every active bank is
+`EVEN_SYMMETRIC`, `HALF_BAND_SYMMETRIC` or `ODD_ANTISYMMETRIC`, shared pre-adders
+`x[k] +/- x[N-1-k]` fold each bank onto `ceil(N/2)` multipliers (parity with `CodegenAmaranth`).
 """
 function export_sv_fir(
     manifest::AbstractDict,
@@ -173,7 +176,9 @@ function export_sv_fir(
         all(length(b.taps_int) == n_taps for b in ir.banks) ||
             throw(ArgumentError("Farrow banks must all have equal tap length"))
     end
-    prod_w = ir.w_in + ir.w_coeff
+    fold = all(ir.banks[b].symmetry in _SV_FOLDABLE for b in 1:n_banks)
+    n_mult = fold ? cld(n_taps, 2) : n_taps
+    prod_w = ir.w_in + ir.w_coeff + (fold ? 1 : 0) # pre-adder grows the multiplicand by one bit
 
     mkpath(dirname(abspath(out_path)))
     open(out_path, "w") do io
@@ -217,7 +222,8 @@ function export_sv_fir(
         end
         println(io, ");")
         println(io)
-        println(io, "    localparam int PROD_W = INPUT_W + COEFF_W;")
+        println(io, "    localparam int PROD_W = INPUT_W + COEFF_W", fold ? " + 1;" : ";")
+        println(io, "    localparam int N_MULT = ", n_mult, "; // multipliers per bank", fold ? " (symmetry-folded)" : "")
         println(io, "    localparam logic signed [ACC_W-1:0] OUT_MAX_POS = ", _sv_signed_lit(ir.w_acc, ir.out_max_pos), ";")
         println(io, "    localparam logic signed [ACC_W-1:0] OUT_MIN_NEG = ", _sv_signed_lit(ir.w_acc, ir.out_min_neg), ";")
         println(io, "    localparam logic signed [OUTPUT_W-1:0] SAT_MAX_OUT = ", _sv_signed_lit(ir.w_out, ir.out_max_pos), ";")
@@ -238,7 +244,7 @@ function export_sv_fir(
         println(io)
 
         println(io, "    logic signed [INPUT_W-1:0]  x_delay  [0:N_TAPS-1];")
-        println(io, "    logic signed [PROD_W-1:0]   prod_reg [0:N_BANKS-1][0:N_TAPS-1];")
+        println(io, "    logic signed [PROD_W-1:0]   prod_reg [0:N_BANKS-1][0:N_MULT-1];")
         println(io, "    logic signed [ACC_W-1:0]    acc_comb [0:N_BANKS-1];")
         println(io, "    logic signed [ACC_W-1:0]    acc_reg  [0:N_BANKS-1];")
         println(io, "    logic signed [OUTPUT_W-1:0] out_reg  [0:N_BANKS-1];")
@@ -274,9 +280,33 @@ function export_sv_fir(
         end
         println(io)
 
-        _emit_sv_rounding_block(io, ir, n_banks)
-
         in_sig = interface == :axi4_stream ? "s_axis_tdata" : "in_sample"
+        if fold
+            anti = join([ir.banks[b].symmetry == "ODD_ANTISYMMETRIC" ? "1'b1" : "1'b0" for b in 1:n_banks], ", ")
+            println(io, "    localparam bit BANK_ANTI [0:N_BANKS-1] = '{", anti, "};")
+            println(io, "    logic signed [INPUT_W-1:0]  taps_in  [0:N_TAPS-1];")
+            println(io, "    logic signed [INPUT_W:0]    pre_sum  [0:N_MULT-1];")
+            println(io, "    logic signed [INPUT_W:0]    pre_dif  [0:N_MULT-1];")
+            println(io, "    always_comb begin")
+            println(io, "        taps_in[0] = ", in_sig, ";")
+            println(io, "        for (int t = 1; t < N_TAPS; t++) begin")
+            println(io, "            taps_in[t] = x_delay[t-1];")
+            println(io, "        end")
+            println(io, "        for (int k = 0; k < N_MULT; k++) begin")
+            println(io, "            if (k == N_TAPS-1-k) begin")
+            println(io, "                pre_sum[k] = taps_in[k]; // odd-N center tap (antisymmetric coefficient is 0)")
+            println(io, "                pre_dif[k] = taps_in[k];")
+            println(io, "            end else begin")
+            println(io, "                pre_sum[k] = taps_in[k] + taps_in[N_TAPS-1-k];")
+            println(io, "                pre_dif[k] = taps_in[k] - taps_in[N_TAPS-1-k];")
+            println(io, "            end")
+            println(io, "        end")
+            println(io, "    end")
+            println(io)
+        end
+
+        _emit_sv_rounding_block(io, ir, prod_w)
+
         out_v_sig = interface == :axi4_stream ? "m_axis_tvalid" : "out_valid"
         println(io, "    // Strict synchronous reset aligned with syncResetRequired: true")
         println(io, "    always_ff @(posedge clk) begin")
@@ -293,7 +323,7 @@ function export_sv_fir(
         println(io, "            for (int b = 0; b < N_BANKS; b++) begin")
         println(io, "                acc_reg[b] <= '0;")
         println(io, "                out_reg[b] <= '0;")
-        println(io, "                for (int t = 0; t < N_TAPS; t++) begin")
+        println(io, "                for (int t = 0; t < N_MULT; t++) begin")
         println(io, "                    prod_reg[b][t] <= '0;")
         println(io, "                end")
         println(io, "            end")
@@ -307,10 +337,16 @@ function export_sv_fir(
         println(io, "                    x_delay[t] <= x_delay[t-1];")
         println(io, "                end")
         println(io, "                for (int b = 0; b < N_BANKS; b++) begin")
-        println(io, "                    prod_reg[b][0] <= ", in_sig, " * COEFFS[b][0];")
-        println(io, "                    for (int t = 1; t < N_TAPS; t++) begin")
-        println(io, "                        prod_reg[b][t] <= x_delay[t-1] * COEFFS[b][t];")
-        println(io, "                    end")
+        if fold
+            println(io, "                    for (int k = 0; k < N_MULT; k++) begin")
+            println(io, "                        prod_reg[b][k] <= (BANK_ANTI[b] ? pre_dif[k] : pre_sum[k]) * COEFFS[b][k];")
+            println(io, "                    end")
+        else
+            println(io, "                    prod_reg[b][0] <= ", in_sig, " * COEFFS[b][0];")
+            println(io, "                    for (int t = 1; t < N_TAPS; t++) begin")
+            println(io, "                        prod_reg[b][t] <= x_delay[t-1] * COEFFS[b][t];")
+            println(io, "                    end")
+        end
         println(io, "                end")
         println(io, "            end")
         println(io, "            // Stage 1: Registered adder tree")

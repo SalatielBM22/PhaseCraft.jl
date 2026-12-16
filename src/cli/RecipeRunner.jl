@@ -31,7 +31,10 @@ using ..ExportGate: export_codegen_bundle, export_rephase_bundle
 export load_recipe_dict,
     parse_recipe_codegen_config,
     build_spec_from_recipe,
+    emit_manifest_v0_bundle,
     run_recipe
+
+include("MultirateRecipeHandlers.jl")
 
 """
     load_recipe_dict(path::AbstractString) -> Dict{String, Any}
@@ -211,6 +214,9 @@ function _run_sparse_fpga_recipe(
     open(json_path, "w") do io
         JSON3.pretty(io, summary)
     end
+    tgts, spdx = parse_recipe_codegen_config(recipe)
+    mf = (Bool(get(fpga_cfg, "emit_manifest_v0", false)) || !isempty(tgts)) ?
+        _emit_sparse_manifest(recipe, sp, w, fs, out_dir, tgts, spdx) : nothing
 
     return (
         workflow="SPARSE_FPGA_MOO",
@@ -224,14 +230,11 @@ function _run_sparse_fpga_recipe(
         coeff_csv=coeff_csv,
         json_path=json_path,
         summary=summary,
+        manifest_path=mf === nothing ? nothing : mf.manifest_path,
+        codegen=mf === nothing ? nothing : mf.codegen,
     )
 end
 
-"""
-    run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
-
-Execute a declarative TOML/JSON recipe file (`EQ_MOO` or `SPARSE_FPGA_MOO`).
-"""
 function _run_parametric_rephase_recipe(
     recipe::AbstractDict,
     base_dir::AbstractString,
@@ -269,6 +272,7 @@ function _run_parametric_rephase_recipe(
             Int(x["order"]), x["fc_hz"];
             fc_high_hz=get(x, "fc_high_hz", nothing),
             phase_mode=Symbol(lowercase(String(get(x, "phase_mode", "linear")))),
+            hk_ratio=get(x, "hk_ratio", 1.5), hk_atten_db=get(x, "hk_atten_db", -6.0),
         ) for x in get(recipe, "crossovers", Any[])
     ]
     aps = AllpassSection[
@@ -305,6 +309,12 @@ function _run_parametric_rephase_recipe(
     return (workflow="PARAMETRIC_REPHASE", result=res, manifest=manifest, manifest_path=mpath, rephase=rephase_rec, codegen=cg_rec)
 end
 
+"""
+    run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
+
+Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`): `EQ_MOO`, `SPARSE_FPGA_MOO`,
+`PARAMETRIC_REPHASE`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND` or `FARROW_ASRC`.
+"""
 function run_recipe(
     recipe_path::AbstractString,
     out_dir::AbstractString;
@@ -315,6 +325,9 @@ function run_recipe(
     base_dir = dirname(abspath(recipe_path))
     if workflow == "PARAMETRIC_REPHASE"
         return _run_parametric_rephase_recipe(recipe, base_dir, out_dir)
+    elseif haskey(_MULTIRATE_HANDLERS, workflow)
+        tgts, spdx = parse_recipe_codegen_config(recipe)
+        return _MULTIRATE_HANDLERS[workflow](recipe, out_dir, tgts, spdx)
     end
     spec = build_spec_from_recipe(recipe, base_dir)
     if workflow == "SPARSE_FPGA_MOO"

@@ -23,7 +23,7 @@ All dependencies of `ScientificFIRCompiler` are permissively licensed (`MIT`, `A
 | `DSP.jl` | `MIT` | Reference digital signal processing primitives, windows, and cross-check utilities |
 | `JuMP.jl` | `MPL-2.0` | Algebraic conic/LP/MILP modeling layer for `ConvexAutocorr`, `SparseAndFWL`, and `FarrowAndSplines` |
 | `Clarabel.jl` | `Apache-2.0` | Interior-point LP/SOCP/SDP solver (supports both `Float64` and `BigFloat` arithmetic) |
-| `HiGHS.jl` | `MIT` | High-performance LP and MILP solver for Baran (2010) sparse LP and Kodek/Karpinski FWL MILP |
+| `HiGHS.jl` | `MIT` | High-performance LP and MILP solver for Baran (2010) sparse LP and Kodek (1980, 2024) FWL MILP |
 | `AllocCheck.jl` | `MIT` | Static LLVM IR zero-allocation proof (`@check_allocs ignore_throw=false`) on hot kernels |
 | `Metaheuristics.jl` | `MIT` | Constrained MOO (`NSGA2`, `SMS_EMOA`, `NSGA3`, `CCMO`, `ECA`, `SHADE`) + Hypervolume / IGD+ |
 | `Sobol.jl` | `MIT` | Low-discrepancy Sobol QMC initialization |

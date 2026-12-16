@@ -14,7 +14,7 @@ This review grounds every solver, phase transformation, multirate architecture, 
    Forming normal equations $A^T A x = A^T b$ squares the condition number $\kappa(A)^2$. Solving weighted least squares and $L_p$-homotopy IRLS directly through Householder QR preserves full `binary64` conditioning across steep transition bands and perceptual ERB frequency grids.
 3. **Convex Autocorrelation Synthesis via Fejér–Riesz & KYP-SDP (Wu, Boyd & Vandenberghe, 1996, 1998):**
    Magnitude-squared FIR specifications ($L(\omega)^2 \le |H(\omega)|^2 \le U(\omega)^2$) are nonconvex in $h[n]$ but globally convex in autocorrelation lags $r[t] = \sum_i h[i]h[i+t]$ under the Fejér–Riesz non-negativity condition $R(\omega) \ge 0$. Discretized LP/SOCP requires an explicit intersample margin $R(\omega_k) \ge \epsilon > 0$; exact semi-infinite certification uses the Kalman–Yakubovich–Popov (KYP) LMI with positive-real half-spectrum $F(z) = \frac{r[0]}{2} + \sum_{t=1}^{n-1} r[t] z^{-t}$ (`D = r[0]/2`).
-4. **Sparse FIR & Exact Finite Word-Length (FWL) Synthesis (Kodek, 1980; Baran, Wei & Oppenheim, 2010; Karpinski et al., 2024):**
+4. **Sparse FIR & Exact Finite Word-Length (FWL) Synthesis (Kodek, 1980, 2024; Baran, Wei & Oppenheim, 2010):**
    Reweighted-$L_1$ convex relaxation ($w_n^{(k+1)} = 1/(|h_n^{(k)}| + \epsilon)$) yields `20%–50%` zero taps for FPGA clock/power gating. Direct rounding of continuous taps can degrade stopband attenuation by `6–20 dB`; exact FWL MILP solves directly over integer coefficient lattices $c_n \in [-2^{B-1}, 2^{B-1}-1]$, with continuous conic LP/SOCP fallback when MILP exceeds time budgets.
 
 ---

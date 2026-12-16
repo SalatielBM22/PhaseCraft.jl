@@ -189,12 +189,14 @@
         "additionalProperties": false,
         "required": ["family", "pass_type", "order", "fc_hz"],
         "properties": {
-          "family": { "type": "string", "enum": ["butterworth", "linkwitz_riley", "bessel", "brickwall", "horbach_keele"] },
+          "family": { "type": "string", "enum": ["butterworth", "linkwitz_riley", "bessel", "brickwall", "hermite_c2", "horbach_keele"] },
           "pass_type": { "type": "string", "enum": ["low_pass", "high_pass", "band_pass"] },
           "order": { "type": "integer", "minimum": 1 },
           "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
           "fc_high_hz": { "type": ["number", "null"], "exclusiveMinimum": 0.0 },
-          "phase_mode": { "type": "string", "enum": ["linear", "minimum"] }
+          "phase_mode": { "type": "string", "enum": ["linear", "minimum"] },
+          "hk_ratio": { "type": "number", "exclusiveMinimum": 1.0, "description": "hermite_c2: transition half-width ratio; horbach_keele: driver-pair spacing ratio R = x_i / x_{i+1}." },
+          "hk_atten_db": { "type": "number", "exclusiveMaximum": 0.0, "description": "horbach_keele: prescribed off-axis attenuation a (dB) at the design angle (Horbach & Keele 2007)." }
         }
       }
     },
@@ -227,6 +229,30 @@
           "max_boost_db": { "type": "number", "minimum": 0.0 },
           "clamp_boost": { "type": "boolean" }
         }
+      }
+    },
+    "multirate": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "MULTIRATE_CIC_COMP / MULTIRATE_HALF_BAND / FARROW_ASRC parameters. Input rate = constraints.fs_hz; filter length = n_taps.",
+      "properties": {
+        "output_sample_rate_hz": { "type": "integer", "exclusiveMinimum": 0, "description": "Defaults: fs/R (CIC), fs/2 (half-band). Required for FARROW_ASRC (f_out < f_in selects the transposed structure)." },
+        "passband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "Passband edge in units of pi rad/sample at the filter rate (Farrow: alpha)." },
+        "stopband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "CIC compensation stopband edge in units of pi rad/sample at the low rate." },
+        "cic_stages": { "type": "integer", "minimum": 1 },
+        "cic_rate_change": { "type": "integer", "minimum": 2 },
+        "cic_diff_delay": { "type": "integer", "enum": [1, 2] },
+        "cic_input_bits": { "type": "integer", "minimum": 2 },
+        "pb_weight": { "type": "number", "exclusiveMinimum": 0.0 },
+        "sb_weight": { "type": "number", "exclusiveMinimum": 0.0 },
+        "farrow_degree": { "type": "integer", "minimum": 1 },
+        "farrow_n_images": { "type": "integer", "minimum": 1 },
+        "max_imaging_db": { "type": "number", "maximum": 0.0, "description": "Fail-closed bound on worst-case imaging measured on the quantized Farrow banks." },
+        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "fabric_clock_hz": { "type": "integer", "exclusiveMinimum": 0 },
+        "silicon_families": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"] } }
       }
     }
   }

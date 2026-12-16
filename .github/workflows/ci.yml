@@ -1,0 +1,86 @@
+# SPDX-License-Identifier: Apache-2.0
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  structure:
+    name: LOC budget & SPDX / REUSE audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: LOC budget (src/**/*.jl <= 500)
+        run: |
+          fail=0
+          while IFS= read -r f; do
+            n=$(wc -l < "$f")
+            if [ "$n" -gt 500 ]; then echo "::error file=$f::$n LOC > 500"; fail=1; fi
+          done < <(git ls-files 'src/*.jl' 'src/**/*.jl')
+          exit $fail
+      - name: SPDX headers, REUSE.toml and zero (A)GPL-licensed files
+        run: |
+          python3 -c "import tomllib; d = tomllib.load(open('REUSE.toml', 'rb')); assert d['version'] == 1 and d['annotations']"
+          missing=$(git ls-files 'src/*.jl' 'src/**/*.jl' 'test/*.jl' 'bin/*' 'scripts/*' 'examples/**/*.toml' | xargs grep -L "SPDX-License-Identifier" || true)
+          if [ -n "$missing" ]; then echo "::error::Missing SPDX-License-Identifier: $missing"; exit 1; fi
+          if git ls-files | xargs grep -l -E "SPDX-License-Identifier: *A?GPL"; then echo "::error::(A)GPL-licensed file in repository"; exit 1; fi
+
+  julia-python-rust:
+    name: Julia 1.11 Pkg.test, recipe manifests (Python) & rustc 2024
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.11'
+      - uses: julia-actions/cache@v3
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Python deps & Icarus Verilog (bit-exact RTL simulation in WO-09 tests)
+        run: |
+          python -m pip install --upgrade pip jsonschema
+          sudo apt-get update && sudo apt-get install -y iverilog
+      - name: Pkg.test (--check-bounds=yes)
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test(; julia_args=["--check-bounds=yes"])'
+      - name: Validate official recipes against compiler-recipe.schema.json
+        run: |
+          python - <<'EOF'
+          import json, sys, tomllib
+          from jsonschema import Draft202012Validator
+          v = Draft202012Validator(json.load(open("spec/compiler-recipe.schema.json")))
+          bad = 0
+          for r in ("openstrata_cic_comp_fir", "tesserasyn_farrow_asrc_140db", "rephase_loudspeaker_lr24_lt"):
+              errs = list(v.iter_errors(tomllib.load(open(f"examples/recipes/{r}.toml", "rb"))))
+              for e in errs:
+                  print(f"::error file=examples/recipes/{r}.toml::{e.message}")
+              bad += len(errs)
+          sys.exit(1 if bad else 0)
+          EOF
+      - name: Run official recipes through the CLI
+        run: |
+          for r in openstrata_cic_comp_fir tesserasyn_farrow_asrc_140db rephase_loudspeaker_lr24_lt; do
+            julia --project=. --check-bounds=yes bin/fir_compiler.jl --recipe "examples/recipes/$r.toml" --out "out_ci/$r"
+          done
+      - name: Verify manifests (JSON Schema 2020-12 + payload/taps SHA-256 parity)
+        run: |
+          set -e
+          for r in openstrata_cic_comp_fir tesserasyn_farrow_asrc_140db rephase_loudspeaker_lr24_lt; do
+            python scripts/verify_manifest_python.py "out_ci/$r/$r.manifest.json" spec/dsp-coeff-manifest.schema.json
+          done
+      - name: rustc --edition=2024 -D warnings on generated Rust
+        run: |
+          set -e
+          for rs in out_ci/*/*.rs; do
+            rustc --edition=2024 --crate-type=lib -D warnings -o "out_ci/$(basename "$rs" .rs).rlib" "$rs"
+          done

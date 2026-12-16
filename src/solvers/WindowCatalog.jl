@@ -23,7 +23,7 @@ end
 
 # Exact 256-bit verified cosine-sum coefficients:
 #   w[n] = sum_{k=0}^{K-1} (-1)^k * a_k * cos(2*pi*k*n / (N - 1)),  sum(a_k) == 1.0
-# Harris (1978), Nuttall (1981), ISO 18431-2 / Heinzel (2002), Albrecht (2001, IEEE TSP 49(11))
+# Harris (1978), Nuttall (1981), ISO 18431-2 / Heinzel (2002), Albrecht (2001, Proc. IEEE ICASSP, Vol. 5, pp. 3081-3084, DOI 10.1109/ICASSP.2001.940309)
 const _BLACKMAN_HARRIS_4 = Float64[0.35875, 0.48829, 0.14128, 0.01168]
 const _NUTTALL_4 = Float64[0.355768, 0.487396, 0.144232, 0.012604]
 const _FLAT_TOP_5 = Float64[0.21557895, 0.41663158, 0.277263158, 0.083578947, 0.006947368]
