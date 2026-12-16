@@ -13,20 +13,20 @@
                 └──────────────────────────┬───────────────────────────────┘
                                            ▼
 ┌──────────────────────────────────────────────────────────────────────────────┐
-│ Layer 0: Core Contracts & Spectral Primitives (src/core/)                    │
-│  Spec.jl · Contracts.jl · SpectralFFTL.jl (FFTL threads=1, BigFloat/Simpson) │
+│ Layer 0: Core Contracts, Spectral Primitives & Acoustic IO (src/core/, io/)  │
+│  Spec.jl · Contracts.jl · SpectralFFTL.jl · AcousticImporters.jl (REW/OSM)   │
 └──────────────────────────┬───────────────────────────┬───────────────────────┘
                            ▼                           ▼
 ┌─────────────────────────────────────────┐ ┌──────────────────────────────────┐
 │ Layer 1: Synthesis, Phase & Multirate   │ │ Layer 2: Quantize & Optimize     │
 │  src/solvers/                           │ │  src/quantize/FixedPoint.jl      │
-│   · FilipRemez.jl (barycentric + BF256) │ │   (Q1.15/Q1.17/Q1.23/Q1.31/f32)  │
-│   · LinearWLS.jl (Householder QR/IRLS)  │ │  src/optimize/                   │
-│   · ConvexAutocorr.jl (JuMP+Clarabel)   │ │   · HotMetrics.jl (0 alloc IR)   │
-│   · SparseAndFWL.jl (JuMP+HiGHS/FISTA)  │ │   · MCDM.jl (Knee/TOPSIS/VIKOR)  │
-│  src/phase/                             │ │   · MOORunner.jl / SparseFPGAMOO │
-│   · SchurCohn.jl (256-bit root-free)    │ └──────────────────┬───────────────┘
-│   · SpectralFactorization.jl (A/B/C)    │                    │
+│   · WindowCatalog.jl (Albrecht 2..11)   │ │   (Q1.15/Q1.17/Q1.23/Q1.31/f32)  │
+│   · ParametricEQ.jl · CrossoversAndPhase│ │  src/optimize/                   │
+│   · ParametricWorkbench.jl (rePhase)    │ │   · HotMetrics.jl (0 alloc IR)   │
+│   · FilipRemez.jl (barycentric + BF256) │ │   · MCDM.jl (Knee/TOPSIS/VIKOR)  │
+│   · LinearWLS.jl (Householder QR/IRLS)  │ │   · MOORunner.jl / SparseFPGAMOO │
+│   · ConvexAutocorr.jl (JuMP+Clarabel)   │ └──────────────────┬───────────────┘
+│   · SparseAndFWL.jl (JuMP+HiGHS/FISTA)  │                    │
 │   · OperatorC.jl · ArbitraryPhase.jl    │                    │
 │  src/multirate/                         │                    │
 │   · HalfBandAndCIC.jl (V-N + Hogenauer) │                    │

@@ -5,6 +5,7 @@
 ## FIR Synthesis, Minimax, WLS/IRLS & Convex Optimization
 
 * Adams, J. W. (1991). FIR digital filters with least-squares stopbands subject to peak-gain constraints. *IEEE Trans. Circuits Syst.*, 38(4), 376–388.
+* Albrecht, H. H. (2001). A family of cosine-sum windows for high-resolution measurements. *IEEE Trans. Signal Process.*, 49(11), 2682–2689. DOI `10.1109/78.960415`.
 * Baran, T., Wei, D., & Oppenheim, A. V. (2010). Linear programming algorithms for sparse filter design. *IEEE Trans. Signal Process.*, 58(3), 1605–1617.
 * Burrus, C. S., Barreto, J. A., & Selesnick, I. W. (1994). Iterative reweighted least-squares design of FIR filters. *IEEE Trans. Signal Process.*, 42(11), 2926–2936. DOI `10.1109/78.330353`.
 * Candès, E. J., Wakin, M. B., & Boyd, S. P. (2008). Enhancing sparsity by reweighted $\ell_1$ minimization. *J. Fourier Anal. Appl.*, 14, 877–905.
@@ -22,8 +23,13 @@
 * Chen, X., & Parks, T. W. (1986). Design of optimal minimum phase FIR filters by direct factorization. *Signal Processing*, 10(4), 369–383.
 * Craven, P. G. (2004). Antialias filters and system transient response at high sample rates. *J. Audio Eng. Soc.*, 52(3), 216–242.
 * Damera-Venkata, N., Evans, B. L., & McCaslin, S. R. (2000). Design of optimal minimum-phase digital FIR filters using discrete Hilbert transforms. *IEEE Trans. Signal Process.*, 48(5), 1491–1495. DOI `10.1109/78.840000`.
+* Harris, F. J. (1978). On the use of windows for harmonic analysis with the discrete Fourier transform. *Proc. IEEE*, 66(1), 51–83.
 * Hatziantoniou, P. D., & Mourjopoulos, J. N. (2000). Generalized fractional-octave smoothing of audio and acoustic responses. *J. Audio Eng. Soc.*, 48(4), 259–280.
+* Heinzel, G., Rüdiger, A., & Schilling, R. (2002). Spectrum and spectral density estimation by the Discrete Fourier transform (DFT), including a comprehensive list of window functions. *Max-Planck-Institut für Gravitationsphysik (AEI)* Technical Report.
 * Herrmann, O., & Schüssler, H. W. (1970). Design of nonrecursive digital filters with minimum phase. *Electron. Lett.*, 6(11), 329–330. DOI `10.1049/el:19700232`.
+* Horbach, U., & Keele, D. B. (2007). Application of linear-phase digital crossover filters to pairwise-symmetric multi-way loudspeaker arrays — Part 1: Theory. *123rd AES Convention*, Preprint 7216.
+* Linkwitz, S. H. (1976). Active crossover networks for noncoincident drivers. *J. Audio Eng. Soc.*, 24(1), 2–8.
+* Nuttall, A. H. (1981). Some windows with very good sidelobe behavior. *IEEE Trans. Acoust., Speech, Signal Process.*, 29(1), 84–91.
 * Karjalainen, M., & Paatero, T. (2001). Frequency-dependent signal windowing. *IEEE WASPAA*.
 * Kirkeby, O., Nelson, P. A., Hamada, H., & Orduna-Bustamante, F. (1998). Fast deconvolution of multichannel systems using regularization. *IEEE Trans. Speech Audio Process.*, 6(2), 189–194.
 * Kolmogorov, A. N. (1939, 1941). Stationary sequences in Hilbert space. *Bull. Moscow Univ.*, 2(6), 1–40.

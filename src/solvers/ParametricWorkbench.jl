@@ -1,0 +1,366 @@
+# SPDX-License-Identifier: MPL-2.0
+module ParametricWorkbench
+
+using LinearAlgebra
+using ..SpectralFFTL: SpectralWorkspace, eval_freq_response!, irfft!, group_delay_samples!, next_pow2
+using ..FixedPoint: QFormatSpec, compute_preringing_db, compute_l1_acc_bits
+using ..PhaseEngine: SchurCohnCertification, PhaseEvidenceItem, certify_schur_cohn, compute_operator_c
+using ..WindowCatalog: build_window
+using ..Synthesis: synthesize_linear_wls_qr, synthesize_minphase_kolmogorov, synthesize_minphase_dhct, compute_erb_weights
+using ..AcousticImporters: MeasurementRecord, REWFilterBank, coherence_to_operator_c_support
+using ..ParametricEQ: EQGainAlgorithm, EQ_CONSTANT_Q, ParametricEQBand, from_rew_filter_bank, eval_eq_bank_response
+using ..CrossoversAndPhase: CrossoverSpec, AllpassSection, LinkwitzTransformSpec,
+    eval_crossover_response, eval_allpass_response, eval_linkwitz_transform, crossover_phase_linearizer
+using ..ManifestV0Exporter: DEFAULT_MANIFEST_SCHEMA_PATH, ParhiFoldedEdge, SiliconResourceBudget,
+    ParhiScheduleSpec, ManifestBankSpec, OracleProvenanceSpec, quantize_taps_to_int64, build_manifest_v0
+
+export WorkbenchSpec,
+    WorkbenchResult,
+    compile_parametric_workbench,
+    workbench_to_manifest_v0
+
+struct WorkbenchSpec
+    name::String
+    fs_hz::Float64
+    n_taps::Int
+    n_fft::Int
+    synthesis_method::Symbol
+    window_kind::Symbol
+    window_beta::Float64
+    window_atten_db::Float64
+    window_alpha::Float64
+    window_nw::Float64
+    irls_iters::Int
+    irls_lp::Float64
+    preamp_db::Float64
+    measurement::Union{Nothing, MeasurementRecord}
+    rew_filters::Union{Nothing, REWFilterBank}
+    rew_eq_algorithm::EQGainAlgorithm
+    rew_eq_phase_mode::Symbol
+    eq_bands::Vector{ParametricEQBand}
+    crossovers::Vector{CrossoverSpec}
+    linkwitz_transforms::Vector{LinkwitzTransformSpec}
+    allpass_sections::Vector{AllpassSection}
+    phase_linearizers::Vector{CrossoverSpec}
+    min_coherence::Float64
+    coherence_transition::Float64
+    band_low_hz::Float64
+    band_high_hz::Float64
+    seed::UInt64
+
+    function WorkbenchSpec(
+        name::AbstractString;
+        fs_hz::Real=48_000.0,
+        n_taps::Int=1025,
+        n_fft::Int=0,
+        synthesis_method::Symbol=:windowed,
+        window_kind::Symbol=:albrecht_6,
+        window_beta::Real=6.5,
+        window_atten_db::Real=70.0,
+        window_alpha::Real=0.5,
+        window_nw::Real=3.0,
+        irls_iters::Int=4,
+        irls_lp::Real=4.0,
+        preamp_db::Real=0.0,
+        measurement::Union{Nothing, MeasurementRecord}=nothing,
+        rew_filters::Union{Nothing, REWFilterBank}=nothing,
+        rew_eq_algorithm::EQGainAlgorithm=EQ_CONSTANT_Q,
+        rew_eq_phase_mode::Symbol=:minimum,
+        eq_bands::AbstractVector{ParametricEQBand}=ParametricEQBand[],
+        crossovers::AbstractVector{CrossoverSpec}=CrossoverSpec[],
+        linkwitz_transforms::AbstractVector{LinkwitzTransformSpec}=LinkwitzTransformSpec[],
+        allpass_sections::AbstractVector{AllpassSection}=AllpassSection[],
+        phase_linearizers::AbstractVector{CrossoverSpec}=CrossoverSpec[],
+        min_coherence::Real=0.80,
+        coherence_transition::Real=0.10,
+        band_low_hz::Real=20.0,
+        band_high_hz::Real=20_000.0,
+        seed::UInt64=UInt64(20260401),
+    )
+        fs = Float64(fs_hz)
+        fs > 0.0 || throw(ArgumentError("fs_hz must be > 0"))
+        n_taps >= 7 || throw(ArgumentError("n_taps must be >= 7"))
+        synthesis_method in (:windowed, :iterative_wls_irls, :minphase_kolmogorov, :minphase_dhct) ||
+            throw(ArgumentError("Unsupported synthesis_method :$synthesis_method"))
+        m_fft = n_fft > 0 ? next_pow2(max(n_fft, 4 * n_taps)) : next_pow2(max(8 * n_taps, 4096))
+        return new(
+            String(name), fs, n_taps, m_fft, synthesis_method, window_kind,
+            Float64(window_beta), Float64(window_atten_db), Float64(window_alpha), Float64(window_nw),
+            irls_iters, Float64(irls_lp), Float64(preamp_db),
+            measurement, rew_filters, rew_eq_algorithm, rew_eq_phase_mode,
+            Vector{ParametricEQBand}(eq_bands),
+            Vector{CrossoverSpec}(crossovers),
+            Vector{LinkwitzTransformSpec}(linkwitz_transforms),
+            Vector{AllpassSection}(allpass_sections),
+            Vector{CrossoverSpec}(phase_linearizers),
+            Float64(min_coherence), Float64(coherence_transition),
+            Float64(band_low_hz), Float64(band_high_hz), seed,
+        )
+    end
+end
+
+struct WorkbenchResult
+    spec::WorkbenchSpec
+    taps_f64::Vector{Float64}
+    freqs_hz::Vector{Float64}
+    H_target::Vector{ComplexF64}
+    H_realized::Vector{ComplexF64}
+    rms_band_err_db::Float64
+    erb_rms_err_db::Float64
+    max_band_err_db::Float64
+    max_group_delay_ms::Float64
+    preringing_db::Float64
+    true_peak_4x_dbtp::Float64
+    schur_cohn::SchurCohnCertification
+end
+
+function _synthesize_complex_wls_irls_qr(
+    freqs_hz::Vector{Float64},
+    H_des::Vector{ComplexF64},
+    weights::Vector{Float64},
+    fs_hz::Float64,
+    N::Int;
+    irls_iters::Int=4,
+    lp::Float64=4.0,
+)::Vector{Float64}
+    K = length(freqs_hz)
+    delay = 0.5 * (N - 1)
+    A = Matrix{Float64}(undef, 2K, N)
+    b = Vector{Float64}(undef, 2K)
+    @inbounds for k in 1:K
+        w = 2π * freqs_hz[k] / fs_hz
+        H_c = H_des[k] * cis(-w * delay)
+        b[k] = real(H_c)
+        b[K + k] = imag(H_c)
+        for n in 0:(N - 1)
+            s, c = sincos(w * n)
+            A[k, n + 1] = c
+            A[K + k, n + 1] = -s
+        end
+    end
+
+    w_cur = Float64[max(wi, 1e-12) for wi in weights]
+    h = zeros(Float64, N)
+    n_passes = max(1, 1 + irls_iters)
+    sw2 = Vector{Float64}(undef, 2K)
+    for iter in 1:n_passes
+        @inbounds for k in 1:K
+            s = sqrt(w_cur[k])
+            sw2[k] = s
+            sw2[K + k] = s
+        end
+        h = qr(A .* sw2) \ (b .* sw2)
+        if iter < n_passes
+            res = A * h .- b
+            @inbounds for k in 1:K
+                r = hypot(res[k], res[K + k])
+                w_cur[k] = weights[k] * (r + 1e-6)^(lp - 2.0)
+            end
+        end
+    end
+    return h
+end
+
+function _compute_true_peak_4x_dbtp(taps::Vector{Float64})::Float64
+    n_fft = next_pow2(max(length(taps), 128))
+    ws1 = SpectralWorkspace(n_fft)
+    ws4 = SpectralWorkspace(4 * n_fft)
+    H1 = eval_freq_response!(Vector{ComplexF64}(undef, ws1.n_rfft), ws1, taps)
+    H4 = zeros(ComplexF64, ws4.n_rfft)
+    H4[1:(ws1.n_rfft)] .= H1 .* 4.0
+    y4 = Vector{Float64}(undef, ws4.n_fft)
+    irfft!(y4, ws4, H4)
+    pk = maximum(abs, y4)
+    return 20.0 * log10(max(pk, 1e-12))
+end
+
+"""
+    compile_parametric_workbench(wb::WorkbenchSpec) -> WorkbenchResult
+
+End-to-end deterministic parametric/rePhase acoustic workbench: assembles REW/OSM/FRD measurements,
+REW AutoEQ banks, parametric EQ/shelving, crossovers, Linkwitz transforms, allpass sections, and
+coherence-gated `OperatorC` crossover phase linearizers into an `N`-tap FIR with full metrology.
+"""
+function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
+    ws = SpectralWorkspace(wb.n_fft)
+    n_rfft = ws.n_rfft
+    freqs = Float64[(k - 1) * wb.fs_hz / wb.n_fft for k in 1:n_rfft]
+
+    # 1. Assemble complex target response H_target(w)
+    H_target = fill(ComplexF64(10.0^(wb.preamp_db / 20.0), 0.0), n_rfft)
+    if wb.rew_filters !== nothing
+        rew_bands = from_rew_filter_bank(wb.rew_filters; algorithm=wb.rew_eq_algorithm, phase_mode=wb.rew_eq_phase_mode)
+        H_rew = eval_eq_bank_response(rew_bands, freqs, ws; preamp_db=wb.rew_filters.preamp_db)
+        H_target .*= H_rew
+    end
+    if !isempty(wb.eq_bands)
+        H_target .*= eval_eq_bank_response(wb.eq_bands, freqs, ws)
+    end
+    for xo in wb.crossovers
+        H_target .*= eval_crossover_response(xo, freqs)
+    end
+    for lt in wb.linkwitz_transforms
+        H_target .*= eval_linkwitz_transform(lt, freqs)
+    end
+    for ap in wb.allpass_sections
+        H_target .*= eval_allpass_response(ap, freqs)
+    end
+    if !isempty(wb.phase_linearizers)
+        supp, val = if wb.measurement !== nothing
+            coherence_to_operator_c_support(
+                wb.measurement, freqs;
+                min_coherence=wb.min_coherence, transition_width=wb.coherence_transition,
+            )
+        else
+            nothing, nothing
+        end
+        items = PhaseEvidenceItem[
+            crossover_phase_linearizer(xo, freqs; label="xo_lin_$(i)", support=supp, validity=val)
+            for (i, xo) in enumerate(wb.phase_linearizers)
+        ]
+        op_c = compute_operator_c(freqs, wb.fs_hz, items)
+        H_target .*= op_c.h_c
+    end
+
+    # 2. Synthesize N-tap FIR via requested synthesis_method
+    N = wb.n_taps
+    is_zero_phase = maximum(abs.(imag.(H_target))) < 1e-11
+    taps = if wb.synthesis_method == :windowed
+        irfft!(ws.real_buf, ws, H_target)
+        M = (N - 1) >> 1
+        win = build_window(
+            wb.window_kind, N;
+            beta=wb.window_beta, atten_db=wb.window_atten_db, alpha=wb.window_alpha, nw=wb.window_nw,
+        )
+        h = Vector{Float64}(undef, N)
+        @inbounds for i in 1:N
+            src = mod(i - 1 - M, wb.n_fft) + 1
+            h[i] = ws.real_buf[src] * win[i]
+        end
+        if is_zero_phase && isodd(N)
+            @inbounds for i in 1:(N ÷ 2)
+                avg = 0.5 * (h[i] + h[N - i + 1])
+                h[i] = avg
+                h[N - i + 1] = avg
+            end
+        end
+        h
+    elseif wb.synthesis_method == :iterative_wls_irls
+        # Subsample dense grid to <= max(4*N, 512) bins for crisp Householder-QR IRLS conditioning
+        n_sub = min(n_rfft, max(4 * N, 512))
+        idxs = unique(round.(Int, range(1, n_rfft; length=n_sub)))
+        f_sub = freqs[idxs]
+        H_sub = H_target[idxs]
+        w_erb = compute_erb_weights(f_sub, wb.band_low_hz, min(wb.band_high_hz, 0.49 * wb.fs_hz))
+        peak_sub = max(maximum(abs, H_sub), 1e-6)
+        # Relative-dB weighting: w_k * |H - H_des|^2 approximates ERB-weighted dB error across passband & rolloff
+        w_rel = Float64[max(w_erb[k], 1e-4) / max(abs(H_sub[k]) / peak_sub, 0.05)^2 for k in eachindex(f_sub)]
+        if is_zero_phase
+            synthesize_linear_wls_qr(f_sub, real.(H_sub), w_rel, wb.fs_hz, N; irls_iters=wb.irls_iters, lp=wb.irls_lp)
+        else
+            _synthesize_complex_wls_irls_qr(f_sub, H_sub, w_rel, wb.fs_hz, N; irls_iters=wb.irls_iters, lp=wb.irls_lp)
+        end
+    elseif wb.synthesis_method == :minphase_kolmogorov
+        synthesize_minphase_kolmogorov(abs.(H_target), ws, N)
+    else # :minphase_dhct
+        synthesize_minphase_dhct(abs.(H_target), ws, N)
+    end
+
+    # 3. Realized response & acoustic metrology
+    H_real = eval_freq_response!(Vector{ComplexF64}(undef, n_rfft), ws, taps)
+    gd_samps = group_delay_samples!(Vector{Float64}(undef, n_rfft), ws, taps)
+    f_hi = min(wb.band_high_hz, 0.49 * wb.fs_hz)
+    erb_w = compute_erb_weights(freqs, wb.band_low_hz, f_hi)
+    peak_t = maximum(abs, H_target)
+    active_floor = max(0.05 * peak_t, 1e-3)
+
+    sq_err = 0.0
+    erb_sq = 0.0
+    erb_wsum = 0.0
+    max_err = 0.0
+    max_gd_ms = 0.0
+    n_active = 0
+    @inbounds for k in 1:n_rfft
+        f = freqs[k]
+        if wb.band_low_hz <= f <= f_hi && abs(H_target[k]) >= active_floor
+            e_db = abs(20.0 * log10(max(abs(H_real[k]), 1e-12)) - 20.0 * log10(max(abs(H_target[k]), 1e-12)))
+            sq_err += e_db * e_db
+            erb_sq += erb_w[k] * e_db * e_db
+            erb_wsum += erb_w[k]
+            e_db > max_err && (max_err = e_db)
+            gd_ms = abs(gd_samps[k]) * 1000.0 / wb.fs_hz
+            gd_ms > max_gd_ms && (max_gd_ms = gd_ms)
+            n_active += 1
+        end
+    end
+
+    rms_db = n_active > 0 ? sqrt(sq_err / n_active) : 0.0
+    erb_db = erb_wsum > 0.0 ? sqrt(erb_sq / erb_wsum) : 0.0
+    pre_db = compute_preringing_db(taps)
+    tp_dbtp = _compute_true_peak_4x_dbtp(taps)
+    sc = certify_schur_cohn(taps; bits=256)
+
+    return WorkbenchResult(wb, taps, freqs, H_target, H_real, rms_db, erb_db, max_err, max_gd_ms, pre_db, tp_dbtp, sc)
+end
+
+"""
+    workbench_to_manifest_v0(res::WorkbenchResult; kwargs...) -> Dict{String, Any}
+
+Quantize a compiled `WorkbenchResult` and emit a schema-verified `spec/dsp-coeff-manifest.schema.json`
+(v0.1.0) manifest ready for `ExportGate` (rePhase WAV/TXT/BIN) and `Codegen*` (Rust/SV/Amaranth).
+"""
+function workbench_to_manifest_v0(
+    res::WorkbenchResult;
+    manifest_id::AbstractString="$(res.spec.name)_v0",
+    project_scope::AbstractString="SHARED",
+    input_format::QFormatSpec=QFormatSpec(1, 23),
+    coeff_format::QFormatSpec=QFormatSpec(4, 20),
+    output_format::QFormatSpec=QFormatSpec(1, 23),
+    fabric_clock_hz::Int=98_304_000,
+    overflow_policy::AbstractString="SYMMETRIC_SATURATE",
+    silicon_budgets::Vector{SiliconResourceBudget}=[SiliconResourceBudget("XC7A50T", 4, 2)],
+    schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
+)::Dict{String, Any}
+    taps_int = quantize_taps_to_int64(res.taps_f64, coeff_format)
+    l1_int = sum(abs(BigInt(t)) for t in taps_int; init=BigInt(0))
+    min_l1 = compute_l1_acc_bits(input_format.total_bits, l1_int)
+    acc_frac = input_format.frac_bits + coeff_format.frac_bits
+    acc_int = max(6, min_l1 - acc_frac + 1)
+    q_acc = QFormatSpec(acc_int, acc_frac)
+
+    sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
+    topo = sym == "EVEN_SYMMETRIC" ? "FIR_SYMMETRIC_FOLDED" : "FIR_TRANSPOSED"
+    synth_str = res.spec.synthesis_method == :iterative_wls_irls ? "IRLS_PCLS" : "HOUSEHOLDER_QR_WLS"
+    sc_ref = res.schur_cohn.status == :strictly_minimum_phase ? res.schur_cohn.max_reflection : nothing
+
+    prov = OracleProvenanceSpec(
+        "JULIA_BIGFLOAT", "ScientificFIRCompiler 0.2.0", 256,
+        synth_str, "ROUND_HALF_TO_EVEN", 16, Int(res.spec.seed),
+        res.max_band_err_db, 80.0, nothing, 0.5, sc_ref,
+    )
+    parhi = ParhiScheduleSpec(
+        "UNFOLDED_PARALLEL", 1, 1, nothing, 2, sym == "EVEN_SYMMETRIC", false,
+        ParhiFoldedEdge[], silicon_budgets,
+    )
+    fs_int = round(Int, res.spec.fs_hz)
+    return build_manifest_v0(
+        manifest_id=manifest_id,
+        project_scope=project_scope,
+        provenance=prov,
+        topology=topo,
+        input_sample_rate_hz=fs_int,
+        output_sample_rate_hz=fs_int,
+        fabric_clock_hz=fabric_clock_hz,
+        input_format=input_format,
+        coeff_format=coeff_format,
+        accumulator_format=q_acc,
+        output_format=output_format,
+        rounding_mode="CONVERGENT_HALF_TO_EVEN",
+        overflow_policy=overflow_policy,
+        parhi_schedule=parhi,
+        banks=[ManifestBankSpec("wb_main", sym, taps_int)],
+        schema_path=schema_path,
+    )
+end
+
+end # module ParametricWorkbench

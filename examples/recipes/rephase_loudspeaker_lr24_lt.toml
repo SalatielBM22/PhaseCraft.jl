@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: Apache-2.0
+# Declarative rePhase-parity loudspeaker workbench recipe:
+# Linkwitz-Riley 24 dB/oct + Linkwitz Transform (80 Hz Q=0.9 -> 40 Hz Q=0.707) +
+# 2nd-order Allpass + Raised Cosine EQ + Albrecht-6 window -> WAV/TXT + Rust/SV/Amaranth.
+
+schemaVersion = "0.2.0"
+name = "rephase_loudspeaker_lr24_lt"
+workflow = "PARAMETRIC_REPHASE"
+projectScope = "SHARED"
+seed = 20260408
+n_taps = 1025
+synthesis_method = "windowed"
+preamp_db = -12.5
+
+[constraints]
+fs_hz = 48000.0
+band_low_hz = 20.0
+band_high_hz = 20000.0
+
+[window]
+kind = "albrecht_6"
+
+[[crossovers]]
+family = "linkwitz_riley"
+pass_type = "low_pass"
+order = 4
+fc_hz = 2000.0
+phase_mode = "linear"
+
+[[linkwitz_transforms]]
+f0_hz = 80.0
+q0 = 0.9
+fp_hz = 40.0
+qp = 0.7071067811865476
+phase_mode = "minimum"
+max_boost_db = 15.0
+clamp_boost = false
+
+[[allpass_sections]]
+order = 2
+fc_hz = 1200.0
+q = 0.7071067811865476
+invert_phase = false
+
+[[parametric_eq]]
+kind = "peaking"
+fc_hz = 320.0
+gain_db = -3.5
+q = 2.5
+algorithm = "raised_cosine"
+phase_mode = "linear"
+enabled = true
+
+[fpga_export]
+architecture = "PARALLEL"
+emit_manifest_v0 = true
+emit_wav_f32 = true
+codegen_targets = ["RUST_FIR", "SV_PKG", "SV_FIR", "AMARANTH_FIR"]
+codegen_spdx_license = "MPL-2.0"

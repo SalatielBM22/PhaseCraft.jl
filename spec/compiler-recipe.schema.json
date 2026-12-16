@@ -17,7 +17,7 @@
     },
     "workflow": {
       "type": "string",
-      "enum": ["EQ_MOO", "SPARSE_FPGA_MOO", "MULTIRATE_CIC_COMP", "MULTIRATE_HALF_BAND", "FARROW_ASRC"]
+      "enum": ["EQ_MOO", "SPARSE_FPGA_MOO", "MULTIRATE_CIC_COMP", "MULTIRATE_HALF_BAND", "FARROW_ASRC", "PARAMETRIC_REPHASE"]
     },
     "projectScope": {
       "type": "string",
@@ -143,6 +143,89 @@
         "codegen_spdx_license": {
           "type": "string",
           "enum": ["MPL-2.0", "CERN-OHL-W-2.0", "GPL-3.0-or-later", "Apache-2.0"]
+        }
+      }
+    },
+    "measurement_file": { "type": ["string", "null"] },
+    "rew_filters_file": { "type": ["string", "null"] },
+    "n_taps": { "type": "integer", "minimum": 7, "maximum": 65535 },
+    "synthesis_method": {
+      "type": "string",
+      "enum": ["windowed", "iterative_wls_irls", "minphase_kolmogorov", "minphase_dhct"]
+    },
+    "preamp_db": { "type": "number" },
+    "window": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "kind": { "type": "string" },
+        "beta": { "type": "number", "minimum": 0.0 },
+        "atten_db": { "type": "number", "minimum": 20.0 },
+        "alpha": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "nw": { "type": "number", "exclusiveMinimum": 0.0 }
+      }
+    },
+    "parametric_eq": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "fc_hz", "gain_db"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["peaking", "low_shelf", "high_shelf", "notch", "tilt"] },
+          "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
+          "gain_db": { "type": "number" },
+          "q": { "type": "number", "exclusiveMinimum": 0.0 },
+          "algorithm": { "type": "string", "enum": ["constant_q", "proportional_q", "constant_shape", "raised_cosine"] },
+          "phase_mode": { "type": "string", "enum": ["linear", "minimum"] },
+          "enabled": { "type": "boolean" }
+        }
+      }
+    },
+    "crossovers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["family", "pass_type", "order", "fc_hz"],
+        "properties": {
+          "family": { "type": "string", "enum": ["butterworth", "linkwitz_riley", "bessel", "brickwall", "horbach_keele"] },
+          "pass_type": { "type": "string", "enum": ["low_pass", "high_pass", "band_pass"] },
+          "order": { "type": "integer", "minimum": 1 },
+          "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
+          "fc_high_hz": { "type": ["number", "null"], "exclusiveMinimum": 0.0 },
+          "phase_mode": { "type": "string", "enum": ["linear", "minimum"] }
+        }
+      }
+    },
+    "allpass_sections": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["order", "fc_hz"],
+        "properties": {
+          "order": { "type": "integer", "enum": [1, 2] },
+          "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
+          "q": { "type": "number", "exclusiveMinimum": 0.0 },
+          "invert_phase": { "type": "boolean" }
+        }
+      }
+    },
+    "linkwitz_transforms": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["f0_hz", "q0", "fp_hz", "qp"],
+        "properties": {
+          "f0_hz": { "type": "number", "exclusiveMinimum": 0.0 },
+          "q0": { "type": "number", "exclusiveMinimum": 0.0 },
+          "fp_hz": { "type": "number", "exclusiveMinimum": 0.0 },
+          "qp": { "type": "number", "exclusiveMinimum": 0.0 },
+          "phase_mode": { "type": "string", "enum": ["linear", "minimum"] },
+          "max_boost_db": { "type": "number", "minimum": 0.0 },
+          "clamp_boost": { "type": "boolean" }
         }
       }
     }

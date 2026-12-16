@@ -8,6 +8,7 @@ using ..Spec
 using ..SpectralFFTL
 using ..PhaseEngine: certify_minphase_schur_cohn
 using ..FixedPoint: quantize_taps, compute_preringing_db
+using ..WindowCatalog: bessel_i0, kaiser_window, dolph_chebyshev_window, build_window
 
 export SynthesisResult,
     makima_interp,

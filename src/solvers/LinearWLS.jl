@@ -82,6 +82,8 @@ function synthesize_linear_windowed(
     window_type::Symbol=:kaiser,
     kaiser_beta::Float64=6.5,
     cheb_atten_db::Float64=70.0,
+    tukey_alpha::Float64=0.5,
+    dpss_nw::Float64=3.0,
 )::Vector{Float64}
     N_odd = isodd(N) ? N : N + 1
     M = (N_odd - 1) >> 1
@@ -91,9 +93,10 @@ function synthesize_linear_windowed(
     end
     irfft!(ws.real_buf, ws, ws.spec_buf)
 
-    win = window_type == :dolph_chebyshev ?
-        dolph_chebyshev_window(N_odd, cheb_atten_db) :
-        kaiser_window(N_odd, kaiser_beta)
+    win = build_window(
+        window_type, N_odd;
+        beta=kaiser_beta, atten_db=cheb_atten_db, alpha=tukey_alpha, nw=dpss_nw,
+    )
 
     h = Vector{Float64}(undef, N_odd)
     @inbounds for i in 1:N_odd

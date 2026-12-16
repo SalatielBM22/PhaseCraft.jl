@@ -1,15 +1,19 @@
 # SPDX-License-Identifier: MPL-2.0
 module ScientificFIRCompiler
 
-# Layer 0: Core Contracts & Spectral Primitives
+# Layer 0: Core Contracts, Spectral Primitives & Acoustic Importers
 include("core/Spec.jl")
 include("core/SpectralFFTL.jl")
 include("core/Contracts.jl")
+include("io/AcousticImporters.jl")
 
-# Layer 1: Quantization, Phase Engine & Synthesis Solvers
+# Layer 1: Quantization, Phase Engine, Window Catalog & Synthesis Solvers
 include("quantize/FixedPoint.jl")
 include("phase/PhaseEngine.jl")
+include("solvers/WindowCatalog.jl")
 include("solvers/Synthesis.jl")
+include("solvers/ParametricEQ.jl")
+include("solvers/CrossoversAndPhase.jl")
 include("solvers/FilipRemez.jl")
 include("solvers/ConvexAutocorr.jl")
 include("solvers/SparseAndFWL.jl")
@@ -34,6 +38,7 @@ include("export/CodegenCommon.jl")
 include("export/CodegenRust.jl")
 include("export/CodegenSystemVerilog.jl")
 include("export/CodegenAmaranth.jl")
+include("solvers/ParametricWorkbench.jl")
 include("export/ExportGate.jl")
 include("export/PlotsABNT.jl")
 include("cli/RecipeRunner.jl")
@@ -42,9 +47,13 @@ using LinearAlgebra
 using .Spec
 using .SpectralFFTL
 using .Contracts
+using .AcousticImporters
 using .FixedPoint
 using .PhaseEngine
+using .WindowCatalog
 using .Synthesis
+using .ParametricEQ
+using .CrossoversAndPhase
 using .FilipRemez
 using .ConvexAutocorr
 using .SparseAndFWL
@@ -61,6 +70,7 @@ using .CodegenCommon
 using .CodegenRust
 using .CodegenSystemVerilog
 using .CodegenAmaranth
+using .ParametricWorkbench
 using .ExportGate
 using .PlotsABNT
 using .RecipeRunner
@@ -68,9 +78,13 @@ using .RecipeRunner
 export Spec,
     SpectralFFTL,
     Contracts,
+    AcousticImporters,
     FixedPoint,
     PhaseEngine,
+    WindowCatalog,
     Synthesis,
+    ParametricEQ,
+    CrossoversAndPhase,
     FilipRemez,
     ConvexAutocorr,
     SparseAndFWL,
@@ -87,6 +101,7 @@ export Spec,
     CodegenRust,
     CodegenSystemVerilog,
     CodegenAmaranth,
+    ParametricWorkbench,
     ExportGate,
     PlotsABNT,
     RecipeRunner,

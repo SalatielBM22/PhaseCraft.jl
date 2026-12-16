@@ -220,76 +220,8 @@ function apply_smoothing(
     end
 end
 
-"""
-    bessel_i0(x) -> Float64
-
-Zero-order modified Bessel function of the first kind `I_0(x)` evaluated via convergent power series.
-"""
-function bessel_i0(x::Float64)::Float64
-    ax = abs(x)
-    half_x = 0.5 * ax
-    term = 1.0
-    acc = 1.0
-    for k in 1:40
-        term *= (half_x / k)^2
-        acc += term
-        if term < 1e-16 * acc
-            break
-        end
-    end
-    return acc
-end
-
-"""
-    kaiser_window(N::Int, beta::Float64) -> Vector{Float64}
-
-Symmetric Kaiser window of length `N` with shape parameter `beta`.
-"""
-function kaiser_window(N::Int, beta::Float64)::Vector{Float64}
-    N == 1 && return [1.0]
-    w = Vector{Float64}(undef, N)
-    inv_i0 = 1.0 / bessel_i0(beta)
-    M = 0.5 * (N - 1)
-    @inbounds for n in 0:(N - 1)
-        r = (n - M) / M
-        arg = max(0.0, 1.0 - r * r)
-        w[n + 1] = bessel_i0(beta * sqrt(arg)) * inv_i0
-    end
-    return w
-end
-
-"""
-    dolph_chebyshev_window(N::Int, atten_db::Float64) -> Vector{Float64}
-
-Dolph-Chebyshev window of length `N` with equiripple sidelobes at `-atten_db`.
-"""
-function dolph_chebyshev_window(N::Int, atten_db::Float64)::Vector{Float64}
-    N <= 2 && return ones(Float64, N)
-    att = max(atten_db, 20.0)
-    gamma = 10.0^(att / 20.0)
-    M = N - 1
-    beta = cosh(acosh(gamma) / M)
-    W = Vector{ComplexF64}(undef, N)
-    @inbounds for k in 0:(N - 1)
-        x = beta * cos(π * k / N)
-        val = abs(x) <= 1.0 ? cos(M * acos(x)) : cosh(M * acosh(abs(x))) * (x < 0 && isodd(M) ? -1.0 : 1.0)
-        phase = -π * k * (N - 1) / N
-        W[k + 1] = val * cis(phase)
-    end
-    p = FFTL.plan_ifft(W; threads=1)
-    w_c = p * W
-    w = Float64[real(z) for z in w_c]
-    peak = maximum(abs, w)
-    if peak > 0.0
-        w ./= peak
-    end
-    @inbounds for i in 1:(N ÷ 2)
-        avg = 0.5 * (w[i] + w[N - i + 1])
-        w[i] = avg
-        w[N - i + 1] = avg
-    end
-    return w
-end
+# Classical window constructors (`bessel_i0`, `kaiser_window`, `dolph_chebyshev_window`)
+# are provided as single source of truth by `WindowCatalog.jl`.
 
 """
     kirkeby_eq_response(freqs_hz, meas_db, target_db, constraints, policy; beta_scale=1.0, hf_rolloff_db=0.0) -> (mag_lin, mag_db)

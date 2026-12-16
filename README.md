@@ -15,6 +15,7 @@
 1. **Linear-Phase & Complex FIR Solvers (`src/solvers/`):**
    * **Filip (2016) Improved Parks–McClellan / Remez** (`FilipRemez.jl`) with second-form barycentric Lagrange interpolation, Chebyshev colleague-matrix continuous extrema rootfinding, Clenshaw tap recovery, and automatic `BigFloat(256)` promotion when $\delta_s < 10^{-8}$.
    * **Householder-QR WLS & IRLS/PCLS** (`LinearWLS.jl`) — never forming normal equations $A^T A$.
+   * **Parametric / rePhase Acoustic Workbench (`src/io/AcousticImporters.jl`, `WindowCatalog.jl`, `ParametricEQ.jl`, `CrossoversAndPhase.jl`, `ParametricWorkbench.jl`):** REW / OpenSoundMeter (with coherence-gated `OperatorC` support) / `.frd` importers + REW AutoEQ parser; full window catalog (`DSP.Windows`, Kaiser, Dolph–Chebyshev, Blackman–Harris, Nuttall, ISO Flat-Top, Albrecht 2..11); Constant-Q / Proportional-Q / Constant-Shape / Raised-Cosine parametric EQ & shelving; arbitrary-order Butterworth, Linkwitz–Riley, Bessel–Thomson, Brickwall, and Horbach–Keele crossovers; 1st/2nd-order allpass & crossover phase linearizers; and generalized Linkwitz Transform.
    * **Convex Autocorrelation Fejér–Riesz LP/SOCP/KYP-SDP** (`ConvexAutocorr.jl`) over `JuMP + Clarabel` with exact `D = r[0]/2` positive-real half-spectrum and intersample margin $R(\omega_k) \ge \epsilon > 0$.
    * **Sparse Reweighted-$L_1$ & FWL MILP** (`SparseAndFWL.jl`) over `JuMP + HiGHS` (with clean `Clarabel` LP/SOCP fallback) plus adaptive-restart FISTA for fast MOO inner loops.
 2. **Phase Engineering & Spectral Factorization (`src/phase/`):**

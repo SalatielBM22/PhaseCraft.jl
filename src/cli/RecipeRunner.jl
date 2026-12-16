@@ -17,9 +17,16 @@ using ..SparseConvexFIR
 using ..MetrologyExport
 using ..PlotsABNT
 using ..Contracts: CodegenTargetFormat, CODEGEN_RUST_COEFFS, CODEGEN_RUST_FIR,
-    CODEGEN_SV_PKG, CODEGEN_SV_FIR, CODEGEN_AMARANTH_COEFFS, CODEGEN_AMARANTH_FIR
+    CODEGEN_SV_PKG, CODEGEN_SV_FIR, CODEGEN_AMARANTH_COEFFS, CODEGEN_AMARANTH_FIR,
+    REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII
+using ..AcousticImporters: load_measurement_auto, load_rew_filters
+using ..ParametricEQ: EQGainAlgorithm, EQ_CONSTANT_Q, EQ_PROPORTIONAL_Q, EQ_CONSTANT_SHAPE, EQ_RAISED_COSINE,
+    EQBandKind, BAND_PEAKING, BAND_LOW_SHELF, BAND_HIGH_SHELF, BAND_NOTCH, BAND_TILT, ParametricEQBand
+using ..CrossoversAndPhase: CrossoverSpec, AllpassSection, LinkwitzTransformSpec
+using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0
+using ..ManifestV0Exporter: write_manifest_v0
 using ..CodegenCommon: validate_spdx_license
-using ..ExportGate: export_codegen_bundle
+using ..ExportGate: export_codegen_bundle, export_rephase_bundle
 
 export load_recipe_dict,
     parse_recipe_codegen_config,
@@ -225,6 +232,79 @@ end
 
 Execute a declarative TOML/JSON recipe file (`EQ_MOO` or `SPARSE_FPGA_MOO`).
 """
+function _run_parametric_rephase_recipe(
+    recipe::AbstractDict,
+    base_dir::AbstractString,
+    out_dir::AbstractString,
+)
+    mkpath(out_dir)
+    name = String(get(recipe, "name", "rephase_workbench"))
+    c_dict = get(recipe, "constraints", Dict{String, Any}())
+    fs_hz = Float64(get(c_dict, "fs_hz", 48_000.0))
+    n_taps = Int(get(recipe, "n_taps", 1025))
+    synth_m = Symbol(lowercase(String(get(recipe, "synthesis_method", "windowed"))))
+    win_cfg = get(recipe, "window", Dict{String, Any}())
+    win_kind = Symbol(lowercase(String(get(win_cfg, "kind", "albrecht_6"))))
+
+    meas_f = get(recipe, "measurement_file", nothing)
+    meas = (meas_f !== nothing && !isempty(String(meas_f))) ?
+        load_measurement_auto(isabspath(String(meas_f)) ? String(meas_f) : joinpath(base_dir, String(meas_f))) : nothing
+    rew_f = get(recipe, "rew_filters_file", nothing)
+    rew_bank = (rew_f !== nothing && !isempty(String(rew_f))) ?
+        load_rew_filters(isabspath(String(rew_f)) ? String(rew_f) : joinpath(base_dir, String(rew_f))) : nothing
+
+    kind_map = Dict("peaking" => BAND_PEAKING, "low_shelf" => BAND_LOW_SHELF, "high_shelf" => BAND_HIGH_SHELF, "notch" => BAND_NOTCH, "tilt" => BAND_TILT)
+    alg_map = Dict("constant_q" => EQ_CONSTANT_Q, "proportional_q" => EQ_PROPORTIONAL_Q, "constant_shape" => EQ_CONSTANT_SHAPE, "raised_cosine" => EQ_RAISED_COSINE)
+    eq_bands = ParametricEQBand[
+        ParametricEQBand(
+            kind_map[lowercase(String(b["kind"]))], b["fc_hz"], b["gain_db"], get(b, "q", 1.0 / sqrt(2.0));
+            algorithm=alg_map[lowercase(String(get(b, "algorithm", "constant_q")))],
+            phase_mode=Symbol(lowercase(String(get(b, "phase_mode", "minimum")))),
+            enabled=Bool(get(b, "enabled", true)),
+        ) for b in get(recipe, "parametric_eq", Any[])
+    ]
+    xos = CrossoverSpec[
+        CrossoverSpec(
+            Symbol(lowercase(String(x["family"]))), Symbol(lowercase(String(x["pass_type"]))),
+            Int(x["order"]), x["fc_hz"];
+            fc_high_hz=get(x, "fc_high_hz", nothing),
+            phase_mode=Symbol(lowercase(String(get(x, "phase_mode", "linear")))),
+        ) for x in get(recipe, "crossovers", Any[])
+    ]
+    aps = AllpassSection[
+        AllpassSection(Int(a["order"]), a["fc_hz"]; q=get(a, "q", 1.0 / sqrt(2.0)), invert_phase=Bool(get(a, "invert_phase", false)))
+        for a in get(recipe, "allpass_sections", Any[])
+    ]
+    lts = LinkwitzTransformSpec[
+        LinkwitzTransformSpec(
+            l["f0_hz"], l["q0"], l["fp_hz"], l["qp"];
+            phase_mode=Symbol(lowercase(String(get(l, "phase_mode", "minimum")))),
+            max_boost_db=Float64(get(l, "max_boost_db", 18.0)),
+            clamp_boost=Bool(get(l, "clamp_boost", false)),
+        ) for l in get(recipe, "linkwitz_transforms", Any[])
+    ]
+
+    wb = WorkbenchSpec(
+        name; fs_hz=fs_hz, n_taps=n_taps, synthesis_method=synth_m, window_kind=win_kind,
+        window_beta=Float64(get(win_cfg, "beta", 6.5)),
+        window_atten_db=Float64(get(win_cfg, "atten_db", 70.0)),
+        window_alpha=Float64(get(win_cfg, "alpha", 0.5)),
+        window_nw=Float64(get(win_cfg, "nw", 3.0)),
+        preamp_db=Float64(get(recipe, "preamp_db", 0.0)),
+        measurement=meas, rew_filters=rew_bank, eq_bands=eq_bands,
+        crossovers=xos, linkwitz_transforms=lts, allpass_sections=aps,
+        seed=UInt64(get(recipe, "seed", 20260401)),
+    )
+    res = compile_parametric_workbench(wb)
+    scope = uppercase(String(get(recipe, "projectScope", "SHARED")))
+    manifest = workbench_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=scope)
+    mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), manifest)
+    rephase_rec = export_rephase_bundle(manifest, out_dir, name; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
+    tgts, spdx = parse_recipe_codegen_config(recipe)
+    cg_rec = isempty(tgts) ? nothing : export_codegen_bundle(manifest, out_dir, name; targets=tgts, spdx_license=spdx)
+    return (workflow="PARAMETRIC_REPHASE", result=res, manifest=manifest, manifest_path=mpath, rephase=rephase_rec, codegen=cg_rec)
+end
+
 function run_recipe(
     recipe_path::AbstractString,
     out_dir::AbstractString;
@@ -232,7 +312,11 @@ function run_recipe(
 )
     recipe = load_recipe_dict(recipe_path)
     workflow = uppercase(String(get(recipe, "workflow", "EQ_MOO")))
-    spec = build_spec_from_recipe(recipe, dirname(abspath(recipe_path)))
+    base_dir = dirname(abspath(recipe_path))
+    if workflow == "PARAMETRIC_REPHASE"
+        return _run_parametric_rephase_recipe(recipe, base_dir, out_dir)
+    end
+    spec = build_spec_from_recipe(recipe, base_dir)
     if workflow == "SPARSE_FPGA_MOO"
         return _run_sparse_fpga_recipe(recipe, spec, out_dir; render_plots=render_plots)
     elseif workflow == "EQ_MOO"
