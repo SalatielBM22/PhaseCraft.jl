@@ -9,6 +9,7 @@ using Random
 using ..SpectralFFTL: SpectralWorkspace, eval_freq_response!, next_pow2
 using ..FixedPoint: QFormatSpec, quantize_qmn
 using ..Synthesis: compute_erb_weights, makima_interp
+using ..CodegenCommon: validate_spdx_license, sanitize_snake_ident
 
 export BiquadSection,
     CytomicSVFSection,
@@ -316,10 +317,13 @@ _rs_rows(rows) = join(("    [" * join(r, ", ") * "],\n" for r in rows))
 
 Emit a `#![no_std]` `#![forbid(unsafe_code)]` Rust module (Edition 2024, MSRV >= 1.93) with the
 DF-I sections as `f64`, `f32` and quantized integer constants, plus the `CytomicSvf` coefficients
-when the cascade came from `:cytomic_svf`.
+when the cascade came from `:cytomic_svf`. `spdx_license` must be on the `CodegenCommon` allowlist and
+`module_name` is sanitized to a snake_case identifier (same rules as `CodegenRust`).
 """
 function export_sos_rust_const(res::SOSFitResult, path::AbstractString; module_name::AbstractString="sos_coeffs",
         qfmt::QFormatSpec=QFormatSpec(2, 30), spdx_license::AbstractString="MPL-2.0")
+    spdx_license = validate_spdx_license(spdx_license)
+    module_name = sanitize_snake_ident(module_name; prefix="sos_")
     q = quantize_sos_fixed(res.sections, res.gain, qfmt)
     K = length(res.sections)
     it = qfmt.total_bits <= 32 ? "i32" : "i64"

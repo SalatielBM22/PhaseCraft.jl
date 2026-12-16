@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://salatielbm22.github.io/spec/v0/compiler-recipe.schema.json",
   "title": "ScientificFIRCompiler Declarative Recipe Schema",
-  "description": "Declarative TOML/JSON recipe schema driving ScientificFIRCompiler CLI pipelines (perceptual EQ MOO, sparse FPGA FIR, multirate Half-Band/CIC+comp, and Modified/Transposed Farrow ASRC).",
+  "description": "Declarative TOML/JSON recipe schema driving ScientificFIRCompiler CLI pipelines (perceptual EQ MOO, sparse FPGA FIR, rePhase workbench, multirate Half-Band/CIC+comp/IFIR/FRM, Modified/Transposed Farrow ASRC, low-delay SOCP, CSD FWL, and Direct DDSP multi-point FIR / stable IIR biquads).",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "name", "workflow"],
@@ -17,7 +17,10 @@
     },
     "workflow": {
       "type": "string",
-      "enum": ["EQ_MOO", "SPARSE_FPGA_MOO", "MULTIRATE_CIC_COMP", "MULTIRATE_HALF_BAND", "FARROW_ASRC", "PARAMETRIC_REPHASE"]
+      "enum": [
+        "EQ_MOO", "SPARSE_FPGA_MOO", "MULTIRATE_CIC_COMP", "MULTIRATE_HALF_BAND", "FARROW_ASRC", "PARAMETRIC_REPHASE",
+        "MULTIRATE_IFIR", "MULTIRATE_FRM", "LOW_DELAY_SOCP", "FWL_CSD", "DIFF_FIR_MULTIPOINT", "DIFF_IIR_BIQUADS"
+      ]
     },
     "projectScope": {
       "type": "string",
@@ -111,6 +114,11 @@
           "minItems": 2,
           "maxItems": 4,
           "items": { "type": "number", "minimum": 0.0 }
+        },
+        "spectral_backend": {
+          "type": "string",
+          "enum": ["threads", "batched", "auto"],
+          "description": "EQ_MOO: per-candidate threaded FFTL spectra, one batched FFT per generation (BatchedSpectral), or auto (batched once pop_size * n_fft >= 2^18)."
         }
       }
     },
@@ -273,6 +281,56 @@
         "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
         "fabric_clock_hz": { "type": "integer", "exclusiveMinimum": 0 },
         "silicon_families": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"] } }
+      }
+    },
+    "advanced_fir": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "MULTIRATE_IFIR / MULTIRATE_FRM / LOW_DELAY_SOCP / FWL_CSD lowpass parameters. Sample rate = constraints.fs_hz; length = n_taps (LOW_DELAY_SOCP, FWL_CSD); constraints.min_stopband_atten_db is enforced on the quantized taps.",
+      "properties": {
+        "passband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "Passband edge in units of pi rad/sample." },
+        "stopband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "Stopband edge in units of pi rad/sample." },
+        "delta_p": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "IFIR / FRM: linear passband deviation." },
+        "delta_s": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "IFIR / FRM: linear stopband deviation." },
+        "interpolation_factor": { "type": "integer", "minimum": 2, "description": "IFIR L / FRM M; omitted = Kaiser-estimate optimum." },
+        "target_delay": { "type": "number", "exclusiveMinimum": 0.0, "description": "LOW_DELAY_SOCP: group delay in samples, 0 < d <= (n_taps - 1)/2." },
+        "pb_weight": { "type": "number", "exclusiveMinimum": 0.0 },
+        "sb_weight": { "type": "number", "exclusiveMinimum": 0.0 },
+        "max_spt": { "type": "integer", "minimum": 1, "description": "FWL_CSD: signed power-of-two terms per coefficient (default 3)." },
+        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "silicon_families": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"] } }
+      }
+    },
+    "direct_ddsp": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "DIFF_FIR_MULTIPOINT / DIFF_IIR_BIQUADS (Direct DDSP). Limits come from [constraints] (fs_hz, band edges, max_group_delay_ms, max_preringing_db, max_true_peak_dbtp, quantization) and the curve from `target`; the gradient optimizer proposes, deterministic certification decides.",
+      "properties": {
+        "measurement_files": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "DIFF_FIR_MULTIPOINT: one REW / OSM / FRD measurement per position." },
+        "measurement_weights": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0.0 } },
+        "synthetic_positions": { "type": "integer", "minimum": 1, "description": "DIFF_FIR_MULTIPOINT smoke test without files: deterministic synthetic positions (position 3 carries a low-coherence null)." },
+        "phase": { "type": "string", "enum": ["minimum", "linear", "mixed"] },
+        "n_fft": { "type": "integer", "minimum": 16 },
+        "n_outer": { "type": "integer", "minimum": 1 },
+        "iterations": { "type": "integer", "minimum": 1 },
+        "min_coherence": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "schroeder_hz": { "type": "number", "exclusiveMinimum": 0.0 },
+        "max_modal_boost_db": { "type": "number" },
+        "spatial_variance_weight": { "type": "number", "minimum": 0.0 },
+        "max_boost_db": { "type": "number", "minimum": 0.0 },
+        "max_cut_db": { "type": "number", "maximum": 0.0 },
+        "peak_anchor_index": { "type": "integer", "minimum": 1 },
+        "excursion_hpf_hz": { "type": "number", "exclusiveMinimum": 0.0 },
+        "parametrization": { "type": "string", "enum": ["pole_zero_polar", "cytomic_svf"], "description": "DIFF_IIR_BIQUADS stable-by-construction parametrization." },
+        "n_sections": { "type": "integer", "minimum": 1 },
+        "minimum_phase": { "type": "boolean" },
+        "r_max": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0 },
+        "phase_weight": { "type": "number", "minimum": 0.0 },
+        "n_grid": { "type": "integer", "minimum": 8 },
+        "n_starts": { "type": "integer", "minimum": 1 },
+        "max_erb_err_db": { "type": "number", "exclusiveMinimum": 0.0, "description": "DIFF_IIR_BIQUADS fail-closed bound on the Q2.30 dense-grid ERB error." }
       }
     }
   }

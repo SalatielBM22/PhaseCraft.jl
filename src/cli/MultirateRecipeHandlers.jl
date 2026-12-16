@@ -61,7 +61,7 @@ function emit_manifest_v0_bundle(
     q_in::QFormatSpec, q_coeff::QFormatSpec, q_out::QFormatSpec, banks::Vector{ManifestBankSpec},
     ripple_db::Float64, atten_db::Float64, imaging_db::Union{Nothing, Float64}=nothing,
     schur_ref::Union{Nothing, Float64}=nothing, targets::Vector{CodegenTargetFormat}, spdx::AbstractString,
-    families::Vector{String}=String["XC7A50T"],
+    families::Vector{String}=String["XC7A50T"], quantization_method::AbstractString="ROUND_HALF_TO_EVEN",
 )
     mkpath(out_dir)
     ulps = 0.0
@@ -79,7 +79,7 @@ function emit_manifest_v0_bundle(
     budgets = [SiliconResourceBudget(f, estimate_dsp_slices(f, w_in_eff, q_coeff.total_bits, n_mult), 0) for f in families]
     parhi = ParhiScheduleSpec("UNFOLDED_PARALLEL", 1, 1, nothing, 2, fold, false, ParhiFoldedEdge[], budgets)
     prov = OracleProvenanceSpec(
-        "JULIA_BIGFLOAT", "ScientificFIRCompiler 0.2.0", 256, String(synthesis), "ROUND_HALF_TO_EVEN", 16,
+        "JULIA_BIGFLOAT", "ScientificFIRCompiler 0.2.0", 256, String(synthesis), String(quantization_method), 16,
         Int(get(recipe, "seed", 0)), ripple_db, atten_db, imaging_db, ulps, schur_ref,
     )
     mr = _mr(recipe)

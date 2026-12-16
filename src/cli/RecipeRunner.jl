@@ -26,7 +26,7 @@ using ..CrossoversAndPhase: CrossoverSpec, AllpassSection, LinkwitzTransformSpec
 using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0
 using ..AutoPlanner: AutoPlanConfig, estimate_auto_f_res, plan_filter_dimensions, compile_multirate_set
 using ..ManifestV0Exporter: write_manifest_v0
-using ..CodegenCommon: validate_spdx_license
+using ..CodegenCommon: validate_spdx_license, sanitize_snake_ident
 using ..ExportGate: export_codegen_bundle, export_rephase_bundle
 
 export load_recipe_dict,
@@ -34,9 +34,12 @@ export load_recipe_dict,
     build_spec_from_recipe,
     emit_manifest_v0_bundle,
     estimate_dsp_slices,
+    list_workflows,
+    validate_recipe,
     run_recipe
 
 include("MultirateRecipeHandlers.jl")
+include("AdvancedRecipeHandlers.jl")
 
 """
     load_recipe_dict(path::AbstractString) -> Dict{String, Any}
@@ -237,6 +240,20 @@ function _run_sparse_fpga_recipe(
     )
 end
 
+# Recipe `parametric_eq` array -> ParametricEQBand (shared by PARAMETRIC_REPHASE and DIFF_IIR_BIQUADS)
+function _parse_eq_bands(recipe::AbstractDict)::Vector{ParametricEQBand}
+    kind_map = Dict("peaking" => BAND_PEAKING, "low_shelf" => BAND_LOW_SHELF, "high_shelf" => BAND_HIGH_SHELF, "notch" => BAND_NOTCH, "tilt" => BAND_TILT)
+    alg_map = Dict("constant_q" => EQ_CONSTANT_Q, "proportional_q" => EQ_PROPORTIONAL_Q, "constant_shape" => EQ_CONSTANT_SHAPE, "raised_cosine" => EQ_RAISED_COSINE)
+    return ParametricEQBand[
+        ParametricEQBand(
+            kind_map[lowercase(String(b["kind"]))], b["fc_hz"], b["gain_db"], get(b, "q", 1.0 / sqrt(2.0));
+            algorithm=alg_map[lowercase(String(get(b, "algorithm", "constant_q")))],
+            phase_mode=Symbol(lowercase(String(get(b, "phase_mode", "minimum")))),
+            enabled=Bool(get(b, "enabled", true)),
+        ) for b in get(recipe, "parametric_eq", Any[])
+    ]
+end
+
 function _run_parametric_rephase_recipe(
     recipe::AbstractDict,
     base_dir::AbstractString,
@@ -258,16 +275,7 @@ function _run_parametric_rephase_recipe(
     rew_bank = (rew_f !== nothing && !isempty(String(rew_f))) ?
         load_rew_filters(isabspath(String(rew_f)) ? String(rew_f) : joinpath(base_dir, String(rew_f))) : nothing
 
-    kind_map = Dict("peaking" => BAND_PEAKING, "low_shelf" => BAND_LOW_SHELF, "high_shelf" => BAND_HIGH_SHELF, "notch" => BAND_NOTCH, "tilt" => BAND_TILT)
-    alg_map = Dict("constant_q" => EQ_CONSTANT_Q, "proportional_q" => EQ_PROPORTIONAL_Q, "constant_shape" => EQ_CONSTANT_SHAPE, "raised_cosine" => EQ_RAISED_COSINE)
-    eq_bands = ParametricEQBand[
-        ParametricEQBand(
-            kind_map[lowercase(String(b["kind"]))], b["fc_hz"], b["gain_db"], get(b, "q", 1.0 / sqrt(2.0));
-            algorithm=alg_map[lowercase(String(get(b, "algorithm", "constant_q")))],
-            phase_mode=Symbol(lowercase(String(get(b, "phase_mode", "minimum")))),
-            enabled=Bool(get(b, "enabled", true)),
-        ) for b in get(recipe, "parametric_eq", Any[])
-    ]
+    eq_bands = _parse_eq_bands(recipe)
     xos = CrossoverSpec[
         CrossoverSpec(
             Symbol(lowercase(String(x["family"]))), Symbol(lowercase(String(x["pass_type"]))),
@@ -336,8 +344,9 @@ end
 """
     run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
 
-Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`): `EQ_MOO`, `SPARSE_FPGA_MOO`,
-`PARAMETRIC_REPHASE`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND` or `FARROW_ASRC`.
+Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`) for any of the 12 workflows in
+`list_workflows()`: `EQ_MOO`, `SPARSE_FPGA_MOO`, `PARAMETRIC_REPHASE`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`,
+`FARROW_ASRC`, `MULTIRATE_IFIR`, `MULTIRATE_FRM`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`.
 """
 function run_recipe(
     recipe_path::AbstractString,
@@ -352,6 +361,9 @@ function run_recipe(
     elseif haskey(_MULTIRATE_HANDLERS, workflow)
         tgts, spdx = parse_recipe_codegen_config(recipe)
         return _MULTIRATE_HANDLERS[workflow](recipe, out_dir, tgts, spdx)
+    elseif haskey(_ADVANCED_HANDLERS, workflow)
+        tgts, spdx = parse_recipe_codegen_config(recipe)
+        return _ADVANCED_HANDLERS[workflow](recipe, base_dir, out_dir, tgts, spdx)
     end
     spec = build_spec_from_recipe(recipe, base_dir)
     if workflow == "SPARSE_FPGA_MOO"
@@ -369,6 +381,7 @@ function run_recipe(
             f_calls_limit=evals,
             n_objectives=n_obj,
             seed=spec.seed,
+            spectral_backend=Symbol(lowercase(String(get(opt, "spectral_backend", "threads")))),
         )
         polish = nothing
         if Bool(get(recipe, "memetic_polish", false))

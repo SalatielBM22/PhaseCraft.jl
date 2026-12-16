@@ -32,22 +32,53 @@
    * Closed-loop `PlantValidation` + fail-closed `ExportGate` (rePhase WAV `f32`/`f64`/`PCM32`/`PCM24`/`PCM16` mono/stereo, TXT, BIN `f32`/`f64`/`int32`/`int16`, C header, plus manifest-backed SDR/multirate exports) and canonical **`ManifestV0Exporter`** (`spec/dsp-coeff-manifest.schema.json`, `ensure_ascii=True` dual SHA-256) with Verilog `.mem` / Xilinx `.coe` ROM emitters.
    * **Drop-In Polyglot Codegen (`CodegenRust.jl`, `CodegenSystemVerilog.jl`, `CodegenAmaranth.jl`):** Fail-closed emission of `#![no_std]` `#![forbid(unsafe_code)]` Rust Edition 2024 crates, vendor-neutral IEEE 1800-2017 SystemVerilog (`:valid_ready` & `:axi4_stream`, strict sync reset), and Amaranth HDL (`amaranth.lib.wiring.Component` with symmetry pre-adders & `verify_taps_hash()`) sharing exact `0 LSB` convergent rounding (`K == 0/1/>=2`) and explicit saturation (`SYMMETRIC_SATURATE` vs. `TWOS_COMPLEMENT_SATURATE`).
    * Constrained Multi-Objective Optimization (`Metaheuristics.jl` + Sobol QMC + `MCDM` Knee/TOPSIS/VIKOR/ASF + GUM uncertainty) and ABNT NBR 5891 / 14724 / IBGE reporting.
-5. **Direct DDSP, deterministic and pure Julia (`src/diff/`):**
+5. **Contract-Driven Planning, Batched Spectra & Memetic Polish (`src/core/AutoPlanner.jl`, `src/core/BatchedSpectral.jl`, `src/optimize/MemeticPolish.jl`):**
+   * **`AutoPlanner`:** sizes `n_taps` and the analysis FFT from the target's frequency resolution and `max_group_delay_ms` (escalating to minimum phase when linear phase cannot meet the delay), and recompiles one workbench contract at several sample rates (`compile_multirate_set`).
+   * **`BatchedSpectral`:** one batched `FFTL` transform per MOO generation (`optimizer.spectral_backend = "batched"` or `"auto"`), reproducing the threaded front and winner for the same seed with zero allocations in the pre/post-FFT kernels.
+   * **`MemeticPolish`:** local polish of the Pareto winner (WLS-QR for linear phase, convex Gauss–Newton + Orchard–Willson for minimum phase), accepted only if every hard constraint still holds and the ERB error drops.
+6. **Direct DDSP, deterministic and pure Julia (`src/diff/`):**
    * **`AdjointFFTL.jl`:** exact, allocation-free VJPs of `rfft`, smooth group delay and a log-sum-exp 4x true peak on `FFTL` workspaces, verified against complex-step derivatives ($< 10^{-11}$).
    * **`DiffFIRMultiPoint.jl`:** multi-position FIR correction (Spinorama / listening area / room) via L-BFGS + augmented Lagrangian, with coherence-gated ERB error, Schroeder/excursion gain ceilings, true-peak, group-delay and pre-ringing limits. A deterministic Kirkeby warm start is replaced only when the quantized proposal passes exact certification; `diff_fir_to_manifest_v0` emits the v0.1.0 manifest.
    * **`DiffIIRBiquads.jl`:** SOS cascades that are stable by construction (polar pole/zero or Cytomic TPT SVF), fitted with `ForwardDiff` + `Optim` in exact-frequency or expanded-circle ($\gamma > 1$) mode, certified against a `BigFloat(256)` DF-I oracle and `Q2.30` quantization, and exported as `#![no_std]` Rust constants.
 
 ---
 
+## Workflows CLI (`bin/fir_compiler.jl --recipe`)
+
+| Workflow | What it compiles | Main outputs |
+| :--- | :--- | :--- |
+| `EQ_MOO` | Perceptual FIR EQ by constrained MOO + MCDM (`optimizer.spectral_backend`: `threads` / `batched` / `auto`) | WAV, CSV, JSON metrology, ABNT plots |
+| `SPARSE_FPGA_MOO` | Sparse `Q1.17` FIR for FPGA (reweighted-$L_1$ MOO, `PARALLEL` / `TDM`) | SV, WAV, CSV, optional manifest v0 + codegen |
+| `PARAMETRIC_REPHASE` | rePhase-style workbench: PEQ, crossovers, allpass, Linkwitz transform, `auto_taps` / multirate sets | Manifest v0, rePhase WAV/TXT, codegen |
+| `MULTIRATE_CIC_COMP` | Hogenauer CIC + inverse-sinc compensation FIR (Filip Remez) | Manifest v0, `.mem`/`.coe`, codegen |
+| `MULTIRATE_HALF_BAND` | Vaidyanathan–Nguyen half-band with exact zero taps | Manifest v0, `.mem`/`.coe`, codegen |
+| `FARROW_ASRC` | Modified / Transposed Farrow ASRC banks with quantized imaging audit | Manifest v0, `.mem`/`.coe`, codegen |
+| `MULTIRATE_IFIR` | Interpolated FIR $F(z^L)G(z)$ narrow lowpass | Equivalent-taps manifest v0, stage taps + multiplier-savings report |
+| `MULTIRATE_FRM` | Frequency-response masking sharp lowpass (Case A/B) | Equivalent-taps manifest v0, stage taps + multiplier-savings report |
+| `LOW_DELAY_SOCP` | Low-delay almost-linear-phase FIR (Wu–Gao–Teo SOCP) | Manifest v0 with quantized ripple / attenuation / group-delay error, codegen |
+| `FWL_CSD` | Multiplierless CSD finite-word-length lowpass | Manifest v0 (`CSD_MCM_EXACT`), CSD digits / SPT / adder report, codegen |
+| `DIFF_FIR_MULTIPOINT` | Direct DDSP multi-position FIR correction (REW / OSM / FRD files or a synthetic smoke scene) | Manifest v0, rePhase WAV/TXT, codegen, warm-start vs. proposal report |
+| `DIFF_IIR_BIQUADS` | Direct DDSP stable SOS / Cytomic SVF fit of a REW bank, `parametric_eq` or a correction curve | `no_std` Rust module, `BigFloat(256)` + `Q2.30` certification report |
+
+Every recipe is validated against [`spec/compiler-recipe.schema.json`](spec/compiler-recipe.schema.json); `--list-workflows` prints this table and `--validate-recipe` checks a file without running it.
+
+---
+
 ## Quick Start
 
 ```bash
-# Run full test suite (G1..G5, convex solvers, >128-bit oracles, Python manifest parity)
-JULIA_NUM_PRECOMPILE_TASKS=1 julia --project=. -e 'using Pkg; Pkg.test()'
+# Run the full test suite exactly as CI does (single-threaded, bounds checks on)
+JULIA_NUM_PRECOMPILE_TASKS=1 julia --project=. -e 'using Pkg; Pkg.test(; julia_args=["--check-bounds=yes"])'
 
-# Run declarative CLI recipe
+# Discover and validate recipes
+julia --project=. bin/fir_compiler.jl --list-workflows
+julia --project=. bin/fir_compiler.jl --validate-recipe examples/recipes/openstrata_frm_narrowband.toml
+
+# Run declarative CLI recipes
 julia --project=. bin/fir_compiler.jl --demo --out ./out_demo
 julia --project=. bin/fir_compiler.jl --recipe examples/recipes/kz_sparse_fpga.toml --out ./out_kz
+julia --project=. bin/fir_compiler.jl --recipe examples/recipes/openstrata_frm_narrowband.toml --out ./out_frm
+julia --project=. bin/fir_compiler.jl --recipe examples/recipes/tesserasyn_cytomic_svf_iir.toml --out ./out_svf
 ```
 
 ---
@@ -56,8 +87,8 @@ julia --project=. bin/fir_compiler.jl --recipe examples/recipes/kz_sparse_fpga.t
 
 * `spec/` — Authoritative JSON Schemas (`dsp-coeff-manifest.schema.json`, `compiler-recipe.schema.json`).
 * `docs/` — Architecture Decision Records (`adr/0001..0003`), system architecture, literature review, and bibliography.
-* `src/` — Layered modular Julia compiler (`core/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `cli/`, `diff/`).
-* `examples/recipes/` — Declarative TOML recipes (`kz_sparse_fpga.toml`, `kz_hires_sparse_fpga.toml`, `rephase_loudspeaker_lr24_lt.toml`, `openstrata_cic_comp_fir.toml` (`MULTIRATE_CIC_COMP`), `tesserasyn_farrow_asrc_140db.toml` (`FARROW_ASRC`)); `MULTIRATE_HALF_BAND` is also supported. Multirate and sparse workflows emit a manifest v0, `.mem`/`.coe` ROMs and the requested `codegen_targets`.
-* `bin/` — Unified CLI entrypoint (`bin/fir_compiler.jl`).
+* `src/` — Layered modular Julia compiler (`core/`, `io/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `diff/`, `cli/`); the CLI layer is `RecipeRunner.jl` + `MultirateRecipeHandlers.jl` + `AdvancedRecipeHandlers.jl` (layer diagram in `docs/architecture/overview.md`).
+* `examples/recipes/` — Declarative TOML recipes: `demo_harman_eq.toml` (`EQ_MOO`), `kz_sparse_fpga.toml` / `kz_hires_sparse_fpga.toml` (`SPARSE_FPGA_MOO`), `rephase_loudspeaker_lr24_lt.toml` (`PARAMETRIC_REPHASE`), `openstrata_cic_comp_fir.toml` (`MULTIRATE_CIC_COMP`), `tesserasyn_farrow_asrc_140db.toml` (`FARROW_ASRC`), `openstrata_frm_narrowband.toml` (`MULTIRATE_FRM`), `openstrata_low_delay_socp.toml` (`LOW_DELAY_SOCP`), `tesserasyn_cytomic_svf_iir.toml` (`DIFF_IIR_BIQUADS`). CI validates and runs the six official OpenStrata / TesseraSyn / rePhase recipes and checks every emitted manifest, `.rs` and `.sv`.
+* `bin/` — Unified CLI entrypoint (`bin/fir_compiler.jl`: `--recipe`, `--validate-recipe`, `--list-workflows`, `--spec`, `--demo`).
 * `scripts/` — Python cross-language manifest verifier (`verify_manifest_python.py`) and ABNT plot renderers.
 * `test/` — Comprehensive unit, oracle, BMOA, multirate, and cross-language contract tests.

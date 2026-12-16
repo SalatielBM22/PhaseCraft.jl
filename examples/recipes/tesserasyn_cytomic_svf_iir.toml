@@ -1,0 +1,49 @@
+# SPDX-License-Identifier: Apache-2.0
+# TesseraSyn: Direct DDSP fit of a 4-band parametric EQ with 5 Cytomic (Simper) TPT SVF sections, stable by
+# construction, certified against a BigFloat(256) DF-I oracle and Q2.30 quantization, exported as a
+# #![no_std] #![forbid(unsafe_code)] Rust module (SOS f64/f32/Q2.30 + CytomicSvf coefficients).
+# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/tesserasyn_cytomic_svf_iir.toml --out ./out_svf
+
+schemaVersion = "0.2.0"
+name = "tesserasyn_cytomic_svf_iir"
+workflow = "DIFF_IIR_BIQUADS"
+projectScope = "TESSERASYN"
+seed = 20260401
+
+[constraints]
+fs_hz = 48000.0
+band_low_hz = 20.0
+band_high_hz = 20000.0
+
+[direct_ddsp]
+parametrization = "cytomic_svf"
+n_sections = 5
+r_max = 0.998
+max_erb_err_db = 0.5
+
+[[parametric_eq]]
+kind = "peaking"
+fc_hz = 150.0
+gain_db = 6.0
+q = 1.4
+
+[[parametric_eq]]
+kind = "peaking"
+fc_hz = 1000.0
+gain_db = -4.0
+q = 1.0
+
+[[parametric_eq]]
+kind = "peaking"
+fc_hz = 4000.0
+gain_db = 3.0
+q = 2.0
+
+[[parametric_eq]]
+kind = "peaking"
+fc_hz = 10000.0
+gain_db = -5.0
+q = 0.8
+
+[fpga_export]
+codegen_spdx_license = "MPL-2.0"

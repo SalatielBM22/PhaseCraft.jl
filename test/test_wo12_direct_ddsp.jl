@@ -10,6 +10,7 @@ using ScientificFIRCompiler.DiffFIRMultiPoint
 using ScientificFIRCompiler.DiffIIRBiquads
 using ScientificFIRCompiler.FixedPoint: QFormatSpec, compute_preringing_db
 using ScientificFIRCompiler.ManifestV0Exporter: verify_manifest_v0, write_manifest_v0
+using ScientificFIRCompiler.OracleBMOA: run_bmoa_audit
 
 const WO12_ROOT = normpath(joinpath(@__DIR__, ".."))
 const WO12_SCHEMA = joinpath(WO12_ROOT, "spec", "dsp-coeff-manifest.schema.json")
@@ -134,10 +135,10 @@ end
         pos[3] .+= [_wo12_bell(x, 120.0, -20.0, 8.0) for x in f] # deep spatial null below Schroeder
         coh3 = [abs(log(x / 120.0)) < 0.15 ? 0.25 : 0.95 for x in f]
         mk(coh) = [SpatialObservation("p$k", copy(f), pos[k], nothing, k == 3 ? coh : fill(0.95, length(f)), 1.0) for k in 1:3]
-        contract(obs) = DiffFIRContract(; fs_hz=fs, n_taps=511, n_fft=8192, observations=obs, target_freqs_hz=copy(f),
+        contract(obs; anchor=1) = DiffFIRContract(; fs_hz=fs, n_taps=511, n_fft=8192, observations=obs, target_freqs_hz=copy(f),
             target_mag_db=zeros(length(f)), band_low_hz=30.0, band_high_hz=16_000.0, schroeder_hz=250.0,
             max_modal_boost_db=0.0, max_boost_db=6.0, max_cut_db=-12.0, max_group_delay_ms=12.0,
-            max_preringing_db=-30.0, max_true_peak_dbtp=-1.0, peak_anchor_index=1)
+            max_preringing_db=-30.0, max_true_peak_dbtp=-1.0, peak_anchor_index=anchor)
         c = contract(mk(coh3))
         r = optimize_fir_multipoint_ddsp(c; phase=:minimum)
 
@@ -179,6 +180,30 @@ end
         write_manifest_v0(mpath, m; schema_path=WO12_SCHEMA)
         py = JSON3.read(read(`python3 $WO12_PY $mpath $WO12_SCHEMA`, String), Dict{String, Any})
         @test py["status"] == "PASS"
+        vm(x) = x["oracleProvenance"]["verifiedMetrics"]["maxOracleErrorUlps"]
+        @test vm(m) == max(r.bmoa.worst_direct_ulps, r.bmoa.worst_fma_ulps)
+
+        # (e) WO-12.5: a different coeff_format re-runs BMOA / PlantValidation on the manifest's own taps
+        m17 = diff_fir_to_manifest_v0(r; coeff_format=QFormatSpec(1, 17), schema_path=WO12_SCHEMA)
+        @test verify_manifest_v0(m17; schema_path=WO12_SCHEMA)
+        t17 = Float64.(m17["payload"]["banks"][1]["tapsInt"]) ./ 2.0^17
+        @test t17 != r.taps_q
+        a17 = run_bmoa_audit(t17; n_samples=c.n_taps + 128, bits=256)
+        @test vm(m17) == max(a17.worst_direct_ulps, a17.worst_fma_ulps)
+
+        # (f) WO-12.5: :linear keeps exact Type-I symmetry; :mixed anchored at its warm-start peak
+        rl = optimize_fir_multipoint_ddsp(contract(mk(coh3); anchor=256); phase=:linear)
+        @test rl.accepted && rl.opt.feasible
+        @test rl.taps == reverse(rl.taps) && rl.taps_q == reverse(rl.taps_q)
+        @test rl.opt.erb_multipoint_db < rl.warm.erb_multipoint_db
+        @test rl.opt.true_peak_dbtp <= c.max_true_peak_dbtp && rl.opt.preringing_db <= c.max_preringing_db
+        @test rl.opt.max_group_delay_ms <= c.max_group_delay_ms && rl.opt.max_gain_excess_db <= 0.0
+        DF = ScientificFIRCompiler.DiffFIRMultiPoint # internal warm start only locates the mixed-phase main peak
+        a_mix = argmax(abs.(DF._warm_start(c, DF._prepare(c), :mixed)))
+        rmx = optimize_fir_multipoint_ddsp(contract(mk(coh3); anchor=a_mix); phase=:mixed)
+        @test rmx.accepted && rmx.opt.feasible
+        @test rmx.opt.erb_multipoint_db < rmx.warm.erb_multipoint_db
+        @test rmx.opt.preringing_db <= c.max_preringing_db && rmx.opt.minphase_status == :not_required
     end
 
     @testset "12.3 DiffIIRBiquads: polar min-phase, Cytomic SVF, expanded circle, BigFloat & Q2.30, Rust" begin
@@ -221,6 +246,10 @@ end
         y_sos = eval_sos_time_domain(svf.sections, svf.gain, x)
         @test norm(y_svf - y_sos) / norm(y_sos) < 1e-10
         @test_throws ArgumentError quantize_sos_fixed(svf.sections, 1.0, QFormatSpec(1, 31)) # |a1| >= 1 never truncated
+        # WO-12.5: CodegenCommon governance (SPDX allowlist, sanitized identifiers) also guards the SOS export
+        @test_throws ArgumentError export_sos_rust_const(svf, joinpath(mktempdir(), "bad.rs"); spdx_license="Proprietary")
+        rs_s = export_sos_rust_const(svf, joinpath(mktempdir(), "ok.rs"); module_name="TesseraSyn SVF-Bank")
+        @test occursin("`tesserasyn_svf_bank`", read(rs_s, String))
     end
 
     @testset "12.4 Dependency hygiene (zero FFTW / MKL / Enzyme_jll / Zygote)" begin

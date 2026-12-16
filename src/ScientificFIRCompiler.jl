@@ -46,12 +46,14 @@ include("solvers/ParametricWorkbench.jl")
 include("core/AutoPlanner.jl")
 include("export/ExportGate.jl")
 include("export/PlotsABNT.jl")
-include("cli/RecipeRunner.jl")
 
 # Layer 5: Direct DDSP (exact adjoints + L-BFGS proposals, deterministic certification)
 include("diff/AdjointFFTL.jl")
 include("diff/DiffFIRMultiPoint.jl")
 include("diff/DiffIIRBiquads.jl")
+
+# CLI: declarative recipes over every layer (RecipeRunner + Multirate/Advanced handlers)
+include("cli/RecipeRunner.jl")
 
 using LinearAlgebra
 using .Spec

@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+# OpenStrata sharp lowpass via frequency-response masking (Lim 1986): 0.40 pi -> 0.42 pi, ~50 dB.
+# The manifest bank is the equivalent single-stage response; prototype / masking taps and the multiplier
+# savings of the cascaded FRM structure are written to openstrata_frm_narrowband_report.json.
+# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/openstrata_frm_narrowband.toml --out ./out_frm
+
+schemaVersion = "0.2.0"
+name = "openstrata_frm_narrowband"
+workflow = "MULTIRATE_FRM"
+projectScope = "OPENSTRATA"
+seed = 20260401
+
+[constraints]
+fs_hz = 48000.0
+min_stopband_atten_db = 50.0
+
+[advanced_fir]
+passband_edge = 0.40
+stopband_edge = 0.42
+delta_p = 0.01
+delta_s = 0.003
+input_format = "Q1.15"
+coeff_format = "Q1.17"
+output_format = "Q1.23"
+silicon_families = ["LFE5U_25F", "XC7A50T"]
+
+[fpga_export]
+codegen_targets = ["RUST_FIR", "SV_FIR"]
+codegen_spdx_license = "MPL-2.0"

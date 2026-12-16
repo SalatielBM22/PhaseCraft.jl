@@ -137,8 +137,7 @@ function _prepare(c::DiffFIRContract)
             (ceil_db[k] = min(ceil_db[k], max(c.max_cut_db, 40.0 * log10(f / c.excursion_hpf_hz))))
     end
     ω = [o.weight for o in c.observations]
-    return (freqs=freqs, band=band, lo=lo, hi=hi, C=C, P=P, ω=ω ./ sum(ω), ceil_db=ceil_db,
-        e=similar(C), A=zeros(M))
+    return (freqs=freqs, band=band, lo=lo, hi=hi, C=C, P=P, ω=ω ./ sum(ω), ceil_db=ceil_db, e=similar(C), A=zeros(M))
 end
 
 # E = Σ_m ω_m Σ_f P_fm e_fm² with per-position SPL offset removed analytically (envelope theorem:
@@ -243,8 +242,7 @@ function certify_diff_fir(c::DiffFIRContract, taps::AbstractVector{Float64}; pha
     E, V = _spatial_terms!(zeros(length(pr.band)), pr, L[pr.band], 0.0)
     tp = compute_true_peak_4x_dbtp!(buf, hq, -Inf)
     gd_ms = maximum(group_delay_samples!(zeros(length(H)), SpectralWorkspace(c.n_fft), hq)[pr.band]) * 1000.0 / c.fs_hz
-    pre = compute_preringing_db(hq)
-    gx = maximum(L .- pr.ceil_db)
+    pre, gx = compute_preringing_db(hq), maximum(L .- pr.ceil_db)
     mp = phase == :minimum ? certify_minphase_auto(hq).status : :not_required
     mp_ok = mp in (:not_required, :strictly_minimum_phase, :argument_principle_minphase)
     viol = max(0.0, tp - c.max_true_peak_dbtp) + max(0.0, gd_ms - c.max_group_delay_ms) +
@@ -294,8 +292,7 @@ violation) and lower the exact multi-point ERB error.
 function optimize_fir_multipoint_ddsp(c::DiffFIRContract; phase::Symbol=:minimum, h_init=nothing,
         n_outer::Int=4, iterations::Int=150, rho0::Float64=1.0, beta::Float64=40.0)
     _validate(c, phase)
-    pr = _prepare(c)
-    diag = String[]
+    pr, diag = _prepare(c), String[]
     h0 = h_init === nothing ? _warm_start(c, pr, phase) : collect(Float64, h_init)
     length(h0) == c.n_taps || throw(ArgumentError("h_init must have n_taps = $(c.n_taps) taps"))
     nr = length(pr.freqs)
@@ -320,8 +317,7 @@ function optimize_fir_multipoint_ddsp(c::DiffFIRContract; phase::Symbol=:minimum
     accepted = ok_c && ok_e
     ok_c || push!(diag, "rejected: quantized proposal violation $(co.violation) >= warm start $(cw.violation)")
     ok_e || push!(diag, "rejected: multi-point ERB $(co.erb_multipoint_db) dB not below warm start $(cw.erb_multipoint_db) dB")
-    sel = accepted ? co : cw
-    sel.feasible || push!(diag, "selected taps violate hard constraints (violation $(sel.violation))")
+    (sel = accepted ? co : cw).feasible || push!(diag, "selected taps violate hard constraints (violation $(sel.violation))")
     bmoa = run_bmoa_audit(sel.taps_q; n_samples=max(128, c.n_taps + 128), bits=256)
     return DiffFIRResult(c, phase, accepted, accepted ? h : h0, sel.taps_q, cw, co, h0, h, copy(st.λ), st.ρ[],
         hist, bmoa, _plant_report(c, pr, sel.taps_q, phase), diag)
@@ -342,7 +338,9 @@ end
     diff_fir_to_manifest_v0(res; manifest_id="diff_fir_multipoint_v0", project_scope="SHARED",
                             input_format=QFormatSpec(1, 23), coeff_format=QFormatSpec(1, 23), ...) -> Dict
 
-v0.1.0 manifest (`ManifestV0Exporter.build_manifest_v0`) for the selected taps. Schema v0.1.0 has
+v0.1.0 manifest (`ManifestV0Exporter.build_manifest_v0`) for the selected taps. When `coeff_format`
+differs from `contract.quantization`, the BMOA audit and PlantValidation report are re-run on the
+manifest's own quantized taps. Schema v0.1.0 has
 no Direct-DDSP enum, so `synthesisMethod` is `IRLS_PCLS` (the same peak-constrained least-squares problem class).
 """
 function diff_fir_to_manifest_v0(res::DiffFIRResult; manifest_id::AbstractString="diff_fir_multipoint_v0",
@@ -352,16 +350,19 @@ function diff_fir_to_manifest_v0(res::DiffFIRResult; manifest_id::AbstractString
         schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH)
     c = res.contract
     taps_int = quantize_taps_to_int64(res.taps, coeff_format)
+    taps_q = Float64.(taps_int) ./ exp2(coeff_format.frac_bits) # exact: |taps_int| < 2^48
+    same = taps_q == res.taps_q # another coefficient format is re-audited: never report foreign metrics
+    bmoa = same ? res.bmoa : run_bmoa_audit(taps_q; n_samples=max(128, c.n_taps + 128), bits=256)
+    pv = same ? res.plant : _plant_report(c, _prepare(c), taps_q, res.phase)
     l1 = sum(abs(BigInt(t)) for t in taps_int; init=BigInt(0))
     acc_frac = input_format.frac_bits + coeff_format.frac_bits
     q_acc = QFormatSpec(max(6, compute_l1_acc_bits(input_format.total_bits, l1) - acc_frac + 1), acc_frac)
     fold = taps_int == reverse(taps_int)
-    pv = res.plant # closed-loop worst |error| as ripple; its grid has next_pow2(max(n_eval, 8N)) >= 8N bins
-    sc = pv.phase_audit.schur_cohn
+    sc = pv.phase_audit.schur_cohn # pv: closed-loop worst |error| as ripple, on next_pow2(max(n_eval, 8N)) >= 8N bins
     grid_factor = next_pow2(max(ValidationLimits().n_eval, 8 * c.n_taps)) ÷ c.n_taps
-    prov = OracleProvenanceSpec("JULIA_BIGFLOAT", "ScientificFIRCompiler 0.2.0", res.bmoa.oracle_bits, "IRLS_PCLS",
+    prov = OracleProvenanceSpec("JULIA_BIGFLOAT", "ScientificFIRCompiler 0.2.0", bmoa.oracle_bits, "IRLS_PCLS",
         "ROUND_HALF_TO_EVEN", grid_factor, Int(c.seed), pv.worst_max_abs_mag_err_db, 0.0, nothing,
-        max(res.bmoa.worst_direct_ulps, res.bmoa.worst_fma_ulps),
+        max(bmoa.worst_direct_ulps, bmoa.worst_fma_ulps),
         sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing)
     n_mult = count(!=(0), fold ? taps_int[1:cld(length(taps_int), 2)] : taps_int)
     dsp = estimate_dsp_slices("XC7A50T", input_format.total_bits + (fold ? 1 : 0), coeff_format.total_bits, n_mult)

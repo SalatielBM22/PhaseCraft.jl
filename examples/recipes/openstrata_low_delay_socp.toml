@@ -1,0 +1,30 @@
+# SPDX-License-Identifier: Apache-2.0
+# OpenStrata low-delay almost-linear-phase lowpass (Wu, Gao & Teo 2013 SOCP): 61 taps at 18 samples of group
+# delay instead of the 30 of a linear-phase design; ripple, attenuation and group-delay error are measured on
+# the quantized taps.
+# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/openstrata_low_delay_socp.toml --out ./out_ld
+
+schemaVersion = "0.2.0"
+name = "openstrata_low_delay_socp"
+workflow = "LOW_DELAY_SOCP"
+projectScope = "OPENSTRATA"
+seed = 20260401
+n_taps = 61
+
+[constraints]
+fs_hz = 48000.0
+min_stopband_atten_db = 45.0
+
+[advanced_fir]
+passband_edge = 0.25
+stopband_edge = 0.35
+target_delay = 18.0
+pb_weight = 1.0
+sb_weight = 1.0
+input_format = "Q1.15"
+coeff_format = "Q1.17"
+output_format = "Q1.23"
+
+[fpga_export]
+codegen_targets = ["RUST_FIR", "SV_FIR"]
+codegen_spdx_license = "MPL-2.0"

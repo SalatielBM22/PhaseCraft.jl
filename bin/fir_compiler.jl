@@ -5,6 +5,8 @@
 #   julia --project=. bin/fir_compiler.jl --demo --out ./out_demo
 #   julia --project=. bin/fir_compiler.jl --recipe examples/recipes/kz_sparse_fpga.toml --out ./out_kz
 #   julia --project=. bin/fir_compiler.jl --spec path/to/spec.toml --algorithm NSGA2 --pop 40 --evals 320 --out ./out
+#   julia --project=. bin/fir_compiler.jl --list-workflows
+#   julia --project=. bin/fir_compiler.jl --validate-recipe examples/recipes/openstrata_frm_narrowband.toml
 
 using ScientificFIRCompiler
 using ScientificFIRCompiler.Spec
@@ -22,6 +24,7 @@ function parse_cli_args(args::Vector{String})
         "objectives" => "3",
         "seed" => "20260401",
         "out" => "out_fir_compiler",
+        "validate-recipe" => "",
     )
     i = 1
     while i <= length(args)
@@ -29,7 +32,10 @@ function parse_cli_args(args::Vector{String})
         if a == "--demo"
             opts["mode"] = "demo"
             i += 1
-        elseif a in ("--spec", "--recipe", "--algorithm", "--pop", "--evals", "--objectives", "--seed", "--out")
+        elseif a == "--list-workflows"
+            opts["mode"] = "list-workflows"
+            i += 1
+        elseif a in ("--spec", "--recipe", "--validate-recipe", "--algorithm", "--pop", "--evals", "--objectives", "--seed", "--out")
             i + 1 <= length(args) || error("Missing value after $a")
             key = replace(a, "--" => "")
             opts[key] = args[i + 1]
@@ -37,6 +43,8 @@ function parse_cli_args(args::Vector{String})
                 opts["mode"] = "spec"
             elseif a == "--recipe"
                 opts["mode"] = "recipe"
+            elseif a == "--validate-recipe"
+                opts["mode"] = "validate-recipe"
             end
             i += 2
         elseif a in ("-h", "--help")
@@ -45,6 +53,8 @@ function parse_cli_args(args::Vector{String})
             Options:
               --demo                     Run built-in synthetic transducer + Harman target demo
               --recipe <path.toml|json>  Execute declarative compiler recipe (spec/compiler-recipe.schema.json)
+              --validate-recipe <path>   Validate a recipe against spec/compiler-recipe.schema.json without running it
+              --list-workflows           Print the 12 supported recipe workflows
               --spec <path.toml|json>    Load FIRDesignSpec from TOML or JSON file
               --algorithm <name>         NSGA2 | SMS_EMOA | NSGA3 | CCMO | ECA | SHADE (default: NSGA2)
               --pop <int>                Population size (default: 40)
@@ -80,6 +90,24 @@ end
 function main()
     opts = parse_cli_args(ARGS)
     out_dir = opts["out"]
+
+    if opts["mode"] == "list-workflows"
+        for (wf, desc) in list_workflows()
+            println(rpad(wf, 22), desc)
+        end
+        return
+    elseif opts["mode"] == "validate-recipe"
+        p = opts["validate-recipe"]
+        try
+            r = validate_recipe(p)
+            println("VALID: $p ($(r["workflow"]), spec/compiler-recipe.schema.json)")
+        catch e
+            e isa ArgumentError || rethrow()
+            println(stderr, "INVALID: ", e.msg)
+            exit(1)
+        end
+        return
+    end
 
     if opts["mode"] == "recipe"
         res = run_recipe(opts["recipe"], out_dir)
