@@ -10,11 +10,13 @@
 * Burrus, C. S., Barreto, J. A., & Selesnick, I. W. (1994). Iterative reweighted least-squares design of FIR filters. *IEEE Trans. Signal Process.*, 42(11), 2926–2936. DOI `10.1109/78.330353`.
 * Candès, E. J., Wakin, M. B., & Boyd, S. P. (2008). Enhancing sparsity by reweighted $\ell_1$ minimization. *J. Fourier Anal. Appl.*, 14, 877–905.
 * Filip, S.-I. (2016). A robust and scalable implementation of the Parks–McClellan algorithm for designing FIR filters. *ACM Trans. Math. Softw.*, 43(1), Article 7. DOI `10.1145/2904902`.
+* Karam, L. J., & McClellan, J. H. (1995). Complex Chebyshev approximation for FIR filter design. *IEEE Trans. Circuits Syst. II*, 42(3), 207–216. DOI `10.1109/82.372870`.
 * Kodek, D. M. (1980). Design of optimal finite wordlength FIR digital filters using integer programming techniques. *IEEE Trans. Acoust., Speech, Signal Process.*, 28(3), 304–308. DOI `10.1109/TASSP.1980.1163407`.
 * Kodek, D. M. (2024). An algorithm for the design of optimal finite wordlength FIR filters. *Digital Signal Processing*, 144, Art. 104275. DOI `10.1016/j.dsp.2023.104275`.
 * McClellan, J. H., & Parks, T. W. (1973). A unified approach to the design of optimum FIR linear-phase digital filters. *IEEE Trans. Circuit Theory*, 20(6), 697–701.
 * O'Donoghue, B., & Candès, E. (2015). Adaptive restart for accelerated gradient schemes. *Found. Comput. Math.*, 15, 715–732.
 * Selesnick, I. W., Lang, M., & Burrus, C. S. (1996). Constrained least square design of FIR filters without specified transition bands. *IEEE Trans. Signal Process.*, 44(8), 1879–1892.
+* Wu, C., Gao, D., & Teo, K. L. (2013). A direct optimization method for low group delay FIR filter design. *Signal Processing*, 93(7), 1764–1772. DOI `10.1016/j.sigpro.2013.01.017`.
 * Wu, S.-P., Boyd, S., & Vandenberghe, L. (1996, 1998). FIR filter design via spectral factorization and convex optimization. *Applied and Computational Control, Signals, and Circuits*, Vol. 1.
 
 ## Phase Engineering & Spectral Factorization
@@ -47,7 +49,9 @@
 * Blu, T., Thévenaz, P., & Unser, M. (2001). MOMS: Maximal-order interpolation of minimal support. *IEEE Trans. Image Process.*, 10(7), 1069–1080.
 * Farrow, C. W. (1988). A continuously variable digital delay element. *Proc. IEEE ISCAS*, 2641–2645.
 * Hogenauer, E. B. (1981). An economical class of digital filters for decimation and interpolation. *IEEE Trans. Acoust., Speech, Signal Process.*, 29(2), 155–162.
+* Lim, Y. C. (1986). Frequency-response masking approach for the synthesis of sharp linear phase digital filters. *IEEE Trans. Circuits Syst.*, 33(4), 357–364. DOI `10.1109/TCS.1986.1085930`.
 * Laakso, T. I., Välimäki, V., Karjalainen, M., & Laine, U. K. (1996). Splitting the unit delay. *IEEE Signal Process. Mag.*, 13(1), 30–60.
+* Neuvo, Y., Dong, C.-Y., & Mitra, S. K. (1984). Interpolated finite impulse response filters. *IEEE Trans. Acoust., Speech, Signal Process.*, 32(3), 563–570. DOI `10.1109/TASSP.1984.1164348`.
 * Parhi, K. K. (1999). *VLSI Digital Signal Processing Systems: Design and Implementation*. Wiley.
 * Unser, M. (1999). Splines: A perfect fit for signal and image processing. *IEEE Signal Process. Mag.*, 16(6), 22–38.
 * Vaidyanathan, P. P., & Nguyen, T. Q. (1987). A "trick" for the design of FIR half-band filters. *IEEE Trans. Circuits Syst.*, 34(3), 297–300.
@@ -66,3 +70,4 @@
 * JCGM 100:2008 (GUM) — *Evaluation of measurement data — Guide to the expression of uncertainty in measurement*.
 * Lipshitz, S. P., Wannamaker, R. A., & Vanderkooy, J. (1992). Quantization and dither: A theoretical survey. *J. Audio Eng. Soc.*, 40(5), 355–375.
 * Muller, J.-M., et al. (2018). *Handbook of Floating-Point Arithmetic* (2nd ed.). Birkhäuser.
+* Trefethen, L. N., & Weideman, J. A. C. (2014). The exponentially convergent trapezoidal rule. *SIAM Review*, 56(3), 385–458. DOI `10.1137/130932132`.

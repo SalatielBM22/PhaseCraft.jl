@@ -396,7 +396,12 @@ function design_filip_remez(
             _solve_filip_core(n_taps, collect(bands), ftype, L, BigFloat; max_iter=max_iter, tol=tol)
         end
     end
-    return _solve_filip_core(n_taps, collect(bands), ftype, L, Float64; max_iter=max_iter, tol=tol)
+    r = _solve_filip_core(n_taps, collect(bands), ftype, L, Float64; max_iter=max_iter, tol=tol)
+    # Float64 exchange breaks down once the minimax error nears ~1e-6 (leveling gap ~1e16): redo in BigFloat(256)
+    (isfinite(r.leveling_gap) && r.leveling_gap <= 1e-3) && return r
+    return setprecision(BigFloat, 256) do
+        _solve_filip_core(n_taps, collect(bands), ftype, L, BigFloat; max_iter=max_iter, tol=tol)
+    end
 end
 
 end # module FilipRemez

@@ -192,7 +192,7 @@ end
         mo.polish.accepted && @test mo.moo.winner === mo.polish.candidate
     end
 
-    @testset "10.6 synthesize_fir(use_wls_qr=true): in-band ERB error comparable to the windowed path" begin
+    @testset "10.6 synthesize_fir(use_wls_qr=true): in-band ERB error matches or beats the windowed path" begin
         spec = _wo10_polish_spec([PHASE_LINEAR], -1.0)
         ws = SpectralWorkspace(4096)
         pg = OptimizationMOO._build_eval_grid(spec, 4096)
@@ -202,8 +202,15 @@ end
             wls = synthesize_fir(spec, ws, PHASE_LINEAR, N; use_wls_qr=true)
             @test wls.method_name == "PHASE_LINEAR_WLS_QR" && wls.taps == reverse(wls.taps)
             # in-band weights average 1 and out-of-band ones are 20x lighter, so the fit is spent on the band
-            @test score_quantized_taps(wls.taps, spec, buf, pg).erb <= 1.05 * score_quantized_taps(win.taps, spec, buf, pg).erb
+            @test score_quantized_taps(wls.taps, spec, buf, pg).erb <= score_quantized_taps(win.taps, spec, buf, pg).erb
         end
+        # 63 taps -> grid stride 8 (93.75 Hz): no grid point inside [1000.1, 1000.2] Hz -> uniform weights, finite taps
+        c = spec.constraints
+        narrow = HardConstraints(c.fs_hz, c.n_min, c.n_max, c.max_group_delay_ms, c.max_preringing_db, c.max_band_error_db,
+            c.min_stopband_atten_db, c.max_true_peak_dbtp, 1000.1, 1000.2, c.quantization)
+        h = synthesize_fir(FIRDesignSpec("empty_band", spec.measured, spec.target, narrow, spec.eq_policy, [PHASE_LINEAR], spec.seed),
+            ws, PHASE_LINEAR, 63; use_wls_qr=true).taps
+        @test length(h) == 63 && all(isfinite, h) && h == reverse(h)
     end
 
     @testset "10.7 BMOA steady-state window: 0-ULP parity with the full kernels at N = 128" begin

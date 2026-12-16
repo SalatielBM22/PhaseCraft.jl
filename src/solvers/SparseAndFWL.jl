@@ -10,7 +10,8 @@ using ..FixedPoint: QFormatSpec, quantize_qmn
 export SparseLPResult,
     FWLMILPResult,
     design_sparse_fir_reweighted_l1_lp,
-    design_fwl_fir_milp
+    design_fwl_fir_milp,
+    design_minimax_lp_type1
 
 struct SparseLPResult
     taps::Vector{Float64}
@@ -314,26 +315,8 @@ function design_fwl_fir_milp(
     end
 
     # Clean Clarabel continuous minimax LP fallback + convergent round-half-to-even
-    m_fb = Model(Clarabel.Optimizer)
-    set_silent(m_fb)
-    @variable(m_fb, cf[1:(M + 1)])
-    @variable(m_fb, d_fb >= 0.0)
-    @objective(m_fb, Min, d_fb)
-    for w in w_pb
-        row = _type1_cos_row(w, M)
-        expr = sum(row[i] * cf[i] for i in 1:(M + 1))
-        @constraint(m_fb, pb_weight * (expr - 1.0) <= d_fb)
-        @constraint(m_fb, pb_weight * (1.0 - expr) <= d_fb)
-    end
-    for w in w_sb
-        row = _type1_cos_row(w, M)
-        expr = sum(row[i] * cf[i] for i in 1:(M + 1))
-        @constraint(m_fb, sb_weight * expr <= d_fb)
-        @constraint(m_fb, -sb_weight * expr <= d_fb)
-    end
-    optimize!(m_fb)
-    h_cont = _recover_type1_taps(value.(cf))
-    h_q, h_int = quantize_qmn(h_cont, qfmt)
+    fb = design_minimax_lp_type1(n_taps, wp, ws; pb_weight=pb_weight, sb_weight=sb_weight, n_grid=n_grid)
+    h_q, h_int = quantize_qmn(fb.taps, qfmt)
     pb_e, sb_e = _realized_band_errors(h_q, wp, ws; n_dense=max(16 * n_taps, 2048))
     return FWLMILPResult(
         h_q,
@@ -344,8 +327,41 @@ function design_fwl_fir_milp(
         sb_e,
         :Clarabel,
         true,
-        string(termination_status(m_fb)),
+        fb.status,
     )
+end
+
+"""
+    design_minimax_lp_type1(n_taps, wp, ws; pb_weight=1.0, sb_weight=1.0, n_grid=0) -> (taps, delta, status)
+
+Continuous Type-I weighted minimax lowpass as an LP over `JuMP + Clarabel` on `max(n_grid, 12 n_taps, 192)`
+grid points: no exchange iterations, so it stays robust at orders where Float64 Remez breaks down.
+"""
+function design_minimax_lp_type1(
+    n_taps::Int,
+    wp::Real,
+    ws::Real;
+    pb_weight::Real=1.0,
+    sb_weight::Real=1.0,
+    n_grid::Int=0,
+)
+    isodd(n_taps) && n_taps >= 3 || throw(ArgumentError("Type-I minimax LP requires odd n_taps >= 3"))
+    0.0 < wp < ws < π || throw(ArgumentError("Require 0 < wp < ws < pi"))
+    M = (n_taps - 1) >> 1
+    K = max(n_grid, 12 * n_taps, 192)
+    m_fb = Model(Clarabel.Optimizer)
+    set_silent(m_fb)
+    @variable(m_fb, cf[1:(M + 1)])
+    @variable(m_fb, d_fb >= 0.0)
+    @objective(m_fb, Min, d_fb)
+    for k in 0:(K ÷ 2), (w, target, wt) in ((wp * k / (K ÷ 2), 1.0, pb_weight), (ws + (π - ws) * k / (K ÷ 2), 0.0, sb_weight))
+        row = _type1_cos_row(Float64(w), M)
+        expr = sum(row[i] * cf[i] for i in 1:(M + 1))
+        @constraint(m_fb, wt * (expr - target) <= d_fb)
+        @constraint(m_fb, wt * (target - expr) <= d_fb)
+    end
+    optimize!(m_fb)
+    return (taps=_recover_type1_taps(value.(cf)), delta=value(d_fb), status=string(termination_status(m_fb)))
 end
 
 end # module SparseAndFWL

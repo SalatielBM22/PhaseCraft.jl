@@ -245,10 +245,11 @@ function synthesize_fir(
             f, D = grid.freqs[idx], grid.eq_mag_lin[idx]
             in_band = Bool[c.band_low_hz <= fi <= c.band_high_hz for fi in f]
             w_erb = compute_erb_weights(f, c.band_low_hz, c.band_high_hz)
-            w_in = w_erb ./ (sum(w_erb[in_band]) / count(in_band)) # mean in-band weight 1 (sum-normalized ERB gave ~1/K)
-            floor_mag = 1e-4 * maximum(D)
-            # Relative weights as in MemeticPolish: |H - D|^2 / D^2 tracks the dB error; out of band 20x lighter
-            w_tot = Float64[(in_band[j] ? w_in[j] : 0.05) / max(D[j], floor_mag)^2 for j in eachindex(f)]
+            s_in = sum(w_erb[in_band]; init=0.0)
+            # Mean in-band ERB weight 1 (sum-normalized ERB gave ~1/K), out of band 20x lighter; no grid point in
+            # band -> uniform weights. Relative 1/D^2 weights were measured 0-0.3 dB worse on the ERB metric (WO-10.5).
+            w_tot = s_in > 0.0 ? Float64[in_band[j] ? w_erb[j] * count(in_band) / s_in : 0.05 for j in eachindex(f)] :
+                ones(Float64, length(f))
             synthesize_linear_wls_qr(f, D, w_tot, c.fs_hz, N; irls_iters=irls_iters)
         else
             synthesize_linear_windowed(grid.eq_mag_lin, ws, N; window_type=:kaiser, kaiser_beta=kaiser_beta)

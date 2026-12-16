@@ -17,7 +17,8 @@ export SpectralWorkspace,
     hilbert_analytic!,
     bigfloat_fft_oracle,
     bigfloat_kolmogorov_minphase_oracle,
-    kolmogorov_simpson_minphase_oracle
+    kolmogorov_simpson_minphase_oracle,
+    kolmogorov_trapezoidal_minphase_oracle
 
 @inline function next_pow2(n::Int)::Int
     n <= 1 && return 1
@@ -337,6 +338,35 @@ function kolmogorov_simpson_minphase_oracle(
         phi[i] = -s
     end
     return phi
+end
+
+"""
+    kolmogorov_trapezoidal_minphase_oracle(log_mag_fn, omegas; n_subdiv=128, n_harm=64, bits=256) -> Vector{BigFloat}
+
+Zero-FFT Kolmogorov minimum-phase oracle in `BigFloat(bits)` using the periodic trapezoidal rule
+(Trefethen & Weideman 2014, SIAM Review 56(3):385-458, DOI 10.1137/130932132). For the smooth even periodic
+`L(theta) = ln|H(e^{j theta})|` (`log_mag_fn` receives `BigFloat` angles), the folded rule on `[0, pi]` with
+`M = n_subdiv` panels gives `c_n = (2/M) [L(0)/2 + sum_{k=1}^{M-1} L(pi k/M) cos(pi k n/M) + (-1)^n L(pi)/2]`
+whose only error is aliasing (`c_n + c_{2M-n} + ...`): exponential in `M`, unlike composite Simpson 1/3.
+Returns `phi_min(w) = -sum_{n=1}^{n_harm} c_n sin(n w)` at `omegas`.
+"""
+function kolmogorov_trapezoidal_minphase_oracle(
+    log_mag_fn::Function,
+    omegas::AbstractVector{<:Real};
+    n_subdiv::Int=128,
+    n_harm::Int=64,
+    bits::Int=256,
+)::Vector{BigFloat}
+    bits > 128 || throw(ArgumentError("Oracle precision must be strictly > 128 bits"))
+    n_subdiv >= 4 || throw(ArgumentError("n_subdiv must be >= 4"))
+    1 <= n_harm < n_subdiv || throw(ArgumentError("Require 1 <= n_harm < n_subdiv"))
+    return setprecision(BigFloat, bits) do
+        M = n_subdiv
+        L = BigFloat[BigFloat(log_mag_fn(BigFloat(pi) * k / M)) for k in 0:M]
+        c = BigFloat[(2 / BigFloat(M)) * (L[1] / 2 + (isodd(n) ? -L[M + 1] : L[M + 1]) / 2 +
+            sum(L[k + 1] * cospi(BigFloat(k * n) / M) for k in 1:(M - 1))) for n in 1:n_harm]
+        BigFloat[-sum(c[n] * sin(n * BigFloat(w)) for n in 1:n_harm) for w in omegas]
+    end
 end
 
 end # module SpectralFFTL

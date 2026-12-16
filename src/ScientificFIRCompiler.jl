@@ -18,10 +18,13 @@ include("solvers/CrossoversAndPhase.jl")
 include("solvers/FilipRemez.jl")
 include("solvers/ConvexAutocorr.jl")
 include("solvers/SparseAndFWL.jl")
+include("solvers/ComplexSOCP.jl")
+include("quantize/CSDSearch.jl")
 
 # Layer 1b: Multirate & ASRC Synthesis (OpenStrata + TesseraSyn)
 include("multirate/HalfBandAndCIC.jl")
 include("multirate/FarrowAndSplines.jl")
+include("multirate/IfirAndFrm.jl")
 
 # Layer 2: Multi-Objective Optimization & MCDM
 include("optimize/MCDM.jl")
@@ -60,8 +63,11 @@ using .CrossoversAndPhase
 using .FilipRemez
 using .ConvexAutocorr
 using .SparseAndFWL
+using .ComplexSOCP
+using .CSDSearch
 using .HalfBandAndCIC
 using .FarrowAndSplines
+using .IfirAndFrm
 using .MCDM
 using .OptimizationMOO
 using .SparseConvexFIR
@@ -93,8 +99,11 @@ export Spec,
     FilipRemez,
     ConvexAutocorr,
     SparseAndFWL,
+    ComplexSOCP,
+    CSDSearch,
     HalfBandAndCIC,
     FarrowAndSplines,
+    IfirAndFrm,
     MCDM,
     OptimizationMOO,
     SparseConvexFIR,
@@ -111,7 +120,8 @@ export Spec,
     ExportGate,
     PlotsABNT,
     RecipeRunner,
-    compile_fir_pipeline
+    compile_fir_pipeline,
+    kolmogorov_trapezoidal_minphase_oracle
 
 """
     compile_fir_pipeline(spec, out_dir; algorithm=:NSGA2, pop_size=40, f_calls_limit=320,

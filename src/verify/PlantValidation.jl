@@ -350,7 +350,7 @@ function validate_plant_closed_loop(
     gd_mean_ms = isempty(gd_band_ms) ? 0.0 : mean(gd_band_ms)
     gd_max_ms = isempty(gd_band_ms) ? 0.0 : maximum(gd_band_ms)
     gd_var_ms = isempty(gd_band_ms) ? 0.0 : (maximum(gd_band_ms) - minimum(gd_band_ms))
-    sc = certify_schur_cohn(h; bits=limits.certify_bits)
+    sc = certify_minphase_auto(h; bits=limits.certify_bits)
     phase_audit = PhaseDomainAudit(gd_mean_ms, gd_max_ms, gd_var_ms, sc)
 
     # Implementation & fingerprint audit
@@ -433,7 +433,7 @@ function validate_plant_closed_loop(
             limits.max_true_peak_dbtp,
         ))
     end
-    if limits.require_minimum_phase && sc.status != :strictly_minimum_phase
+    if limits.require_minimum_phase && sc.status ∉ (:strictly_minimum_phase, :argument_principle_minphase)
         push!(diags, ValidationDiagnostic(
             "MINIMUM_PHASE_NOT_CERTIFIED",
             DIAG_ERROR,

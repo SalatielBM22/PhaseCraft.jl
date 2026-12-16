@@ -4,7 +4,7 @@
 # Every verifiedMetrics entry is measured on the quantized taps, never on the f64 design.
 
 using ..FixedPoint: QFormatSpec, compute_l1_acc_bits, estimate_dsp_slices
-using ..PhaseEngine: certify_schur_cohn
+using ..PhaseEngine: certify_minphase_auto
 using ..HalfBandAndCIC: CICSpec, cic_magnitude_response, design_cic_compensation_fir, design_halfband_vaidyanathan_nguyen
 using ..FarrowAndSplines: design_modified_farrow, design_transposed_farrow, verify_farrow_imaging
 using ..OracleBMOA: run_bmoa_audit
@@ -215,7 +215,7 @@ function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_
     taps_int = Int64.(sp.q17_ints)
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
     q17 = QFormatSpec(1, 17)
-    sc = certify_schur_cohn(_dequantize(taps_int, q17); bits=256)
+    sc = certify_minphase_auto(_dequantize(taps_int, q17); bits=256)
     fs = round(Int, fs_hz)
     return emit_manifest_v0_bundle(
         recipe, out_dir, String(recipe["name"]); topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",

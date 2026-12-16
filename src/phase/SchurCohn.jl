@@ -164,3 +164,21 @@ function certify_minphase_argument_principle(h::AbstractVector{<:Real}; oversamp
     ok = lo > 1e-12 * hi && round(Int, (phi[end] - phi[1]) / π) == 0
     return SchurCohnCertification(ok ? :argument_principle_minphase : :non_minimum_phase, NaN, lo / hi, 0, N - 1)
 end
+
+"""
+    certify_minphase_auto(h; bits=256, max_exact_taps=1024, oversample=8) -> SchurCohnCertification
+
+Single entry point for minimum-phase certification at any order: the exact `BigFloat(bits)` Schur-Cohn
+step-down (`O(N^2)`) when `length(h) <= max_exact_taps` or when it stops at step 1 (`|k_M| = |h_N / h_1| >= 1`,
+e.g. symmetric taps); otherwise `certify_minphase_argument_principle` (`O(N log N)`, status
+`:argument_principle_minphase`, no reflection coefficients).
+"""
+function certify_minphase_auto(
+    h::AbstractVector{<:Real};
+    bits::Int=256,
+    max_exact_taps::Int=1024,
+    oversample::Int=8,
+)::SchurCohnCertification
+    exact = length(h) <= max_exact_taps || abs(h[end]) >= abs(h[1])
+    return exact ? certify_schur_cohn(h; bits=bits) : certify_minphase_argument_principle(h; oversample=oversample)
+end

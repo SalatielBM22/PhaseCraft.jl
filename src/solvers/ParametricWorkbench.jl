@@ -5,8 +5,7 @@ using LinearAlgebra
 using ..Spec: FrequencyResponse, default_band_high_hz
 using ..SpectralFFTL: SpectralWorkspace, eval_freq_response!, irfft!, group_delay_samples!, next_pow2
 using ..FixedPoint: QFormatSpec, compute_preringing_db, compute_l1_acc_bits, estimate_dsp_slices
-using ..PhaseEngine: SchurCohnCertification, PhaseEvidenceItem, certify_schur_cohn, compute_operator_c,
-    certify_minphase_argument_principle
+using ..PhaseEngine: SchurCohnCertification, PhaseEvidenceItem, certify_schur_cohn, compute_operator_c, certify_minphase_auto
 using ..WindowCatalog: build_window
 using ..Synthesis: synthesize_linear_wls_qr, synthesize_minphase_kolmogorov, synthesize_minphase_dhct, compute_erb_weights
 using ..AcousticImporters: MeasurementRecord, REWFilterBank, coherence_to_operator_c_support
@@ -314,16 +313,10 @@ function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
     max_gd_ms = maximum((abs(gd_samps[k]) * 1000.0 / wb.fs_hz for k in eachindex(gd_samps) if mask[k]); init=0.0)
     pre_db = compute_preringing_db(taps)
     tp_dbtp = _compute_true_peak_4x_dbtp(taps)
-    sc = _certify_minphase(taps)
+    sc = certify_minphase_auto(taps)
 
     return WorkbenchResult(wb, taps, freqs, H_target, H_real, band.rms, band.erb, band.max, max_gd_ms, pre_db, tp_dbtp, sc)
 end
-
-# The exact 256-bit Schur-Cohn step-down is O(N^2) BigFloat: keep it for N <= 1024 or when it stops at step 1
-# (|k_M| = |h_N / h_1| >= 1, e.g. symmetric taps); otherwise the O(N log N) argument-principle check, whose
-# status is never :strictly_minimum_phase, so the manifest leaves schurCohnMaxReflection = null.
-_certify_minphase(h::Vector{Float64}) = (length(h) <= 1024 || abs(h[end]) >= abs(h[1])) ?
-    certify_schur_cohn(h; bits=256) : certify_minphase_argument_principle(h; oversample=8)
 
 """
     workbench_to_manifest_v0(res::WorkbenchResult; kwargs...) -> Dict{String, Any}
@@ -333,7 +326,7 @@ Quantize a compiled `WorkbenchResult` and emit a schema-verified `spec/dsp-coeff
 Every `verifiedMetrics` entry is measured on the quantized taps `taps_q`: band error and stopband
 attenuation on the workbench grid, `maxOracleErrorUlps` from a 256-bit `run_bmoa_audit`, and the
 Schur-Cohn reflection bound recertified (`null` if quantization breaks minimum phase or the exact step-down
-was not run, see `_certify_minphase`).
+was not run, see `certify_minphase_auto`).
 """
 function workbench_to_manifest_v0(
     res::WorkbenchResult;
