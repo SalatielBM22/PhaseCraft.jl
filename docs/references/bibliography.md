@@ -16,7 +16,7 @@
 * McClellan, J. H., & Parks, T. W. (1973). A unified approach to the design of optimum FIR linear-phase digital filters. *IEEE Trans. Circuit Theory*, 20(6), 697–701.
 * O'Donoghue, B., & Candès, E. (2015). Adaptive restart for accelerated gradient schemes. *Found. Comput. Math.*, 15, 715–732.
 * Selesnick, I. W., Lang, M., & Burrus, C. S. (1996). Constrained least square design of FIR filters without specified transition bands. *IEEE Trans. Signal Process.*, 44(8), 1879–1892.
-* Wu, C., Gao, D., & Teo, K. L. (2013). A direct optimization method for low group delay FIR filter design. *Signal Processing*, 93(7), 1764–1772. DOI `10.1016/j.sigpro.2013.01.017`.
+* Wu, C., Gao, D. Y., & Teo, K. L. (2013). A direct optimization method for low group delay FIR filter design. *Signal Processing*, 93(7), 1764–1772. DOI `10.1016/j.sigpro.2013.01.015`.
 * Wu, S.-P., Boyd, S., & Vandenberghe, L. (1996, 1998). FIR filter design via spectral factorization and convex optimization. *Applied and Computational Control, Signals, and Circuits*, Vol. 1.
 
 ## Phase Engineering & Spectral Factorization
@@ -49,8 +49,8 @@
 * Blu, T., Thévenaz, P., & Unser, M. (2001). MOMS: Maximal-order interpolation of minimal support. *IEEE Trans. Image Process.*, 10(7), 1069–1080.
 * Farrow, C. W. (1988). A continuously variable digital delay element. *Proc. IEEE ISCAS*, 2641–2645.
 * Hogenauer, E. B. (1981). An economical class of digital filters for decimation and interpolation. *IEEE Trans. Acoust., Speech, Signal Process.*, 29(2), 155–162.
-* Lim, Y. C. (1986). Frequency-response masking approach for the synthesis of sharp linear phase digital filters. *IEEE Trans. Circuits Syst.*, 33(4), 357–364. DOI `10.1109/TCS.1986.1085930`.
 * Laakso, T. I., Välimäki, V., Karjalainen, M., & Laine, U. K. (1996). Splitting the unit delay. *IEEE Signal Process. Mag.*, 13(1), 30–60.
+* Lim, Y. C. (1986). Frequency-response masking approach for the synthesis of sharp linear phase digital filters. *IEEE Trans. Circuits Syst.*, 33(4), 357–364. DOI `10.1109/TCS.1986.1085930`.
 * Neuvo, Y., Dong, C.-Y., & Mitra, S. K. (1984). Interpolated finite impulse response filters. *IEEE Trans. Acoust., Speech, Signal Process.*, 32(3), 563–570. DOI `10.1109/TASSP.1984.1164348`.
 * Parhi, K. K. (1999). *VLSI Digital Signal Processing Systems: Design and Implementation*. Wiley.
 * Unser, M. (1999). Splines: A perfect fit for signal and image processing. *IEEE Signal Process. Mag.*, 16(6), 22–38.
