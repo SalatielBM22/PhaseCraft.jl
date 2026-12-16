@@ -141,3 +141,26 @@ function certify_minphase_schur_cohn(
     st = sc.status == :leading_zero ? :non_minimum_phase : sc.status
     return (st, sc.max_reflection_coeff)
 end
+
+"""
+    certify_minphase_argument_principle(h; oversample=8) -> SchurCohnCertification
+
+`O(N log N)` minimum-phase check for orders where the `O(N^2)` `BigFloat` step-down is impractical. On the
+`FFTL` spectrum (`n_fft = next_pow2(oversample * N)`) `|H|` must stay above `1e-12 max|H|` and the unwrapped
+phase over `[0, pi]` must end where it starts: every zero outside the unit circle (or leading delay) adds
+`-pi`. Status `:argument_principle_minphase` or `:non_minimum_phase`; no reflection coefficients are computed
+(`max_reflection_coeff = NaN`, `bits = 0`, `min_margin = min|H| / max|H|`).
+"""
+function certify_minphase_argument_principle(h::AbstractVector{<:Real}; oversample::Int=8)::SchurCohnCertification
+    N = length(h)
+    N >= 1 || throw(ArgumentError("Empty FIR vector"))
+    oversample >= 1 || throw(ArgumentError("oversample must be >= 1"))
+    ws = SpectralWorkspace(next_pow2(max(oversample * N, 16)))
+    H = eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, Float64.(h))
+    mag = abs.(H)
+    lo, hi = extrema(mag)
+    phi = unwrap_phase!(similar(mag), H)
+    # shortcut: a zero closer than ~pi/n_fft to the unit circle can fool the unwrap; raise oversample for such filters
+    ok = lo > 1e-12 * hi && round(Int, (phi[end] - phi[1]) / π) == 0
+    return SchurCohnCertification(ok ? :argument_principle_minphase : :non_minimum_phase, NaN, lo / hi, 0, N - 1)
+end

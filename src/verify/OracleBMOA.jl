@@ -13,8 +13,12 @@ export BMOAFamilyReport,
     bmoa_stress_family,
     fir_eval_direct_kernel!,
     fir_eval_fma_kernel!,
+    fir_eval_direct_window_kernel!,
+    fir_eval_fma_window_kernel!,
     verify_fir_eval_direct_noalloc!,
     verify_fir_eval_fma_noalloc!,
+    verify_fir_eval_direct_window_noalloc!,
+    verify_fir_eval_fma_window_noalloc!,
     bigfloat_fir_oracle,
     double64_fir_eval,
     fractional_ulp_error,
@@ -87,6 +91,33 @@ end
 # Throw-Free, Zero-Allocation Evaluation Kernels (AllocCheck ignore_throw=false)
 # ---------------------------------------------------------------------------
 
+# Shared throw-free core: outputs `n = n0..nx` into `y[n - n0 + 1]`, each summing `k = 1..min(n, nh)` in
+# ascending order, so the full (`n0 = 1`) and steady-state (`n0 = nh`) kernels agree bit for bit.
+_mul_then_add(hk::Float64, xk::Float64, acc::Float64)::Float64 = acc + (hk * xk)
+
+@inline function _fir_eval_core!(op::F, y::Vector{Float64}, x::Vector{Float64}, h::Vector{Float64}, n0::Int)::Nothing where {F}
+    nx = length(x)
+    nh = length(h)
+    ny = length(y)
+    (nx <= 0 || nh <= 0 || n0 < 1 || ny < nx - n0 + 1) && return nothing
+    GC.@preserve y x h begin
+        py = pointer(y)
+        px = pointer(x)
+        ph = pointer(h)
+        for n in n0:nx
+            acc = 0.0
+            kmax = n < nh ? n : nh
+            for k in 1:kmax
+                hk = unsafe_load(ph, k)
+                xk = unsafe_load(px, n - k + 1)
+                acc = op(hk, xk, acc)
+            end
+            unsafe_store!(py, acc, n - n0 + 1)
+        end
+    end
+    return nothing
+end
+
 """
     fir_eval_direct_kernel!(y, x, h) -> Nothing
 
@@ -94,32 +125,8 @@ Non-FMA (`mul` then `add`) causal FIR convolution kernel with explicit dominance
 `GC.@preserve` + `unsafe_load`/`unsafe_store!` so LLVM emits zero `BoundsError` throw edges.
 Statically verified zero-allocation under `AllocCheck.@check_allocs ignore_throw=false` even under `--check-bounds=yes`.
 """
-function fir_eval_direct_kernel!(
-    y::Vector{Float64},
-    x::Vector{Float64},
-    h::Vector{Float64},
-)::Nothing
-    nx = length(x)
-    nh = length(h)
-    ny = length(y)
-    (nx <= 0 || nh <= 0 || ny < nx) && return nothing
-    GC.@preserve y x h begin
-        py = pointer(y)
-        px = pointer(x)
-        ph = pointer(h)
-        for n in 1:nx
-            acc = 0.0
-            kmax = n < nh ? n : nh
-            for k in 1:kmax
-                hk = unsafe_load(ph, k)
-                xk = unsafe_load(px, n - k + 1)
-                acc = acc + (hk * xk)
-            end
-            unsafe_store!(py, acc, n)
-        end
-    end
-    return nothing
-end
+fir_eval_direct_kernel!(y::Vector{Float64}, x::Vector{Float64}, h::Vector{Float64})::Nothing =
+    _fir_eval_core!(_mul_then_add, y, x, h, 1)
 
 """
     fir_eval_fma_kernel!(y, x, h) -> Nothing
@@ -127,32 +134,21 @@ end
 Explicit IEEE 754 `muladd` (FMA-contracted) causal FIR convolution kernel.
 Statically verified zero-allocation under `AllocCheck.@check_allocs ignore_throw=false` even under `--check-bounds=yes`.
 """
-function fir_eval_fma_kernel!(
-    y::Vector{Float64},
-    x::Vector{Float64},
-    h::Vector{Float64},
-)::Nothing
-    nx = length(x)
-    nh = length(h)
-    ny = length(y)
-    (nx <= 0 || nh <= 0 || ny < nx) && return nothing
-    GC.@preserve y x h begin
-        py = pointer(y)
-        px = pointer(x)
-        ph = pointer(h)
-        for n in 1:nx
-            acc = 0.0
-            kmax = n < nh ? n : nh
-            for k in 1:kmax
-                hk = unsafe_load(ph, k)
-                xk = unsafe_load(px, n - k + 1)
-                acc = fma(hk, xk, acc)
-            end
-            unsafe_store!(py, acc, n)
-        end
-    end
-    return nothing
-end
+fir_eval_fma_kernel!(y::Vector{Float64}, x::Vector{Float64}, h::Vector{Float64})::Nothing = _fir_eval_core!(fma, y, x, h, 1)
+
+"""
+    fir_eval_direct_window_kernel!(y, x, h) -> Nothing
+    fir_eval_fma_window_kernel!(y, x, h) -> Nothing
+
+Steady-state window of the direct / FMA kernels: only the `length(x) - length(h) + 1` outputs
+`n = length(h)..length(x)` (into `y[1..]`), each of which exercises all `N = length(h)` taps, in `O(n_eval * N)`.
+Bit-identical to the matching outputs of the full kernels (same core, same summation order).
+"""
+fir_eval_direct_window_kernel!(y::Vector{Float64}, x::Vector{Float64}, h::Vector{Float64})::Nothing =
+    _fir_eval_core!(_mul_then_add, y, x, h, length(h))
+
+fir_eval_fma_window_kernel!(y::Vector{Float64}, x::Vector{Float64}, h::Vector{Float64})::Nothing =
+    _fir_eval_core!(fma, y, x, h, length(h))
 
 @noinline @check_allocs ignore_throw=false function verify_fir_eval_direct_noalloc!(
     y::Vector{Float64},
@@ -170,20 +166,33 @@ end
     return fir_eval_fma_kernel!(y, x, h)
 end
 
+@noinline @check_allocs ignore_throw=false function verify_fir_eval_direct_window_noalloc!(
+    y::Vector{Float64}, x::Vector{Float64}, h::Vector{Float64},
+)::Nothing
+    return fir_eval_direct_window_kernel!(y, x, h)
+end
+
+@noinline @check_allocs ignore_throw=false function verify_fir_eval_fma_window_noalloc!(
+    y::Vector{Float64}, x::Vector{Float64}, h::Vector{Float64},
+)::Nothing
+    return fir_eval_fma_window_kernel!(y, x, h)
+end
+
 # ---------------------------------------------------------------------------
 # >128-Bit BigFloat(256) & Double64 Quantized-Input Oracles + Muller ULP
 # ---------------------------------------------------------------------------
 
 """
-    bigfloat_fir_oracle(x_q, h_q; bits=256) -> Vector{BigFloat}
+    bigfloat_fir_oracle(x_q, h_q; bits=256, first_output=1) -> Vector{BigFloat}
 
 Evaluate exact causal FIR convolution in `>= 256-bit` `BigFloat` precision strictly over the
-exact quantized IEEE 754 input vector `x_q` and tap vector `h_q`.
+exact quantized IEEE 754 input vector `x_q` and tap vector `h_q`, for outputs `first_output..length(x_q)`.
 """
 function bigfloat_fir_oracle(
     x_q::AbstractVector{Float64},
     h_q::AbstractVector{Float64};
     bits::Int=256,
+    first_output::Int=1,
 )::Vector{BigFloat}
     bits > 128 || throw(ArgumentError("Oracle precision must be strictly > 128 bits"))
     nx = length(x_q)
@@ -191,41 +200,42 @@ function bigfloat_fir_oracle(
     return setprecision(BigFloat, bits) do
         xb = BigFloat[BigFloat(v) for v in x_q]
         hb = BigFloat[BigFloat(v) for v in h_q]
-        yb = Vector{BigFloat}(undef, nx)
-        @inbounds for n in 1:nx
+        yb = Vector{BigFloat}(undef, nx - first_output + 1)
+        @inbounds for n in first_output:nx
             acc = BigFloat(0)
             kmax = min(n, nh)
             for k in 1:kmax
                 acc += hb[k] * xb[n - k + 1]
             end
-            yb[n] = acc
+            yb[n - first_output + 1] = acc
         end
         return yb
     end
 end
 
 """
-    double64_fir_eval(x_q, h_q) -> Vector{Double64}
+    double64_fir_eval(x_q, h_q; first_output=1) -> Vector{Double64}
 
 Evaluate causal FIR convolution in 106-bit `Double64` (double-double) intermediate precision
-over exact quantized inputs `x_q` and taps `h_q`.
+over exact quantized inputs `x_q` and taps `h_q`, for outputs `first_output..length(x_q)`.
 """
 function double64_fir_eval(
     x_q::AbstractVector{Float64},
-    h_q::AbstractVector{Float64},
+    h_q::AbstractVector{Float64};
+    first_output::Int=1,
 )::Vector{Double64}
     nx = length(x_q)
     nh = length(h_q)
     xd = Double64.(x_q)
     hd = Double64.(h_q)
-    yd = Vector{Double64}(undef, nx)
-    @inbounds for n in 1:nx
+    yd = Vector{Double64}(undef, nx - first_output + 1)
+    @inbounds for n in first_output:nx
         acc = zero(Double64)
         kmax = min(n, nh)
         for k in 1:kmax
             acc += hd[k] * xd[n - k + 1]
         end
-        yd[n] = acc
+        yd[n - first_output + 1] = acc
     end
     return yd
 end
@@ -265,11 +275,16 @@ struct BMOAAuditSummary
 end
 
 """
-    run_bmoa_audit(h_q; n_samples=128, bits=256, seed=UInt64(20260401)) -> BMOAAuditSummary
+    run_bmoa_audit(h_q; n_samples=128, bits=256, seed=UInt64(20260401),
+                   steady_state_only=length(h_q) > 512, n_eval=128) -> BMOAAuditSummary
 
 Execute full BMOA (`<B, M, O>`) attribution across all 5 deterministic stress families over
 exact quantized `Float64` inputs `x_q`, separating Baseline deviation `D_s` (`fma` vs `direct`)
 from Reference error `E_i` against `BigFloat(bits)` (`>128-bit`), plus `AllocCheck ignore_throw=false`.
+The full mode compares outputs `1..n_samples` (transient included). `steady_state_only` (automatic above 512
+taps) drives `N + n_eval - 1` stimulus samples and compares only the `n_eval` outputs `n = N..`, each of which
+exercises every tap: `O(n_eval * N)` instead of `O(N^2)`, so 192-384 kHz filters audit in seconds;
+`n_samples` of the summary then reports `n_eval`.
 """
 @noinline function _bigfloat_rel_l2(y_cand::AbstractVector, y_ref::Vector{BigFloat}, ref_norm::BigFloat)::Float64
     acc = BigFloat(0)
@@ -285,15 +300,21 @@ end
     h_vec::Vector{Float64},
     y_dir::Vector{Float64},
     y_fma::Vector{Float64},
-    n_samples::Int,
+    n_x::Int,
+    n0::Int,
     bits::Int,
     seed::UInt64,
 )::BMOAFamilyReport
-    xq = bmoa_stress_family(fam, n_samples; seed=seed)
-    fir_eval_direct_kernel!(y_dir, xq, h_vec)
-    fir_eval_fma_kernel!(y_fma, xq, h_vec)
-    y_d64 = double64_fir_eval(xq, h_vec)
-    y_ref = bigfloat_fir_oracle(xq, h_vec; bits=bits)
+    xq = bmoa_stress_family(fam, n_x; seed=seed)
+    if n0 == 1
+        fir_eval_direct_kernel!(y_dir, xq, h_vec)
+        fir_eval_fma_kernel!(y_fma, xq, h_vec)
+    else
+        fir_eval_direct_window_kernel!(y_dir, xq, h_vec)
+        fir_eval_fma_window_kernel!(y_fma, xq, h_vec)
+    end
+    y_d64 = double64_fir_eval(xq, h_vec; first_output=n0)
+    y_ref = bigfloat_fir_oracle(xq, h_vec; bits=bits, first_output=n0)
 
     return setprecision(BigFloat, bits) do
         ref_sq = BigFloat(0)
@@ -309,7 +330,7 @@ end
 
         u_dir = 0.0
         u_fma = 0.0
-        for i in 1:n_samples
+        for i in eachindex(y_ref)
             ud = fractional_ulp_error(y_dir[i], y_ref[i])
             uf = fractional_ulp_error(y_fma[i], y_ref[i])
             ud > u_dir && (u_dir = ud)
@@ -324,16 +345,27 @@ function run_bmoa_audit(
     n_samples::Int=128,
     bits::Int=256,
     seed::UInt64=UInt64(20260401),
+    steady_state_only::Bool=length(h_q) > 512,
+    n_eval::Int=128,
 )::BMOAAuditSummary
     bits > 128 || throw(ArgumentError("Oracle precision must be strictly > 128 bits"))
+    (steady_state_only ? n_eval : n_samples) >= 1 || throw(ArgumentError("n_eval / n_samples must be >= 1"))
     h_vec = Float64.(h_q)
-    y_dir = Vector{Float64}(undef, n_samples)
-    y_fma = Vector{Float64}(undef, n_samples)
+    n0 = steady_state_only ? length(h_vec) : 1
+    n_x = steady_state_only ? length(h_vec) + n_eval - 1 : n_samples
+    n_out = n_x - n0 + 1
+    y_dir = Vector{Float64}(undef, n_out)
+    y_fma = Vector{Float64}(undef, n_out)
 
-    # Static LLVM IR proof with ignore_throw=false on both evaluation kernels
-    x0 = bmoa_stress_family(BMOA_STRESS_FAMILIES[1], n_samples; seed=seed)
-    verify_fir_eval_direct_noalloc!(y_dir, x0, h_vec)
-    verify_fir_eval_fma_noalloc!(y_fma, x0, h_vec)
+    # Static LLVM IR proof with ignore_throw=false on the evaluation kernels actually used
+    x0 = bmoa_stress_family(BMOA_STRESS_FAMILIES[1], n_x; seed=seed)
+    if steady_state_only
+        verify_fir_eval_direct_window_noalloc!(y_dir, x0, h_vec)
+        verify_fir_eval_fma_window_noalloc!(y_fma, x0, h_vec)
+    else
+        verify_fir_eval_direct_noalloc!(y_dir, x0, h_vec)
+        verify_fir_eval_fma_noalloc!(y_fma, x0, h_vec)
+    end
 
     reports = BMOAFamilyReport[]
     worst_dir_u = 0.0
@@ -341,7 +373,7 @@ function run_bmoa_audit(
     worst_d64_e = 0.0
 
     for (idx, fam) in enumerate(BMOA_STRESS_FAMILIES)
-        rep = _run_bmoa_single_family(fam, h_vec, y_dir, y_fma, n_samples, bits, seed + UInt64(idx - 1))
+        rep = _run_bmoa_single_family(fam, h_vec, y_dir, y_fma, n_x, n0, bits, seed + UInt64(idx - 1))
         worst_dir_u = max(worst_dir_u, rep.max_ulps_direct)
         worst_fma_u = max(worst_fma_u, rep.max_ulps_fma)
         worst_d64_e = max(worst_d64_e, rep.double64_ref_err_l2)
@@ -351,7 +383,7 @@ function run_bmoa_audit(
     return BMOAAuditSummary(
         bits,
         length(h_vec),
-        n_samples,
+        n_out,
         reports,
         worst_dir_u,
         worst_fma_u,

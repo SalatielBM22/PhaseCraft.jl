@@ -31,6 +31,7 @@ struct MOOResult
     n_objectives::Int
     blas_threads_in_worker::Int
     fftl_threads_in_worker::Int
+    spectral_backend::Symbol         # backend that ran (:auto resolved): :threads or :batched
     all_X::Matrix{Float64}
     all_F::Matrix{Float64}
     all_G::Matrix{Float64}
@@ -44,19 +45,6 @@ struct MOOResult
     mcdm::MCDMReport
     winner::CandidateEval
     elapsed_s::Float64
-end
-
-struct MultiSeedStats
-    algorithm::Symbol
-    seeds::Vector{UInt64}
-    hv_values::Vector{Float64}
-    hv_mean::Float64
-    hv_std::Float64
-    hv_median::Float64
-    hv_iqr::Float64
-    feasible_ratios::Vector{Float64}
-    elapsed_mean_s::Float64
-    best_run::MOOResult
 end
 
 function decode_decision_vector(x::AbstractVector{Float64}, spec::FIRDesignSpec)
@@ -142,9 +130,12 @@ Realized metrics of quantized taps on the MOO evaluation grid and the hard const
 `g = [erb - max_band_error, gd - max_gd, preringing - max_pre, true_peak - max_tp, min_atten - atten] <= 0`
 (shared by `evaluate_candidate` and the memetic polish so both judge candidates identically).
 """
-function score_quantized_taps(taps_q::Vector{Float64}, spec::FIRDesignSpec, buf::EvalWorkerBuffer, pgrid::_PrecomputedGrid)
-    eval_freq_response!(buf.H_buf, buf.ws, taps_q)
-    group_delay_samples!(buf.gd_buf, buf.ws, taps_q)
+function score_quantized_taps(taps_q::Vector{Float64}, spec::FIRDesignSpec, buf::EvalWorkerBuffer, pgrid::_PrecomputedGrid;
+    spectra_ready::Bool=false)
+    if !spectra_ready # the batched MOO backend has already written buf.H_buf / buf.gd_buf
+        eval_freq_response!(buf.H_buf, buf.ws, taps_q)
+        group_delay_samples!(buf.gd_buf, buf.ws, taps_q)
+    end
     compute_metrics_hot!(buf.metrics_buf, buf.H_buf, buf.gd_buf, taps_q, pgrid.meas_db, pgrid.targ_db,
         pgrid.erb_weights, pgrid.band_mask, pgrid.stop_mask, spec.constraints.fs_hz)
     m = buf.metrics_buf
@@ -155,13 +146,8 @@ function score_quantized_taps(taps_q::Vector{Float64}, spec::FIRDesignSpec, buf:
     return (erb=m[1], max_band=m[2], gd=m[3], pre=m[4], tp=tp, stop=m[6], g=g, feasible=all(<=(0.0), g))
 end
 
-function evaluate_candidate(
-    x::AbstractVector{Float64},
-    spec::FIRDesignSpec,
-    buf::EvalWorkerBuffer,
-    pgrid::_PrecomputedGrid;
-    n_objectives::Int=3,
-)::CandidateEval
+# Synthesis half of evaluate_candidate: decoded parameters, gain-trimmed f64 taps and quantized taps
+function _synthesize_candidate(x::AbstractVector{Float64}, spec::FIRDesignSpec, buf::EvalWorkerBuffer)
     p = decode_decision_vector(x, spec)
     res = synthesize_fir(
         spec,
@@ -178,8 +164,20 @@ function evaluate_candidate(
     if p.gain_trim_db < 0.0
         taps .*= 10.0^(p.gain_trim_db / 20.0)
     end
-    taps_q = quantize_taps(taps, spec.constraints.quantization)
-    sc = score_quantized_taps(taps_q, spec, buf, pgrid)
+    return p, taps, quantize_taps(taps, spec.constraints.quantization)
+end
+
+function evaluate_candidate(
+    x::AbstractVector{Float64},
+    spec::FIRDesignSpec,
+    buf::EvalWorkerBuffer,
+    pgrid::_PrecomputedGrid;
+    n_objectives::Int=3,
+    syn=_synthesize_candidate(x, spec, buf),
+    spectra_ready::Bool=false,
+)::CandidateEval
+    p, taps, taps_q = syn
+    sc = score_quantized_taps(taps_q, spec, buf, pgrid; spectra_ready=spectra_ready)
     erb_rms, max_band_err, max_gd_ms, pre_db, tp_dbtp, stop_atten_db, g, feasible =
         sc.erb, sc.max_band, sc.gd, sc.pre, sc.tp, sc.stop, sc.g, sc.feasible
 
@@ -230,10 +228,14 @@ end
 
 """
     run_moo_compiler(spec; algorithm=:NSGA2, pop_size=40, f_calls_limit=320, n_objectives=3,
-                     mcdm_weights=nothing, seed=spec.seed, hv_ref_point=nothing, ref_front=nothing) -> MOOResult
+                     mcdm_weights=nothing, seed=spec.seed, hv_ref_point=nothing, ref_front=nothing,
+                     spectral_backend=:threads, array_type=Matrix) -> MOOResult
 
 Execute constrained multi-objective FIR compilation using `Metaheuristics.jl` (`NSGA2`, `SMS_EMOA`,
 `NSGA3`, `CCMO`, `ECA`, `SHADE`) with Sobol QMC initialization and `BLAS.set_num_threads(1)` isolation.
+`spectral_backend = :batched` (or `:auto` once `pop_size * n_fft >= 2^18`) evaluates each generation's
+spectra and group delays with one `BatchedSpectralPlan` (`array_type` storage) instead of per-candidate FFTs;
+the metrics still come from the same `compute_metrics_hot!`.
 """
 function run_moo_compiler(
     spec::FIRDesignSpec;
@@ -245,8 +247,12 @@ function run_moo_compiler(
     seed::UInt64=spec.seed,
     hv_ref_point::Union{Nothing, Vector{Float64}}=nothing,
     ref_front::Union{Nothing, Matrix{Float64}}=nothing,
+    spectral_backend::Symbol=:threads,
+    array_type::Type=Matrix,
 )::MOOResult
     validate_spec(spec)
+    spectral_backend in (:threads, :batched, :auto) ||
+        throw(ArgumentError("spectral_backend must be :threads, :batched or :auto (got :$spectral_backend)"))
     t0 = time()
 
     c = spec.constraints
@@ -256,6 +262,41 @@ function run_moo_compiler(
 
     n_slots = max(Threads.maxthreadid(), 1)
     workers = [EvalWorkerBuffer(n_fft, n_fft_tp) for _ in 1:n_slots]
+    batched = spectral_backend == :batched || (spectral_backend == :auto && pop_size * n_fft >= (1 << 18))
+    plans = Dict{Int, Any}() # generation size -> (plan, H, gd)
+    worker() = workers[clamp(Threads.threadid(), 1, length(workers))]
+
+    function eval_population(X::AbstractMatrix)
+        n = size(X, 1)
+        evs = Vector{CandidateEval}(undef, n)
+        if !batched
+            Threads.@threads for i in 1:n
+                evs[i] = evaluate_candidate(@view(X[i, :]), spec, worker(), pgrid; n_objectives=n_objectives)
+            end
+            return evs
+        end
+        syn = Vector{Any}(undef, n)
+        Threads.@threads for i in 1:n
+            syn[i] = _synthesize_candidate(@view(X[i, :]), spec, worker())
+        end
+        T = zeros(Float64, maximum(length(s[3]) for s in syn), n) # zero tail padding leaves H and gd unchanged
+        for i in 1:n
+            T[1:length(syn[i][3]), i] .= syn[i][3]
+        end
+        plan, H, gd = get!(plans, n) do
+            pl = BatchedSpectralPlan(n_fft, n; array_type=array_type)
+            (pl, similar(pl.buf, ComplexF64, pl.n_rfft, n), similar(pl.buf, Float64, pl.n_rfft, n))
+        end
+        eval_batch_freq_and_gd!(H, gd, plan, plan.backend == :device ? array_type(T) : T)
+        Hh, gh = Array(H), Array(gd)
+        Threads.@threads for i in 1:n
+            buf = worker()
+            copyto!(buf.H_buf, view(Hh, :, i))
+            copyto!(buf.gd_buf, view(gh, :, i))
+            evs[i] = evaluate_candidate(@view(X[i, :]), spec, buf, pgrid; n_objectives=n_objectives, syn=syn[i], spectra_ready=true)
+        end
+        return evs
+    end
 
     hf_lo = max(0.0, c.min_stopband_atten_db * 1.2)
     hf_hi = max(54.0, c.min_stopband_atten_db * 3.0)
@@ -295,9 +336,7 @@ function run_moo_compiler(
         G = Matrix{Float64}(undef, n, 5)
         H = zeros(Float64, n, 0)
         blas_observed[] = BLAS.get_num_threads()
-        Threads.@threads for i in 1:n
-            tid = clamp(Threads.threadid(), 1, length(workers))
-            ev = evaluate_candidate(@view(X[i, :]), spec, workers[tid], pgrid; n_objectives=n_objectives)
+        for (i, ev) in enumerate(eval_population(X))
             @inbounds for j in 1:n_objectives
                 F[i, j] = ev.objectives[j]
             end
@@ -314,9 +353,7 @@ function run_moo_compiler(
         G = Matrix{Float64}(undef, n, 5)
         H = zeros(Float64, n, 0)
         blas_observed[] = BLAS.get_num_threads()
-        Threads.@threads for i in 1:n
-            tid = clamp(Threads.threadid(), 1, length(workers))
-            ev = evaluate_candidate(@view(X[i, :]), spec, workers[tid], pgrid; n_objectives=n_objectives)
+        for (i, ev) in enumerate(eval_population(X))
             sc = 0.0
             for j in 1:n_objectives
                 sc += weights[j] * (ev.objectives[j] / max(ref_pt[j], 1e-6))
@@ -428,6 +465,7 @@ function run_moo_compiler(
         n_objectives,
         blas_observed[],
         1,
+        batched ? :batched : :threads,
         all_X,
         all_F,
         all_G,
@@ -441,40 +479,5 @@ function run_moo_compiler(
         mcdm,
         winner,
         time() - t0,
-    )
-end
-
-"""
-    run_moo_multiseed(spec; seeds, algorithm=:NSGA2, kwargs...) -> MultiSeedStats
-
-Run deterministic multi-seed statistical evaluation and report Hypervolume summary statistics.
-"""
-function run_moo_multiseed(
-    spec::FIRDesignSpec;
-    seeds::Vector{UInt64}=UInt64[spec.seed, spec.seed + 1, spec.seed + 2],
-    algorithm::Symbol=:NSGA2,
-    kwargs...,
-)::MultiSeedStats
-    runs = MOOResult[]
-    for s in seeds
-        push!(runs, run_moo_compiler(spec; algorithm=algorithm, seed=s, kwargs...))
-    end
-    hvs = Float64[r.hypervolume for r in runs]
-    feas = Float64[count(r.feasible_mask) / max(length(r.feasible_mask), 1) for r in runs]
-    times = Float64[r.elapsed_s for r in runs]
-    q25 = quantile(hvs, 0.25)
-    q75 = quantile(hvs, 0.75)
-    best_idx = argmax(hvs)
-    return MultiSeedStats(
-        algorithm,
-        seeds,
-        hvs,
-        mean(hvs),
-        length(hvs) > 1 ? std(hvs) : 0.0,
-        median(hvs),
-        q75 - q25,
-        feas,
-        mean(times),
-        runs[best_idx],
     )
 end

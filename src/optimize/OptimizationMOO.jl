@@ -10,6 +10,7 @@ using Statistics
 using ..Spec
 using ..SpectralFFTL
 using ..Synthesis
+using ..BatchedSpectral: BatchedSpectralPlan, eval_batch_freq_and_gd!
 using ..MCDM
 using ..ConvexAutocorr: design_convex_autocorr_magnitude
 using ..PhaseEngine: factor_minimum_phase_orchard_willson
@@ -31,6 +32,7 @@ export EvalWorkerBuffer,
 
 include("HotMetrics.jl")
 include("MOORunner.jl")
+include("MultiSeed.jl")
 include("MemeticPolish.jl")
 
 end # module OptimizationMOO

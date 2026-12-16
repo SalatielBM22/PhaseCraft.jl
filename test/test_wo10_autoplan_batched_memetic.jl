@@ -8,7 +8,11 @@ using ScientificFIRCompiler.Spec
 using ScientificFIRCompiler.SpectralFFTL: SpectralWorkspace, eval_freq_response!, group_delay_samples!, next_pow2
 using ScientificFIRCompiler.BatchedSpectral
 using ScientificFIRCompiler.AutoPlanner
-using ScientificFIRCompiler.ParametricWorkbench: WorkbenchSpec
+using ScientificFIRCompiler.ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0
+using ScientificFIRCompiler.ManifestV0Exporter: write_manifest_v0
+using ScientificFIRCompiler.Synthesis: synthesize_fir
+using ScientificFIRCompiler.PhaseEngine: certify_schur_cohn, certify_minphase_argument_principle
+using ScientificFIRCompiler.OracleBMOA
 using ScientificFIRCompiler.ParametricEQ: ParametricEQBand, BAND_PEAKING
 using ScientificFIRCompiler.CrossoversAndPhase: CrossoverSpec
 using ScientificFIRCompiler.OptimizationMOO
@@ -17,6 +21,7 @@ using ScientificFIRCompiler.RecipeRunner: run_recipe
 using Random: MersenneTwister
 
 const WO10_ROOT = normpath(joinpath(@__DIR__, ".."))
+const WO10_MANIFEST_SCHEMA = joinpath(WO10_ROOT, "spec", "dsp-coeff-manifest.schema.json")
 
 _wo10_db(h, f, fs) = 20 * log10(abs(sum(h[n] * cis(-2π * f / fs * (n - 1)) for n in eachindex(h))))
 
@@ -185,5 +190,98 @@ end
         @test mo.polish !== nothing
         @test mo.moo.winner.erb_rms_err_db <= mo.polish.erb_before_db
         mo.polish.accepted && @test mo.moo.winner === mo.polish.candidate
+    end
+
+    @testset "10.6 synthesize_fir(use_wls_qr=true): in-band ERB error comparable to the windowed path" begin
+        spec = _wo10_polish_spec([PHASE_LINEAR], -1.0)
+        ws = SpectralWorkspace(4096)
+        pg = OptimizationMOO._build_eval_grid(spec, 4096)
+        buf = EvalWorkerBuffer(4096, 4 * 4096)
+        for N in (63, 127, 255)
+            win = synthesize_fir(spec, ws, PHASE_LINEAR, N)
+            wls = synthesize_fir(spec, ws, PHASE_LINEAR, N; use_wls_qr=true)
+            @test wls.method_name == "PHASE_LINEAR_WLS_QR" && wls.taps == reverse(wls.taps)
+            # in-band weights average 1 and out-of-band ones are 20x lighter, so the fit is spent on the band
+            @test score_quantized_taps(wls.taps, spec, buf, pg).erb <= 1.05 * score_quantized_taps(win.taps, spec, buf, pg).erb
+        end
+    end
+
+    @testset "10.7 BMOA steady-state window: 0-ULP parity with the full kernels at N = 128" begin
+        N = 128
+        h = round.(randn(MersenneTwister(11), N) .* 0.05 .* 2^23) ./ 2^23
+        x = bmoa_stress_family(:mixed_magnitudes, 2N - 1)
+        y_full, y_win = Vector{Float64}(undef, 2N - 1), Vector{Float64}(undef, N)
+        for (full!, proof!) in ((fir_eval_direct_kernel!, verify_fir_eval_direct_window_noalloc!),
+                                (fir_eval_fma_kernel!, verify_fir_eval_fma_window_noalloc!))
+            full!(y_full, x, h)
+            proof!(y_win, x, h) # AllocCheck ignore_throw=false proof, then runs the window kernel
+            @test reinterpret(UInt64, y_win) == reinterpret(UInt64, y_full[N:end])
+        end
+        @test double64_fir_eval(x, h; first_output=N) == double64_fir_eval(x, h)[N:end]
+        @test bigfloat_fir_oracle(x, h; first_output=N) == bigfloat_fir_oracle(x, h)[N:end]
+        a = run_bmoa_audit(h; steady_state_only=true, n_eval=64)
+        @test a.n_samples == 64 && a.n_taps == N && length(a.families) == 5 && a.worst_double64_rel_err < 1e-25
+        @test run_bmoa_audit(h).n_samples == 128 # N <= 512 keeps the full (transient) mode
+        @test run_bmoa_audit(repeat(h, 5); n_samples=1000).n_samples == 128 # N > 512: automatic window
+        @test_throws ArgumentError run_bmoa_audit(h; steady_state_only=true, n_eval=0)
+    end
+
+    @testset "10.8 minimum-phase order guard: argument principle agrees with exact Schur-Cohn" begin
+        h = synthesize_fir(_wo10_polish_spec([PHASE_MINIMUM_KOLMOGOROV], 0.0), SpectralWorkspace(8192), PHASE_MINIMUM_KOLMOGOROV, 255).taps
+        @test certify_schur_cohn(h).status == :strictly_minimum_phase
+        @test certify_minphase_argument_principle(h).status == :argument_principle_minphase
+        for bad in (reverse(h), [0.0; h[1:(end - 1)]]) # maximum phase; one sample of delay (zero at infinity)
+            @test certify_schur_cohn(bad).status in (:non_minimum_phase, :leading_zero)
+            ap = certify_minphase_argument_principle(bad)
+            @test ap.status == :non_minimum_phase && isnan(ap.max_reflection_coeff) && ap.bits == 0
+        end
+    end
+
+    @testset "10.9 run_moo_compiler: :batched spectra reproduce :threads (same seed, front and winner)" begin
+        spec = _wo10_polish_spec([PHASE_LINEAR, PHASE_MINIMUM_KOLMOGOROV], -1.0)
+        pg = OptimizationMOO._build_eval_grid(spec, 2048) # run_moo_compiler's grid for n_max = 127
+        buf = EvalWorkerBuffer(2048, 4 * 2048)
+        plan = BatchedSpectralPlan(2048, 1)
+        H, gd = Matrix{ComplexF64}(undef, plan.n_rfft, 1), Matrix{Float64}(undef, plan.n_rfft, 1)
+        for x in ([0.3, 0.1, 0.2, 6.0, 0.0, 20.0, 0.0], [0.9, 0.7, 0.4, 4.0, 0.5, 30.0, -1.0])
+            ref = evaluate_candidate(x, spec, buf, pg)
+            eval_batch_freq_and_gd!(H, gd, plan, reshape(ref.taps_q, :, 1))
+            copyto!(buf.H_buf, H)
+            copyto!(buf.gd_buf, gd)
+            bat = evaluate_candidate(x, spec, buf, pg; spectra_ready=true)
+            @test maximum(abs, bat.objectives .- ref.objectives) < 1e-12 && maximum(abs, bat.constraints .- ref.constraints) < 1e-12
+        end
+        for alg in (:NSGA2, :ECA)
+            a = run_moo_compiler(spec; algorithm=alg, pop_size=12, f_calls_limit=48, spectral_backend=:threads)
+            b = run_moo_compiler(spec; algorithm=alg, pop_size=12, f_calls_limit=48, spectral_backend=:batched)
+            @test a.spectral_backend == :threads && b.spectral_backend == :batched
+            @test b.all_X == a.all_X && b.pareto_F == a.pareto_F && b.winner.x == a.winner.x
+        end
+        @test run_moo_compiler(spec; pop_size=8, f_calls_limit=16, spectral_backend=:auto).spectral_backend == :threads # 8 * 2048 < 2^18
+        @test_throws ArgumentError run_moo_compiler(spec; spectral_backend=:gpu)
+    end
+
+    @testset "10.10 192 kHz, N = 8193: v0 manifests (linear + minimum phase) in seconds, Python-verified" begin
+        tmp = mktempdir()
+        eqb = [ParametricEQBand(BAND_PEAKING, 1000.0, -4.0, 2.0)]
+        for m in (:windowed, :minphase_kolmogorov)
+            wb(n) = WorkbenchSpec("wo10_192k_$(m)_$n"; fs_hz=192_000.0, n_taps=n, synthesis_method=m, eq_bands=eqb)
+            workbench_to_manifest_v0(compile_parametric_workbench(wb(1025))) # JIT warm-up of the N > 512/1024 paths
+            t = @elapsed begin
+                res = compile_parametric_workbench(wb(8193))
+                man = workbench_to_manifest_v0(res; schema_path=WO10_MANIFEST_SCHEMA)
+            end
+            @test t < 10.0 # was O(N^2) BigFloat (N + 128 sample BMOA audit, full Schur-Cohn step-down)
+            @test length(res.taps_f64) == 8193 && res.spec.fs_hz == 192_000.0
+            if m == :windowed # symmetric: the exact step-down stops at |k_M| = 1
+                @test res.schur_cohn.status in (:unit_circle_boundary, :non_minimum_phase) && res.schur_cohn.bits == 256
+            else
+                @test res.schur_cohn.status == :argument_principle_minphase
+            end
+            @test man["oracleProvenance"]["verifiedMetrics"]["schurCohnMaxReflection"] === nothing
+            mpath = write_manifest_v0(joinpath(tmp, "$m.manifest.json"), man; schema_path=WO10_MANIFEST_SCHEMA)
+            py = JSON3.read(read(`python3 $(joinpath(WO10_ROOT, "scripts", "verify_manifest_python.py")) $mpath $WO10_MANIFEST_SCHEMA`, String))
+            @test py["status"] == "PASS" && py["payloadSha256"] == man["integrity"]["payloadSha256"]
+        end
     end
 end

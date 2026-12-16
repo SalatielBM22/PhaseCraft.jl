@@ -241,23 +241,15 @@ function synthesize_fir(
         if use_wls_qr && N <= 255
             stride = max(1, length(grid.freqs) ÷ (4 * N))
             idx = 1:stride:length(grid.freqs)
-            w_erb = compute_erb_weights(
-                grid.freqs[idx],
-                spec.constraints.band_low_hz,
-                spec.constraints.band_high_hz,
-            )
-            w_tot = Float64[
-                (grid.freqs[i] > spec.constraints.band_high_hz ? 0.05 : max(w_erb[j], 1e-4))
-                for (j, i) in enumerate(idx)
-            ]
-            synthesize_linear_wls_qr(
-                grid.freqs[idx],
-                grid.eq_mag_lin[idx],
-                w_tot,
-                spec.constraints.fs_hz,
-                N;
-                irls_iters=irls_iters,
-            )
+            c = spec.constraints
+            f, D = grid.freqs[idx], grid.eq_mag_lin[idx]
+            in_band = Bool[c.band_low_hz <= fi <= c.band_high_hz for fi in f]
+            w_erb = compute_erb_weights(f, c.band_low_hz, c.band_high_hz)
+            w_in = w_erb ./ (sum(w_erb[in_band]) / count(in_band)) # mean in-band weight 1 (sum-normalized ERB gave ~1/K)
+            floor_mag = 1e-4 * maximum(D)
+            # Relative weights as in MemeticPolish: |H - D|^2 / D^2 tracks the dB error; out of band 20x lighter
+            w_tot = Float64[(in_band[j] ? w_in[j] : 0.05) / max(D[j], floor_mag)^2 for j in eachindex(f)]
+            synthesize_linear_wls_qr(f, D, w_tot, c.fs_hz, N; irls_iters=irls_iters)
         else
             synthesize_linear_windowed(grid.eq_mag_lin, ws, N; window_type=:kaiser, kaiser_beta=kaiser_beta)
         end
