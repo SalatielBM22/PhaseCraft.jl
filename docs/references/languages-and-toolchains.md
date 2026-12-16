@@ -17,6 +17,8 @@ All dependencies of `ScientificFIRCompiler` are permissively licensed (`MIT`, `A
 
 **Zero `FFTW` policy:** every FFT/RFFT/DHT runs on `FFTL.jl`. `FFTW`, `FFTW_jll` (GPL-2.0) and `MKL_jll` must not appear in `Project.toml` or `Manifest.toml`; CI blocks them. `DSP.jl` and `GenericFFT.jl` were removed in WO-09.6 because both pull `FFTW`: windows are closed-form Julia in `WindowCatalog.jl` (DPSS via `SymTridiagonal` + `eigen`) and the independent `>128-bit` FFT cross-check is `OracleBMOA.direct_bigfloat_dft`.
 
+**Zero reverse-mode AD binaries:** Direct DDSP gradients are hand-derived exact VJPs on `FFTL` (`AdjointFFTL.jl`, checked against complex-step derivatives) or `ForwardDiff` duals. `Enzyme_jll` and `Zygote` are not installed. `DifferentiationInterface` (pulled in by `Optim`) names `Enzyme`/`Zygote` only as weak-dependency extension triggers, and test 12.4 asserts that neither is ever resolved into `Manifest.toml`.
+
 | Package | License | Role in `ScientificFIRCompiler` |
 | :--- | :--- | :--- |
 | `FFTL.jl` | `MIT` | Zero-allocation `Float64` RFFT/IRFFT/FFT/DHT (`threads=1`) and generic `BigFloat` FFT oracle |
@@ -25,6 +27,8 @@ All dependencies of `ScientificFIRCompiler` are permissively licensed (`MIT`, `A
 | `Clarabel.jl` | `Apache-2.0` | Interior-point LP/SOCP/SDP solver (supports both `Float64` and `BigFloat` arithmetic) |
 | `HiGHS.jl` | `MIT` | High-performance LP and MILP solver for Baran (2010) sparse LP and Kodek (1980, 2024) FWL MILP |
 | `AllocCheck.jl` | `MIT` | Static LLVM IR zero-allocation proof (`@check_allocs ignore_throw=false`) on hot kernels |
+| `Optim.jl` | `MIT` | L-BFGS (`m = 15`) for the Direct DDSP proposals (`DiffFIRMultiPoint`, `DiffIIRBiquads`); `Fminbox` available for box constraints |
+| `ForwardDiff.jl` | `MIT` | Pure-Julia forward-mode dual numbers for the exact SOS-cascade gradients in `DiffIIRBiquads` |
 | `Metaheuristics.jl` | `MIT` | Constrained MOO (`NSGA2`, `SMS_EMOA`, `NSGA3`, `CCMO`, `ECA`, `SHADE`) + Hypervolume / IGD+ |
 | `Sobol.jl` | `MIT` | Low-discrepancy Sobol QMC initialization |
 | `JSON3.jl` | `MIT` | Fast JSON parsing and emission |

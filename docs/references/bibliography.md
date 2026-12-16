@@ -58,6 +58,21 @@
 * Vesma, J., Saramäki, T., & Renfors, M. (2002). Implementation of the transposed Farrow structure. *Proc. IEEE ISCAS*, IV-5–IV-8.
 * Vesma, J., & Saramäki, T. (2007). Polynomial-based interpolation filters — Part I: Filter synthesis. *Circuits, Systems, and Signal Processing*, 26(2), 115–146.
 
+## Differentiable DSP, Automatic Differentiation & Numerical Optimization
+
+* Défossez, A., Adi, Y., & Synnaeve, G. (2022). Differentiable model compression via pseudo quantization noise. *Transactions on Machine Learning Research* (TMLR).
+* Engel, J., Hantrakul, L., Gu, C., & Roberts, A. (2020). DDSP: Differentiable digital signal processing. *Proc. Int. Conf. Learning Representations (ICLR)*.
+* Hayes, B., Shier, J., Fazekas, G., McPherson, A., & Saitis, C. (2024). A review of differentiable digital signal processing for music and speech synthesis. *Frontiers in Signal Processing*, 3.
+* Kuznetsov, B., Parker, J. D., & Esqueda, F. (2020). Differentiable IIR filters for machine learning applications. *Proc. 23rd Int. Conf. Digital Audio Effects (DAFx-20)*.
+* Liu, D. C., & Nocedal, J. (1989). On the limited memory BFGS method for large scale optimization. *Mathematical Programming*, 45(1–3), 503–528.
+* Martins, J. R. R. A., Sturdza, P., & Alonso, J. J. (2003). The complex-step derivative approximation. *ACM Trans. Math. Softw.*, 29(3), 245–262.
+* Mogensen, P. K., & Riseth, A. N. (2018). Optim: A mathematical optimization package for Julia. *Journal of Open Source Software*, 3(24), 615.
+* Nocedal, J., & Wright, S. J. (2006). *Numerical Optimization* (2nd ed.). Springer.
+* Revels, J., Lubin, M., & Papamarkou, T. (2016). Forward-mode automatic differentiation in Julia. arXiv:1607.07892.
+* Simper, A. (2013). *Linear trapezoidal integrated state variable filter* (`SvfLinearTrapOptimised2`), Cytomic technical note.
+* Squire, W., & Trapp, G. (1998). Using complex variables to estimate derivatives of real functions. *SIAM Review*, 40(1), 110–112.
+* Zavalishin, V. (2018). *The Art of VA Filter Design* (rev. 2.1.0). Native Instruments.
+
 ## Metrology, Audio Standards, Numerical Analysis & Software Architecture
 
 * ABNT NBR 5891:2014 — *Regras de arredondamento na numeração decimal*.

@@ -32,6 +32,10 @@
    * Closed-loop `PlantValidation` + fail-closed `ExportGate` (rePhase WAV `f32`/`f64`/`PCM32`/`PCM24`/`PCM16` mono/stereo, TXT, BIN `f32`/`f64`/`int32`/`int16`, C header, plus manifest-backed SDR/multirate exports) and canonical **`ManifestV0Exporter`** (`spec/dsp-coeff-manifest.schema.json`, `ensure_ascii=True` dual SHA-256) with Verilog `.mem` / Xilinx `.coe` ROM emitters.
    * **Drop-In Polyglot Codegen (`CodegenRust.jl`, `CodegenSystemVerilog.jl`, `CodegenAmaranth.jl`):** Fail-closed emission of `#![no_std]` `#![forbid(unsafe_code)]` Rust Edition 2024 crates, vendor-neutral IEEE 1800-2017 SystemVerilog (`:valid_ready` & `:axi4_stream`, strict sync reset), and Amaranth HDL (`amaranth.lib.wiring.Component` with symmetry pre-adders & `verify_taps_hash()`) sharing exact `0 LSB` convergent rounding (`K == 0/1/>=2`) and explicit saturation (`SYMMETRIC_SATURATE` vs. `TWOS_COMPLEMENT_SATURATE`).
    * Constrained Multi-Objective Optimization (`Metaheuristics.jl` + Sobol QMC + `MCDM` Knee/TOPSIS/VIKOR/ASF + GUM uncertainty) and ABNT NBR 5891 / 14724 / IBGE reporting.
+5. **Direct DDSP, deterministic and pure Julia (`src/diff/`):**
+   * **`AdjointFFTL.jl`:** exact, allocation-free VJPs of `rfft`, smooth group delay and a log-sum-exp 4x true peak on `FFTL` workspaces, verified against complex-step derivatives ($< 10^{-11}$).
+   * **`DiffFIRMultiPoint.jl`:** multi-position FIR correction (Spinorama / listening area / room) via L-BFGS + augmented Lagrangian, with coherence-gated ERB error, Schroeder/excursion gain ceilings, true-peak, group-delay and pre-ringing limits. A deterministic Kirkeby warm start is replaced only when the quantized proposal passes exact certification; `diff_fir_to_manifest_v0` emits the v0.1.0 manifest.
+   * **`DiffIIRBiquads.jl`:** SOS cascades that are stable by construction (polar pole/zero or Cytomic TPT SVF), fitted with `ForwardDiff` + `Optim` in exact-frequency or expanded-circle ($\gamma > 1$) mode, certified against a `BigFloat(256)` DF-I oracle and `Q2.30` quantization, and exported as `#![no_std]` Rust constants.
 
 ---
 
@@ -52,7 +56,7 @@ julia --project=. bin/fir_compiler.jl --recipe examples/recipes/kz_sparse_fpga.t
 
 * `spec/` — Authoritative JSON Schemas (`dsp-coeff-manifest.schema.json`, `compiler-recipe.schema.json`).
 * `docs/` — Architecture Decision Records (`adr/0001..0003`), system architecture, literature review, and bibliography.
-* `src/` — Layered modular Julia compiler (`core/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `cli/`).
+* `src/` — Layered modular Julia compiler (`core/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `cli/`, `diff/`).
 * `examples/recipes/` — Declarative TOML recipes (`kz_sparse_fpga.toml`, `kz_hires_sparse_fpga.toml`, `rephase_loudspeaker_lr24_lt.toml`, `openstrata_cic_comp_fir.toml` (`MULTIRATE_CIC_COMP`), `tesserasyn_farrow_asrc_140db.toml` (`FARROW_ASRC`)); `MULTIRATE_HALF_BAND` is also supported. Multirate and sparse workflows emit a manifest v0, `.mem`/`.coe` ROMs and the requested `codegen_targets`.
 * `bin/` — Unified CLI entrypoint (`bin/fir_compiler.jl`).
 * `scripts/` — Python cross-language manifest verifier (`verify_manifest_python.py`) and ABNT plot renderers.

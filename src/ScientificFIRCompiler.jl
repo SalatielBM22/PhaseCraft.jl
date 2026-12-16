@@ -48,6 +48,11 @@ include("export/ExportGate.jl")
 include("export/PlotsABNT.jl")
 include("cli/RecipeRunner.jl")
 
+# Layer 5: Direct DDSP (exact adjoints + L-BFGS proposals, deterministic certification)
+include("diff/AdjointFFTL.jl")
+include("diff/DiffFIRMultiPoint.jl")
+include("diff/DiffIIRBiquads.jl")
+
 using LinearAlgebra
 using .Spec
 using .SpectralFFTL
@@ -84,6 +89,9 @@ using .AutoPlanner
 using .ExportGate
 using .PlotsABNT
 using .RecipeRunner
+using .AdjointFFTL
+using .DiffFIRMultiPoint
+using .DiffIIRBiquads
 
 export Spec,
     SpectralFFTL,
@@ -120,6 +128,9 @@ export Spec,
     ExportGate,
     PlotsABNT,
     RecipeRunner,
+    AdjointFFTL,
+    DiffFIRMultiPoint,
+    DiffIIRBiquads,
     compile_fir_pipeline,
     kolmogorov_trapezoidal_minphase_oracle
 
