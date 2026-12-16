@@ -8,7 +8,8 @@ export QFormatSpec,
     quantize_q1_17,
     quantize_qmn,
     compute_preringing_db,
-    compute_l1_acc_bits
+    compute_l1_acc_bits,
+    estimate_dsp_slices
 
 """
     QFormatSpec(int_bits, frac_bits)
@@ -141,6 +142,25 @@ function compute_l1_acc_bits(input_total_bits::Int, l1_norm_int::BigInt)::Int
     l1_norm_int >= 0 || throw(ArgumentError("l1_norm_int must be non-negative"))
     max_abs_sum = (BigInt(1) << (input_total_bits - 1)) * l1_norm_int
     return max_abs_sum > 0 ? (ndigits(max_abs_sum; base=2) + 1) : 2
+end
+
+"""
+    estimate_dsp_slices(family, w_in_eff, w_coeff, n_mult) -> Int
+
+Hard multiplier slices for `n_mult` signed `w_in_eff x w_coeff` products on the family's native
+multiplier: `XC7A50T` DSP48E1 is 25x18 (best of both port orientations); `LFE5U_25F`/`LFE5U_45F`
+(MULT18X18D), `GW5A_25` (MULT18X18) and `CYCLONE_V` (18x18 mode) are 18x18.
+"""
+function estimate_dsp_slices(family::AbstractString, w_in_eff::Int, w_coeff::Int, n_mult::Int)::Int
+    (w_in_eff >= 1 && w_coeff >= 1 && n_mult >= 0) || throw(ArgumentError("Invalid multiplier widths or count"))
+    per_tap = if family == "XC7A50T"
+        min(cld(w_in_eff, 25) * cld(w_coeff, 18), cld(w_in_eff, 18) * cld(w_coeff, 25))
+    elseif family in ("LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V")
+        cld(w_in_eff, 18) * cld(w_coeff, 18)
+    else
+        throw(ArgumentError("No native multiplier model for silicon family '$family'"))
+    end
+    return per_tap * n_mult
 end
 
 end # module FixedPoint

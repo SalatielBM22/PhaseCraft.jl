@@ -15,12 +15,12 @@ All dependencies of `ScientificFIRCompiler` are permissively licensed (`MIT`, `A
 
 ## 2. Verified Julia Package Dependencies (`Project.toml`)
 
+**Zero `FFTW` policy:** every FFT/RFFT/DHT runs on `FFTL.jl`. `FFTW`, `FFTW_jll` (GPL-2.0) and `MKL_jll` must not appear in `Project.toml` or `Manifest.toml`; CI blocks them. `DSP.jl` and `GenericFFT.jl` were removed in WO-09.6 because both pull `FFTW`: windows are closed-form Julia in `WindowCatalog.jl` (DPSS via `SymTridiagonal` + `eigen`) and the independent `>128-bit` FFT cross-check is `OracleBMOA.direct_bigfloat_dft`.
+
 | Package | License | Role in `ScientificFIRCompiler` |
 | :--- | :--- | :--- |
 | `FFTL.jl` | `MIT` | Zero-allocation `Float64` RFFT/IRFFT/FFT/DHT (`threads=1`) and generic `BigFloat` FFT oracle |
-| `GenericFFT.jl` | `MIT` | Pure-Julia arbitrary-precision `BigFloat`/`Double64` FFT cross-check oracle |
 | `DoubleFloats.jl` | `MIT` | 106-bit `Double64` intermediate precision for BMOA attribution and conditioning audits |
-| `DSP.jl` | `MIT` | Reference digital signal processing primitives, windows, and cross-check utilities |
 | `JuMP.jl` | `MPL-2.0` | Algebraic conic/LP/MILP modeling layer for `ConvexAutocorr`, `SparseAndFWL`, and `FarrowAndSplines` |
 | `Clarabel.jl` | `Apache-2.0` | Interior-point LP/SOCP/SDP solver (supports both `Float64` and `BigFloat` arithmetic) |
 | `HiGHS.jl` | `MIT` | High-performance LP and MILP solver for Baran (2010) sparse LP and Kodek (1980, 2024) FWL MILP |

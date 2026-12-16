@@ -171,6 +171,12 @@ end
         stop = findall(h -> abs(h) < 0.05 * peak, res.H_target)
         @test vm["stopbandAttenuationDb"] ≈ -20.0 * log10(maximum(abs.(abs.(H_q[stop]) .- abs.(res.H_target[stop]))) / peak) rtol = 1e-12
         @test m["oracleProvenance"]["realizedDenseGridFactor"] == wb.n_fft ÷ wb.n_taps
+        # Budget = realized symmetric-folded multipliers on DSP48E1 (Q1.23 + pre-adder = 25 b x Q4.20 = 24 b -> 2 slices)
+        ti = Int64.(m["payload"]["banks"][1]["tapsInt"])
+        n_mult = count(!=(0), ti[1:cld(length(ti), 2)])
+        @test m["payload"]["parhiSchedule"]["targetResourceBudgets"] ==
+              [Dict{String, Any}("siliconFamily" => "XC7A50T", "maxDspSlices" => 2 * n_mult, "maxBramTiles" => 0, "syncResetRequired" => true)]
+        @test estimate_dsp_slices("XC7A50T", 25, 24, n_mult) == 2 * n_mult > 4
         # A coarser coefficient grid is a new filter: the measured attenuation must degrade accordingly
         m10 = workbench_to_manifest_v0(res; coeff_format=QFormatSpec(1, 9), schema_path=WO09_MANIFEST_SCHEMA)
         @test m10["oracleProvenance"]["verifiedMetrics"]["stopbandAttenuationDb"] < vm["stopbandAttenuationDb"] - 10.0
@@ -241,6 +247,28 @@ end
         @test estimate_dsp_slices("LFE5U_45F", 25, 28, 30) == 120
         @test estimate_dsp_slices("XC7A50T", 18, 25, 1) == 1 # the 18 x 25 orientation is also native
         @test_throws ArgumentError estimate_dsp_slices("ICE40UP5K", 16, 16, 1)
+    end
+
+    @testset "9.8 FFTW-free: closed-form/DPSS windows and direct BigFloat DFT oracle" begin
+        # (sum, sum of squares) of DSP.jl 0.8.7 DSP.Windows (peak-normalized, symmetrized) captured before its removal
+        golden = [(:bartlett, 128, 64.0, 43.005291005291014), (:bartlett, 129, 64.0, 42.671875),
+            (:hann, 128, 63.50971516835725, 47.63957386731342), (:hann, 129, 64.0, 48.0),
+            (:hamming, 128, 68.66966413341042, 50.49041040085166), (:hamming, 129, 69.20000000000002, 50.8736),
+            (:blackman, 128, 53.35338412730721, 38.70361579359922), (:blackman, 129, 53.76000000000001, 38.988800000000005),
+            (:tukey, 128, 95.24992349090586, 87.3123469232323), (:tukey, 129, 96.0, 88.0),
+            (:lanczos, 128, 74.870224549882, 57.340976825373886), (:lanczos, 129, 75.45209943854702, 57.7806934763136),
+            (:cosine, 128, 80.85277253997698, 63.50971516835725), (:cosine, 129, 81.48324020654616, 64.0),
+            (:dpss, 128, 52.2862941391944, 37.80985095178495), (:dpss, 129, 52.680617628555005, 38.084954928937265)]
+        for (kind, N, s1, s2) in golden
+            w = ScientificFIRCompiler.WindowCatalog.build_window(kind, N)
+            @test isapprox(sum(w), s1; rtol=1e-13) && isapprox(sum(abs2, w), s2; rtol=1e-13)
+        end
+        @test_throws ArgumentError ScientificFIRCompiler.WindowCatalog.dpss_window(16, 8.0)
+        # Butterfly-free DFT: unit impulse -> flat spectrum, and FFTL BigFloat parity on random taps
+        X = ScientificFIRCompiler.OracleBMOA.direct_bigfloat_dft([1.0, 0.0, 0.0], 8; bits=256)
+        @test all(x -> abs(x - 1) < big(1e-70), X)
+        par = ScientificFIRCompiler.OracleBMOA.verify_fftl_bigfloat_parity(collect(range(-0.5, 0.5; length=37)) .^ 3; bits=256)
+        @test par.rel_err_fftl_bf_vs_direct_dft_bf < 1e-65 && par.rel_err_f64_vs_direct_dft_bf < 1e-14
     end
 
     @testset "9.7 CLI multirate workflows: CIC+comp, half-band, Farrow ASRC (< -140 dB), sparse manifest" begin

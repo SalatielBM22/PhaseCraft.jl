@@ -91,7 +91,7 @@ using ScientificFIRCompiler.OracleBMOA
         @test fwl.solver_used in (:HiGHS, :Clarabel)
     end
 
-    @testset "3.4 >128-Bit Quantized-Input Oracles, 5 BMOA Families, GenericFFT & AllocCheck ignore_throw=false" begin
+    @testset "3.4 >128-Bit Quantized-Input Oracles, 5 BMOA Families, Direct BigFloat DFT & AllocCheck ignore_throw=false" begin
         bands_lp = [RemezBand(0.0, 0.30 * π, 1.0, 1.0), RemezBand(0.48 * π, π, 0.0, 1.0)]
         h_q = design_filip_remez(23, bands_lp; symmetry=:even).taps_f64
 
@@ -102,9 +102,10 @@ using ScientificFIRCompiler.OracleBMOA
         @test bmoa.worst_double64_rel_err < 1e-26
         @test all(isfinite(f.baseline_dev_l2) && isfinite(f.fma_ref_err_l2) for f in bmoa.families)
 
-        # GenericFFT vs FFTL 256-bit BigFloat cross-check
-        par = verify_genericfft_bigfloat_parity(h_q; bits=256)
-        @test par.rel_err_fftl_bf_vs_genericfft_bf < 1e-65
-        @test par.rel_err_f64_vs_genericfft_bf < 1e-14
+        # FFTL vs structurally independent butterfly-free direct BigFloat(256) DFT (GenericFFT/FFTW removed)
+        par = verify_fftl_bigfloat_parity(h_q; bits=256)
+        @test par.rel_err_fftl_bf_vs_direct_dft_bf < 1e-65
+        @test par.rel_err_f64_vs_direct_dft_bf < 1e-14
+        @test verify_genericfft_bigfloat_parity(h_q; bits=256).rel_err_fftl_bf_vs_genericfft_bf == par.rel_err_fftl_bf_vs_direct_dft_bf
     end
 end

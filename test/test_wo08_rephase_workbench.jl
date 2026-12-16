@@ -118,7 +118,7 @@ const WO08_PY_VERIFIER = joinpath(WO08_ROOT, "scripts", "verify_manifest_python.
         @test_throws ArgumentError load_rew_filters(bad_flt)
     end
 
-    @testset "8.2 Complete Window Catalog (DSP.Windows + Blackman-Harris + Flat-Top + Albrecht 2..11)" begin
+    @testset "8.2 Complete Window Catalog (Closed-Form + DPSS + Blackman-Harris + Flat-Top + Albrecht 2..11)" begin
         wins = list_supported_windows()
         @test length(wins) >= 24
         for kind in wins

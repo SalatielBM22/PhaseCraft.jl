@@ -32,6 +32,11 @@ jobs:
           missing=$(git ls-files 'src/*.jl' 'src/**/*.jl' 'test/*.jl' 'bin/*' 'scripts/*' 'examples/**/*.toml' | xargs grep -L "SPDX-License-Identifier" || true)
           if [ -n "$missing" ]; then echo "::error::Missing SPDX-License-Identifier: $missing"; exit 1; fi
           if git ls-files | xargs grep -l -E "SPDX-License-Identifier: *A?GPL"; then echo "::error::(A)GPL-licensed file in repository"; exit 1; fi
+      - name: Zero FFTW policy (no FFTW / FFTW_jll / MKL_jll in Project.toml or Manifest.toml)
+        run: |
+          if grep -n -w -E "FFTW|FFTW_jll|MKL_jll" Project.toml Manifest.toml; then
+            echo "::error::FFTW/FFTW_jll (GPL-2.0) or MKL_jll found; all FFTs must run on FFTL.jl"; exit 1
+          fi
 
   julia-python-rust:
     name: Julia 1.11 Pkg.test, recipe manifests (Python) & rustc 2024
@@ -47,9 +52,9 @@ jobs:
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
-      - name: Python deps (manifest verifier + ABNT plots), Icarus Verilog & Verilator
+      - name: Python deps (manifest verifier, ABNT plots, Amaranth 0-LSB sim), Icarus Verilog & Verilator
         run: |
-          python -m pip install --upgrade pip jsonschema numpy matplotlib
+          python -m pip install --upgrade pip jsonschema numpy matplotlib amaranth
           sudo apt-get update && sudo apt-get install -y iverilog verilator
           iverilog -V 2>&1 | head -n 1
           verilator --version

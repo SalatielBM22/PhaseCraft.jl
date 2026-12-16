@@ -4,7 +4,7 @@ module ParametricWorkbench
 using LinearAlgebra
 using ..Spec: FrequencyResponse
 using ..SpectralFFTL: SpectralWorkspace, eval_freq_response!, irfft!, group_delay_samples!, next_pow2
-using ..FixedPoint: QFormatSpec, compute_preringing_db, compute_l1_acc_bits
+using ..FixedPoint: QFormatSpec, compute_preringing_db, compute_l1_acc_bits, estimate_dsp_slices
 using ..PhaseEngine: SchurCohnCertification, PhaseEvidenceItem, certify_schur_cohn, compute_operator_c
 using ..WindowCatalog: build_window
 using ..Synthesis: synthesize_linear_wls_qr, synthesize_minphase_kolmogorov, synthesize_minphase_dhct, compute_erb_weights
@@ -336,7 +336,7 @@ function workbench_to_manifest_v0(
     output_format::QFormatSpec=QFormatSpec(1, 23),
     fabric_clock_hz::Int=98_304_000,
     overflow_policy::AbstractString="SYMMETRIC_SATURATE",
-    silicon_budgets::Vector{SiliconResourceBudget}=[SiliconResourceBudget("XC7A50T", 4, 2)],
+    silicon_budgets::Union{Nothing, Vector{SiliconResourceBudget}}=nothing,
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
 )::Dict{String, Any}
     taps_int = quantize_taps_to_int64(res.taps_f64, coeff_format)
@@ -365,10 +365,13 @@ function workbench_to_manifest_v0(
         band_q.max, _stopband_atten_db(H_q, res.H_target), nothing,
         max(audit.worst_direct_ulps, audit.worst_fma_ulps), sc_ref,
     )
-    parhi = ParhiScheduleSpec(
-        "UNFOLDED_PARALLEL", 1, 1, nothing, 2, sym == "EVEN_SYMMETRIC", false,
-        ParhiFoldedEdge[], silicon_budgets,
-    )
+    fold = sym == "EVEN_SYMMETRIC"
+    if silicon_budgets === nothing # realized multipliers on XC7A50T DSP48E1 (pre-adder widens the input by 1 bit)
+        n_mult = count(!=(0), fold ? taps_int[1:cld(length(taps_int), 2)] : taps_int)
+        dsp = estimate_dsp_slices("XC7A50T", input_format.total_bits + (fold ? 1 : 0), coeff_format.total_bits, n_mult)
+        silicon_budgets = [SiliconResourceBudget("XC7A50T", dsp, 0)]
+    end
+    parhi = ParhiScheduleSpec("UNFOLDED_PARALLEL", 1, 1, nothing, 2, fold, false, ParhiFoldedEdge[], silicon_budgets)
     fs_int = round(Int, res.spec.fs_hz)
     return build_manifest_v0(
         manifest_id=manifest_id,

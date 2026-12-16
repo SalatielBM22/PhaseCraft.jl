@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: MPL-2.0
 module WindowCatalog
 
-using DSP
 using FFTL
+using LinearAlgebra: SymTridiagonal, eigen
 
 export WindowMetrology,
     bessel_i0,
     kaiser_window,
     dolph_chebyshev_window,
+    dpss_window,
     build_window,
     window_metrology,
     list_supported_windows
@@ -142,6 +143,43 @@ function _eval_cosine_sum(coeffs::Vector{Float64}, N::Int)::Vector{Float64}
     return w
 end
 
+# Closed symmetric windows on x = (i-1)/(N-1) - 1/2 in [-1/2, 1/2] (same sampling as DSP.jl `makewindow`)
+_sym_grid(N::Int) = Float64[(i - 1) / (N - 1) - 0.5 for i in 1:N]
+
+function _tukey_point(x::Float64, alpha::Float64)::Float64
+    alpha <= 0.0 && return 1.0
+    alpha >= 1.0 && return 0.5 * (1.0 + cospi(2.0 * x))
+    edge = 0.5 * (1.0 - alpha)
+    return abs(x) <= edge ? 1.0 : 0.5 * (1.0 + cospi(2.0 / alpha * (abs(x) - edge)))
+end
+
+const _CLOSED_FORM_WINDOWS = Dict{Symbol, Function}(
+    :bartlett => (x, _) -> 1.0 - abs(2.0 * x),
+    :hann => (x, _) -> 0.5 * (1.0 + cospi(2.0 * x)),
+    :hamming => (x, _) -> 0.54 + 0.46 * cospi(2.0 * x),
+    :blackman => (x, _) -> 0.42 + 0.5 * cospi(2.0 * x) + 0.08 * cospi(4.0 * x),
+    :tukey => (x, a) -> _tukey_point(x, a),
+    :lanczos => (x, _) -> sinc(2.0 * x),
+    :cosine => (x, _) -> cospi(x),
+)
+
+"""
+    dpss_window(N, nw) -> Vector{Float64}
+
+Zeroth-order Slepian (DPSS) taper: principal eigenvector of the symmetric tridiagonal matrix with
+diagonal `((N-1-2k)/2)^2 * cos(2*pi*nw/N)` and off-diagonal `k*(N-k)/2` (Slepian 1978), oriented
+positive at the center.
+"""
+function dpss_window(N::Int, nw::Float64)::Vector{Float64}
+    0.0 < nw < 0.5 * N || throw(ArgumentError("DPSS requires 0 < nw < N/2, got nw=$nw for N=$N"))
+    c = cospi(2.0 * nw / N)
+    d = Float64[((N - 1 - 2k) / 2)^2 * c for k in 0:(N - 1)]
+    e = Float64[k * (N - k) / 2 for k in 1:(N - 1)]
+    v = eigen(SymTridiagonal(d, e), N:N).vectors[:, 1]
+    v[cld(N, 2)] < 0.0 && (v .= .-v)
+    return v
+end
+
 function _symmetrize_and_normalize!(w::Vector{Float64})::Vector{Float64}
     N = length(w)
     peak = maximum(abs, w)
@@ -158,7 +196,8 @@ end
     build_window(kind::Symbol, N::Int; beta=6.5, atten_db=70.0, alpha=0.5, nw=3.0) -> Vector{Float64}
 
 Construct a symmetric window of length `N` normalized to central peak `1.0`.
-Supports `DSP.Windows` standards, Kaiser, Dolph-Chebyshev, Blackman-Harris 4-term, Nuttall,
+Supports closed-form rectangular, Bartlett, Hann, Hamming, Blackman, Tukey, Lanczos, cosine and Slepian
+DPSS windows (pure Julia, no FFTW), Kaiser, Dolph-Chebyshev, Blackman-Harris 4-term, Nuttall,
 ISO 18431-2 Flat-Top, and the complete Albrecht (2001) family (`:albrecht_2`..`:albrecht_11`).
 """
 function build_window(
@@ -173,25 +212,12 @@ function build_window(
     N == 1 && return [1.0]
 
     if kind == :rectangular
-        return collect(Float64, DSP.Windows.rect(N))
-    elseif kind == :bartlett
-        return _symmetrize_and_normalize!(collect(Float64, DSP.Windows.bartlett(N)))
-    elseif kind == :hann
-        return _symmetrize_and_normalize!(collect(Float64, DSP.Windows.hann(N)))
-    elseif kind == :hamming
-        return _symmetrize_and_normalize!(collect(Float64, DSP.Windows.hamming(N)))
-    elseif kind == :blackman
-        return _symmetrize_and_normalize!(collect(Float64, DSP.Windows.blackman(N)))
-    elseif kind == :tukey
-        return _symmetrize_and_normalize!(collect(Float64, DSP.Windows.tukey(N, Float64(alpha))))
-    elseif kind == :lanczos
-        return _symmetrize_and_normalize!(collect(Float64, DSP.Windows.lanczos(N)))
-    elseif kind == :cosine
-        return _symmetrize_and_normalize!(collect(Float64, DSP.Windows.cosine(N)))
+        return ones(Float64, N)
+    elseif haskey(_CLOSED_FORM_WINDOWS, kind)
+        f = _CLOSED_FORM_WINDOWS[kind]
+        return _symmetrize_and_normalize!(Float64[f(x, Float64(alpha)) for x in _sym_grid(N)])
     elseif kind == :dpss
-        taper = vec(Float64.(DSP.Windows.dpss(N, Float64(nw), 1)))
-        taper[cld(N, 2)] < 0.0 && (taper .= -taper)
-        return _symmetrize_and_normalize!(taper)
+        return _symmetrize_and_normalize!(dpss_window(N, Float64(nw)))
     elseif kind == :kaiser
         return kaiser_window(N, Float64(beta))
     elseif kind == :dolph_chebyshev

@@ -3,7 +3,6 @@ module OracleBMOA
 
 using AllocCheck
 using DoubleFloats
-using GenericFFT
 using LinearAlgebra
 using Random
 using ..SpectralFFTL: SpectralWorkspace, eval_freq_response!, next_pow2, bigfloat_fft_oracle
@@ -20,6 +19,8 @@ export BMOAFamilyReport,
     double64_fir_eval,
     fractional_ulp_error,
     run_bmoa_audit,
+    direct_bigfloat_dft,
+    verify_fftl_bigfloat_parity,
     verify_genericfft_bigfloat_parity
 
 const BMOA_STRESS_FAMILIES = (
@@ -360,12 +361,28 @@ function run_bmoa_audit(
 end
 
 """
-    verify_genericfft_bigfloat_parity(h_q; n_fft=0, bits=256) -> NamedTuple
+    direct_bigfloat_dft(x, M; bits=256) -> Vector{Complex{BigFloat}}
 
-Cross-check `FFTL.jl` (`Float64` and `BigFloat`) against structurally independent `GenericFFT.jl`
+Direct `M`-point DFT `X[k] = sum_n x[n] * exp(-2*pi*j*k*n/M)` in `BigFloat(bits)`, summed over the
+non-zero support of `x` with exact integer twiddle indexing `(k*n) mod M`: no butterflies, so it is
+structurally independent of any FFT (`O(M * nnz(x))`).
+"""
+function direct_bigfloat_dft(x::AbstractVector{<:Real}, M::Int; bits::Int=256)::Vector{Complex{BigFloat}}
+    M >= length(x) || throw(ArgumentError("DFT length M=$M must be >= length(x)=$(length(x))"))
+    return setprecision(BigFloat, bits) do
+        tw = Complex{BigFloat}[cis(-2 * BigFloat(pi) * j / M) for j in 0:(M - 1)]
+        support = [(n - 1, BigFloat(x[n])) for n in eachindex(x) if !iszero(x[n])]
+        Complex{BigFloat}[sum((xn * tw[mod(k * n, M) + 1] for (n, xn) in support); init=zero(Complex{BigFloat})) for k in 0:(M - 1)]
+    end
+end
+
+"""
+    verify_fftl_bigfloat_parity(h_q; n_fft=0, bits=256) -> NamedTuple
+
+Cross-check `FFTL.jl` (`Float64` and `BigFloat`) against the structurally independent `direct_bigfloat_dft`
 in `BigFloat(bits)` (`>128-bit`) precision over exact quantized taps `h_q`.
 """
-function verify_genericfft_bigfloat_parity(
+function verify_fftl_bigfloat_parity(
     h_q::AbstractVector{Float64};
     n_fft::Int=0,
     bits::Int=256,
@@ -378,20 +395,26 @@ function verify_genericfft_bigfloat_parity(
     ws = SpectralWorkspace(M)
     H_f64 = eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, h_q)
     H_fftl_bf = bigfloat_fft_oracle(padded; bits=bits)
-    H_gen_bf = setprecision(BigFloat, bits) do
-        GenericFFT.fft(Complex{BigFloat}[Complex{BigFloat}(BigFloat(v), BigFloat(0)) for v in padded])
+    H_dft_bf = direct_bigfloat_dft(h_q, M; bits=bits)
+
+    rel_fftl = setprecision(BigFloat, bits) do
+        Float64(norm(H_fftl_bf .- H_dft_bf) / max(norm(H_dft_bf), BigFloat(1e-60)))
     end
+    H_ref_f64 = ComplexF64.(H_dft_bf[1:(ws.n_rfft)])
+    rel_f64 = norm(H_f64 .- H_ref_f64) / max(norm(H_ref_f64), 1e-30)
+    return (n_fft=M, bits=bits, rel_err_fftl_bf_vs_direct_dft_bf=rel_fftl, rel_err_f64_vs_direct_dft_bf=rel_f64)
+end
 
-    rel_fftl_vs_gen = Float64(norm(H_fftl_bf .- H_gen_bf) / max(norm(H_gen_bf), BigFloat(1e-60)))
-    H_ref_f64 = ComplexF64.(H_gen_bf[1:(ws.n_rfft)])
-    rel_f64_vs_gen = norm(H_f64 .- H_ref_f64) / max(norm(H_ref_f64), 1e-30)
+"""
+    verify_genericfft_bigfloat_parity(h_q; n_fft=0, bits=256) -> NamedTuple
 
-    return (
-        n_fft=M,
-        bits=bits,
-        rel_err_fftl_bf_vs_genericfft_bf=rel_fftl_vs_gen,
-        rel_err_f64_vs_genericfft_bf=rel_f64_vs_gen,
-    )
+Backward-compatible alias of `verify_fftl_bigfloat_parity` (GenericFFT/FFTW were removed): the
+`*_genericfft_bf` fields now hold the `direct_bigfloat_dft` comparison.
+"""
+function verify_genericfft_bigfloat_parity(h_q::AbstractVector{Float64}; kwargs...)
+    p = verify_fftl_bigfloat_parity(h_q; kwargs...)
+    return merge(p, (rel_err_fftl_bf_vs_genericfft_bf=p.rel_err_fftl_bf_vs_direct_dft_bf,
+        rel_err_f64_vs_genericfft_bf=p.rel_err_f64_vs_direct_dft_bf))
 end
 
 end # module OracleBMOA
