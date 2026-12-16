@@ -23,7 +23,7 @@ As `ScientificFIRCompiler` assumes its production role as the shared offline syn
    * `src/quantize/` — Fixed-point quantization, saturation, $Q_{m.n}$ integer formatting, and FWL audits (`FixedPoint.jl`).
    * `src/optimize/` — `MCDM.jl`, `HotMetrics.jl`, `MOORunner.jl`, `SparseFPGAMOO.jl`.
    * `src/verify/` — `OracleBMOA.jl` (`>128-bit` quantized-input oracles + 5 BMOA families + `AllocCheck` proofs) and `PlantValidation.jl`.
-   * `src/export/` — `ManifestV0Exporter.jl` (authoritative `dsp-coeff-manifest.schema.json`), `ExportGate.jl`, `MetrologyExport.jl`, `FPGASystemVerilog.jl`, `PlotsABNT.jl`.
+   * `src/export/` — `ManifestV0Exporter.jl` (writes `dsp-coeff-manifest.schema.json` manifests), `ExportGate.jl`, `MetrologyExport.jl`, `FPGASystemVerilog.jl`, `PlotsABNT.jl`.
    * `src/cli/` — Declarative TOML/JSON recipe execution (`RecipeRunner.jl`) invoked by `bin/fir_compiler.jl`.
 2. **Strict File-Size Ceiling:** Every authored `.jl` file targets **150–400 LOC** with a hard upper ceiling of **500 LOC**. Zero stubs or `TODO`s.
 3. **SemVer-Preserving Facade:** `src/ScientificFIRCompiler.jl` re-exports all legacy submodule namespaces (`Spec`, `SpectralFFTL`, `Contracts`, `PhaseEngine`, `Synthesis`, `MCDM`, `OptimizationMOO`, `SparseConvexFIR`, `MetrologyExport`, `PlantValidation`, `ExportGate`, `PlotsABNT`) alongside the new modular namespaces (`Solvers`, `Multirate`, `Quantize`, `Verify`, `ManifestV0`, `CLI`) so existing tests and callers experience zero regression.

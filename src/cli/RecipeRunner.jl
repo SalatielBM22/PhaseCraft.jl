@@ -309,7 +309,7 @@ function _run_parametric_rephase_recipe(
         seed=UInt64(get(recipe, "seed", 20260401)),
     )
     wb = WorkbenchSpec(name; wb_kw..., n_taps=n_taps)
-    # WO-10 contract-driven sizing (opt-in: recipes without these keys compile exactly as before)
+    # Contract-driven sizing is opt-in: recipes without these keys compile exactly as before
     gd_ms = get(c_dict, "max_group_delay_ms", nothing)
     ap = AutoPlanConfig(; f_res_hz=get(recipe, "f_res_hz", nothing), max_group_delay_ms=gd_ms)
     plan = nothing

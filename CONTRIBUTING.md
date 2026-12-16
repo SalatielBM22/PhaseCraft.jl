@@ -1,24 +1,21 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# Contributing & Engineering Governance
+# Contributing
 
-`ScientificFIRCompiler` enforces strict scientific DSP, contract-first, and modular software engineering gates so that every synthesized filter, resampler, and coefficient manifest is mathematically verifiable and bit-exact across Julia, Python/Amaranth, and FPGA/host consumers.
+Every filter, resampler and coefficient manifest this compiler produces must be verifiable, and bit-exact across Julia, Python / Amaranth and the FPGA or host code that consumes it. The checklist below is how a change keeps that true.
 
-## 1. Mandatory Pre-Merge Gates
+## Before opening a pull request
 
-Every pull request or milestone MUST verify and report all five engineering gates executed on `~/julia/bin/julia`:
+1. **Ground the math.** Base new synthesis, multirate or factorization methods on published literature and add the reference to `docs/references/bibliography.md`. Check band edges, structural zeros and, for spectral factorization, strict positive definiteness ($R(\omega) \ge \epsilon > 0$). Prefer the permissively licensed solvers already in use (`JuMP`, `Clarabel`, `HiGHS`, `FFTL`, `DoubleFloats`, `Optim`, `ForwardDiff`).
+2. **Keep the structure.** Put code in the matching `src/` layer (`core/`, `io/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `diff/`, `cli/`). Aim for 150–400 lines per `.jl` file; CI rejects anything over 500. No stubs or `TODO` placeholders.
+3. **Change contracts first.** Edit `spec/dsp-coeff-manifest.schema.json` before the code that writes it, keep it byte-identical with `OpenStrata` and `TesseraSyn`, and make sure `scripts/verify_manifest_python.py` reproduces both SHA-256 hashes (`payloadSha256`, `tapsBinarySha256`).
+4. **Measure what ships.** Re-measure every quantized tap vector on a dense grid ($8N$–$16N$ points), check the $L_1$ accumulator bound (`minAccBitsL1Bound`), use explicit saturation (and TPDF dither where the output is audio), and keep hot evaluation kernels allocation-free (`AllocCheck.@check_allocs`).
+5. **Compare against independent references.** Test `Float64` results against `BigFloat(256)` oracles on the exact quantized inputs $x_q$, cross-check methods that share no code (for example zero-FFT Simpson 1/3 against FFT / DHCT, or PD Cholesky + Orchard–Willson against Mian–Nainer), and use the BMOA stress families to attribute precision differences.
+6. **Run the suite as CI does:** `julia --project=. -e 'using Pkg; Pkg.test(; julia_args=["--check-bounds=yes"])'`.
 
-```text
-G1: PASS | G2: PASS | G3: PASS | G4: PASS | G5: PASS
-```
+AI coding assistants are welcome; the same checks apply to their output (see "AI-assisted development" in the README).
 
-* **G1 — Mathematical Feasibility, Structural Zeros & Reuse:** Ground every synthesis algorithm, multirate stage, and factorization solver in primary peer-reviewed literature (`docs/references/bibliography.md`). Validate band edges, structural zeros of $Q(\omega)$, Fejér–Riesz strict positive-definiteness ($R(\omega) \ge \epsilon > 0$), and permissively licensed solver reuse (`JuMP`, `Clarabel`, `HiGHS`, `FFTL`, `DSP`, `GenericFFT`, `DoubleFloats`).
-* **G2 — Modular Architecture & File-Size Budget:** Respect the layered `src/` decomposition (`core/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `cli/`). Target **150–400 LOC** per `.jl` file; hard ceiling **500 LOC**. Zero stubs, zero `TODO` placeholders, and zero god-files.
-* **G3 — Contract-First & Cross-Language Parity:** Never alter `spec/dsp-coeff-manifest.schema.json` in code first. Keep `spec/dsp-coeff-manifest.schema.json` byte-for-byte synchronized with `SalatielBM22/OpenStrata` and `SalatielBM22/TesseraSyn`, and pass dual SHA-256 (`payloadSha256`, `tapsBinarySha256`) parity against `scripts/verify_manifest_python.py`.
-* **G4 — Realized Quantization, Headroom & Zero-Alloc Discipline:** Re-certify every quantized tap vector $h_q[n]$ on a dense grid ($\ge 8N\text{–}16N$), verify $L_1$-norm accumulator bounds (`minAccBitsL1Bound`), enforce explicit saturation and TPDF dither where required, verify zero `Any` type instabilities via `@code_warntype`, and prove zero allocations in hot evaluation kernels via `AllocCheck.@check_allocs ignore_throw=false`.
-* **G5 — `>128-Bit` Oracles, Structural Independence & BMOA:** Validate `Float64` realizations strictly against `>= 256-bit` `BigFloat` oracles evaluated over exact quantized inputs $x_q$, cross-check structurally independent methods (e.g., zero-FFT Kolmogorov Simpson 1/3 vs. FFT/DHCT; Olivier–Barnard PD Cholesky + Orchard–Willson vs. Mian–Nainer; Schur–Cohn `BigFloat`), and attribute cross-precision deviations via BMOA (`<B, M, O>`).
+## Licensing and commits
 
-## 2. Stratified Licensing & Commit Hygiene
-
-* **Licenses (`REUSE.toml`):** `MPL-2.0` for `src/`, `bin/`, `scripts/`, `test/`, `Project.toml`; `Apache-2.0` for `spec/`, `docs/`, `examples/`, and governance files. Zero `GPL`/`AGPL` code.
-* **Commits:** Concise imperative messages (`feat:`, `refactor:`, `docs:`, `test:`, `chore:`). Do not add personal copyright headers or DCO `Signed-off-by:` trailers.
+* **Licenses (`REUSE.toml`):** `MPL-2.0` for `src/`, `bin/`, `scripts/`, `test/` and `Project.toml`; `Apache-2.0` for `spec/`, `docs/`, `examples/` and governance files. No `GPL` / `AGPL` code.
+* **Commits:** short imperative messages (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`). No personal copyright headers and no DCO `Signed-off-by:` trailers.

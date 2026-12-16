@@ -34,7 +34,7 @@ end
 """
     compute_metrics_hot!(out_metrics, H_spec, gd_samples, h_taps, meas_db, targ_db, erb_weights, band_mask, stop_mask, fs_hz)
 
-Statically verified zero-allocation (`AllocCheck.@check_allocs ignore_throw=false`) hot-loop metric kernel.
+Zero-allocation hot-loop metric kernel (static `AllocCheck.@check_allocs` proof in `verify_compute_metrics_hot!`).
 Writes 6 metrics into `out_metrics`:
 1. `erb_rms_err_db`, 2. `max_band_err_db`, 3. `max_gd_ms`, 4. `preringing_db`,
 5. `max_gain_db`, 6. `stopband_atten_db`.

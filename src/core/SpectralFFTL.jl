@@ -28,7 +28,7 @@ end
 """
     SpectralWorkspace{PR, PIR, PF, PIF, PD}
 
-Pre-allocated per-worker FFTL workspace (`threads=1` strictly enforced) for zero-allocation
+Pre-allocated per-worker FFTL workspace (all plans built with `threads=1`) for zero-allocation
 hot-loop spectral evaluation, R2R Hartley transforms (DHT), and Hilbert/cepstral operations.
 """
 struct SpectralWorkspace{PR, PIR, PF, PIF, PD}

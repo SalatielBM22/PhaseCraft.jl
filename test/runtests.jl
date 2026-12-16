@@ -20,8 +20,8 @@ function _measure_spectral_allocs(ws::SpectralWorkspace, H::Vector{ComplexF64}, 
     return (a_rfft, a_dht, a_gd)
 end
 
-@testset "Fase 1: Spec, SpectralFFTL & Synthesis" begin
-    @testset "1.1 Spec Contracts, TOML/JSON/CSV & Gate 1 Validation" begin
+@testset "Core Spec, SpectralFFTL & Synthesis" begin
+    @testset "Spec Contracts, TOML/JSON/CSV & Feasibility Validation" begin
         fr = synthetic_transducer_fr(48_000.0; n_points=256)
         @test length(fr.freqs_hz) == 256
         @test fr.phase_rad !== nothing
@@ -78,7 +78,7 @@ end
         @test validate_spec(spec) === nothing
     end
 
-    @testset "1.2 SpectralFFTL Zero-Alloc & BigFloat (>128-bit) Oracle Parity" begin
+    @testset "SpectralFFTL Zero-Alloc & BigFloat (>128-bit) Oracle Parity" begin
         ws = SpectralWorkspace(1024)
         rng = MersenneTwister(42)
         x = randn(rng, 1024)
@@ -95,7 +95,7 @@ end
         @test rel_err < 1e-14
     end
 
-    @testset "1.3 Kolmogorov FFT vs Purely Real DHCT vs BigFloat Oracle & Zero-FFT Simpson Oracle" begin
+    @testset "Kolmogorov FFT vs Purely Real DHCT vs BigFloat Oracle & Zero-FFT Simpson Oracle" begin
         M = 2048
         ws = SpectralWorkspace(M)
         mag_fn(w) = 1.0 + 0.45 * cos(w) + 0.15 * cos(2.0 * w)
@@ -127,7 +127,7 @@ end
         @test max_k < 1.0
     end
 
-    @testset "1.4 All Phase Classes, Householder-QR WLS/IRLS & Quantization" begin
+    @testset "All Phase Classes, Householder-QR WLS/IRLS & Quantization" begin
         fr = synthetic_transducer_fr(48_000.0; n_points=512)
         targ = FrequencyResponse(copy(fr.freqs_hz), harman_target_db(fr.freqs_hz))
         c = HardConstraints(48_000.0, 63, 511, 6.0, -20.0, 3.0, 30.0, -1.0, 20.0, 20_000.0, QUANT_Q1_23)
@@ -157,8 +157,8 @@ end
     end
 end
 
-@testset "Fase 2: MCDM, OptimizationMOO & AllocCheck HPC Discipline" begin
-    @testset "2.1 MCDM (Dominance, Knee, TOPSIS, VIKOR, Chebyshev ASF, GUM)" begin
+@testset "MOO, MCDM & Hot-Loop Allocation Proofs" begin
+    @testset "MCDM (Dominance, Knee, TOPSIS, VIKOR, Chebyshev ASF, GUM)" begin
         # Convex 2D Pareto front with clear knee at index 3 (0.2, 0.2) + one dominated point (index 6)
         F = [
             0.0 1.0;
@@ -180,7 +180,7 @@ end
         @test isapprox(rep.winner_asf_U_k2, 2.0 * rep.winner_asf_u_c; rtol=1e-12)
     end
 
-    @testset "2.2 AllocCheck Static Proof & Runtime Zero-Alloc on Hot Kernel" begin
+    @testset "AllocCheck Static Proof & Runtime Zero-Alloc on Hot Kernel" begin
         buf = EvalWorkerBuffer(2048, 8192)
         n_r = buf.ws.n_rfft
         rng = MersenneTwister(99)
@@ -206,7 +206,7 @@ end
         @test allocs == 0
     end
 
-    @testset "2.3 Metaheuristics.jl MOO (NSGA2, SMS_EMOA, NSGA3, CCMO, ECA, SHADE) & HPC Guard" begin
+    @testset "Metaheuristics.jl MOO (NSGA2, SMS_EMOA, NSGA3, CCMO, ECA, SHADE) & HPC Guard" begin
         fr = synthetic_transducer_fr(48_000.0; n_points=512)
         targ = FrequencyResponse(copy(fr.freqs_hz), harman_target_db(fr.freqs_hz))
         c = HardConstraints(48_000.0, 63, 511, 8.0, -15.0, 2.5, 10.0, -1.0, 20.0, 20_000.0, QUANT_Q1_23)
@@ -265,8 +265,8 @@ using ScientificFIRCompiler.PlotsABNT
 using JSON3
 using WAV
 
-@testset "Fase 3: MetrologyExport (ABNT/IBGE/AES17), PlotsABNT & Pipeline End-to-End" begin
-    @testset "3.1 ABNT NBR 5891:2014 Half-to-Even Rounding & pt-BR Formatting" begin
+@testset "Metrology, ABNT Plots & End-to-End Pipeline" begin
+    @testset "ABNT NBR 5891:2014 Half-to-Even Rounding & pt-BR Formatting" begin
         @test abnt_round(2.35, 1) == 2.4
         @test abnt_round(2.45, 1) == 2.4
         @test abnt_round(2.55, 1) == 2.6
@@ -274,7 +274,7 @@ using WAV
         @test fmt_ptbr(-1.25, 2; unicode_minus=true) == "−1,25"
     end
 
-    @testset "3.2 End-to-End Pipeline, WAV/JSON/CSV/IBGE & Vector ABNT Plots" begin
+    @testset "End-to-End Pipeline, WAV/JSON/CSV/IBGE & Vector ABNT Plots" begin
         fr = synthetic_transducer_fr(48_000.0; n_points=512)
         targ = FrequencyResponse(copy(fr.freqs_hz), harman_target_db(fr.freqs_hz))
         c = HardConstraints(48_000.0, 63, 511, 6.0, -18.0, 2.5, 12.0, -1.0, 20.0, 20_000.0, QUANT_Q1_23)
@@ -319,13 +319,13 @@ using WAV
     include("test_phase_plant_export.jl")
 end
 
-include("test_wo03_solvers_oracles.jl")
-include("test_wo04_multirate_farrow.jl")
+include("test_convex_solvers_and_oracles.jl")
+include("test_multirate_cic_and_farrow.jl")
 include("test_manifest_v0_contract.jl")
-include("test_wo07_codegen_targets.jl")
-include("test_wo08_rephase_workbench.jl")
-include("test_wo09_adversarial_and_cli.jl")
-include("test_wo10_autoplan_batched_memetic.jl")
-include("test_wo10_6_advanced_solvers.jl")
-include("test_wo12_direct_ddsp.jl")
-include("test_wo12_5_cli_exposure.jl")
+include("test_codegen_rust_sv_amaranth.jl")
+include("test_parametric_workbench.jl")
+include("test_adversarial_metrology_and_cli.jl")
+include("test_autoplan_batched_and_polish.jl")
+include("test_socp_csd_ifir_frm.jl")
+include("test_direct_ddsp_fir_and_iir.jl")
+include("test_cli_workflows.jl")

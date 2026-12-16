@@ -15,7 +15,7 @@ Previously, `ScientificFIRCompiler` exported bespoke SystemVerilog files (`expor
 
 ## Decision
 
-1. **Single Authoritative Contract:** Copy `spec/dsp-coeff-manifest.schema.json` (`v0.1.0`, JSON Schema 2020-12) byte-for-byte into `ScientificFIRCompiler` as the authoritative cross-repository boundary contract.
+1. **One Shared Contract:** Copy `spec/dsp-coeff-manifest.schema.json` (`v0.1.0`, JSON Schema 2020-12) byte-for-byte into `ScientificFIRCompiler` as the contract shared by all three repositories.
 2. **Deterministic Canonical Serialization (`src/export/ManifestV0Exporter.jl`):**
    * Emit `payload` using canonical UTF-8 JSON with lexicographically sorted keys and compact separators (`","` and `":"`, zero insignificant whitespace), matching Python `json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)`.
    * Compute `integrity.payloadSha256` as lowercase hex SHA-256 over the exact UTF-8 bytes of the canonicalized `payload` object.

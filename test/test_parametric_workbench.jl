@@ -19,13 +19,13 @@ using ScientificFIRCompiler.ManifestV0Exporter
 using ScientificFIRCompiler.ExportGate
 using ScientificFIRCompiler.RecipeRunner
 
-const WO08_ROOT = normpath(joinpath(@__DIR__, ".."))
-const WO08_MANIFEST_SCHEMA = joinpath(WO08_ROOT, "spec", "dsp-coeff-manifest.schema.json")
-const WO08_RECIPE_SCHEMA = joinpath(WO08_ROOT, "spec", "compiler-recipe.schema.json")
-const WO08_PY_VERIFIER = joinpath(WO08_ROOT, "scripts", "verify_manifest_python.py")
+const WB_ROOT = normpath(joinpath(@__DIR__, ".."))
+const WB_MANIFEST_SCHEMA = joinpath(WB_ROOT, "spec", "dsp-coeff-manifest.schema.json")
+const WB_RECIPE_SCHEMA = joinpath(WB_ROOT, "spec", "compiler-recipe.schema.json")
+const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
 
-@testset "WO-08: Acoustic/rePhase Workbench Parity (Importers, Windows, EQ, Crossovers, Allpass, LT)" begin
-    @testset "8.1 Acoustic Importers (REW, OpenSoundMeter + Coherence -> OperatorC, FRD, REW AutoEQ)" begin
+@testset "Acoustic / rePhase Workbench Parity (Importers, Windows, EQ, Crossovers, Allpass, LT)" begin
+    @testset "Acoustic Importers (REW, OpenSoundMeter + Coherence -> OperatorC, FRD, REW AutoEQ)" begin
         tmp = mktempdir()
 
         # 1. REW measurement fixture
@@ -118,7 +118,7 @@ const WO08_PY_VERIFIER = joinpath(WO08_ROOT, "scripts", "verify_manifest_python.
         @test_throws ArgumentError load_rew_filters(bad_flt)
     end
 
-    @testset "8.2 Complete Window Catalog (Closed-Form + DPSS + Blackman-Harris + Flat-Top + Albrecht 2..11)" begin
+    @testset "Complete Window Catalog (Closed-Form + DPSS + Blackman-Harris + Flat-Top + Albrecht 2..11)" begin
         wins = list_supported_windows()
         @test length(wins) >= 24
         for kind in wins
@@ -171,7 +171,7 @@ const WO08_PY_VERIFIER = joinpath(WO08_ROOT, "scripts", "verify_manifest_python.
         @test length(h_alb) == 65 && maximum(abs.(h_alb .- reverse(h_alb))) < 1e-14
     end
 
-    @testset "8.3 Parametric EQ & Shelving (Constant-Q, Proportional-Q, Constant-Shape, Raised-Cosine)" begin
+    @testset "Parametric EQ & Shelving (Constant-Q, Proportional-Q, Constant-Shape, Raised-Cosine)" begin
         ws = SpectralWorkspace(4096)
         fs = 48_000.0
         freqs = Float64[(k - 1) * fs / ws.n_fft for k in 1:(ws.n_rfft)]
@@ -230,7 +230,7 @@ const WO08_PY_VERIFIER = joinpath(WO08_ROOT, "scripts", "verify_manifest_python.
         @test abs(20.0 * log10(abs(H_tl[3])) - (-1.0)) < 1e-10
     end
 
-    @testset "8.4 Crossovers (BW/LR/Bessel/HK/Brickwall), Allpass, LR24 Phase Linearizer & Linkwitz Transform" begin
+    @testset "Crossovers (BW/LR/Bessel/HK/Brickwall), Allpass, LR24 Phase Linearizer & Linkwitz Transform" begin
         freqs = exp.(range(log(20.0), log(20_000.0); length=256))
         fc = 1000.0
 
@@ -326,7 +326,7 @@ const WO08_PY_VERIFIER = joinpath(WO08_ROOT, "scripts", "verify_manifest_python.
         @test abs(20.0 * log10(abs(H_lt_c[1])) - 12.0) < 1e-10
     end
 
-    @testset "8.5 End-to-End Workbench + TOML Recipe + Manifest v0.1.0 + Python Parity + Rust Codegen" begin
+    @testset "End-to-End Workbench + TOML Recipe + Manifest v0.1.0 + Python Parity + Rust Codegen" begin
         tmp = mktempdir()
         rew_path = joinpath(tmp, "autoeq.txt")
         open(rew_path, "w") do io
@@ -361,9 +361,9 @@ const WO08_PY_VERIFIER = joinpath(WO08_ROOT, "scripts", "verify_manifest_python.
         @test res_irls.erb_rms_err_db < 1.0
 
         # 3. Manifest v0.1.0 + Python verifier parity + rePhase + Rust Edition 2024 compilation
-        manifest = workbench_to_manifest_v0(res_win; manifest_id="wo08_workbench_albrecht6_v0", project_scope="SHARED")
-        mpath = write_manifest_v0(joinpath(tmp, "wb.manifest.json"), manifest; schema_path=WO08_MANIFEST_SCHEMA)
-        py_res = JSON3.read(read(`python3 $WO08_PY_VERIFIER $mpath $WO08_MANIFEST_SCHEMA`, String), Dict{String, Any})
+        manifest = workbench_to_manifest_v0(res_win; manifest_id="workbench_albrecht6_v0", project_scope="SHARED")
+        mpath = write_manifest_v0(joinpath(tmp, "wb.manifest.json"), manifest; schema_path=WB_MANIFEST_SCHEMA)
+        py_res = JSON3.read(read(`python3 $WB_PY_VERIFIER $mpath $WB_MANIFEST_SCHEMA`, String), Dict{String, Any})
         @test py_res["status"] == "PASS"
         @test py_res["payloadSha256"] == manifest["integrity"]["payloadSha256"]
         @test py_res["tapsBinarySha256"] == manifest["integrity"]["tapsBinarySha256"]
@@ -372,15 +372,15 @@ const WO08_PY_VERIFIER = joinpath(WO08_ROOT, "scripts", "verify_manifest_python.
             manifest, tmp, "wb_out";
             targets=(CODEGEN_RUST_FIR, CODEGEN_SV_PKG, CODEGEN_SV_FIR, CODEGEN_AMARANTH_FIR),
             spdx_license="MPL-2.0",
-            schema_path=WO08_MANIFEST_SCHEMA,
+            schema_path=WB_MANIFEST_SCHEMA,
         )
         @test success(`rustc --edition=2024 --crate-type=lib --crate-name=wb_out_fir -D warnings -o $(joinpath(tmp, "libwb.rlib")) $(cg.paths[CODEGEN_RUST_FIR])`)
         @test success(`python3 -m py_compile $(cg.paths[CODEGEN_AMARANTH_FIR])`)
 
         # 4. Run declarative example recipe end-to-end + validate against compiler-recipe.schema.json
-        recipe_path = joinpath(WO08_ROOT, "examples", "recipes", "rephase_loudspeaker_lr24_lt.toml")
+        recipe_path = joinpath(WB_ROOT, "examples", "recipes", "rephase_loudspeaker_lr24_lt.toml")
         recipe_dict = TOML.parsefile(recipe_path)
-        rschema = JSONSchema.Schema(JSON3.read(read(WO08_RECIPE_SCHEMA, String), Dict{String, Any}))
+        rschema = JSONSchema.Schema(JSON3.read(read(WB_RECIPE_SCHEMA, String), Dict{String, Any}))
         @test JSONSchema.validate(rschema, recipe_dict) === nothing
 
         rec_out = joinpath(tmp, "recipe_run")

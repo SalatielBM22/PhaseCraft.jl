@@ -13,10 +13,10 @@ using ScientificFIRCompiler.IfirAndFrm
 using ScientificFIRCompiler.FixedPoint: QFormatSpec
 using ScientificFIRCompiler.SparseAndFWL: FWLMILPResult
 
-@testset "WO-10.6 advanced solvers: auto min-phase, trapezoid oracle, SOCP, CSD, IFIR/FRM" begin
-    @testset "10.6.1 certify_minphase_auto + PlantValidation at N = 8193 (WLS weights: test 10.6)" begin
+@testset "Order-Guarded Minimum Phase, Trapezoid Oracle, SOCP, CSD, IFIR/FRM" begin
+    @testset "certify_minphase_auto + PlantValidation at N = 8193 (WLS weights: test 10.6)" begin
         eqb = [ParametricEQBand(BAND_PEAKING, 1000.0, -4.0, 2.0)]
-        wb(n, m) = WorkbenchSpec("wo106_$(m)_$n"; fs_hz=192_000.0, n_taps=n, synthesis_method=m, eq_bands=eqb)
+        wb(n, m) = WorkbenchSpec("order_guard_$(m)_$n"; fs_hz=192_000.0, n_taps=n, synthesis_method=m, eq_bands=eqb)
         small, mp, lin = (compile_parametric_workbench(wb(n, m)).taps_f64
             for (n, m) in ((255, :minphase_kolmogorov), (8193, :minphase_kolmogorov), (8193, :windowed)))
         @test certify_minphase_auto(small).status == :strictly_minimum_phase && certify_minphase_auto(small).bits == 256
@@ -34,7 +34,7 @@ using ScientificFIRCompiler.SparseAndFWL: FWLMILPResult
         @test !any(d -> d.code == "MINIMUM_PHASE_NOT_CERTIFIED", rep.diagnostics)
     end
 
-    @testset "10.6.2 periodic trapezoid BigFloat(256) oracle vs closed-form phase of 1 - r z^-1" begin
+    @testset "periodic trapezoid BigFloat(256) oracle vs closed-form phase of 1 - r z^-1" begin
         ws = collect(range(0.05, 3.1; length=33))
         err(r, M, nh) = setprecision(BigFloat, 256) do
             rb = BigFloat(r)
@@ -56,7 +56,7 @@ using ScientificFIRCompiler.SparseAndFWL: FWLMILPResult
         @test_throws ArgumentError kolmogorov_trapezoidal_minphase_oracle(cos, ws; n_subdiv=16, n_harm=16)
     end
 
-    @testset "10.6.3 ComplexSOCP: low-delay real FIR and asymmetric complex I/Q bandpass" begin
+    @testset "ComplexSOCP: low-delay real FIR and asymmetric complex I/Q bandpass" begin
         N = 61
         ld = design_low_delay_fir_socp(N, (0.2π, 0.35π), 0.25 * (N - 1); sb_weight=10.0)
         @test ld.solver_status in ("OPTIMAL", "ALMOST_OPTIMAL") && ld.target_delay == 15.0
@@ -74,7 +74,7 @@ using ScientificFIRCompiler.SparseAndFWL: FWLMILPResult
         @test any(!iszero, imag.(cx.taps)) && cx.realized_max_complex_err <= 1.05 * cx.delta
     end
 
-    @testset "10.6.4 CSDSearch: canonic signed digits, CSD local search and FWL dispatcher" begin
+    @testset "CSDSearch: canonic signed digits, CSD local search and FWL dispatcher" begin
         for B in (4, 8, 12), v in vcat(-(1 << (B - 1)):(-(1 << (B - 1)) + 3), -3:3, ((1 << (B - 1)) - 4):((1 << (B - 1)) - 1))
             d = encode_csd(v, B)
             @test decode_csd(d) == v && all(d[i] * d[i + 1] == 0 for i in 1:(B - 1)) && all(in((-1, 0, 1)), d)
@@ -94,7 +94,7 @@ using ScientificFIRCompiler.SparseAndFWL: FWLMILPResult
         @test r201 isa CSDFWLResult && t < 30.0 && r201.stopband_atten_db > r201.direct_stopband_atten_db
     end
 
-    @testset "10.6.5 IFIR and FRM: realized cascades meet specs with multiplier savings" begin
+    @testset "IFIR and FRM: realized cascades meet specs with multiplier savings" begin
         dp, ds = 0.01, 1e-3 # 0.17 dB ripple, 60 dB
         ripple_db = 20 * log10((1 + dp) / (1 - dp))
         ifir = design_ifir(0.04π, 0.06π, dp, ds)

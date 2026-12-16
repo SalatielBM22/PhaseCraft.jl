@@ -9,8 +9,8 @@ using ScientificFIRCompiler.SparseAndFWL
 using ScientificFIRCompiler.PhaseEngine
 using ScientificFIRCompiler.OracleBMOA
 
-@testset "WO-03: Convex Solvers, Filip Remez, Sparse/FWL & >128-bit BMOA Oracles" begin
-    @testset "3.1 Filip (2016) Improved Remez (Types I-IV + Auto BigFloat(256) Promotion)" begin
+@testset "Convex Solvers, Filip Remez, Sparse/FWL & >128-bit BMOA Oracles" begin
+    @testset "Filip (2016) Improved Remez (Types I-IV + Auto BigFloat(256) Promotion)" begin
         # Type-I Low-pass (odd N = 31)
         bands_lp = [RemezBand(0.0, 0.35 * π, 1.0, 1.0), RemezBand(0.50 * π, π, 0.0, 1.0)]
         r1 = design_filip_remez(31, bands_lp; symmetry=:even)
@@ -25,7 +25,7 @@ using ScientificFIRCompiler.OracleBMOA
         @test r2.filter_type == :type2
         @test length(r2.taps_f64) == 32
         @test maximum(abs.(r2.taps_f64 .- reverse(r2.taps_f64))) < 1e-13
-        # Gate 1: Type-II HPF touching w=pi must be rejected
+        # Feasibility check: a Type-II FIR has a forced zero at w = pi, so a highpass must be rejected
         @test_throws ArgumentError design_filip_remez(
             32,
             [RemezBand(0.0, 0.3 * π, 0.0, 1.0), RemezBand(0.5 * π, π, 1.0, 1.0)];
@@ -45,7 +45,7 @@ using ScientificFIRCompiler.OracleBMOA
         @test r_bf.delta < 0.05
     end
 
-    @testset "3.2 Convex Autocorrelation (LP, SOCP, KYP-SDP D=r[0]/2, Float64 & BigFloat)" begin
+    @testset "Convex Autocorrelation (LP, SOCP, KYP-SDP D=r[0]/2, Float64 & BigFloat)" begin
         # Discretized LP + Olivier-Barnard PD Cholesky + Orchard-Willson + 256-bit Schur-Cohn
         mp_lp = design_convex_minphase_fir(15, 0.30 * π, 0.50 * π; formulation=:lp, passband_ripple_db=0.3, intersample_eps=1e-6, gamma_eps=1e-5)
         @test mp_lp.autocorr.min_spectrum_grid > 0.0
@@ -75,7 +75,7 @@ using ScientificFIRCompiler.OracleBMOA
         @test ac_socp.min_spectrum_grid > 0.0
     end
 
-    @testset "3.3 Baran (2010) Reweighted-L1 Sparse LP & Kodek/Karpinski FWL MILP (HiGHS + Clarabel)" begin
+    @testset "Baran (2010) Reweighted-L1 Sparse LP & Kodek/Karpinski FWL MILP (HiGHS + Clarabel)" begin
         sp = design_sparse_fir_reweighted_l1_lp(25, 0.25 * π, 0.50 * π; delta_p=0.05, delta_s=0.03, reweight_iters=3)
         @test length(sp.taps) == 25
         @test sp.n_active < sp.n_taps
@@ -91,7 +91,7 @@ using ScientificFIRCompiler.OracleBMOA
         @test fwl.solver_used in (:HiGHS, :Clarabel)
     end
 
-    @testset "3.4 >128-Bit Quantized-Input Oracles, 5 BMOA Families, Direct BigFloat DFT & AllocCheck ignore_throw=false" begin
+    @testset ">128-Bit Quantized-Input Oracles, 5 BMOA Families, Direct BigFloat DFT & AllocCheck ignore_throw=false" begin
         bands_lp = [RemezBand(0.0, 0.30 * π, 1.0, 1.0), RemezBand(0.48 * π, π, 0.0, 1.0)]
         h_q = design_filip_remez(23, bands_lp; symmetry=:even).taps_f64
 

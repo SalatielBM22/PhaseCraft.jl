@@ -219,8 +219,8 @@ end
                                band_low_hz=20.0, band_high_hz=20_000.0) -> PlantValidationReport
 
 Independent dense closed-loop validation of `plant × FIR` against `desired`.
-Metrics are computed strictly over the authoritative overlap of plant observation,
-desired response, and `[band_low_hz, band_high_hz]`. Records the SHA-256 and CRC32
+Metrics are computed only where the plant observation, the desired response and
+`[band_low_hz, band_high_hz]` overlap. Records the SHA-256 and CRC32
 fingerprints of `taps` for fail-closed `ExportGate` verification.
 """
 function validate_plant_closed_loop(

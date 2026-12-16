@@ -20,8 +20,8 @@ function _run_python_verifier(manifest_path::AbstractString)
     return JSON3.read(out, Dict{String,Any})
 end
 
-@testset "WO-05: ManifestV0Exporter & Julia <-> Python Cross-Language Parity" begin
-    @testset "5.1 Canonical JSON, Exact Dyadic Decimal & L1 Accumulator Bounds" begin
+@testset "ManifestV0Exporter & Julia <-> Python Cross-Language Parity" begin
+    @testset "Canonical JSON, Exact Dyadic Decimal & L1 Accumulator Bounds" begin
         @test exact_dyadic_decimal_string(BigInt(0), 17) == "0"
         @test exact_dyadic_decimal_string(BigInt(3), 2) == "0.75"
         @test exact_dyadic_decimal_string(BigInt(-5), 3) == "-0.625"
@@ -37,7 +37,7 @@ end
         @test canonical_json_string(d) == "{\"a\":[true,false,null,\"hi\\n\\\"ok\\\"\"],\"b\":2}"
     end
 
-    @testset "5.2 Manifest 1 (OPENSTRATA): Hogenauer CIC + Inverse-Sinc Compensation FIR" begin
+    @testset "Manifest 1 (OPENSTRATA): Hogenauer CIC + Inverse-Sinc Compensation FIR" begin
         cic = CICSpec(5, 16, 1, 16)
         @test cic_exact_width(cic) == 36
 
@@ -131,7 +131,7 @@ end
         @test py_res["banksCount"] == 1
     end
 
-    @testset "5.3 Manifest 2 (TESSERASYN): Vesma-Saramaki Modified Farrow ASRC (< -140 dB)" begin
+    @testset "Manifest 2 (TESSERASYN): Vesma-Saramaki Modified Farrow ASRC (< -140 dB)" begin
         far = design_modified_farrow(10, 5, 0.22; n_images=4, pb_weight=1.0, sb_weight=1.0, n_phases_audit=128)
         @test far.worst_case_imaging_db < -140.0
 
@@ -151,7 +151,7 @@ end
             push!(banks, ManifestBankSpec("c$(p)", sym, ti))
         end
 
-        # Gate 4: quantization creates a new filter, so imaging is re-measured on the quantized banks
+        # Quantization creates a new filter, so imaging is re-measured on the quantized banks
         subs_q = [Float64.(b.taps_int) ./ Float64(1 << q_coeff.frac_bits) for b in banks]
         aud = verify_farrow_imaging(subs_q, 0.22; n_phases=128, n_images=4, n_freq=160)
         @test aud.worst_case_imaging_db < -140.0
@@ -238,7 +238,7 @@ end
         @test py_res["banksCount"] == 6
     end
 
-    @testset "5.4 Negative Contract Enforcement (Parhi D_F < 0, Tampering, Sync Reset)" begin
+    @testset "Negative Contract Enforcement (Parhi D_F < 0, Tampering, Sync Reset)" begin
         @test_throws ArgumentError SiliconResourceBudget("XC7A50T", 4, 1; sync_reset_required=false)
 
         # Parhi causality violation: N=2, w=0, P_U=3, u=1, v=0 -> D_F = 0 - 3 + 0 - 1 = -4 < 0
@@ -310,7 +310,7 @@ end
         @test !success(`python3 $PY_VERIFIER $bad_path $SCHEMA_PATH`)
     end
 
-    @testset "5.5 WO-05.5: ensure_ascii=True Canonical JSON Hash Hygiene (Julia <-> Python)" begin
+    @testset "ensure_ascii=True Canonical JSON Hash Hygiene (Julia <-> Python)" begin
         sample = Dict{String,Any}(
             "ascii" => "plain_ok",
             "bmp" => "μs — Filtro αβγ",
@@ -368,7 +368,7 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
         @test py_u["payloadSha256"] == m_uni["integrity"]["payloadSha256"]
     end
 
-    @testset "5.6 WO-05.5: Complete rePhase Formats, Stereo/Dual-Mono WAV & Manifest ExportGate" begin
+    @testset "Complete rePhase Formats, Stereo/Dual-Mono WAV & Manifest ExportGate" begin
         cic = CICSpec(5, 16, 1, 16)
         comp = design_cic_compensation_fir(cic, 31, 0.25 * π, 0.45 * π; method=:remez, pb_weight=4.0, sb_weight=1.0)
         q_in = QFormatSpec(1, 15)
@@ -454,7 +454,7 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
         @test_throws ErrorException export_rephase_artifact(tampered, REPHASE_WAV_F32, out_dir, "bad_sha"; schema_path=SCHEMA_PATH)
     end
 
-    @testset "5.7 WO-05.5: Auxiliary FPGA ROM (.mem / .coe) & Sync-Reset SystemVerilog Audit" begin
+    @testset "Auxiliary FPGA ROM (.mem / .coe) & Sync-Reset SystemVerilog Audit" begin
         # Exact 18-bit signed two's-complement corner values: [-1, 0, 1, -2^17, 2^17-1]
         corner_taps = Int64[-1, 0, 1, -(1 << 17), (1 << 17) - 1]
         prov = OracleProvenanceSpec(

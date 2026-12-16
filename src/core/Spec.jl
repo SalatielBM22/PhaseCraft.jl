@@ -374,7 +374,7 @@ function load_spec_json(path::AbstractString)::FIRDesignSpec
     return _build_spec_from_dict(raw, dirname(abspath(path)))
 end
 
-"""Hard ceiling on FIR length (192-768 kHz contracts stay RAM-safe; was 16385 before WO-10)."""
+"""Hard ceiling on FIR length: long enough for 192-768 kHz contracts, small enough to stay RAM-safe."""
 const MAX_N_TAPS = 131_071
 
 """
@@ -388,7 +388,7 @@ default_band_high_hz(fs_hz::Real)::Float64 = min(20_000.0, 0.45 * Float64(fs_hz)
 """
     validate_spec(spec::FIRDesignSpec) -> Nothing
 
-Gate 1 Feasibility & Structural Audit: validates sample rate, Nyquist limits, tap bounds,
+Feasibility and structural audit: validates sample rate, Nyquist limits, tap bounds,
 headroom/true-peak ceilings, and gain limits before invoking synthesis or MOO solvers.
 """
 function validate_spec(spec::FIRDesignSpec)::Nothing

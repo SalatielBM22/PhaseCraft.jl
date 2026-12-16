@@ -5,8 +5,8 @@ using ScientificFIRCompiler
 using ScientificFIRCompiler.HalfBandAndCIC
 using ScientificFIRCompiler.FarrowAndSplines
 
-@testset "WO-04: Multirate Half-Band, Hogenauer CIC+Comp & Farrow/Spline ASRC" begin
-    @testset "4.1 Vaidyanathan-Nguyen Half-Band FIR (Exact Zeros, 2K = (N+1)/2)" begin
+@testset "Multirate Half-Band, Hogenauer CIC + Compensation & Farrow/Spline ASRC" begin
+    @testset "Vaidyanathan-Nguyen Half-Band FIR (Exact Zeros, 2K = (N+1)/2)" begin
         # N = 4K - 1 = 31 (K = 8 -> Type-II prototype length 2K = 16)
         hb = design_halfband_vaidyanathan_nguyen(31, 0.40 * π)
         @test hb.n_taps == 31
@@ -26,7 +26,7 @@ using ScientificFIRCompiler.FarrowAndSplines
         @test_throws ArgumentError design_halfband_vaidyanathan_nguyen(33, 0.40 * π)
     end
 
-    @testset "4.2 Hogenauer CIC Exact Width & Low-Rate Inverse-Sinc Compensation FIR" begin
+    @testset "Hogenauer CIC Exact Width & Low-Rate Inverse-Sinc Compensation FIR" begin
         # OpenStrata DDC example: 5-stage CIC, R = 16, M = 1, 16-bit input -> W_cic = 16 + 5*4 = 36 bits
         cic = CICSpec(5, 16, 1, 16)
         @test cic_exact_width(cic) == 36
@@ -49,7 +49,7 @@ using ScientificFIRCompiler.FarrowAndSplines
         @test comp_qr.cascade_stopband_atten_db > 50.0
     end
 
-    @testset "4.3 Vesma-Saramaki Modified & Transposed Farrow ASRC (< -140 dB Imaging)" begin
+    @testset "Vesma-Saramaki Modified & Transposed Farrow ASRC (< -140 dB Imaging)" begin
         # TesseraSyn Mode A Hybrid Polyphase (4x) + Modified Farrow: alpha = 0.22, N = 10, P = 5
         far = design_modified_farrow(10, 5, 0.22; n_images=4, pb_weight=1.0, sb_weight=1.0, n_phases_audit=128)
         @test far.n_taps == 10
@@ -78,7 +78,7 @@ using ScientificFIRCompiler.FarrowAndSplines
         @test tfar.worst_case_imaging_db < -100.0
     end
 
-    @testset "4.4 Unser Causal/Anti-Causal IIR Prefiltered B-Splines (n=3, 5) & O-MOMS" begin
+    @testset "Unser Causal/Anti-Causal IIR Prefiltered B-Splines (n=3, 5) & O-MOMS" begin
         M = 64
         x = Float64[sin(2π * 0.07 * (k - 1)) + 0.3 * cos(2π * 0.19 * (k - 1)) for k in 1:M]
 

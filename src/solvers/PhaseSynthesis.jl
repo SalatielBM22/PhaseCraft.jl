@@ -247,7 +247,7 @@ function synthesize_fir(
             w_erb = compute_erb_weights(f, c.band_low_hz, c.band_high_hz)
             s_in = sum(w_erb[in_band]; init=0.0)
             # Mean in-band ERB weight 1 (sum-normalized ERB gave ~1/K), out of band 20x lighter; no grid point in
-            # band -> uniform weights. Relative 1/D^2 weights were measured 0-0.3 dB worse on the ERB metric (WO-10.5).
+            # band -> uniform weights. Relative 1/D^2 weights degraded the ERB error by 0-0.3 dB on Kirkeby targets.
             w_tot = s_in > 0.0 ? Float64[in_band[j] ? w_erb[j] * count(in_band) / s_in : 0.05 for j in eachindex(f)] :
                 ones(Float64, length(f))
             synthesize_linear_wls_qr(f, D, w_tot, c.fs_hz, N; irls_iters=irls_iters)

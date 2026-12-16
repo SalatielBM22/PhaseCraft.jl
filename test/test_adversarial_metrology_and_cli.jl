@@ -17,16 +17,16 @@ using ScientificFIRCompiler.CodegenCommon: extract_codegen_ir, eval_fixed_point_
 using ScientificFIRCompiler.RecipeRunner: run_recipe, emit_manifest_v0_bundle, estimate_dsp_slices
 using Random: MersenneTwister
 
-const WO09_ROOT = normpath(joinpath(@__DIR__, ".."))
-const WO09_MANIFEST_SCHEMA = joinpath(WO09_ROOT, "spec", "dsp-coeff-manifest.schema.json")
-const WO09_RECIPE_SCHEMA = joinpath(WO09_ROOT, "spec", "compiler-recipe.schema.json")
-const WO09_PY_VERIFIER = joinpath(WO09_ROOT, "scripts", "verify_manifest_python.py")
+const ADV_ROOT = normpath(joinpath(@__DIR__, ".."))
+const ADV_MANIFEST_SCHEMA = joinpath(ADV_ROOT, "spec", "dsp-coeff-manifest.schema.json")
+const ADV_RECIPE_SCHEMA = joinpath(ADV_ROOT, "spec", "compiler-recipe.schema.json")
+const ADV_PY_VERIFIER = joinpath(ADV_ROOT, "scripts", "verify_manifest_python.py")
 
-_wo09_py_verify(path) = JSON3.read(read(`python3 $WO09_PY_VERIFIER $path $WO09_MANIFEST_SCHEMA`, String), Dict{String, Any})
+_adv_py_verify(path) = JSON3.read(read(`python3 $ADV_PY_VERIFIER $path $ADV_MANIFEST_SCHEMA`, String), Dict{String, Any})
 
 # Bit-exact RTL check: simulate the generated SV with Icarus and compare every bank against the Int128 oracle.
-function _wo09_sim_sv(sv_path::AbstractString, manifest::AbstractDict, x::Vector{Int64}, tmp::AbstractString)
-    ir = extract_codegen_ir(manifest; schema_path=WO09_MANIFEST_SCHEMA, require_fir_policy=true)
+function _adv_sim_sv(sv_path::AbstractString, manifest::AbstractDict, x::Vector{Int64}, tmp::AbstractString)
+    ir = extract_codegen_ir(manifest; schema_path=ADV_MANIFEST_SCHEMA, require_fir_policy=true)
     nb = (ir.topology in ("FARROW_MODIFIED", "FARROW_TRANSPOSED") && length(ir.banks) > 1) ? length(ir.banks) : 1
     src = read(sv_path, String)
     mname = match(r"\nmodule (\w+)", src)[1]
@@ -80,7 +80,7 @@ function _wo09_sim_sv(sv_path::AbstractString, manifest::AbstractDict, x::Vector
     return all(b -> [r[b] for r in rows] == eval_fixed_point_fir_reference(x, ir.banks[b].taps_int, ir), 1:nb)
 end
 
-function _wo09_stimulus(w_in::Int, n::Int)
+function _adv_stimulus(w_in::Int, n::Int)
     lo, hi = -(Int64(1) << (w_in - 1)), (Int64(1) << (w_in - 1)) - 1
     x = rand(MersenneTwister(0x09), lo:hi, n)
     x[1:8] .= lo # full-scale negative run stresses the (W+1)-bit pre-adder and saturation
@@ -88,8 +88,8 @@ function _wo09_stimulus(w_in::Int, n::Int)
     return x
 end
 
-@testset "WO-09: Adversarial Closure, Honest Metrology & Multirate CLI" begin
-    @testset "9.1 Bessel HP :minimum is causal (s -> 1/s, 1/s = -j/u)" begin
+@testset "Adversarial Cases, Quantized-Tap Metrology & Multirate CLI" begin
+    @testset "Bessel HP :minimum is causal (s -> 1/s, 1/s = -j/u)" begin
         f = exp.(range(log(1.0), log(20_000.0); length=4000))
         fc = 1000.0
         for N in 1:6
@@ -115,7 +115,7 @@ end
         end
     end
 
-    @testset "9.2 Horbach-Keele directivity crossover vs :hermite_c2" begin
+    @testset "Horbach-Keele directivity crossover vs :hermite_c2" begin
         f = collect(range(10.0, 20_000.0; length=8000))
         fc, R, a_db = 400.0, 2.5, -6.0
         a = 10.0^(a_db / 20.0)
@@ -136,13 +136,13 @@ end
         @test H2 ≈ [0.0, 0.5, 1.0] atol = 1e-15
     end
 
-    @testset "9.3 Windowed synthesis: exact (N-1)/2 centering for even and odd N" begin
+    @testset "Windowed synthesis: exact (N-1)/2 centering for even and odd N" begin
         fs = 48_000.0
         xo_lin = CrossoverSpec(:linkwitz_riley, :low_pass, 4, 2000.0; phase_mode=:linear)
         xo_min = CrossoverSpec(:linkwitz_riley, :low_pass, 4, 2000.0; phase_mode=:minimum)
         errs = Float64[]
         for N in (1024, 1025), xo in (xo_lin, xo_min)
-            res = compile_parametric_workbench(WorkbenchSpec("wo09_win_$(N)"; fs_hz=fs, n_taps=N, synthesis_method=:windowed,
+            res = compile_parametric_workbench(WorkbenchSpec("adv_win_$(N)"; fs_hz=fs, n_taps=N, synthesis_method=:windowed,
                 window_kind=:blackman_harris_4term, crossovers=[xo]))
             pb = findall(fk -> 50.0 <= fk <= 1500.0, res.freqs_hz)
             resid = maximum(abs(angle(res.H_realized[k] * conj(res.H_target[k]) * cis(2π * res.freqs_hz[k] / fs * 0.5 * (N - 1)))) for k in pb)
@@ -154,12 +154,12 @@ end
         @test abs(errs[1] - errs[2]) < 0.05
     end
 
-    @testset "9.4 workbench_to_manifest_v0: metrics measured on taps_q, no hard-coded values" begin
-        wb = WorkbenchSpec("wo09_wb_manifest"; fs_hz=48_000.0, n_taps=255, synthesis_method=:windowed,
+    @testset "workbench_to_manifest_v0: metrics measured on taps_q, no hard-coded values" begin
+        wb = WorkbenchSpec("adv_wb_manifest"; fs_hz=48_000.0, n_taps=255, synthesis_method=:windowed,
             window_kind=:blackman_harris_4term, crossovers=[CrossoverSpec(:linkwitz_riley, :low_pass, 4, 2000.0; phase_mode=:linear)])
         res = compile_parametric_workbench(wb)
         q = QFormatSpec(4, 20)
-        m = workbench_to_manifest_v0(res; coeff_format=q, schema_path=WO09_MANIFEST_SCHEMA)
+        m = workbench_to_manifest_v0(res; coeff_format=q, schema_path=ADV_MANIFEST_SCHEMA)
         vm = m["oracleProvenance"]["verifiedMetrics"]
         @test vm["stopbandAttenuationDb"] != 80.0 && vm["maxOracleErrorUlps"] != 0.5
         taps_q = Float64.(m["payload"]["banks"][1]["tapsInt"]) ./ exp2(q.frac_bits)
@@ -178,43 +178,43 @@ end
               [Dict{String, Any}("siliconFamily" => "XC7A50T", "maxDspSlices" => 2 * n_mult, "maxBramTiles" => 0, "syncResetRequired" => true)]
         @test estimate_dsp_slices("XC7A50T", 25, 24, n_mult) == 2 * n_mult > 4
         # A coarser coefficient grid is a new filter: the measured attenuation must degrade accordingly
-        m10 = workbench_to_manifest_v0(res; coeff_format=QFormatSpec(1, 9), schema_path=WO09_MANIFEST_SCHEMA)
+        m10 = workbench_to_manifest_v0(res; coeff_format=QFormatSpec(1, 9), schema_path=ADV_MANIFEST_SCHEMA)
         @test m10["oracleProvenance"]["verifiedMetrics"]["stopbandAttenuationDb"] < vm["stopbandAttenuationDb"] - 10.0
         # Minimum-phase workbench recertifies Schur-Cohn on taps_q (was a FieldError on max_reflection)
-        res_mp = compile_parametric_workbench(WorkbenchSpec("wo09_wb_minphase"; fs_hz=48_000.0, n_taps=127,
+        res_mp = compile_parametric_workbench(WorkbenchSpec("adv_wb_minphase"; fs_hz=48_000.0, n_taps=127,
             synthesis_method=:minphase_kolmogorov, crossovers=[CrossoverSpec(:linkwitz_riley, :low_pass, 4, 2000.0; phase_mode=:minimum)]))
-        m_mp = workbench_to_manifest_v0(res_mp; schema_path=WO09_MANIFEST_SCHEMA)
+        m_mp = workbench_to_manifest_v0(res_mp; schema_path=ADV_MANIFEST_SCHEMA)
         sc = m_mp["oracleProvenance"]["verifiedMetrics"]["schurCohnMaxReflection"]
         @test sc === nothing || 0.0 < sc < 1.0
     end
 
-    @testset "9.5 validate_workbench_against_measurement (closed loop via PlantValidation)" begin
+    @testset "validate_workbench_against_measurement (closed loop via PlantValidation)" begin
         fs = 48_000.0
         f = exp.(range(log(10.0), log(23_000.0); length=600))
         flat = MeasurementRecord(FrequencyResponse(f, fill(83.0, length(f))), nothing, :frd, :deg, Dict{String, String}())
         bump = MeasurementRecord(FrequencyResponse(f, [83.0 + 6.0 * exp(-log(fk / 1000.0)^2 / 0.1) for fk in f]), nothing, :frd, :deg, Dict{String, String}())
-        mk(meas) = compile_parametric_workbench(WorkbenchSpec("wo09_closed_loop"; fs_hz=fs, n_taps=1025, synthesis_method=:windowed,
+        mk(meas) = compile_parametric_workbench(WorkbenchSpec("adv_closed_loop"; fs_hz=fs, n_taps=1025, synthesis_method=:windowed,
             window_kind=:blackman_harris_4term, measurement=meas, crossovers=[CrossoverSpec(:linkwitz_riley, :low_pass, 4, 4000.0; phase_mode=:linear)]))
         rep_flat = validate_workbench_against_measurement(mk(flat))
         rep_bump = validate_workbench_against_measurement(mk(bump))
         @test rep_flat.weighted_erb_rms_mag_err_db < 1.0
         @test rep_bump.weighted_erb_rms_mag_err_db > rep_flat.weighted_erb_rms_mag_err_db + 0.5
         @test_throws ArgumentError validate_workbench_against_measurement(compile_parametric_workbench(
-            WorkbenchSpec("wo09_no_meas"; fs_hz=fs, n_taps=63, window_kind=:blackman_harris_4term)))
+            WorkbenchSpec("adv_no_meas"; fs_hz=fs, n_taps=63, window_kind=:blackman_harris_4term)))
     end
 
-    @testset "9.6 SV symmetry pre-adder folding: N_MULT = ceil(N/2) and bit-exact RTL" begin
+    @testset "SV symmetry pre-adder folding: N_MULT = ceil(N/2) and bit-exact RTL" begin
         tmp = mktempdir()
         rec = Dict{String, Any}("seed" => 9, "projectScope" => "SHARED")
         q15, q16 = QFormatSpec(1, 15), QFormatSpec(2, 16)
         cases = [ # (name, symmetry, taps, output format -> right shift K = 31 - frac)
-            ("wo09_type3_odd", "ODD_ANTISYMMETRIC", Int64[1200, -3400, 0, 3400, -1200], q15),
-            ("wo09_type1_odd", "EVEN_SYMMETRIC", Int64[-900, 4100, 30000, 4100, -900], q15),
-            ("wo09_type2_even", "EVEN_SYMMETRIC", Int64[-700, 2500, 21000, 21000, 2500, -700], q15),
-            ("wo09_none", "NONE", Int64[16000, -8000, 4000, 1000], q15),
-            ("wo09_single", "EVEN_SYMMETRIC", Int64[30000], q15),
-            ("wo09_k1", "NONE", Int64[3000, -2000, 1000], QFormatSpec(1, 30)),
-            ("wo09_k0", "NONE", Int64[3000, -2000, 1000], QFormatSpec(1, 31)),
+            ("adv_type3_odd", "ODD_ANTISYMMETRIC", Int64[1200, -3400, 0, 3400, -1200], q15),
+            ("adv_type1_odd", "EVEN_SYMMETRIC", Int64[-900, 4100, 30000, 4100, -900], q15),
+            ("adv_type2_even", "EVEN_SYMMETRIC", Int64[-700, 2500, 21000, 21000, 2500, -700], q15),
+            ("adv_none", "NONE", Int64[16000, -8000, 4000, 1000], q15),
+            ("adv_single", "EVEN_SYMMETRIC", Int64[30000], q15),
+            ("adv_k1", "NONE", Int64[3000, -2000, 1000], QFormatSpec(1, 30)),
+            ("adv_k0", "NONE", Int64[3000, -2000, 1000], QFormatSpec(1, 31)),
         ]
         have_iverilog = Sys.which("iverilog") !== nothing
         have_verilator = Sys.which("verilator") !== nothing
@@ -226,18 +226,18 @@ end
             n_mult = sym == "NONE" ? length(taps) : cld(length(taps), 2)
             @test occursin("localparam int N_MULT = $(n_mult);", read(sv, String))
             @test out.manifest["payload"]["parhiSchedule"]["symmetryPreAdderFolded"] == (sym != "NONE")
-            have_iverilog && @test _wo09_sim_sv(sv, out.manifest, _wo09_stimulus(16, 200), tmp)
+            have_iverilog && @test _adv_sim_sv(sv, out.manifest, _adv_stimulus(16, 200), tmp)
             have_verilator && @test success(pipeline(`verilator --lint-only -Wall $sv`; stdout=devnull))
         end
         # Fail-closed: a bank that lies about its symmetry (hash-valid manifest) must never be folded
-        @test_throws ArgumentError emit_manifest_v0_bundle(rec, tmp, "wo09_bad_sym"; topology="FIR_SYMMETRIC_FOLDED",
+        @test_throws ArgumentError emit_manifest_v0_bundle(rec, tmp, "adv_bad_sym"; topology="FIR_SYMMETRIC_FOLDED",
             synthesis="HOUSEHOLDER_QR_WLS", fs_in=48_000, fs_out=48_000, q_in=q15, q_coeff=q16, q_out=q15,
             banks=[ManifestBankSpec("b0", "EVEN_SYMMETRIC", Int64[1000, 2000, 3000])], ripple_db=0.0, atten_db=0.0,
             targets=[CODEGEN_SV_FIR], spdx="MPL-2.0")
-        have_iverilog || @info "WO-09: 'iverilog' not in PATH; skipped bit-exact RTL simulation"
+        have_iverilog || @info "Adversarial metrology: 'iverilog' not in PATH; skipped bit-exact RTL simulation"
     end
 
-    @testset "9.6b Native-width DSP slice budget (estimate_dsp_slices)" begin
+    @testset "Native-width DSP slice budget (estimate_dsp_slices)" begin
         # <= 18-bit operands: one hard multiplier per product everywhere (CIC comp: Q1.15 + pre-adder x Q2.16)
         for fam in ("XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V")
             @test estimate_dsp_slices(fam, 17, 18, 16) == 16
@@ -249,7 +249,7 @@ end
         @test_throws ArgumentError estimate_dsp_slices("ICE40UP5K", 16, 16, 1)
     end
 
-    @testset "9.8 FFTW-free: closed-form/DPSS windows and direct BigFloat DFT oracle" begin
+    @testset "FFTW-free: closed-form/DPSS windows and direct BigFloat DFT oracle" begin
         # (sum, sum of squares) of DSP.jl 0.8.7 DSP.Windows (peak-normalized, symmetrized) captured before its removal
         golden = [(:bartlett, 128, 64.0, 43.005291005291014), (:bartlett, 129, 64.0, 42.671875),
             (:hann, 128, 63.50971516835725, 47.63957386731342), (:hann, 129, 64.0, 48.0),
@@ -271,16 +271,16 @@ end
         @test par.rel_err_fftl_bf_vs_direct_dft_bf < 1e-65 && par.rel_err_f64_vs_direct_dft_bf < 1e-14
     end
 
-    @testset "9.7 CLI multirate workflows: CIC+comp, half-band, Farrow ASRC (< -140 dB), sparse manifest" begin
+    @testset "CLI multirate workflows: CIC+comp, half-band, Farrow ASRC (< -140 dB), sparse manifest" begin
         tmp = mktempdir()
-        rschema = JSONSchema.Schema(JSON3.read(read(WO09_RECIPE_SCHEMA, String), Dict{String, Any}))
+        rschema = JSONSchema.Schema(JSON3.read(read(ADV_RECIPE_SCHEMA, String), Dict{String, Any}))
         have_iverilog = Sys.which("iverilog") !== nothing
         for (file, wf, n_banks) in (("openstrata_cic_comp_fir.toml", "MULTIRATE_CIC_COMP", 1), ("tesserasyn_farrow_asrc_140db.toml", "FARROW_ASRC", 6))
-            path = joinpath(WO09_ROOT, "examples", "recipes", file)
+            path = joinpath(ADV_ROOT, "examples", "recipes", file)
             @test JSONSchema.validate(rschema, TOML.parsefile(path)) === nothing
             res = run_recipe(path, joinpath(tmp, wf))
             @test res.workflow == wf
-            py = _wo09_py_verify(res.manifest_path)
+            py = _adv_py_verify(res.manifest_path)
             @test py["status"] == "PASS" && py["banksCount"] == n_banks
             @test py["payloadSha256"] == res.manifest["integrity"]["payloadSha256"]
             @test py["tapsBinarySha256"] == res.manifest["integrity"]["tapsBinarySha256"]
@@ -288,7 +288,7 @@ end
             rs = res.codegen.paths[CODEGEN_RUST_FIR]
             @test success(`rustc --edition=2024 --crate-type=lib -D warnings -o $(joinpath(tmp, "lib$(lowercase(wf)).rlib")) $rs`)
             @test success(`python3 -m py_compile $(res.codegen.paths[CODEGEN_AMARANTH_FIR])`)
-            have_iverilog && @test _wo09_sim_sv(res.codegen.paths[CODEGEN_SV_FIR], res.manifest, _wo09_stimulus(res.manifest["payload"]["fixedPoint"]["inputFormat"]["totalBits"], 160), tmp)
+            have_iverilog && @test _adv_sim_sv(res.codegen.paths[CODEGEN_SV_FIR], res.manifest, _adv_stimulus(res.manifest["payload"]["fixedPoint"]["inputFormat"]["totalBits"], 160), tmp)
             vm = res.manifest["oracleProvenance"]["verifiedMetrics"]
             budgets = Dict(b["siliconFamily"] => b["maxDspSlices"] for b in res.manifest["payload"]["parhiSchedule"]["targetResourceBudgets"])
             if wf == "FARROW_ASRC"
@@ -304,7 +304,7 @@ end
         hb_path = joinpath(tmp, "hb.toml")
         write(hb_path, """
         schemaVersion = "0.2.0"
-        name = "wo09_half_band"
+        name = "adv_half_band"
         workflow = "MULTIRATE_HALF_BAND"
         n_taps = 23
         [constraints]
@@ -321,8 +321,8 @@ end
         taps_hb = hb.manifest["payload"]["banks"][1]["tapsInt"]
         @test count(==(0), taps_hb) == count(==(0.0), hb.design.taps) # V-N zeros survive quantization exactly
         @test hb.manifest["payload"]["clocking"]["outputSampleRateHz"] == 48_000
-        @test _wo09_py_verify(hb.manifest_path)["status"] == "PASS"
-        have_iverilog && @test _wo09_sim_sv(hb.codegen.paths[CODEGEN_SV_FIR], hb.manifest, _wo09_stimulus(24, 120), tmp)
+        @test _adv_py_verify(hb.manifest_path)["status"] == "PASS"
+        have_iverilog && @test _adv_sim_sv(hb.codegen.paths[CODEGEN_SV_FIR], hb.manifest, _adv_stimulus(24, 120), tmp)
 
         # SPARSE_FPGA_MOO now honours emit_manifest_v0 + codegen_targets
         fr = synthetic_transducer_fr(48_000.0; n_points=256)
@@ -333,7 +333,7 @@ end
         sp_path = joinpath(tmp, "sparse.toml")
         write(sp_path, """
         schemaVersion = "0.2.0"
-        name = "wo09_sparse"
+        name = "adv_sparse"
         workflow = "SPARSE_FPGA_MOO"
         seed = 7
         measured_csv = "meas.csv"
@@ -358,7 +358,7 @@ end
         """)
         @test JSONSchema.validate(rschema, TOML.parsefile(sp_path)) === nothing
         sp = run_recipe(sp_path, joinpath(tmp, "sparse"); render_plots=false)
-        @test sp.manifest_path !== nothing && _wo09_py_verify(sp.manifest_path)["status"] == "PASS"
+        @test sp.manifest_path !== nothing && _adv_py_verify(sp.manifest_path)["status"] == "PASS"
         @test success(`rustc --edition=2024 --crate-type=lib -D warnings -o $(joinpath(tmp, "libsparse.rlib")) $(sp.codegen.paths[CODEGEN_RUST_FIR])`)
     end
 end

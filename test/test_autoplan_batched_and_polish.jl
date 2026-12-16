@@ -20,21 +20,21 @@ using ScientificFIRCompiler.FixedPoint: quantize_taps, estimate_dsp_slices
 using ScientificFIRCompiler.RecipeRunner: run_recipe
 using Random: MersenneTwister
 
-const WO10_ROOT = normpath(joinpath(@__DIR__, ".."))
-const WO10_MANIFEST_SCHEMA = joinpath(WO10_ROOT, "spec", "dsp-coeff-manifest.schema.json")
+const AP_ROOT = normpath(joinpath(@__DIR__, ".."))
+const AP_MANIFEST_SCHEMA = joinpath(AP_ROOT, "spec", "dsp-coeff-manifest.schema.json")
 
-_wo10_db(h, f, fs) = 20 * log10(abs(sum(h[n] * cis(-2π * f / fs * (n - 1)) for n in eachindex(h))))
+_ap_db(h, f, fs) = 20 * log10(abs(sum(h[n] * cis(-2π * f / fs * (n - 1)) for n in eachindex(h))))
 
-function _wo10_polish_spec(pcs, pre_db)
+function _ap_polish_spec(pcs, pre_db)
     fr = synthetic_transducer_fr(48_000.0; n_points=512)
     targ = FrequencyResponse(copy(fr.freqs_hz), harman_target_db(fr.freqs_hz))
     c = HardConstraints(48_000.0, 31, 127, 8.0, pre_db, 3.0, 10.0, -1.0, 20.0, 20_000.0, QUANT_Q1_23)
     eq = EQPolicy(SMOOTH_ERB, 3.0, 15.0, 6.0, -12.0, 1e-3, 5e-2, -18.0, 1.5)
-    return FIRDesignSpec("wo10_polish", fr, targ, c, eq, pcs, UInt64(7))
+    return FIRDesignSpec("ap_polish", fr, targ, c, eq, pcs, UInt64(7))
 end
 
-@testset "WO-10 AutoPlan, batched FFTL spectra and memetic polish" begin
-    @testset "10.1 AutoPlan at 48k..384k and arbitrary SDR rates" begin
+@testset "AutoPlan, Batched FFTL Spectra & Memetic Polish" begin
+    @testset "AutoPlan at 48k..384k and arbitrary SDR rates" begin
         f_res = 10.0
         ref = plan_filter_dimensions(48_000.0; f_res_hz=f_res)
         @test !ref.escalate_to_minphase && ref.phase_mode == :linear && isodd(ref.recommended_n_taps)
@@ -61,7 +61,7 @@ end
         # fs-aware contract hygiene
         @test default_band_high_hz(12_000.0) == 5_400.0 && default_band_high_hz(96_000.0) == 20_000.0
         @test WorkbenchSpec("sdr"; fs_hz=12_000.0, n_taps=255).band_high_hz == 5_400.0
-        sp = _wo10_polish_spec([PHASE_LINEAR], -1.0)
+        sp = _ap_polish_spec([PHASE_LINEAR], -1.0)
         c = sp.constraints
         big_c(n) = HardConstraints(c.fs_hz, c.n_min, n, c.max_group_delay_ms, c.max_preringing_db, c.max_band_error_db,
             c.min_stopband_atten_db, c.max_true_peak_dbtp, c.band_low_hz, c.band_high_hz, c.quantization)
@@ -74,7 +74,7 @@ end
         @test estimate_auto_f_res(wb; fs_hz=384_000.0, config=AutoPlanConfig(max_n_taps_cap=65_535)) ≈ 2 * 384_000.0 / 65_535
     end
 
-    @testset "10.2 compile_multirate_set preserves the crossover + EQ contract across rates" begin
+    @testset "compile_multirate_set preserves the crossover + EQ contract across rates" begin
         wb = WorkbenchSpec("mr"; fs_hz=48_000.0, n_taps=1025, synthesis_method=:windowed, window_kind=:blackman_harris_4term,
             eq_bands=[ParametricEQBand(BAND_PEAKING, 1000.0, -4.0, 2.0; phase_mode=:linear)],
             crossovers=[CrossoverSpec(:linkwitz_riley, :low_pass, 4, 2000.0; phase_mode=:linear)])
@@ -87,11 +87,11 @@ end
             @test abs(e.result.rms_band_err_db - ref.result.rms_band_err_db) < 0.25
             @test e.result.max_band_err_db < 0.25
             @test abs(e.plan.actual_gd_ms - ref.plan.actual_gd_ms) <= 1e3 / min(e.fs_hz, 48_000.0)
-            d = [_wo10_db(e.result.taps_f64, f, e.fs_hz) - _wo10_db(ref.result.taps_f64, f, 48_000.0) for f in f_chk
-                 if _wo10_db(ref.result.taps_f64, f, 48_000.0) > -40.0]
+            d = [_ap_db(e.result.taps_f64, f, e.fs_hz) - _ap_db(ref.result.taps_f64, f, 48_000.0) for f in f_chk
+                 if _ap_db(ref.result.taps_f64, f, 48_000.0) > -40.0]
             @test maximum(abs, d) < 0.25
         end
-        spec = _wo10_polish_spec([PHASE_LINEAR], -1.0)
+        spec = _ap_polish_spec([PHASE_LINEAR], -1.0)
         for e in compile_multirate_set(spec, [44_100.0, 96_000.0]; auto_plan=AutoPlanConfig(f_res_hz=200.0))
             @test length(e.result.taps) == e.plan.recommended_n_taps && e.result.fs_hz == e.fs_hz && all(isfinite, e.result.taps)
         end
@@ -99,7 +99,7 @@ end
         @test esc.plan.escalate_to_minphase && esc.result.phase_class == PHASE_MINIMUM_KOLMOGOROV
     end
 
-    @testset "10.3 BatchedSpectralPlan (P=16) parity with SpectralWorkspace + zero allocation" begin
+    @testset "BatchedSpectralPlan (P=16) parity with SpectralWorkspace + zero allocation" begin
         rng = MersenneTwister(10)
         n_fft, P, N = 4096, 16, 255
         taps = randn(rng, N, P) .* 0.05
@@ -127,14 +127,14 @@ end
         @test_throws ArgumentError eval_batch_freq_and_gd!(zeros(ComplexF64, 2049, 16), zeros(2049, 16), BatchedSpectralPlan(4096, 16), zeros(5000, 16))
     end
 
-    @testset "10.4 polish_pareto_winner: hard constraints feasible, ERB error never worse" begin
+    @testset "polish_pareto_winner: hard constraints feasible, ERB error never worse" begin
         n_fft = 2048
         for (pcs, pre_db, xs) in (
             ([PHASE_LINEAR], -1.0, ([0.0, 0.1, 0.2, 6.0, 0.0, 20.0, 0.0], [0.5, 0.1, 0.2, 6.0, 0.0, 20.0, 0.0])),
             ([PHASE_MINIMUM_KOLMOGOROV], 0.0, ([0.0, 0.1, 0.2, 6.0, 0.0, 20.0, 0.0],)),
             ([PHASE_MINIMUM_KOLMOGOROV], -15.0, ([0.0, 0.1, 0.2, 6.0, 0.0, 20.0, 0.0],)),
         )
-            spec = _wo10_polish_spec(pcs, pre_db)
+            spec = _ap_polish_spec(pcs, pre_db)
             pgrid = OptimizationMOO._build_eval_grid(spec, n_fft)
             buf = EvalWorkerBuffer(n_fft, 4 * n_fft)
             for x in xs
@@ -155,17 +155,17 @@ end
                 end
             end
         end
-        lin = _wo10_polish_spec([PHASE_LINEAR], -1.0)
+        lin = _ap_polish_spec([PHASE_LINEAR], -1.0)
         pg = OptimizationMOO._build_eval_grid(lin, n_fft)
         cand = evaluate_candidate([0.0, 0.1, 0.2, 6.0, 0.0, 20.0, 0.0], lin, EvalWorkerBuffer(n_fft, 4n_fft), pg)
         @test_throws ArgumentError polish_pareto_winner(cand, lin, pg; mode=:minphase_convex_ow)
         @test polish_pareto_winner(cand, lin, pg; mode=:none).candidate === cand
     end
 
-    @testset "10.5 recipes: auto_taps/auto_fft/f_res_hz/target_sample_rates_hz and memetic_polish" begin
+    @testset "recipes: auto_taps/auto_fft/f_res_hz/target_sample_rates_hz and memetic_polish" begin
         tmp = mktempdir()
-        rschema = JSONSchema.Schema(JSON3.read(read(joinpath(WO10_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any}))
-        r = TOML.parsefile(joinpath(WO10_ROOT, "examples", "recipes", "rephase_loudspeaker_lr24_lt.toml"))
+        rschema = JSONSchema.Schema(JSON3.read(read(joinpath(AP_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any}))
+        r = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "rephase_loudspeaker_lr24_lt.toml"))
         delete!(r, "fpga_export")
         merge!(r, Dict("auto_taps" => true, "auto_fft" => true, "f_res_hz" => 200.0, "target_sample_rates_hz" => [44_100.0, 96_000.0]))
         @test JSONSchema.validate(rschema, r) === nothing
@@ -177,7 +177,7 @@ end
         @test [e.fs_hz for e in res.rate_set] == [44_100.0, 96_000.0]
         @test all(e -> isfile(e.manifest_path) && e.result.spec.fs_hz == e.fs_hz, res.rate_set)
         @test isfile(joinpath(tmp, "auto", "rephase_loudspeaker_lr24_lt_96000hz.manifest.json"))
-        q = TOML.parsefile(joinpath(WO10_ROOT, "examples", "recipes", "demo_harman_eq.toml"))
+        q = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "demo_harman_eq.toml"))
         q["constraints"]["n_max"] = 127
         q["constraints"]["max_preringing_db"] = -1.0
         q["phase_classes"] = ["LINEAR"]
@@ -192,8 +192,8 @@ end
         mo.polish.accepted && @test mo.moo.winner === mo.polish.candidate
     end
 
-    @testset "10.6 synthesize_fir(use_wls_qr=true): in-band ERB error matches or beats the windowed path" begin
-        spec = _wo10_polish_spec([PHASE_LINEAR], -1.0)
+    @testset "synthesize_fir(use_wls_qr=true): in-band ERB error matches or beats the windowed path" begin
+        spec = _ap_polish_spec([PHASE_LINEAR], -1.0)
         ws = SpectralWorkspace(4096)
         pg = OptimizationMOO._build_eval_grid(spec, 4096)
         buf = EvalWorkerBuffer(4096, 4 * 4096)
@@ -213,7 +213,7 @@ end
         @test length(h) == 63 && all(isfinite, h) && h == reverse(h)
     end
 
-    @testset "10.7 BMOA steady-state window: 0-ULP parity with the full kernels at N = 128" begin
+    @testset "BMOA steady-state window: 0-ULP parity with the full kernels at N = 128" begin
         N = 128
         h = round.(randn(MersenneTwister(11), N) .* 0.05 .* 2^23) ./ 2^23
         x = bmoa_stress_family(:mixed_magnitudes, 2N - 1)
@@ -233,8 +233,8 @@ end
         @test_throws ArgumentError run_bmoa_audit(h; steady_state_only=true, n_eval=0)
     end
 
-    @testset "10.8 minimum-phase order guard: argument principle agrees with exact Schur-Cohn" begin
-        h = synthesize_fir(_wo10_polish_spec([PHASE_MINIMUM_KOLMOGOROV], 0.0), SpectralWorkspace(8192), PHASE_MINIMUM_KOLMOGOROV, 255).taps
+    @testset "minimum-phase order guard: argument principle agrees with exact Schur-Cohn" begin
+        h = synthesize_fir(_ap_polish_spec([PHASE_MINIMUM_KOLMOGOROV], 0.0), SpectralWorkspace(8192), PHASE_MINIMUM_KOLMOGOROV, 255).taps
         @test certify_schur_cohn(h).status == :strictly_minimum_phase
         @test certify_minphase_argument_principle(h).status == :argument_principle_minphase
         for bad in (reverse(h), [0.0; h[1:(end - 1)]]) # maximum phase; one sample of delay (zero at infinity)
@@ -244,8 +244,8 @@ end
         end
     end
 
-    @testset "10.9 run_moo_compiler: :batched spectra reproduce :threads (same seed, front and winner)" begin
-        spec = _wo10_polish_spec([PHASE_LINEAR, PHASE_MINIMUM_KOLMOGOROV], -1.0)
+    @testset "run_moo_compiler: :batched spectra reproduce :threads (same seed, front and winner)" begin
+        spec = _ap_polish_spec([PHASE_LINEAR, PHASE_MINIMUM_KOLMOGOROV], -1.0)
         pg = OptimizationMOO._build_eval_grid(spec, 2048) # run_moo_compiler's grid for n_max = 127
         buf = EvalWorkerBuffer(2048, 4 * 2048)
         plan = BatchedSpectralPlan(2048, 1)
@@ -268,15 +268,15 @@ end
         @test_throws ArgumentError run_moo_compiler(spec; spectral_backend=:gpu)
     end
 
-    @testset "10.10 192 kHz, N = 8193: v0 manifests (linear + minimum phase) in seconds, Python-verified" begin
+    @testset "192 kHz, N = 8193: v0 manifests (linear + minimum phase) in seconds, Python-verified" begin
         tmp = mktempdir()
         eqb = [ParametricEQBand(BAND_PEAKING, 1000.0, -4.0, 2.0)]
         for m in (:windowed, :minphase_kolmogorov)
-            wb(n) = WorkbenchSpec("wo10_192k_$(m)_$n"; fs_hz=192_000.0, n_taps=n, synthesis_method=m, eq_bands=eqb)
+            wb(n) = WorkbenchSpec("ap_192k_$(m)_$n"; fs_hz=192_000.0, n_taps=n, synthesis_method=m, eq_bands=eqb)
             workbench_to_manifest_v0(compile_parametric_workbench(wb(1025))) # JIT warm-up of the N > 512/1024 paths
             t = @elapsed begin
                 res = compile_parametric_workbench(wb(8193))
-                man = workbench_to_manifest_v0(res; schema_path=WO10_MANIFEST_SCHEMA)
+                man = workbench_to_manifest_v0(res; schema_path=AP_MANIFEST_SCHEMA)
             end
             @test t < 10.0 # was O(N^2) BigFloat (N + 128 sample BMOA audit, full Schur-Cohn step-down)
             @test length(res.taps_f64) == 8193 && res.spec.fs_hz == 192_000.0
@@ -286,8 +286,8 @@ end
                 @test res.schur_cohn.status == :argument_principle_minphase
             end
             @test man["oracleProvenance"]["verifiedMetrics"]["schurCohnMaxReflection"] === nothing
-            mpath = write_manifest_v0(joinpath(tmp, "$m.manifest.json"), man; schema_path=WO10_MANIFEST_SCHEMA)
-            py = JSON3.read(read(`python3 $(joinpath(WO10_ROOT, "scripts", "verify_manifest_python.py")) $mpath $WO10_MANIFEST_SCHEMA`, String))
+            mpath = write_manifest_v0(joinpath(tmp, "$m.manifest.json"), man; schema_path=AP_MANIFEST_SCHEMA)
+            py = JSON3.read(read(`python3 $(joinpath(AP_ROOT, "scripts", "verify_manifest_python.py")) $mpath $AP_MANIFEST_SCHEMA`, String))
             @test py["status"] == "PASS" && py["payloadSha256"] == man["integrity"]["payloadSha256"]
         end
     end

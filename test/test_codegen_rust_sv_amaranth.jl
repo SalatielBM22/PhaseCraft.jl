@@ -15,9 +15,9 @@ using ScientificFIRCompiler.CodegenAmaranth
 using ScientificFIRCompiler.ExportGate
 using ScientificFIRCompiler.RecipeRunner
 
-const WO07_REPO_ROOT = normpath(joinpath(@__DIR__, ".."))
-const WO07_SCHEMA_PATH = joinpath(WO07_REPO_ROOT, "spec", "dsp-coeff-manifest.schema.json")
-const WO07_RECIPE_SCHEMA = joinpath(WO07_REPO_ROOT, "spec", "compiler-recipe.schema.json")
+const CG_REPO_ROOT = normpath(joinpath(@__DIR__, ".."))
+const CG_SCHEMA_PATH = joinpath(CG_REPO_ROOT, "spec", "dsp-coeff-manifest.schema.json")
+const CG_RECIPE_SCHEMA = joinpath(CG_REPO_ROOT, "spec", "compiler-recipe.schema.json")
 
 function _make_edge_manifest(
     taps_int::Vector{Int64};
@@ -65,7 +65,7 @@ function _make_edge_manifest(
         cic_exact_width_bits=cic_exact,
         parhi_schedule=parhi,
         banks=[ManifestBankSpec("b0", "NONE", taps_int)],
-        schema_path=WO07_SCHEMA_PATH,
+        schema_path=CG_SCHEMA_PATH,
     )
 end
 
@@ -87,7 +87,7 @@ function _make_openstrata_manifest()
         [ParhiFoldedEdge("e0", 0, 1, 1, 3)], [SiliconResourceBudget("LFE5U_25F", 2, 1)],
     )
     return build_manifest_v0(
-        manifest_id="openstrata_cic_comp31_wo07",
+        manifest_id="openstrata_cic_comp31_codegen",
         project_scope="OPENSTRATA",
         provenance=prov,
         topology="FIR_SYMMETRIC_FOLDED",
@@ -102,7 +102,7 @@ function _make_openstrata_manifest()
         overflow_policy="SYMMETRIC_SATURATE",
         parhi_schedule=parhi,
         banks=[ManifestBankSpec("comp_main", "EVEN_SYMMETRIC", taps_int)],
-        schema_path=WO07_SCHEMA_PATH,
+        schema_path=CG_SCHEMA_PATH,
     )
 end
 
@@ -128,7 +128,7 @@ function _make_tesserasyn_farrow_manifest()
         [ParhiFoldedEdge("e_farrow", 0, 1, 1, 3)], [SiliconResourceBudget("XC7A50T", 6, 2)],
     )
     return build_manifest_v0(
-        manifest_id="tesserasyn_farrow_n10_p5_wo07",
+        manifest_id="tesserasyn_farrow_n10_p5_codegen",
         project_scope="TESSERASYN",
         provenance=prov,
         topology="FARROW_MODIFIED",
@@ -143,12 +143,12 @@ function _make_tesserasyn_farrow_manifest()
         overflow_policy="SYMMETRIC_SATURATE",
         parhi_schedule=parhi,
         banks=banks,
-        schema_path=WO07_SCHEMA_PATH,
+        schema_path=CG_SCHEMA_PATH,
     ), far
 end
 
-@testset "WO-07: RePhaseWriters Extraction & Polyglot Drop-In Codegen (Rust / SV / Amaranth)" begin
-    @testset "7.1 Exact 0-LSB Convergent Rounding (K=0/1/>=2), Saturation Policies & Fail-Closed Guards" begin
+@testset "rePhase Writers & Drop-In Codegen (Rust / SystemVerilog / Amaranth)" begin
+    @testset "Exact 0-LSB Convergent Rounding (K=0/1/>=2), Saturation Policies & Fail-Closed Guards" begin
         # Exact round-half-to-even for K=0, K=1, K=2 across positive and negative .5 ties
         @test round_convergent_shift(Int128(-5), 0) == Int128(-5)
         @test round_convergent_shift(Int128(1), 1) == Int128(0)
@@ -174,8 +174,8 @@ end
         # Twin manifests: exact -2^(W_out - 1) = -32768 stimulus under SYMMETRIC vs TWOS_COMPLEMENT
         m_sym = _make_edge_manifest(Int64[1]; manifest_id="edge_sym_k0", acc_frac_bits=15, out_frac_bits=15, overflow_policy="SYMMETRIC_SATURATE")
         m_twos = _make_edge_manifest(Int64[1]; manifest_id="edge_twos_k0", acc_frac_bits=15, out_frac_bits=15, overflow_policy="TWOS_COMPLEMENT_SATURATE")
-        ir_sym = extract_codegen_ir(m_sym; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
-        ir_twos = extract_codegen_ir(m_twos; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
+        ir_sym = extract_codegen_ir(m_sym; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
+        ir_twos = extract_codegen_ir(m_twos; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
         @test ir_sym.out_min_neg == -32767 && ir_sym.out_max_pos == 32767
         @test ir_twos.out_min_neg == -32768 && ir_twos.out_max_pos == 32767
         @test eval_fixed_point_fir_reference(Int64[-32768, 32767, -32767], Int64[1], ir_sym) == Int64[-32767, 32767, -32767]
@@ -187,12 +187,12 @@ end
             Int64[1]; manifest_id="bad_wrap_v0", topology="CIC_DECIMATOR", cic_exact=36,
             acc_frac_bits=15, out_frac_bits=15, overflow_policy="EXACT_CIC_MODULO_WRAP",
         )
-        @test_throws ArgumentError export_rust_fir(m_wrap, joinpath(tmp, "w.rs"); schema_path=WO07_SCHEMA_PATH)
-        @test_throws ArgumentError export_sv_fir(m_wrap, joinpath(tmp, "w.sv"); schema_path=WO07_SCHEMA_PATH)
-        @test_throws ArgumentError export_amaranth_fir(m_wrap, joinpath(tmp, "w.py"); schema_path=WO07_SCHEMA_PATH)
+        @test_throws ArgumentError export_rust_fir(m_wrap, joinpath(tmp, "w.rs"); schema_path=CG_SCHEMA_PATH)
+        @test_throws ArgumentError export_sv_fir(m_wrap, joinpath(tmp, "w.sv"); schema_path=CG_SCHEMA_PATH)
+        @test_throws ArgumentError export_amaranth_fir(m_wrap, joinpath(tmp, "w.py"); schema_path=CG_SCHEMA_PATH)
 
         m_tpdf = _make_edge_manifest(Int64[1]; manifest_id="bad_tpdf_v0", acc_frac_bits=15, out_frac_bits=15, rounding_mode="TPDF_DITHER_2LSB")
-        @test_throws ArgumentError export_rust_fir(m_tpdf, joinpath(tmp, "t.rs"); schema_path=WO07_SCHEMA_PATH)
+        @test_throws ArgumentError export_rust_fir(m_tpdf, joinpath(tmp, "t.rs"); schema_path=CG_SCHEMA_PATH)
 
         @test_throws ArgumentError validate_spdx_license("MIT")
         @test sanitize_snake_ident("match") == "match_id"
@@ -201,19 +201,19 @@ end
 
         m_tampered = deepcopy(m_sym)
         m_tampered["payload"]["banks"][1]["tapsInt"][1] = 2
-        @test_throws ErrorException export_rust_coeffs(m_tampered, joinpath(tmp, "bad.rs"); schema_path=WO07_SCHEMA_PATH)
+        @test_throws ErrorException export_rust_coeffs(m_tampered, joinpath(tmp, "bad.rs"); schema_path=CG_SCHEMA_PATH)
     end
 
     m_os = _make_openstrata_manifest()
     m_ts, far_ts = _make_tesserasyn_farrow_manifest()
 
-    @testset "7.2 Real Rust Edition 2024 Compilation (-D warnings) & 0-LSB Execution Harness" begin
+    @testset "Real Rust Edition 2024 Compilation (-D warnings) & 0-LSB Execution Harness" begin
         tmp = mktempdir()
         # 1. OpenStrata CIC comp FIR (31 taps) + TesseraSyn Farrow (6 banks)
-        rs_os_c = export_rust_coeffs(m_os, joinpath(tmp, "os_coeffs.rs"); spdx_license="MPL-2.0", schema_path=WO07_SCHEMA_PATH)
-        rs_os_f = export_rust_fir(m_os, joinpath(tmp, "os_fir.rs"); struct_name="OpenStrataCompFir", spdx_license="MPL-2.0", schema_path=WO07_SCHEMA_PATH)
-        rs_ts_c = export_rust_coeffs(m_ts, joinpath(tmp, "ts_coeffs.rs"); spdx_license="GPL-3.0-or-later", schema_path=WO07_SCHEMA_PATH)
-        rs_ts_f = export_rust_fir(m_ts, joinpath(tmp, "ts_fir.rs"); struct_name="TesseraFarrow", spdx_license="GPL-3.0-or-later", schema_path=WO07_SCHEMA_PATH)
+        rs_os_c = export_rust_coeffs(m_os, joinpath(tmp, "os_coeffs.rs"); spdx_license="MPL-2.0", schema_path=CG_SCHEMA_PATH)
+        rs_os_f = export_rust_fir(m_os, joinpath(tmp, "os_fir.rs"); struct_name="OpenStrataCompFir", spdx_license="MPL-2.0", schema_path=CG_SCHEMA_PATH)
+        rs_ts_c = export_rust_coeffs(m_ts, joinpath(tmp, "ts_coeffs.rs"); spdx_license="GPL-3.0-or-later", schema_path=CG_SCHEMA_PATH)
+        rs_ts_f = export_rust_fir(m_ts, joinpath(tmp, "ts_fir.rs"); struct_name="TesseraFarrow", spdx_license="GPL-3.0-or-later", schema_path=CG_SCHEMA_PATH)
 
         # 2. Edge-case manifests: K=1 ties + K=4 SYMMETRIC vs TWOS_COMPLEMENT saturation
         m_k1_sym = _make_edge_manifest(Int64[1, -1]; manifest_id="edge_k1_sym", acc_frac_bits=16, out_frac_bits=15, overflow_policy="SYMMETRIC_SATURATE")
@@ -222,11 +222,11 @@ end
         m_k0_sym = _make_edge_manifest(Int64[1]; manifest_id="edge_k0_sym", acc_frac_bits=15, out_frac_bits=15, overflow_policy="SYMMETRIC_SATURATE")
         m_k0_twos = _make_edge_manifest(Int64[1]; manifest_id="edge_k0_twos", acc_frac_bits=15, out_frac_bits=15, overflow_policy="TWOS_COMPLEMENT_SATURATE")
 
-        rs_k1 = export_rust_fir(m_k1_sym, joinpath(tmp, "k1_sym.rs"); struct_name="EdgeK1Sym", schema_path=WO07_SCHEMA_PATH)
-        rs_k4s = export_rust_fir(m_k4_sym, joinpath(tmp, "k4_sym.rs"); struct_name="EdgeK4Sym", schema_path=WO07_SCHEMA_PATH)
-        rs_k4t = export_rust_fir(m_k4_twos, joinpath(tmp, "k4_twos.rs"); struct_name="EdgeK4Twos", schema_path=WO07_SCHEMA_PATH)
-        rs_k0s = export_rust_fir(m_k0_sym, joinpath(tmp, "k0_sym.rs"); struct_name="EdgeK0Sym", schema_path=WO07_SCHEMA_PATH)
-        rs_k0t = export_rust_fir(m_k0_twos, joinpath(tmp, "k0_twos.rs"); struct_name="EdgeK0Twos", schema_path=WO07_SCHEMA_PATH)
+        rs_k1 = export_rust_fir(m_k1_sym, joinpath(tmp, "k1_sym.rs"); struct_name="EdgeK1Sym", schema_path=CG_SCHEMA_PATH)
+        rs_k4s = export_rust_fir(m_k4_sym, joinpath(tmp, "k4_sym.rs"); struct_name="EdgeK4Sym", schema_path=CG_SCHEMA_PATH)
+        rs_k4t = export_rust_fir(m_k4_twos, joinpath(tmp, "k4_twos.rs"); struct_name="EdgeK4Twos", schema_path=CG_SCHEMA_PATH)
+        rs_k0s = export_rust_fir(m_k0_sym, joinpath(tmp, "k0_sym.rs"); struct_name="EdgeK0Sym", schema_path=CG_SCHEMA_PATH)
+        rs_k0t = export_rust_fir(m_k0_twos, joinpath(tmp, "k0_twos.rs"); struct_name="EdgeK0Twos", schema_path=CG_SCHEMA_PATH)
 
         # Compile EVERY generated crate under Edition 2024 with -D warnings (zero warnings!)
         crates = [
@@ -242,29 +242,29 @@ end
 
         # Build golden 0-LSB reference vectors in Julia
         x_os = Int64[32767, 0, -32768, 16384, -16384, 1, -1, 32767, -32767, 32767, -32767, 12345, -23456, 0, 0, 0]
-        ir_os = extract_codegen_ir(m_os; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
+        ir_os = extract_codegen_ir(m_os; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
         y_os_ref = eval_fixed_point_fir_reference(x_os, ir_os.banks[1].taps_int, ir_os)
 
         x_k1 = Int64[1, 0, 3, 0, 5, 0, -1, 0, -3, 0, -5, 0, -7, 0]
-        ir_k1 = extract_codegen_ir(m_k1_sym; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
+        ir_k1 = extract_codegen_ir(m_k1_sym; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
         y_k1_ref = eval_fixed_point_fir_reference(x_k1, ir_k1.banks[1].taps_int, ir_k1)
 
         x_k4 = Int64[-32768, 0, 32767, 0, -2048, 8, -2048, -8, 1, 8, -1, -8]
-        ir_k4s = extract_codegen_ir(m_k4_sym; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
-        ir_k4t = extract_codegen_ir(m_k4_twos; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
+        ir_k4s = extract_codegen_ir(m_k4_sym; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
+        ir_k4t = extract_codegen_ir(m_k4_twos; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
         y_k4s_ref = eval_fixed_point_fir_reference(x_k4, ir_k4s.banks[1].taps_int, ir_k4s)
         y_k4t_ref = eval_fixed_point_fir_reference(x_k4, ir_k4t.banks[1].taps_int, ir_k4t)
 
         x_k0 = Int64[-32768, -32767, 0, 32767, -32768]
-        ir_k0s = extract_codegen_ir(m_k0_sym; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
-        ir_k0t = extract_codegen_ir(m_k0_twos; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
+        ir_k0s = extract_codegen_ir(m_k0_sym; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
+        ir_k0t = extract_codegen_ir(m_k0_twos; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
         y_k0s_ref = eval_fixed_point_fir_reference(x_k0, ir_k0s.banks[1].taps_int, ir_k0s)
         y_k0t_ref = eval_fixed_point_fir_reference(x_k0, ir_k0t.banks[1].taps_int, ir_k0t)
         @test y_k0s_ref[1] == -32767 && y_k0t_ref[1] == -32768
 
         # TesseraSyn Farrow 6-bank 0-LSB fixed-point reference
         x_ts = Int64[8388607, -4194304, 2097152, -1048576, 524288, 0, 0, 0, 0, 0]
-        ir_ts = extract_codegen_ir(m_ts; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
+        ir_ts = extract_codegen_ir(m_ts; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
         y_ts_banks_ref = [eval_fixed_point_fir_reference(x_ts, b.taps_int, ir_ts) for b in ir_ts.banks]
 
         # Write and run real Rust harness asserting 0 LSB exact equality
@@ -343,12 +343,12 @@ end
         @test out_str == "RUST_0LSB_HARNESS_PASS"
     end
 
-    @testset "7.3 Python / Amaranth Validation (py_compile, verify_taps_hash, AST & optional Simulator)" begin
+    @testset "Python / Amaranth Validation (py_compile, verify_taps_hash, AST & optional Simulator)" begin
         tmp = mktempdir()
-        py_os_c = export_amaranth_coeffs(m_os, joinpath(tmp, "os_coeffs.py"); spdx_license="CERN-OHL-W-2.0", schema_path=WO07_SCHEMA_PATH)
-        py_os_f = export_amaranth_fir(m_os, joinpath(tmp, "os_fir.py"); class_name="OpenStrataCompFir", spdx_license="CERN-OHL-W-2.0", schema_path=WO07_SCHEMA_PATH)
-        py_ts_c = export_amaranth_coeffs(m_ts, joinpath(tmp, "ts_coeffs.py"); spdx_license="GPL-3.0-or-later", schema_path=WO07_SCHEMA_PATH)
-        py_ts_f = export_amaranth_fir(m_ts, joinpath(tmp, "ts_fir.py"); class_name="TesseraFarrow", spdx_license="GPL-3.0-or-later", schema_path=WO07_SCHEMA_PATH)
+        py_os_c = export_amaranth_coeffs(m_os, joinpath(tmp, "os_coeffs.py"); spdx_license="CERN-OHL-W-2.0", schema_path=CG_SCHEMA_PATH)
+        py_os_f = export_amaranth_fir(m_os, joinpath(tmp, "os_fir.py"); class_name="OpenStrataCompFir", spdx_license="CERN-OHL-W-2.0", schema_path=CG_SCHEMA_PATH)
+        py_ts_c = export_amaranth_coeffs(m_ts, joinpath(tmp, "ts_coeffs.py"); spdx_license="GPL-3.0-or-later", schema_path=CG_SCHEMA_PATH)
+        py_ts_f = export_amaranth_fir(m_ts, joinpath(tmp, "ts_fir.py"); class_name="TesseraFarrow", spdx_license="GPL-3.0-or-later", schema_path=CG_SCHEMA_PATH)
 
         for p in (py_os_c, py_os_f, py_ts_c, py_ts_f)
             @test success(`python3 -m py_compile $p`)
@@ -413,12 +413,12 @@ print(json.dumps(rows))
             amaranth_rows(path, cls, ports, x) =
                 JSON3.read(read(`python3 -c $sim_code $path $cls $(JSON3.write(ports)) $(JSON3.write(x))`, String), Vector{Vector{Int64}})
             lcg(n, w, seed) = (st = UInt64(seed); Int64[(st = st * 0x5851f42d4c957f2d + 0x14057b7ef767814f; Int64(st >> (64 - w)) - (Int64(1) << (w - 1))) for _ in 1:n])
-            ir_os = extract_codegen_ir(m_os; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
+            ir_os = extract_codegen_ir(m_os; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
             x_os = vcat(Int64[32767, 0, -32768, -32768, -32768, 16384, -16384, 1, -1, 32767, -32767, 12345, -23456], lcg(96, ir_os.w_in, 7))
             rows_os = amaranth_rows(py_os_f, "OpenStrataCompFir", ["out_sample"], x_os)
             @test [r[1] for r in rows_os] == eval_fixed_point_fir_reference(x_os, ir_os.banks[1].taps_int, ir_os)
 
-            ir_ts = extract_codegen_ir(m_ts; schema_path=WO07_SCHEMA_PATH, require_fir_policy=true)
+            ir_ts = extract_codegen_ir(m_ts; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
             x_ts = vcat(Int64[8388607, -8388608, -8388608, 2097152, -1048576, 524288, 0, 0], lcg(48, ir_ts.w_in, 11))
             ports_ts = vcat("out_sample", ["out_" * sanitize_snake_ident(b.bank_id; prefix="b_") for b in ir_ts.banks])
             rows_ts = amaranth_rows(py_ts_f, "TesseraFarrow", ports_ts, x_ts)
@@ -427,21 +427,21 @@ print(json.dumps(rows))
                 @test [r[b + 1] for r in rows_ts] == eval_fixed_point_fir_reference(x_ts, bank.taps_int, ir_ts)
             end
         else
-            @info "WO-07: python3 module 'amaranth' not installed on host; skipped amaranth.sim.Simulator 0-LSB check"
+            @info "Codegen: python3 module 'amaranth' not installed on host; skipped amaranth.sim.Simulator 0-LSB check"
         end
     end
 
-    @testset "7.4 SystemVerilog IEEE 1800-2017 Audit (:valid_ready, :axi4_stream, Vendor-Neutral & Optional Verilator)" begin
+    @testset "SystemVerilog IEEE 1800-2017 Audit (:valid_ready, :axi4_stream, Vendor-Neutral & Optional Verilator)" begin
         tmp = mktempdir()
-        sv_pkg = export_sv_coeffs_pkg(m_os, joinpath(tmp, "os_pkg.sv"); spdx_license="CERN-OHL-W-2.0", schema_path=WO07_SCHEMA_PATH)
-        sv_vr = export_sv_fir(m_os, joinpath(tmp, "os_fir_vr.sv"); module_name="os_fir_vr", interface=:valid_ready, spdx_license="CERN-OHL-W-2.0", schema_path=WO07_SCHEMA_PATH)
-        sv_ax = export_sv_fir(m_os, joinpath(tmp, "os_fir_ax.sv"); module_name="os_fir_ax", interface=:axi4_stream, spdx_license="CERN-OHL-W-2.0", schema_path=WO07_SCHEMA_PATH)
-        sv_far = export_sv_fir(m_ts, joinpath(tmp, "ts_farrow.sv"); module_name="ts_farrow", interface=:valid_ready, spdx_license="GPL-3.0-or-later", schema_path=WO07_SCHEMA_PATH)
+        sv_pkg = export_sv_coeffs_pkg(m_os, joinpath(tmp, "os_pkg.sv"); spdx_license="CERN-OHL-W-2.0", schema_path=CG_SCHEMA_PATH)
+        sv_vr = export_sv_fir(m_os, joinpath(tmp, "os_fir_vr.sv"); module_name="os_fir_vr", interface=:valid_ready, spdx_license="CERN-OHL-W-2.0", schema_path=CG_SCHEMA_PATH)
+        sv_ax = export_sv_fir(m_os, joinpath(tmp, "os_fir_ax.sv"); module_name="os_fir_ax", interface=:axi4_stream, spdx_license="CERN-OHL-W-2.0", schema_path=CG_SCHEMA_PATH)
+        sv_far = export_sv_fir(m_ts, joinpath(tmp, "ts_farrow.sv"); module_name="ts_farrow", interface=:valid_ready, spdx_license="GPL-3.0-or-later", schema_path=CG_SCHEMA_PATH)
 
         m_sym = _make_edge_manifest(Int64[1]; manifest_id="sv_sym_chk", acc_frac_bits=15, out_frac_bits=15, overflow_policy="SYMMETRIC_SATURATE")
         m_twos = _make_edge_manifest(Int64[1]; manifest_id="sv_twos_chk", acc_frac_bits=15, out_frac_bits=15, overflow_policy="TWOS_COMPLEMENT_SATURATE")
-        sv_sym = export_sv_fir(m_sym, joinpath(tmp, "sv_sym.sv"); schema_path=WO07_SCHEMA_PATH)
-        sv_twos = export_sv_fir(m_twos, joinpath(tmp, "sv_twos.sv"); schema_path=WO07_SCHEMA_PATH)
+        sv_sym = export_sv_fir(m_sym, joinpath(tmp, "sv_sym.sv"); schema_path=CG_SCHEMA_PATH)
+        sv_twos = export_sv_fir(m_twos, joinpath(tmp, "sv_twos.sv"); schema_path=CG_SCHEMA_PATH)
 
         for p in (sv_pkg, sv_vr, sv_ax, sv_far, sv_sym, sv_twos)
             txt = read(p, String)
@@ -470,18 +470,18 @@ print(json.dumps(rows))
             @test success(`verilator --lint-only -Wall $sv_pkg $sv_vr`)
             @test success(`verilator --lint-only -Wall $sv_pkg $sv_ax`)
         else
-            @info "WO-07: 'verilator' not in PATH; skipped verilator --lint-only -Wall (structural IEEE 1800-2017 audit passed)"
+            @info "Codegen: 'verilator' not in PATH; skipped verilator --lint-only -Wall (structural IEEE 1800-2017 audit passed)"
         end
     end
 
-    @testset "7.5 ExportGate Codegen Bundle & Additive Recipe Schema Validation" begin
+    @testset "ExportGate Codegen Bundle & Additive Recipe Schema Validation" begin
         tmp = mktempdir()
         all_targets = (
             CODEGEN_RUST_COEFFS, CODEGEN_RUST_FIR,
             CODEGEN_SV_PKG, CODEGEN_SV_FIR,
             CODEGEN_AMARANTH_COEFFS, CODEGEN_AMARANTH_FIR,
         )
-        rec = export_codegen_bundle(m_os, tmp, "bundle_os"; targets=all_targets, spdx_license="Apache-2.0", schema_path=WO07_SCHEMA_PATH)
+        rec = export_codegen_bundle(m_os, tmp, "bundle_os"; targets=all_targets, spdx_license="Apache-2.0", schema_path=CG_SCHEMA_PATH)
         @test rec.manifest_id == m_os["manifestId"]
         @test rec.payload_sha256 == m_os["integrity"]["payloadSha256"]
         @test all(isfile(rec.paths[t]) for t in all_targets)
@@ -489,7 +489,7 @@ print(json.dumps(rows))
         # Validate additive compiler-recipe.schema.json with codegen_targets + codegen_spdx_license
         recipe_obj = Dict{String,Any}(
             "schemaVersion" => "0.2.0",
-            "name" => "wo07_recipe_check",
+            "name" => "cg_recipe_check",
             "workflow" => "MULTIRATE_CIC_COMP",
             "projectScope" => "OPENSTRATA",
             "fpga_export" => Dict{String,Any}(
@@ -499,7 +499,7 @@ print(json.dumps(rows))
                 "codegen_spdx_license" => "CERN-OHL-W-2.0",
             ),
         )
-        rschema = JSONSchema.Schema(JSON3.read(read(WO07_RECIPE_SCHEMA, String), Dict{String,Any}))
+        rschema = JSONSchema.Schema(JSON3.read(read(CG_RECIPE_SCHEMA, String), Dict{String,Any}))
         @test JSONSchema.validate(rschema, recipe_obj) === nothing
         tgts, spdx = parse_recipe_codegen_config(recipe_obj)
         @test tgts == [CODEGEN_RUST_FIR, CODEGEN_SV_PKG, CODEGEN_SV_FIR, CODEGEN_AMARANTH_FIR]

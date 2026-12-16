@@ -2,9 +2,9 @@
 
 # ScientificFIRCompiler Architecture Overview
 
-## 1. Mission and Role in the Shared Hardware/DSP Ecosystem
+## 1. What It Does and Where It Fits
 
-`ScientificFIRCompiler` is the shared **offline mathematical synthesis compiler and `>128-bit` golden oracle** serving two downstream hardware/software ecosystems through one byte-identical contract (`spec/dsp-coeff-manifest.schema.json`):
+`ScientificFIRCompiler` designs filter coefficients offline and checks every quantized result against `>128-bit` reference computations. Two downstream projects, `OpenStrata` and `TesseraSyn`, consume its output through one shared contract, `spec/dsp-coeff-manifest.schema.json`. The layers, from the command line down to the spectral primitives:
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -63,10 +63,10 @@
 
 Layers are stacked: each one may use any layer below it and none uses a layer above. `ParametricWorkbench.jl` and `AutoPlanner.jl` live in `src/solvers/` and `src/core/` but compose Layers 1–4 (they call `PlantValidation`, `OracleBMOA` and `ManifestV0Exporter`), so they belong to Layer 4. Layer 5 calls Layers 0–4, so its proposals pass through `PlantValidation`, `OracleBMOA`, `certify_minphase_auto` and `ManifestV0Exporter` like any other realization.
 
-## 2. Dependency Direction & Modularity Rules
+## 2. Design Rules
 
-* **Strict Inward Dependencies:** `core/` imports no solvers, optimizers, or exporters. `solvers/`, `phase/`, and `multirate/` depend only on `core/` (and verified math packages). `verify/` audits realized tap vectors independently of optimizer internals. `export/` consumes verified realizations and enforces fail-closed cryptographic checks.
-* **File-Size Ceiling:** Every `.jl` file under `src/` targets **150–400 LOC** and MUST stay at or below **500 LOC** (CI-enforced). Large workflow sets are split into included files (`MultirateRecipeHandlers.jl`, `AdvancedRecipeHandlers.jl`).
-* **Proposal vs. Certification (Direct DDSP):** `src/diff/` optimizers only *propose* coefficients. Acceptance is decided by the same deterministic checks on the quantized realization (exact metrics, `certify_minphase_auto`, `run_bmoa_audit`, `verify_manifest_v0`).
-* **No Silent Re-Quantization:** Quantization (`src/quantize/FixedPoint.jl`) creates a new filter realization that MUST be re-verified on a dense frequency grid ($\ge 8N\text{–}16N$) before emission to `ManifestV0Exporter` or `ExportGate`.
-* **Thread-Isolation Guard:** Inside multi-threaded MOO workers (`src/optimize/`), `BLAS.set_num_threads(1)` and `FFTL(..., threads=1)` are enforced to eliminate nested thread oversubscription.
+* **Dependencies point downward.** A layer uses only the layers below it. `verify/` measures realized taps without looking at optimizer internals, and `export/` writes only realizations that pass its checks. Two files sit in a different layer than their directory suggests: `ParametricWorkbench.jl` (`src/solvers/`) and `AutoPlanner.jl` (`src/core/`) belong to Layer 4.
+* **Small files.** `.jl` files under `src/` aim for 150–400 lines, and CI rejects any file over 500. Large workflow sets are split into included files (`MultirateRecipeHandlers.jl`, `AdvancedRecipeHandlers.jl`).
+* **Quantization makes a new filter.** Quantizing coefficients (`src/quantize/`) produces a new realization, which is measured again on a dense grid ($8N$–$16N$ points) before it reaches `ManifestV0Exporter` or `ExportGate`.
+* **Direct DDSP proposes, it does not certify.** `src/diff/` optimizers only suggest coefficients. Whether they are used is decided by the same deterministic checks on the quantized realization as everything else (exact metrics, `certify_minphase_auto`, `run_bmoa_audit`, `verify_manifest_v0`).
+* **One thread per plan inside MOO workers.** Parallel MOO workers call `BLAS.set_num_threads(1)` and build FFTL plans with `threads=1`, so nested threading cannot oversubscribe the CPU.

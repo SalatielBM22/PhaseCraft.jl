@@ -15,9 +15,9 @@ All dependencies of `ScientificFIRCompiler` are permissively licensed (`MIT`, `A
 
 ## 2. Verified Julia Package Dependencies (`Project.toml`)
 
-**Zero `FFTW` policy:** every FFT/RFFT/DHT runs on `FFTL.jl`. `FFTW`, `FFTW_jll` (GPL-2.0) and `MKL_jll` must not appear in `Project.toml` or `Manifest.toml`; CI blocks them. `DSP.jl` and `GenericFFT.jl` were removed in WO-09.6 because both pull `FFTW`: windows are closed-form Julia in `WindowCatalog.jl` (DPSS via `SymTridiagonal` + `eigen`) and the independent `>128-bit` FFT cross-check is `OracleBMOA.direct_bigfloat_dft`.
+**Zero `FFTW` policy:** every FFT/RFFT/DHT runs on `FFTL.jl`. `FFTW`, `FFTW_jll` (GPL-2.0) and `MKL_jll` must not appear in `Project.toml` or `Manifest.toml`; CI blocks them. `DSP.jl` and `GenericFFT.jl` are not used because both pull `FFTW`: windows are closed-form Julia in `WindowCatalog.jl` (DPSS via `SymTridiagonal` + `eigen`) and the independent `>128-bit` FFT cross-check is `OracleBMOA.direct_bigfloat_dft`.
 
-**Zero reverse-mode AD binaries:** Direct DDSP gradients are hand-derived exact VJPs on `FFTL` (`AdjointFFTL.jl`, checked against complex-step derivatives) or `ForwardDiff` duals. `Enzyme_jll` and `Zygote` are not installed. `DifferentiationInterface` (pulled in by `Optim`) names `Enzyme`/`Zygote` only as weak-dependency extension triggers, and test 12.4 asserts that neither is ever resolved into `Manifest.toml`.
+**Zero reverse-mode AD binaries:** Direct DDSP gradients are hand-derived exact VJPs on `FFTL` (`AdjointFFTL.jl`, checked against complex-step derivatives) or `ForwardDiff` duals. `Enzyme_jll` and `Zygote` are not installed. `DifferentiationInterface` (pulled in by `Optim`) names `Enzyme`/`Zygote` only as weak-dependency extension triggers, and the dependency-hygiene test in `test/test_direct_ddsp_fir_and_iir.jl` asserts that neither is ever resolved into `Manifest.toml`.
 
 | Package | License | Role in `ScientificFIRCompiler` |
 | :--- | :--- | :--- |

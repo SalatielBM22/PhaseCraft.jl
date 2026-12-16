@@ -12,19 +12,19 @@ using ScientificFIRCompiler.FixedPoint: QFormatSpec, compute_preringing_db
 using ScientificFIRCompiler.ManifestV0Exporter: verify_manifest_v0, write_manifest_v0
 using ScientificFIRCompiler.OracleBMOA: run_bmoa_audit
 
-const WO12_ROOT = normpath(joinpath(@__DIR__, ".."))
-const WO12_SCHEMA = joinpath(WO12_ROOT, "spec", "dsp-coeff-manifest.schema.json")
-const WO12_PY = joinpath(WO12_ROOT, "scripts", "verify_manifest_python.py")
+const DDSP_ROOT = normpath(joinpath(@__DIR__, ".."))
+const DDSP_SCHEMA = joinpath(DDSP_ROOT, "spec", "dsp-coeff-manifest.schema.json")
+const DDSP_PY = joinpath(DDSP_ROOT, "scripts", "verify_manifest_python.py")
 
 # Holomorphic reference forwards (real cos/sin DFT): valid complex-step extensions of Re/Im of rfft
-function _wo12_rfft_ref(h, M)
+function _ddsp_rfft_ref(h, M)
     nr = M ÷ 2 + 1
     Hr = [sum(h[n] * cos(2π * (k - 1) * (n - 1) / M) for n in eachindex(h)) for k in 1:nr]
     Hi = [-sum(h[n] * sin(2π * (k - 1) * (n - 1) / M) for n in eachindex(h)) for k in 1:nr]
     return Hr, Hi
 end
 
-function _wo12_hot!(g, aw, h, u, N, beta)
+function _ddsp_hot!(g, aw, h, u, N, beta)
     forward_spectra!(aw, h)
     fill!(aw.G_H, zero(ComplexF64))
     group_delay_forward_and_adjoint!(aw.gd, aw.G_H, aw.G_D, aw.H, aw.D, u)
@@ -33,11 +33,11 @@ function _wo12_hot!(g, aw, h, u, N, beta)
     rfft_adjoint!(g, aw.ws, aw.G_D, N, true)
     return nothing
 end
-_wo12_hot_allocs(g, aw, h, u, N, beta) = (_wo12_hot!(g, aw, h, u, N, beta); @allocated _wo12_hot!(g, aw, h, u, N, beta))
+_ddsp_hot_allocs(g, aw, h, u, N, beta) = (_ddsp_hot!(g, aw, h, u, N, beta); @allocated _ddsp_hot!(g, aw, h, u, N, beta))
 
-_wo12_bell(f, f0, g, Q) = g / (1 + (Q * (f / f0 - f0 / f))^2)
+_ddsp_bell(f, f0, g, Q) = g / (1 + (Q * (f / f0 - f0 / f))^2)
 
-function _wo12_rbj_peak(f0, gdb, Q, fs)
+function _ddsp_rbj_peak(f0, gdb, Q, fs)
     A = 10^(gdb / 40)
     w = 2π * f0 / fs
     al = sin(w) / (2Q)
@@ -45,14 +45,14 @@ function _wo12_rbj_peak(f0, gdb, Q, fs)
     return BiquadSection((1 + al * A) / a0, -2cos(w) / a0, (1 - al * A) / a0, -2cos(w) / a0, (1 - al / A) / a0)
 end
 
-function _wo12_zero_radius(s::BiquadSection)
+function _ddsp_zero_radius(s::BiquadSection)
     disc = s.b1^2 - 4 * s.b0 * s.b2
     disc < 0 && return sqrt(s.b2 / s.b0)
     return max(abs(-s.b1 + sqrt(disc)), abs(-s.b1 - sqrt(disc))) / (2 * abs(s.b0))
 end
 
 # Andrew Simper's linear trapezoidal SVF tick (time domain), independent of the analytic SOS mapping
-function _wo12_simper_svf(s::CytomicSVFSection, x)
+function _ddsp_simper_svf(s::CytomicSVFSection, x)
     a1 = 1 / (1 + s.g * (s.g + s.k))
     a2 = s.g * a1
     a3 = s.g * a2
@@ -69,8 +69,8 @@ function _wo12_simper_svf(s::CytomicSVFSection, x)
     return y
 end
 
-@testset "WO-12: Direct DDSP (AdjointFFTL, multi-point FIR, stable IIR/SVF biquads)" begin
-    @testset "12.1 Complex-step gradient verification (< 1e-11) & AllocCheck" begin
+@testset "Direct DDSP (AdjointFFTL, Multi-Point FIR, Stable IIR / SVF Biquads)" begin
+    @testset "Complex-step gradient verification (< 1e-11) & AllocCheck" begin
         rng = MersenneTwister(1201)
         M, N, beta = 64, 24, 40.0
         h = randn(rng, N) .* 0.3
@@ -79,7 +79,7 @@ end
         nr = aw.ws.n_rfft
         a, b, c = randn(rng, nr), randn(rng, nr), rand(rng, nr)
 
-        L1(x) = (R = _wo12_rfft_ref(x, M); sum(a .* R[1] .+ b .* R[2] .+ c .* (R[1] .^ 2 .+ R[2] .^ 2)))
+        L1(x) = (R = _ddsp_rfft_ref(x, M); sum(a .* R[1] .+ b .* R[2] .+ c .* (R[1] .^ 2 .+ R[2] .^ 2)))
         forward_spectra!(aw, h)
         G = ComplexF64[(a[k] + 2c[k] * real(aw.H[k])) + im * (b[k] + 2c[k] * imag(aw.H[k])) for k in 1:nr]
         g = zeros(N)
@@ -89,8 +89,8 @@ end
 
         w, v = randn(rng, nr), rand(rng, nr)
         function L2(x)
-            Hr, Hi = _wo12_rfft_ref(x, M)
-            Dr, Di = _wo12_rfft_ref(x .* (0:(length(x) - 1)), M)
+            Hr, Hi = _ddsp_rfft_ref(x, M)
+            Dr, Di = _ddsp_rfft_ref(x .* (0:(length(x) - 1)), M)
             tau = (Dr .* Hr .+ Di .* Hi) ./ (Hr .^ 2 .+ Hi .^ 2 .+ 1e-12)
             return sum(w .* tau .+ v .* tau .^ 2)
         end
@@ -105,7 +105,7 @@ end
 
         M4 = 4M
         function L3(x)
-            Hr, Hi = _wo12_rfft_ref(x, M)
+            Hr, Hi = _ddsp_rfft_ref(x, M)
             y = [(4 / M4) * (Hr[1] + sum((k == nr ? 1.0 : 2.0) * (Hr[k] * cos(2π * (k - 1) * (m - 1) / M4) -
                 Hi[k] * sin(2π * (k - 1) * (m - 1) / M4)) for k in 2:nr)) for m in 1:M4]
             ymax = maximum(abs.(real.(y)))
@@ -124,15 +124,15 @@ end
         u = randn(rng, nr)
         gg = zeros(N)
         @test isfinite(verify_adjoint_kernels_noalloc!(gg, aw, u, N, beta)) # static @check_allocs proof
-        @test _wo12_hot_allocs(gg, aw, h, u, N, beta) == 0
+        @test _ddsp_hot_allocs(gg, aw, h, u, N, beta) == 0
     end
 
-    @testset "12.2 DiffFIRMultiPoint: 3 positions, incoherent modal null, hard constraints, manifest" begin
+    @testset "DiffFIRMultiPoint: 3 positions, incoherent modal null, hard constraints, manifest" begin
         fs = 48_000.0
         f = exp.(range(log(20.0), log(20_000.0); length=480))
-        base = [_wo12_bell(x, 60.0, 8.0, 4.0) + _wo12_bell(x, 2500.0, -4.0, 1.2) - 0.5 * log2(max(x, 1000.0) / 1000.0) for x in f]
+        base = [_ddsp_bell(x, 60.0, 8.0, 4.0) + _ddsp_bell(x, 2500.0, -4.0, 1.2) - 0.5 * log2(max(x, 1000.0) / 1000.0) for x in f]
         pos = [base .+ 0.8 .* sin.(log.(f) .* 3.1 .+ k) for k in 1:3]
-        pos[3] .+= [_wo12_bell(x, 120.0, -20.0, 8.0) for x in f] # deep spatial null below Schroeder
+        pos[3] .+= [_ddsp_bell(x, 120.0, -20.0, 8.0) for x in f] # deep spatial null below Schroeder
         coh3 = [abs(log(x / 120.0)) < 0.15 ? 0.25 : 0.95 for x in f]
         mk(coh) = [SpatialObservation("p$k", copy(f), pos[k], nothing, k == 3 ? coh : fill(0.95, length(f)), 1.0) for k in 1:3]
         contract(obs; anchor=1) = DiffFIRContract(; fs_hz=fs, n_taps=511, n_fft=8192, observations=obs, target_freqs_hz=copy(f),
@@ -174,24 +174,24 @@ end
         @test r.bmoa.oracle_bits == 256
 
         # (d) v0.1.0 manifest accepted by the Julia and Python verifiers
-        m = diff_fir_to_manifest_v0(r; manifest_id="wo12_diff_fir_multipoint_v0", schema_path=WO12_SCHEMA)
-        @test verify_manifest_v0(m; schema_path=WO12_SCHEMA)
-        mpath = joinpath(mktempdir(), "wo12.manifest.json")
-        write_manifest_v0(mpath, m; schema_path=WO12_SCHEMA)
-        py = JSON3.read(read(`python3 $WO12_PY $mpath $WO12_SCHEMA`, String), Dict{String, Any})
+        m = diff_fir_to_manifest_v0(r; manifest_id="ddsp_diff_fir_multipoint_v0", schema_path=DDSP_SCHEMA)
+        @test verify_manifest_v0(m; schema_path=DDSP_SCHEMA)
+        mpath = joinpath(mktempdir(), "ddsp.manifest.json")
+        write_manifest_v0(mpath, m; schema_path=DDSP_SCHEMA)
+        py = JSON3.read(read(`python3 $DDSP_PY $mpath $DDSP_SCHEMA`, String), Dict{String, Any})
         @test py["status"] == "PASS"
         vm(x) = x["oracleProvenance"]["verifiedMetrics"]["maxOracleErrorUlps"]
         @test vm(m) == max(r.bmoa.worst_direct_ulps, r.bmoa.worst_fma_ulps)
 
-        # (e) WO-12.5: a different coeff_format re-runs BMOA / PlantValidation on the manifest's own taps
-        m17 = diff_fir_to_manifest_v0(r; coeff_format=QFormatSpec(1, 17), schema_path=WO12_SCHEMA)
-        @test verify_manifest_v0(m17; schema_path=WO12_SCHEMA)
+        # (e) a different coeff_format re-runs BMOA / PlantValidation on the manifest's own taps
+        m17 = diff_fir_to_manifest_v0(r; coeff_format=QFormatSpec(1, 17), schema_path=DDSP_SCHEMA)
+        @test verify_manifest_v0(m17; schema_path=DDSP_SCHEMA)
         t17 = Float64.(m17["payload"]["banks"][1]["tapsInt"]) ./ 2.0^17
         @test t17 != r.taps_q
         a17 = run_bmoa_audit(t17; n_samples=c.n_taps + 128, bits=256)
         @test vm(m17) == max(a17.worst_direct_ulps, a17.worst_fma_ulps)
 
-        # (f) WO-12.5: :linear keeps exact Type-I symmetry; :mixed anchored at its warm-start peak
+        # (f) :linear keeps exact Type-I symmetry; :mixed anchored at its warm-start peak
         rl = optimize_fir_multipoint_ddsp(contract(mk(coh3); anchor=256); phase=:linear)
         @test rl.accepted && rl.opt.feasible
         @test rl.taps == reverse(rl.taps) && rl.taps_q == reverse(rl.taps_q)
@@ -206,10 +206,10 @@ end
         @test rmx.opt.preringing_db <= c.max_preringing_db && rmx.opt.minphase_status == :not_required
     end
 
-    @testset "12.3 DiffIIRBiquads: polar min-phase, Cytomic SVF, expanded circle, BigFloat & Q2.30, Rust" begin
+    @testset "DiffIIRBiquads: polar min-phase, Cytomic SVF, expanded circle, BigFloat & Q2.30, Rust" begin
         fs = 48_000.0
-        ref = [_wo12_rbj_peak(150.0, 6.0, 1.4, fs), _wo12_rbj_peak(1000.0, -4.0, 1.0, fs),
-            _wo12_rbj_peak(4000.0, 3.0, 2.0, fs), _wo12_rbj_peak(10_000.0, -5.0, 0.8, fs)]
+        ref = [_ddsp_rbj_peak(150.0, 6.0, 1.4, fs), _ddsp_rbj_peak(1000.0, -4.0, 1.0, fs),
+            _ddsp_rbj_peak(4000.0, 3.0, 2.0, fs), _ddsp_rbj_peak(10_000.0, -5.0, 0.8, fs)]
         freqs = exp.(range(log(20.0), log(20_000.0); length=512))
         T = 20 .* log10.(abs.(sos_response(ref, 1.0, freqs, fs)))
         have_rustc = Sys.which("rustc") !== nothing
@@ -229,11 +229,11 @@ end
             @test cert.rel_l2_f32 < 1e-3
             @test cert.denormal_free_f32
             if r.parametrization === :pole_zero_polar # minimum phase by construction: zeros inside r_max
-                @test all(s -> _wo12_zero_radius(s) < 0.998, r.sections)
+                @test all(s -> _ddsp_zero_radius(s) < 0.998, r.sections)
             end
             if have_rustc
                 dir = mktempdir()
-                name = "wo12_sos_$(r.parametrization)"
+                name = "ddsp_sos_$(r.parametrization)"
                 rs = export_sos_rust_const(r, joinpath(dir, "$name.rs"); module_name=name)
                 @test occursin("#![no_std]", read(rs, String)) && occursin("#![forbid(unsafe_code)]", read(rs, String))
                 @test success(`rustc --edition=2024 --crate-type=lib --crate-name=$name -D warnings -o $(joinpath(dir, "$name.rlib")) $rs`)
@@ -242,19 +242,19 @@ end
         svf = fits[2]
         @test length(svf.svf) == 5
         x = randn(MersenneTwister(12), 2048)
-        y_svf = reduce((acc, s) -> _wo12_simper_svf(s, acc), svf.svf; init=x)
+        y_svf = reduce((acc, s) -> _ddsp_simper_svf(s, acc), svf.svf; init=x)
         y_sos = eval_sos_time_domain(svf.sections, svf.gain, x)
         @test norm(y_svf - y_sos) / norm(y_sos) < 1e-10
         @test_throws ArgumentError quantize_sos_fixed(svf.sections, 1.0, QFormatSpec(1, 31)) # |a1| >= 1 never truncated
-        # WO-12.5: CodegenCommon governance (SPDX allowlist, sanitized identifiers) also guards the SOS export
+        # CodegenCommon governance (SPDX allowlist, sanitized identifiers) also guards the SOS export
         @test_throws ArgumentError export_sos_rust_const(svf, joinpath(mktempdir(), "bad.rs"); spdx_license="Proprietary")
         rs_s = export_sos_rust_const(svf, joinpath(mktempdir(), "ok.rs"); module_name="TesseraSyn SVF-Bank")
         @test occursin("`tesserasyn_svf_bank`", read(rs_s, String))
     end
 
-    @testset "12.4 Dependency hygiene (zero FFTW / MKL / Enzyme_jll / Zygote)" begin
-        proj = read(joinpath(WO12_ROOT, "Project.toml"), String)
-        man = read(joinpath(WO12_ROOT, "Manifest.toml"), String)
+    @testset "Dependency hygiene (zero FFTW / MKL / Enzyme_jll / Zygote)" begin
+        proj = read(joinpath(DDSP_ROOT, "Project.toml"), String)
+        man = read(joinpath(DDSP_ROOT, "Manifest.toml"), String)
         for dep in ("FFTW", "FFTW_jll", "MKL_jll", "Enzyme_jll")
             rx = Regex("\\b$(dep)\\b")
             @test !occursin(rx, proj)

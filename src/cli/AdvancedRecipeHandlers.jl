@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-# Included by RecipeRunner (WO-12.5): MULTIRATE_IFIR, MULTIRATE_FRM, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR_MULTIPOINT
+# Included by RecipeRunner: MULTIRATE_IFIR, MULTIRATE_FRM, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR_MULTIPOINT
 # and DIFF_IIR_BIQUADS, plus the workflow catalog and recipe schema validation used by bin/fir_compiler.jl.
 # Every handler only parses the recipe and calls the existing solver / certification / export modules.
 
