@@ -32,6 +32,7 @@ export load_recipe_dict,
     parse_recipe_codegen_config,
     build_spec_from_recipe,
     emit_manifest_v0_bundle,
+    estimate_dsp_slices,
     run_recipe
 
 include("MultirateRecipeHandlers.jl")

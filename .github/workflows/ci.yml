@@ -47,10 +47,12 @@ jobs:
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
-      - name: Python deps & Icarus Verilog (bit-exact RTL simulation in WO-09 tests)
+      - name: Python deps (manifest verifier + ABNT plots), Icarus Verilog & Verilator
         run: |
-          python -m pip install --upgrade pip jsonschema
-          sudo apt-get update && sudo apt-get install -y iverilog
+          python -m pip install --upgrade pip jsonschema numpy matplotlib
+          sudo apt-get update && sudo apt-get install -y iverilog verilator
+          iverilog -V 2>&1 | head -n 1
+          verilator --version
       - name: Pkg.test (--check-bounds=yes)
         run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test(; julia_args=["--check-bounds=yes"])'
       - name: Validate official recipes against compiler-recipe.schema.json
@@ -77,6 +79,15 @@ jobs:
           set -e
           for r in openstrata_cic_comp_fir tesserasyn_farrow_asrc_140db rephase_loudspeaker_lr24_lt; do
             python scripts/verify_manifest_python.py "out_ci/$r/$r.manifest.json" spec/dsp-coeff-manifest.schema.json
+          done
+      - name: verilator --lint-only -Wall on generated SystemVerilog (warnings fail the build)
+        run: |
+          set -e
+          # package + FIR module of each recipe together (a lone package has no top module to lint)
+          for d in out_ci/*/; do
+            ls "$d"*.sv > /dev/null 2>&1 || continue
+            echo "lint $d"
+            verilator --lint-only -Wall "$d"*.sv
           done
       - name: rustc --edition=2024 -D warnings on generated Rust
         run: |

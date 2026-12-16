@@ -407,9 +407,9 @@ print("AMARANTH_SIM_READY")
     @testset "7.4 SystemVerilog IEEE 1800-2017 Audit (:valid_ready, :axi4_stream, Vendor-Neutral & Optional Verilator)" begin
         tmp = mktempdir()
         sv_pkg = export_sv_coeffs_pkg(m_os, joinpath(tmp, "os_pkg.sv"); spdx_license="CERN-OHL-W-2.0", schema_path=WO07_SCHEMA_PATH)
-        sv_vr = export_sv_fir(m_os, joinpath(tmp, "os_vr.sv"); module_name="os_fir_vr", interface=:valid_ready, spdx_license="CERN-OHL-W-2.0", schema_path=WO07_SCHEMA_PATH)
-        sv_ax = export_sv_fir(m_os, joinpath(tmp, "os_ax.sv"); module_name="os_fir_ax", interface=:axi4_stream, spdx_license="CERN-OHL-W-2.0", schema_path=WO07_SCHEMA_PATH)
-        sv_far = export_sv_fir(m_ts, joinpath(tmp, "ts_far.sv"); module_name="ts_farrow", interface=:valid_ready, spdx_license="GPL-3.0-or-later", schema_path=WO07_SCHEMA_PATH)
+        sv_vr = export_sv_fir(m_os, joinpath(tmp, "os_fir_vr.sv"); module_name="os_fir_vr", interface=:valid_ready, spdx_license="CERN-OHL-W-2.0", schema_path=WO07_SCHEMA_PATH)
+        sv_ax = export_sv_fir(m_os, joinpath(tmp, "os_fir_ax.sv"); module_name="os_fir_ax", interface=:axi4_stream, spdx_license="CERN-OHL-W-2.0", schema_path=WO07_SCHEMA_PATH)
+        sv_far = export_sv_fir(m_ts, joinpath(tmp, "ts_farrow.sv"); module_name="ts_farrow", interface=:valid_ready, spdx_license="GPL-3.0-or-later", schema_path=WO07_SCHEMA_PATH)
 
         m_sym = _make_edge_manifest(Int64[1]; manifest_id="sv_sym_chk", acc_frac_bits=15, out_frac_bits=15, overflow_policy="SYMMETRIC_SATURATE")
         m_twos = _make_edge_manifest(Int64[1]; manifest_id="sv_twos_chk", acc_frac_bits=15, out_frac_bits=15, overflow_policy="TWOS_COMPLEMENT_SATURATE")

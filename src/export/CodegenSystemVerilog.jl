@@ -65,7 +65,7 @@ function export_sv_coeffs_pkg(
 )::String
     spdx = validate_spdx_license(spdx_license)
     ir = extract_codegen_ir(manifest; schema_path=schema_path, require_fir_policy=false)
-    pname = pkg_name === nothing ? sanitize_snake_ident(ir.manifest_id) * "_pkg" : sanitize_snake_ident(pkg_name)
+    pname = sanitize_snake_ident(pkg_name === nothing ? _sv_file_stem(out_path) : pkg_name)
     mkpath(dirname(abspath(out_path)))
     open(out_path, "w") do io
         _emit_sv_header(io, ir, spdx)
@@ -87,6 +87,13 @@ function export_sv_coeffs_pkg(
 end
 
 const _SV_FOLDABLE = ("EVEN_SYMMETRIC", "HALF_BAND_SYMMETRIC", "ODD_ANTISYMMETRIC")
+
+# Default module/package identifier = file stem, so `verilator -Wall` raises no DECLFILENAME
+_sv_file_stem(path::AbstractString) = first(splitext(basename(path)))
+
+# Explicit $signed sign extension of a signed `w`-bit expression to `to` bits (lint-clean WIDTHEXPAND)
+_sv_sext(expr::AbstractString, w::AbstractString, to::AbstractString) =
+    "\$signed({{($(to)-$(w)){$(expr)[$(w)-1]}}, $(expr)})"
 
 function _emit_sv_rounding_block(io::IO, ir::CodegenManifestIR, prod_w::Int)
     k = ir.right_shift
@@ -125,13 +132,14 @@ function _emit_sv_rounding_block(io::IO, ir::CodegenManifestIR, prod_w::Int)
                 println(io, "                acc_comb[b] = acc_comb[b] + prod_reg[b][t][ACC_W-1:0];")
             end
             println(io, "            end")
+    # RIGHT_SHIFT stays symbolic for every K so `verilator -Wall` raises no UNUSEDPARAM
     if k == 0
-        println(io, "            rounded_val[b] = acc_reg[b];")
+        println(io, "            rounded_val[b] = acc_reg[b] >>> RIGHT_SHIFT;")
     elseif k == 1
-        println(io, "            guard_bit[b]   = acc_reg[b][1];")
-        println(io, "            round_bit[b]   = acc_reg[b][0];")
+        println(io, "            guard_bit[b]   = acc_reg[b][RIGHT_SHIFT];")
+        println(io, "            round_bit[b]   = acc_reg[b][RIGHT_SHIFT-1];")
         println(io, "            round_up[b]    = round_bit[b] & guard_bit[b];")
-        println(io, "            rounded_val[b] = (acc_reg[b] >>> 1) + \$signed({{(ACC_W-1){1'b0}}, round_up[b]});")
+        println(io, "            rounded_val[b] = (acc_reg[b] >>> RIGHT_SHIFT) + \$signed({{(ACC_W-1){1'b0}}, round_up[b]});")
     else
         println(io, "            guard_bit[b]   = acc_reg[b][RIGHT_SHIFT];")
         println(io, "            round_bit[b]   = acc_reg[b][RIGHT_SHIFT-1];")
@@ -168,7 +176,7 @@ function export_sv_fir(
         throw(ArgumentError("interface must be :valid_ready or :axi4_stream, got :$interface"))
     ir = extract_codegen_ir(manifest; schema_path=schema_path, require_fir_policy=true)
 
-    mname = module_name === nothing ? sanitize_snake_ident(ir.manifest_id) : sanitize_snake_ident(module_name)
+    mname = sanitize_snake_ident(module_name === nothing ? _sv_file_stem(out_path) : module_name)
     is_farrow = ir.topology in ("FARROW_MODIFIED", "FARROW_TRANSPOSED") && length(ir.banks) > 1
     n_banks = is_farrow ? length(ir.banks) : 1
     n_taps = length(ir.banks[1].taps_int)
@@ -243,7 +251,7 @@ function export_sv_fir(
         println(io, "    };")
         println(io)
 
-        println(io, "    logic signed [INPUT_W-1:0]  x_delay  [0:N_TAPS-1];")
+        n_taps > 1 && println(io, "    logic signed [INPUT_W-1:0]  x_delay  [0:N_TAPS-2];")
         println(io, "    logic signed [PROD_W-1:0]   prod_reg [0:N_BANKS-1][0:N_MULT-1];")
         println(io, "    logic signed [ACC_W-1:0]    acc_comb [0:N_BANKS-1];")
         println(io, "    logic signed [ACC_W-1:0]    acc_reg  [0:N_BANKS-1];")
@@ -289,16 +297,19 @@ function export_sv_fir(
             println(io, "    logic signed [INPUT_W:0]    pre_dif  [0:N_MULT-1];")
             println(io, "    always_comb begin")
             println(io, "        taps_in[0] = ", in_sig, ";")
-            println(io, "        for (int t = 1; t < N_TAPS; t++) begin")
-            println(io, "            taps_in[t] = x_delay[t-1];")
-            println(io, "        end")
+            if n_taps > 1
+                println(io, "        for (int t = 1; t < N_TAPS; t++) begin")
+                println(io, "            taps_in[t] = x_delay[t-1];")
+                println(io, "        end")
+            end
             println(io, "        for (int k = 0; k < N_MULT; k++) begin")
             println(io, "            if (k == N_TAPS-1-k) begin")
-            println(io, "                pre_sum[k] = taps_in[k]; // odd-N center tap (antisymmetric coefficient is 0)")
-            println(io, "                pre_dif[k] = taps_in[k];")
+            println(io, "                // odd-N center tap (antisymmetric coefficient is 0)")
+            println(io, "                pre_sum[k] = \$signed({taps_in[k][INPUT_W-1], taps_in[k]});")
+            println(io, "                pre_dif[k] = \$signed({taps_in[k][INPUT_W-1], taps_in[k]});")
             println(io, "            end else begin")
-            println(io, "                pre_sum[k] = taps_in[k] + taps_in[N_TAPS-1-k];")
-            println(io, "                pre_dif[k] = taps_in[k] - taps_in[N_TAPS-1-k];")
+            println(io, "                pre_sum[k] = \$signed({taps_in[k][INPUT_W-1], taps_in[k]}) + \$signed({taps_in[N_TAPS-1-k][INPUT_W-1], taps_in[N_TAPS-1-k]});")
+            println(io, "                pre_dif[k] = \$signed({taps_in[k][INPUT_W-1], taps_in[k]}) - \$signed({taps_in[N_TAPS-1-k][INPUT_W-1], taps_in[N_TAPS-1-k]});")
             println(io, "            end")
             println(io, "        end")
             println(io, "    end")
@@ -317,9 +328,11 @@ function export_sv_fir(
             println(io, "            tlast_pipe   <= 2'b00;")
             println(io, "            m_axis_tlast <= 1'b0;")
         end
-        println(io, "            for (int t = 0; t < N_TAPS; t++) begin")
-        println(io, "                x_delay[t] <= '0;")
-        println(io, "            end")
+        if n_taps > 1
+            println(io, "            for (int t = 0; t < N_TAPS-1; t++) begin")
+            println(io, "                x_delay[t] <= '0;")
+            println(io, "            end")
+        end
         println(io, "            for (int b = 0; b < N_BANKS; b++) begin")
         println(io, "                acc_reg[b] <= '0;")
         println(io, "                out_reg[b] <= '0;")
@@ -332,20 +345,26 @@ function export_sv_fir(
         println(io, "            v_pipe[0] <= in_fire;")
         interface == :axi4_stream && println(io, "            tlast_pipe[0] <= in_fire && s_axis_tlast;")
         println(io, "            if (in_fire) begin")
-        println(io, "                x_delay[0] <= ", in_sig, ";")
-        println(io, "                for (int t = 1; t < N_TAPS; t++) begin")
-        println(io, "                    x_delay[t] <= x_delay[t-1];")
-        println(io, "                end")
+        if n_taps > 1
+            println(io, "                x_delay[0] <= ", in_sig, ";")
+            println(io, "                for (int t = 1; t < N_TAPS-1; t++) begin")
+            println(io, "                    x_delay[t] <= x_delay[t-1];")
+            println(io, "                end")
+        end
+        c_ext = _sv_sext("COEFFS[b][t]", "COEFF_W", "PROD_W")
         println(io, "                for (int b = 0; b < N_BANKS; b++) begin")
         if fold
-            println(io, "                    for (int k = 0; k < N_MULT; k++) begin")
-            println(io, "                        prod_reg[b][k] <= (BANK_ANTI[b] ? pre_dif[k] : pre_sum[k]) * COEFFS[b][k];")
+            println(io, "                    for (int t = 0; t < N_MULT; t++) begin")
+            println(io, "                        prod_reg[b][t] <= (BANK_ANTI[b] ? ", _sv_sext("pre_dif[t]", "(INPUT_W+1)", "PROD_W"),
+                " : ", _sv_sext("pre_sum[t]", "(INPUT_W+1)", "PROD_W"), ") * ", c_ext, ";")
             println(io, "                    end")
         else
-            println(io, "                    prod_reg[b][0] <= ", in_sig, " * COEFFS[b][0];")
-            println(io, "                    for (int t = 1; t < N_TAPS; t++) begin")
-            println(io, "                        prod_reg[b][t] <= x_delay[t-1] * COEFFS[b][t];")
-            println(io, "                    end")
+            println(io, "                    prod_reg[b][0] <= ", _sv_sext(in_sig, "INPUT_W", "PROD_W"), " * ", replace(c_ext, "[t]" => "[0]"), ";")
+            if n_taps > 1
+                println(io, "                    for (int t = 1; t < N_TAPS; t++) begin")
+                println(io, "                        prod_reg[b][t] <= ", _sv_sext("x_delay[t-1]", "INPUT_W", "PROD_W"), " * ", c_ext, ";")
+                println(io, "                    end")
+            end
         end
         println(io, "                end")
         println(io, "            end")

@@ -14,7 +14,7 @@ using ScientificFIRCompiler.ParametricWorkbench
 using ScientificFIRCompiler.OracleBMOA: run_bmoa_audit
 using ScientificFIRCompiler.ManifestV0Exporter: ManifestBankSpec
 using ScientificFIRCompiler.CodegenCommon: extract_codegen_ir, eval_fixed_point_fir_reference
-using ScientificFIRCompiler.RecipeRunner: run_recipe, emit_manifest_v0_bundle
+using ScientificFIRCompiler.RecipeRunner: run_recipe, emit_manifest_v0_bundle, estimate_dsp_slices
 using Random: MersenneTwister
 
 const WO09_ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -30,9 +30,18 @@ function _wo09_sim_sv(sv_path::AbstractString, manifest::AbstractDict, x::Vector
     nb = (ir.topology in ("FARROW_MODIFIED", "FARROW_TRANSPOSED") && length(ir.banks) > 1) ? length(ir.banks) : 1
     src = read(sv_path, String)
     mname = match(r"\nmodule (\w+)", src)[1]
-    # shortcut: Icarus lacks unpacked-array parameters, so the test copy turns the two tables into initialized variables
+    # shortcut: Icarus (12 and 13) lacks unpacked-array parameters and nested '{...} initializers, so the test copy
+    # turns both tables into variables loaded element-by-element from the manifest IR in an `initial` block
+    nt = length(ir.banks[1].taps_int)
+    init = ["COEFFS[$(b - 1)][$(t - 1)] = $(v < 0 ? "-" : "")64'sd$(abs(v));" for b in 1:nb for (t, v) in enumerate(ir.banks[b].taps_int)]
+    anti = ["BANK_ANTI[$(b - 1)] = 1'b$(ir.banks[b].symmetry == "ODD_ANTISYMMETRIC" ? 1 : 0);" for b in 1:nb]
+    src = replace(src, r"    localparam logic signed \[COEFF_W-1:0\] COEFFS .*?\n    \};\n"s =>
+        "    logic signed [COEFF_W-1:0] COEFFS [0:$(nb - 1)][0:$(nt - 1)];\n    initial begin\n        " * join(init, "\n        ") * "\n    end\n")
+    src = replace(src, r"    localparam bit BANK_ANTI .*?;\n" =>
+        "    bit BANK_ANTI [0:$(nb - 1)];\n    initial begin\n        " * join(anti, "\n        ") * "\n    end\n")
+    occursin("localparam logic signed [COEFF_W-1:0] COEFFS", src) && error("COEFFS table rewrite failed")
     dut = joinpath(tmp, "dut_$(mname).sv")
-    write(dut, replace(src, r"localparam (logic signed \[COEFF_W-1:0\] COEFFS|bit BANK_ANTI)" => s"\1"))
+    write(dut, src)
     in_txt, out_txt = joinpath(tmp, "in_$(mname).txt"), joinpath(tmp, "out_$(mname).txt")
     write(in_txt, join(string.(x), "\n") * "\n")
     tb = joinpath(tmp, "tb_$(mname).sv")
@@ -192,22 +201,27 @@ end
         tmp = mktempdir()
         rec = Dict{String, Any}("seed" => 9, "projectScope" => "SHARED")
         q15, q16 = QFormatSpec(1, 15), QFormatSpec(2, 16)
-        cases = [
-            ("wo09_type3_odd", "ODD_ANTISYMMETRIC", Int64[1200, -3400, 0, 3400, -1200]),
-            ("wo09_type1_odd", "EVEN_SYMMETRIC", Int64[-900, 4100, 30000, 4100, -900]),
-            ("wo09_type2_even", "EVEN_SYMMETRIC", Int64[-700, 2500, 21000, 21000, 2500, -700]),
-            ("wo09_none", "NONE", Int64[16000, -8000, 4000, 1000]),
+        cases = [ # (name, symmetry, taps, output format -> right shift K = 31 - frac)
+            ("wo09_type3_odd", "ODD_ANTISYMMETRIC", Int64[1200, -3400, 0, 3400, -1200], q15),
+            ("wo09_type1_odd", "EVEN_SYMMETRIC", Int64[-900, 4100, 30000, 4100, -900], q15),
+            ("wo09_type2_even", "EVEN_SYMMETRIC", Int64[-700, 2500, 21000, 21000, 2500, -700], q15),
+            ("wo09_none", "NONE", Int64[16000, -8000, 4000, 1000], q15),
+            ("wo09_single", "EVEN_SYMMETRIC", Int64[30000], q15),
+            ("wo09_k1", "NONE", Int64[3000, -2000, 1000], QFormatSpec(1, 30)),
+            ("wo09_k0", "NONE", Int64[3000, -2000, 1000], QFormatSpec(1, 31)),
         ]
         have_iverilog = Sys.which("iverilog") !== nothing
-        for (name, sym, taps) in cases
+        have_verilator = Sys.which("verilator") !== nothing
+        for (name, sym, taps, q_out) in cases
             out = emit_manifest_v0_bundle(rec, tmp, name; topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
-                synthesis="HOUSEHOLDER_QR_WLS", fs_in=48_000, fs_out=48_000, q_in=q15, q_coeff=q16, q_out=q15,
+                synthesis="HOUSEHOLDER_QR_WLS", fs_in=48_000, fs_out=48_000, q_in=q15, q_coeff=q16, q_out=q_out,
                 banks=[ManifestBankSpec("b0", sym, taps)], ripple_db=0.0, atten_db=0.0, targets=[CODEGEN_SV_FIR], spdx="MPL-2.0")
             sv = out.codegen.paths[CODEGEN_SV_FIR]
             n_mult = sym == "NONE" ? length(taps) : cld(length(taps), 2)
             @test occursin("localparam int N_MULT = $(n_mult);", read(sv, String))
             @test out.manifest["payload"]["parhiSchedule"]["symmetryPreAdderFolded"] == (sym != "NONE")
             have_iverilog && @test _wo09_sim_sv(sv, out.manifest, _wo09_stimulus(16, 200), tmp)
+            have_verilator && @test success(pipeline(`verilator --lint-only -Wall $sv`; stdout=devnull))
         end
         # Fail-closed: a bank that lies about its symmetry (hash-valid manifest) must never be folded
         @test_throws ArgumentError emit_manifest_v0_bundle(rec, tmp, "wo09_bad_sym"; topology="FIR_SYMMETRIC_FOLDED",
@@ -215,6 +229,18 @@ end
             banks=[ManifestBankSpec("b0", "EVEN_SYMMETRIC", Int64[1000, 2000, 3000])], ripple_db=0.0, atten_db=0.0,
             targets=[CODEGEN_SV_FIR], spdx="MPL-2.0")
         have_iverilog || @info "WO-09: 'iverilog' not in PATH; skipped bit-exact RTL simulation"
+    end
+
+    @testset "9.6b Native-width DSP slice budget (estimate_dsp_slices)" begin
+        # <= 18-bit operands: one hard multiplier per product everywhere (CIC comp: Q1.15 + pre-adder x Q2.16)
+        for fam in ("XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V")
+            @test estimate_dsp_slices(fam, 17, 18, 16) == 16
+        end
+        # > 18-bit operands (Farrow: Q1.23 + pre-adder = 25 b x Q5.23 = 28 b): DSP48E1 25x18 -> 2, 18x18 -> 4
+        @test estimate_dsp_slices("XC7A50T", 25, 28, 30) == 60
+        @test estimate_dsp_slices("LFE5U_45F", 25, 28, 30) == 120
+        @test estimate_dsp_slices("XC7A50T", 18, 25, 1) == 1 # the 18 x 25 orientation is also native
+        @test_throws ArgumentError estimate_dsp_slices("ICE40UP5K", 16, 16, 1)
     end
 
     @testset "9.7 CLI multirate workflows: CIC+comp, half-band, Farrow ASRC (< -140 dB), sparse manifest" begin
@@ -236,10 +262,13 @@ end
             @test success(`python3 -m py_compile $(res.codegen.paths[CODEGEN_AMARANTH_FIR])`)
             have_iverilog && @test _wo09_sim_sv(res.codegen.paths[CODEGEN_SV_FIR], res.manifest, _wo09_stimulus(res.manifest["payload"]["fixedPoint"]["inputFormat"]["totalBits"], 160), tmp)
             vm = res.manifest["oracleProvenance"]["verifiedMetrics"]
+            budgets = Dict(b["siliconFamily"] => b["maxDspSlices"] for b in res.manifest["payload"]["parhiSchedule"]["targetResourceBudgets"])
             if wf == "FARROW_ASRC"
+                @test budgets == Dict("XC7A50T" => 60, "LFE5U_45F" => 120)
                 @test res.manifest["payload"]["topology"] == "FARROW_MODIFIED"
                 @test vm["worstCaseImagingDb"] < -140.0 && vm["worstCaseImagingDb"] == res.realized.worst_case_imaging_db
             else
+                @test budgets == Dict("LFE5U_25F" => 16, "XC7A50T" => 16, "GW5A_25" => 16)
                 @test vm["stopbandAttenuationDb"] >= 40.0 && vm["stopbandAttenuationDb"] == res.realized.atten_db
             end
         end

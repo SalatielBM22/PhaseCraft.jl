@@ -135,9 +135,9 @@ end
         far = design_modified_farrow(10, 5, 0.22; n_images=4, pb_weight=1.0, sb_weight=1.0, n_phases_audit=128)
         @test far.worst_case_imaging_db < -140.0
 
-        # Choose Q6.18 (24-bit signed, covers [-32, 32) for higher-order derivative subfilters C_p)
+        # Q5.23 (28-bit signed, covers [-16, 16) for max |C_5| ~ 11.2): Q6.18 realizes only ~ -124 dB imaging
         q_in = QFormatSpec(1, 23)    # Q1.23 (24-bit audio)
-        q_coeff = QFormatSpec(6, 18) # Q6.18 (24-bit signed)
+        q_coeff = QFormatSpec(5, 23) # Q5.23 (28-bit signed)
 
         banks = ManifestBankSpec[]
         for p in 0:far.degree_P
@@ -151,16 +151,21 @@ end
             push!(banks, ManifestBankSpec("c$(p)", sym, ti))
         end
 
+        # Gate 4: quantization creates a new filter, so imaging is re-measured on the quantized banks
+        subs_q = [Float64.(b.taps_int) ./ Float64(1 << q_coeff.frac_bits) for b in banks]
+        aud = verify_farrow_imaging(subs_q, 0.22; n_phases=128, n_images=4, n_freq=160)
+        @test aud.worst_case_imaging_db < -140.0
+
         # Verify BigFloat(256) BMOA oracle on mid-phase mu_tilde = 0.0 (bank c0)
-        c0_q = Float64.(banks[1].taps_int) ./ Float64(1 << q_coeff.frac_bits)
+        c0_q = subs_q[1]
         audit = run_bmoa_audit(c0_q; n_samples=128, bits=256)
         @test audit.zero_alloc_verified
         @test audit.worst_double64_rel_err < 1e-28
 
         max_l1 = maximum(sum(abs(BigInt(t)) for t in b.taps_int) for b in banks)
         min_l1_bits = compute_l1_acc_bits(q_in.total_bits, max_l1)
-        # Exact product fractional alignment: 23 + 18 = 41 frac bits -> signed accumulator <= 54 bits
-        q_acc = QFormatSpec(max(10, min_l1_bits - 41 + 1), 41)
+        # Exact product fractional alignment: 23 + 23 = 46 frac bits -> signed accumulator <= 54 bits
+        q_acc = QFormatSpec(min_l1_bits - 46 + 1, 46)
         q_out = QFormatSpec(1, 23)
 
         parhi = ParhiScheduleSpec(
@@ -189,9 +194,9 @@ end
             "ROUND_HALF_TO_EVEN",
             16,
             20260402,
-            far.passband_ripple_db,
-            abs(far.worst_case_imaging_db),
-            far.worst_case_imaging_db,
+            aud.passband_ripple_db,
+            abs(aud.worst_case_imaging_db),
+            aud.worst_case_imaging_db,
             audit.worst_fma_ulps,
             nothing,
         )

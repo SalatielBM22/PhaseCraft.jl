@@ -26,6 +26,25 @@ function _mr_require(mr::AbstractDict, key::AbstractString)
     return mr[key]
 end
 
+"""
+    estimate_dsp_slices(family, w_in_eff, w_coeff, n_mult) -> Int
+
+Hard multiplier slices for `n_mult` signed `w_in_eff x w_coeff` products on the family's native
+multiplier: `XC7A50T` DSP48E1 is 25x18 (best of both port orientations); `LFE5U_25F`/`LFE5U_45F`
+(MULT18X18D), `GW5A_25` (MULT18X18) and `CYCLONE_V` (18x18 mode) are 18x18.
+"""
+function estimate_dsp_slices(family::AbstractString, w_in_eff::Int, w_coeff::Int, n_mult::Int)::Int
+    (w_in_eff >= 1 && w_coeff >= 1 && n_mult >= 0) || throw(ArgumentError("Invalid multiplier widths or count"))
+    per_tap = if family == "XC7A50T"
+        min(cld(w_in_eff, 25) * cld(w_coeff, 18), cld(w_in_eff, 18) * cld(w_coeff, 25))
+    elseif family in ("LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V")
+        cld(w_in_eff, 18) * cld(w_coeff, 18)
+    else
+        throw(ArgumentError("No native multiplier model for silicon family '$family'"))
+    end
+    return per_tap * n_mult
+end
+
 _dequantize(taps_int::Vector{Int64}, q::QFormatSpec) = Float64.(taps_int) ./ exp2(q.frac_bits) # exact below 2^53
 
 # Passband ripple (max/min, dB) and stopband attenuation (dB) of `plant(w) * |H(w)|` on a >= 16N dense grid
@@ -75,7 +94,8 @@ function emit_manifest_v0_bundle(
 
     fold = all(b.symmetry in _FOLDABLE_SYMMETRIES for b in banks)
     n_mult = sum(count(!=(0), fold ? b.taps_int[1:cld(length(b.taps_int), 2)] : b.taps_int) for b in banks)
-    budgets = [SiliconResourceBudget(f, n_mult, 0) for f in families]
+    w_in_eff = q_in.total_bits + (fold ? 1 : 0) # the pre-adder widens the multiplicand by one bit
+    budgets = [SiliconResourceBudget(f, estimate_dsp_slices(f, w_in_eff, q_coeff.total_bits, n_mult), 0) for f in families]
     parhi = ParhiScheduleSpec("UNFOLDED_PARALLEL", 1, 1, nothing, 2, fold, false, ParhiFoldedEdge[], budgets)
     prov = OracleProvenanceSpec(
         "JULIA_BIGFLOAT", "ScientificFIRCompiler 0.2.0", 256, String(synthesis), "ROUND_HALF_TO_EVEN", 16,

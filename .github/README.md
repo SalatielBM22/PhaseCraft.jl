@@ -10,4 +10,6 @@
 2. **`julia-python-rust`:**
    * Julia 1.11 `Pkg.test(; julia_args=["--check-bounds=yes"])`, including the WO-09 adversarial suite (Bessel HP causality, Horbach–Keele directivity crossover, even/odd-`N` windowed centering, metrics measured on quantized taps, and bit-exact Icarus Verilog simulation of symmetry-folded SystemVerilog against the `Int128` oracle).
    * Python 3.12 `jsonschema` validation of the official recipes (`openstrata_cic_comp_fir`, `tesserasyn_farrow_asrc_140db`, `rephase_loudspeaker_lr24_lt`), CLI execution of each, and `scripts/verify_manifest_python.py` on the emitted manifests (JSON Schema 2020-12 plus byte-identical `payloadSha256` / `tapsBinarySha256`).
+   * `verilator --lint-only -Wall` on every generated SystemVerilog package + FIR module (any warning fails the build).
    * `rustc --edition=2024 -D warnings` on every generated Rust drop-in.
+   * Runner facts: `ubuntu-latest` is Ubuntu 26.04 (`iverilog 12.0`, `verilator 5.032`); `numpy` + `matplotlib` are required by `scripts/render_abnt_plots.py` in the ABNT plot tests.
