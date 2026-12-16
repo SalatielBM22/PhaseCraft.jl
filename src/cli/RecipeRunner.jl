@@ -24,6 +24,7 @@ using ..ParametricEQ: EQGainAlgorithm, EQ_CONSTANT_Q, EQ_PROPORTIONAL_Q, EQ_CONS
     EQBandKind, BAND_PEAKING, BAND_LOW_SHELF, BAND_HIGH_SHELF, BAND_NOTCH, BAND_TILT, ParametricEQBand
 using ..CrossoversAndPhase: CrossoverSpec, AllpassSection, LinkwitzTransformSpec
 using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0
+using ..AutoPlanner: AutoPlanConfig, estimate_auto_f_res, plan_filter_dimensions, compile_multirate_set
 using ..ManifestV0Exporter: write_manifest_v0
 using ..CodegenCommon: validate_spdx_license
 using ..ExportGate: export_codegen_bundle, export_rephase_bundle
@@ -289,8 +290,7 @@ function _run_parametric_rephase_recipe(
         ) for l in get(recipe, "linkwitz_transforms", Any[])
     ]
 
-    wb = WorkbenchSpec(
-        name; fs_hz=fs_hz, n_taps=n_taps, synthesis_method=synth_m, window_kind=win_kind,
+    wb_kw = (; fs_hz=fs_hz, synthesis_method=synth_m, window_kind=win_kind,
         window_beta=Float64(get(win_cfg, "beta", 6.5)),
         window_atten_db=Float64(get(win_cfg, "atten_db", 70.0)),
         window_alpha=Float64(get(win_cfg, "alpha", 0.5)),
@@ -300,14 +300,37 @@ function _run_parametric_rephase_recipe(
         crossovers=xos, linkwitz_transforms=lts, allpass_sections=aps,
         seed=UInt64(get(recipe, "seed", 20260401)),
     )
+    wb = WorkbenchSpec(name; wb_kw..., n_taps=n_taps)
+    # WO-10 contract-driven sizing (opt-in: recipes without these keys compile exactly as before)
+    gd_ms = get(c_dict, "max_group_delay_ms", nothing)
+    ap = AutoPlanConfig(; f_res_hz=get(recipe, "f_res_hz", nothing), max_group_delay_ms=gd_ms)
+    plan = nothing
+    if Bool(get(recipe, "auto_taps", false)) || Bool(get(recipe, "auto_fft", false))
+        f_res = ap.f_res_hz === nothing ? estimate_auto_f_res(wb; config=ap) : ap.f_res_hz
+        plan = plan_filter_dimensions(fs_hz; f_res_hz=f_res, window_kind=win_kind, window_beta=wb.window_beta,
+            phase_mode=synth_m in (:minphase_kolmogorov, :minphase_dhct) ? :minimum : :linear, max_group_delay_ms=gd_ms, config=ap)
+        wb = WorkbenchSpec(name; wb_kw...,
+            n_taps=Bool(get(recipe, "auto_taps", false)) ? plan.recommended_n_taps : n_taps,
+            n_fft=Bool(get(recipe, "auto_fft", false)) ? plan.recommended_n_fft : 0,
+            synthesis_method=plan.escalate_to_minphase ? :minphase_kolmogorov : synth_m)
+    end
     res = compile_parametric_workbench(wb)
     scope = uppercase(String(get(recipe, "projectScope", "SHARED")))
-    manifest = workbench_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=scope)
-    mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), manifest)
-    rephase_rec = export_rephase_bundle(manifest, out_dir, name; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
     tgts, spdx = parse_recipe_codegen_config(recipe)
-    cg_rec = isempty(tgts) ? nothing : export_codegen_bundle(manifest, out_dir, name; targets=tgts, spdx_license=spdx)
-    return (workflow="PARAMETRIC_REPHASE", result=res, manifest=manifest, manifest_path=mpath, rephase=rephase_rec, codegen=cg_rec)
+    function emit(r, stem)
+        m = workbench_to_manifest_v0(r; manifest_id="$(stem)_v0", project_scope=scope)
+        p = write_manifest_v0(joinpath(out_dir, "$(stem).manifest.json"), m)
+        rp = export_rephase_bundle(m, out_dir, stem; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
+        cg = isempty(tgts) ? nothing : export_codegen_bundle(m, out_dir, stem; targets=tgts, spdx_license=spdx)
+        return (manifest=m, manifest_path=p, rephase=rp, codegen=cg)
+    end
+    main = emit(res, name)
+    rates = get(recipe, "target_sample_rates_hz", nothing)
+    rate_set = rates === nothing ? nothing : map(compile_multirate_set(wb, Float64.(rates); auto_plan=ap)) do e
+        merge((fs_hz=e.fs_hz, plan=e.plan, result=e.result), emit(e.result, "$(name)_$(round(Int, e.fs_hz))hz"))
+    end
+    return (workflow="PARAMETRIC_REPHASE", result=res, manifest=main.manifest, manifest_path=main.manifest_path,
+        rephase=main.rephase, codegen=main.codegen, auto_plan=plan, rate_set=rate_set)
 end
 
 """
@@ -347,6 +370,11 @@ function run_recipe(
             n_objectives=n_obj,
             seed=spec.seed,
         )
+        polish = nothing
+        if Bool(get(recipe, "memetic_polish", false))
+            polish = polish_pareto_winner(moo.winner, spec)
+            polish.accepted && (moo = MOOResult((f == :winner ? polish.candidate : getfield(moo, f) for f in fieldnames(MOOResult))...))
+        end
         n_fft_bf = next_pow2(max(length(moo.winner.taps_q), 256))
         ws_bf = SpectralWorkspace(n_fft_bf)
         padded = zeros(Float64, n_fft_bf)
@@ -357,7 +385,7 @@ function run_recipe(
         bf_rel_err = norm(H_f64 .- H_ref) / max(norm(H_ref), 1e-30)
         exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
         plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
-        return (workflow="EQ_MOO", spec=spec, moo=moo, bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)
+        return (workflow="EQ_MOO", spec=spec, moo=moo, polish=polish, bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)
     else
         throw(ArgumentError("Unsupported recipe workflow: $workflow"))
     end

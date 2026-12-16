@@ -11,6 +11,8 @@ using ..Spec
 using ..SpectralFFTL
 using ..Synthesis
 using ..MCDM
+using ..ConvexAutocorr: design_convex_autocorr_magnitude
+using ..PhaseEngine: factor_minimum_phase_orchard_willson
 
 export EvalWorkerBuffer,
     CandidateEval,
@@ -22,9 +24,13 @@ export EvalWorkerBuffer,
     decode_decision_vector,
     evaluate_candidate,
     run_moo_compiler,
-    run_moo_multiseed
+    run_moo_multiseed,
+    score_quantized_taps,
+    PolishResult,
+    polish_pareto_winner
 
 include("HotMetrics.jl")
 include("MOORunner.jl")
+include("MemeticPolish.jl")
 
 end # module OptimizationMOO

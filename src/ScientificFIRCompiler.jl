@@ -4,6 +4,7 @@ module ScientificFIRCompiler
 # Layer 0: Core Contracts, Spectral Primitives & Acoustic Importers
 include("core/Spec.jl")
 include("core/SpectralFFTL.jl")
+include("core/BatchedSpectral.jl")
 include("core/Contracts.jl")
 include("io/AcousticImporters.jl")
 
@@ -39,6 +40,7 @@ include("export/CodegenRust.jl")
 include("export/CodegenSystemVerilog.jl")
 include("export/CodegenAmaranth.jl")
 include("solvers/ParametricWorkbench.jl")
+include("core/AutoPlanner.jl")
 include("export/ExportGate.jl")
 include("export/PlotsABNT.jl")
 include("cli/RecipeRunner.jl")
@@ -46,6 +48,7 @@ include("cli/RecipeRunner.jl")
 using LinearAlgebra
 using .Spec
 using .SpectralFFTL
+using .BatchedSpectral
 using .Contracts
 using .AcousticImporters
 using .FixedPoint
@@ -71,12 +74,14 @@ using .CodegenRust
 using .CodegenSystemVerilog
 using .CodegenAmaranth
 using .ParametricWorkbench
+using .AutoPlanner
 using .ExportGate
 using .PlotsABNT
 using .RecipeRunner
 
 export Spec,
     SpectralFFTL,
+    BatchedSpectral,
     Contracts,
     AcousticImporters,
     FixedPoint,
@@ -102,6 +107,7 @@ export Spec,
     CodegenSystemVerilog,
     CodegenAmaranth,
     ParametricWorkbench,
+    AutoPlanner,
     ExportGate,
     PlotsABNT,
     RecipeRunner,

@@ -63,7 +63,7 @@
       "properties": {
         "fs_hz": { "type": "number", "exclusiveMinimum": 0.0 },
         "n_min": { "type": "integer", "minimum": 3 },
-        "n_max": { "type": "integer", "minimum": 3, "maximum": 16385 },
+        "n_max": { "type": "integer", "minimum": 3, "maximum": 131071 },
         "max_group_delay_ms": { "type": "number", "exclusiveMinimum": 0.0 },
         "max_preringing_db": { "type": "number", "maximum": 0.0 },
         "max_band_error_db": { "type": "number", "exclusiveMinimum": 0.0 },
@@ -148,7 +148,27 @@
     },
     "measurement_file": { "type": ["string", "null"] },
     "rew_filters_file": { "type": ["string", "null"] },
-    "n_taps": { "type": "integer", "minimum": 7, "maximum": 65535 },
+    "n_taps": { "type": "integer", "minimum": 7, "maximum": 131071 },
+    "f_res_hz": {
+      "type": "number", "exclusiveMinimum": 0.0,
+      "description": "PARAMETRIC_REPHASE (WO-10): explicit frequency resolution for auto_taps/auto_fft/target_sample_rates_hz; omitted = estimate_auto_f_res from the contract's features."
+    },
+    "auto_taps": {
+      "type": "boolean",
+      "description": "PARAMETRIC_REPHASE (WO-10): size n_taps with plan_filter_dimensions (resolution, constraints.max_group_delay_ms, minimum-phase escalation)."
+    },
+    "auto_fft": {
+      "type": "boolean",
+      "description": "PARAMETRIC_REPHASE (WO-10): set the analysis FFT to the AutoPlan n_fft (bin <= f_res/4)."
+    },
+    "target_sample_rates_hz": {
+      "type": "array", "minItems": 1, "items": { "type": "number", "exclusiveMinimum": 0.0 },
+      "description": "PARAMETRIC_REPHASE (WO-10): also compile the contract at each rate (compile_multirate_set), emitting <name>_<fs>hz bundles with resolution and group delay preserved."
+    },
+    "memetic_polish": {
+      "type": "boolean",
+      "description": "EQ_MOO (WO-10): locally polish the Pareto winner (WLS-QR or convex Gauss-Newton + Orchard-Willson); accepted only if every hard constraint holds and the ERB error decreases."
+    },
     "synthesis_method": {
       "type": "string",
       "enum": ["windowed", "iterative_wls_irls", "minphase_kolmogorov", "minphase_dhct"]

@@ -2,7 +2,7 @@
 module ParametricWorkbench
 
 using LinearAlgebra
-using ..Spec: FrequencyResponse
+using ..Spec: FrequencyResponse, default_band_high_hz
 using ..SpectralFFTL: SpectralWorkspace, eval_freq_response!, irfft!, group_delay_samples!, next_pow2
 using ..FixedPoint: QFormatSpec, compute_preringing_db, compute_l1_acc_bits, estimate_dsp_slices
 using ..PhaseEngine: SchurCohnCertification, PhaseEvidenceItem, certify_schur_cohn, compute_operator_c
@@ -78,7 +78,7 @@ struct WorkbenchSpec
         min_coherence::Real=0.80,
         coherence_transition::Real=0.10,
         band_low_hz::Real=20.0,
-        band_high_hz::Real=20_000.0,
+        band_high_hz::Union{Nothing, Real}=nothing,
         seed::UInt64=UInt64(20260401),
     )
         fs = Float64(fs_hz)
@@ -98,7 +98,7 @@ struct WorkbenchSpec
             Vector{AllpassSection}(allpass_sections),
             Vector{CrossoverSpec}(phase_linearizers),
             Float64(min_coherence), Float64(coherence_transition),
-            Float64(band_low_hz), Float64(band_high_hz), seed,
+            Float64(band_low_hz), band_high_hz === nothing ? default_band_high_hz(fs) : Float64(band_high_hz), seed,
         )
     end
 end

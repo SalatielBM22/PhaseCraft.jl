@@ -14,7 +14,8 @@ export ConvexAutocorrResult,
     design_convex_autocorr_lp,
     design_convex_autocorr_socp,
     design_convex_autocorr_kyp_sdp,
-    design_convex_minphase_fir
+    design_convex_minphase_fir,
+    design_convex_autocorr_magnitude
 
 """
     ConvexAutocorrResult{T<:AbstractFloat}
@@ -299,6 +300,58 @@ function design_convex_autocorr_kyp_sdp(
         intersample_eps,
         st,
     )
+end
+
+"""
+    design_convex_autocorr_magnitude(omegas, target_pow, weights, upper_pow, n_taps; scale_pow=target_pow,
+                                     trust=nothing, intersample_eps=1e-12, time_limit_s=30.0)
+
+Fejer-Riesz convex QP for an arbitrary power target (EQ curves), `omegas` in rad/sample on `[0, pi]`: minimize
+`sum_k w_k ((R(w_k) - T_k) / S_k)^2` over points with `w_k > 0` (`S = T` is the relative power error; a
+Gauss-Newton step on `ln(R / P)` at `R0` uses `T = R0 (1 - ln(R0 / P))`, `S = R0`), optionally inside the trust
+region `|R - S| <= trust * S` there; cap `R(w_k) <= upper_pow_k` where `w_k == 0` and keep
+`R(w_k) >= intersample_eps` everywhere. Returns a `ConvexAutocorrResult{Float64}`.
+Throws unless Clarabel reaches an optimal point within `time_limit_s`.
+"""
+function design_convex_autocorr_magnitude(
+    omegas::AbstractVector{Float64},
+    target_pow::AbstractVector{Float64},
+    weights::AbstractVector{Float64},
+    upper_pow::AbstractVector{Float64},
+    n_taps::Int;
+    scale_pow::AbstractVector{Float64}=target_pow,
+    trust::Union{Nothing, Float64}=nothing,
+    intersample_eps::Float64=1e-12,
+    time_limit_s::Float64=30.0,
+)::ConvexAutocorrResult{Float64}
+    n_taps >= 3 || throw(ArgumentError("n_taps must be >= 3"))
+    K = length(omegas)
+    K == length(target_pow) == length(weights) == length(upper_pow) == length(scale_pow) ||
+        throw(ArgumentError("Grid vectors must have equal length"))
+    fit = findall(>(0.0), weights)
+    isempty(fit) && throw(ArgumentError("No weighted (in-band) grid points"))
+    all(>(0.0), view(scale_pow, fit)) || throw(ArgumentError("scale_pow must be > 0 on weighted points"))
+    model = _make_clarabel_model(Float64)
+    set_attribute(model, "time_limit", time_limit_s)
+    @variable(model, r[1:n_taps])
+    R = [r[1] + sum(2.0 * cos(lag * omegas[k]) * r[lag + 1] for lag in 1:(n_taps - 1)) for k in 1:K]
+    @objective(model, Min, sum(weights[k] * ((R[k] - target_pow[k]) / scale_pow[k])^2 for k in fit))
+    if trust !== nothing
+        @constraint(model, [k in fit], R[k] <= (1.0 + trust) * scale_pow[k])
+        @constraint(model, [k in fit], R[k] >= (1.0 - trust) * scale_pow[k])
+    end
+    @constraint(model, [k in 1:K], R[k] >= intersample_eps)
+    @constraint(model, [k in 1:K; weights[k] <= 0.0], R[k] <= upper_pow[k])
+    optimize!(model)
+    st = string(termination_status(model))
+    st in ("OPTIMAL", "ALMOST_OPTIMAL") || throw(ErrorException("Magnitude autocorrelation LP failed with status $st"))
+    r_val = Float64[value(r[i]) for i in 1:n_taps]
+    min_spec = _eval_min_power_spectrum(r_val, max(4 * K, 1024))
+    if min_spec < intersample_eps # restore the strict positive-realness margin lost between grid points
+        r_val[1] += intersample_eps - min_spec
+        min_spec = _eval_min_power_spectrum(r_val, max(4 * K, 1024))
+    end
+    return ConvexAutocorrResult{Float64}(r_val, _build_symmetric_p(r_val), :lp, Float64(objective_value(model)), min_spec, intersample_eps, st)
 end
 
 """

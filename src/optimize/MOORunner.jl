@@ -135,6 +135,26 @@ function _build_eval_grid(spec::FIRDesignSpec, n_fft::Int)::_PrecomputedGrid
     return _PrecomputedGrid(freqs, meas_db, targ_db, erb_w, band_mask, stop_mask, base_rms)
 end
 
+"""
+    score_quantized_taps(taps_q, spec, buf, pgrid) -> NamedTuple
+
+Realized metrics of quantized taps on the MOO evaluation grid and the hard constraints
+`g = [erb - max_band_error, gd - max_gd, preringing - max_pre, true_peak - max_tp, min_atten - atten] <= 0`
+(shared by `evaluate_candidate` and the memetic polish so both judge candidates identically).
+"""
+function score_quantized_taps(taps_q::Vector{Float64}, spec::FIRDesignSpec, buf::EvalWorkerBuffer, pgrid::_PrecomputedGrid)
+    eval_freq_response!(buf.H_buf, buf.ws, taps_q)
+    group_delay_samples!(buf.gd_buf, buf.ws, taps_q)
+    compute_metrics_hot!(buf.metrics_buf, buf.H_buf, buf.gd_buf, taps_q, pgrid.meas_db, pgrid.targ_db,
+        pgrid.erb_weights, pgrid.band_mask, pgrid.stop_mask, spec.constraints.fs_hz)
+    m = buf.metrics_buf
+    tp = compute_true_peak_4x_dbtp!(buf, taps_q, m[5])
+    c = spec.constraints
+    g = Float64[m[1] - c.max_band_error_db, m[3] - c.max_group_delay_ms, m[4] - c.max_preringing_db,
+        tp - c.max_true_peak_dbtp, c.min_stopband_atten_db - m[6]]
+    return (erb=m[1], max_band=m[2], gd=m[3], pre=m[4], tp=tp, stop=m[6], g=g, feasible=all(<=(0.0), g))
+end
+
 function evaluate_candidate(
     x::AbstractVector{Float64},
     spec::FIRDesignSpec,
@@ -159,39 +179,9 @@ function evaluate_candidate(
         taps .*= 10.0^(p.gain_trim_db / 20.0)
     end
     taps_q = quantize_taps(taps, spec.constraints.quantization)
-
-    eval_freq_response!(buf.H_buf, buf.ws, taps_q)
-    group_delay_samples!(buf.gd_buf, buf.ws, taps_q)
-    compute_metrics_hot!(
-        buf.metrics_buf,
-        buf.H_buf,
-        buf.gd_buf,
-        taps_q,
-        pgrid.meas_db,
-        pgrid.targ_db,
-        pgrid.erb_weights,
-        pgrid.band_mask,
-        pgrid.stop_mask,
-        spec.constraints.fs_hz,
-    )
-
-    erb_rms = buf.metrics_buf[1]
-    max_band_err = buf.metrics_buf[2]
-    max_gd_ms = buf.metrics_buf[3]
-    pre_db = buf.metrics_buf[4]
-    max_gain_db = buf.metrics_buf[5]
-    stop_atten_db = buf.metrics_buf[6]
-    tp_dbtp = compute_true_peak_4x_dbtp!(buf, taps_q, max_gain_db)
-
-    c = spec.constraints
-    g = Float64[
-        erb_rms - c.max_band_error_db,
-        max_gd_ms - c.max_group_delay_ms,
-        pre_db - c.max_preringing_db,
-        tp_dbtp - c.max_true_peak_dbtp,
-        c.min_stopband_atten_db - stop_atten_db,
-    ]
-    feasible = all(<=(0.0), g)
+    sc = score_quantized_taps(taps_q, spec, buf, pgrid)
+    erb_rms, max_band_err, max_gd_ms, pre_db, tp_dbtp, stop_atten_db, g, feasible =
+        sc.erb, sc.max_band, sc.gd, sc.pre, sc.tp, sc.stop, sc.g, sc.feasible
 
     f = if n_objectives == 4
         Float64[erb_rms, max_gd_ms, Float64(p.n_taps), pre_db + 140.0]

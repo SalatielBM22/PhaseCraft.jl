@@ -29,6 +29,8 @@ export FrequencyResponse,
     load_spec_toml,
     load_spec_json,
     validate_spec,
+    default_band_high_hz,
+    MAX_N_TAPS,
     harman_target_db,
     diffuse_field_target_db,
     flat_target_db,
@@ -328,8 +330,9 @@ function _build_spec_from_dict(d::AbstractDict, base_dir::AbstractString)::FIRDe
     end
 
     c = get(d, "constraints", Dict{String, Any}())
+    fs_hz = Float64(get(c, "fs_hz", 48_000.0))
     constraints = HardConstraints(
-        Float64(get(c, "fs_hz", 48_000.0)),
+        fs_hz,
         Int(get(c, "n_min", 63)),
         Int(get(c, "n_max", 511)),
         Float64(get(c, "max_group_delay_ms", 6.0)),
@@ -338,7 +341,7 @@ function _build_spec_from_dict(d::AbstractDict, base_dir::AbstractString)::FIRDe
         Float64(get(c, "min_stopband_atten_db", 35.0)),
         Float64(get(c, "max_true_peak_dbtp", -1.0)),
         Float64(get(c, "band_low_hz", 20.0)),
-        Float64(get(c, "band_high_hz", 20_000.0)),
+        Float64(get(c, "band_high_hz", default_band_high_hz(fs_hz))),
         parse_quantization_mode(String(get(c, "quantization", "Q1.23"))),
     )
 
@@ -371,6 +374,17 @@ function load_spec_json(path::AbstractString)::FIRDesignSpec
     return _build_spec_from_dict(raw, dirname(abspath(path)))
 end
 
+"""Hard ceiling on FIR length (192-768 kHz contracts stay RAM-safe; was 16385 before WO-10)."""
+const MAX_N_TAPS = 131_071
+
+"""
+    default_band_high_hz(fs_hz) -> Float64
+
+Default upper validation band edge when a contract does not set `band_high_hz`: `min(20 kHz, 0.45 fs)`,
+so rates at or below 40 kHz (e.g. 32 kHz, 12 kHz SDR) remain valid instead of failing `band_high < fs/2`.
+"""
+default_band_high_hz(fs_hz::Real)::Float64 = min(20_000.0, 0.45 * Float64(fs_hz))
+
 """
     validate_spec(spec::FIRDesignSpec) -> Nothing
 
@@ -384,8 +398,8 @@ function validate_spec(spec::FIRDesignSpec)::Nothing
     nyq = 0.5 * c.fs_hz
     0.0 < c.band_low_hz < c.band_high_hz < nyq ||
         throw(ArgumentError("Invalid band edges: require 0 < band_low_hz < band_high_hz < fs/2"))
-    15 <= c.n_min <= c.n_max <= 16385 ||
-        throw(ArgumentError("Tap range [n_min, n_max] must satisfy 15 <= n_min <= n_max <= 16385"))
+    15 <= c.n_min <= c.n_max <= MAX_N_TAPS ||
+        throw(ArgumentError("Tap range [n_min, n_max] must satisfy 15 <= n_min <= n_max <= $MAX_N_TAPS"))
     c.max_group_delay_ms > 0.0 || throw(ArgumentError("max_group_delay_ms must be positive"))
     c.max_preringing_db <= 0.0 || throw(ArgumentError("max_preringing_db must be <= 0 dB"))
     c.max_band_error_db > 0.0 || throw(ArgumentError("max_band_error_db must be positive"))
