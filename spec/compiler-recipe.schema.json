@@ -125,7 +125,25 @@
         "module_name": { "type": "string", "minLength": 1 },
         "emit_manifest_v0": { "type": "boolean" },
         "emit_wav_f32": { "type": "boolean" },
-        "plot_prefix": { "type": "string" }
+        "plot_prefix": { "type": "string" },
+        "codegen_targets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": [
+              "RUST_COEFFS",
+              "RUST_FIR",
+              "SV_PKG",
+              "SV_FIR",
+              "AMARANTH_COEFFS",
+              "AMARANTH_FIR"
+            ]
+          }
+        },
+        "codegen_spdx_license": {
+          "type": "string",
+          "enum": ["MPL-2.0", "CERN-OHL-W-2.0", "GPL-3.0-or-later", "Apache-2.0"]
+        }
       }
     }
   }

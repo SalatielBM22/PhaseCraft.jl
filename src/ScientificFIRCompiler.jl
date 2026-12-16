@@ -30,6 +30,10 @@ include("verify/PlantValidation.jl")
 # Layer 4: Exporters & Declarative CLI Runner
 include("export/MetrologyExport.jl")
 include("export/ManifestV0Exporter.jl")
+include("export/CodegenCommon.jl")
+include("export/CodegenRust.jl")
+include("export/CodegenSystemVerilog.jl")
+include("export/CodegenAmaranth.jl")
 include("export/ExportGate.jl")
 include("export/PlotsABNT.jl")
 include("cli/RecipeRunner.jl")
@@ -53,6 +57,10 @@ using .OracleBMOA
 using .PlantValidation
 using .MetrologyExport
 using .ManifestV0Exporter
+using .CodegenCommon
+using .CodegenRust
+using .CodegenSystemVerilog
+using .CodegenAmaranth
 using .ExportGate
 using .PlotsABNT
 using .RecipeRunner
@@ -74,9 +82,13 @@ export Spec,
     OracleBMOA,
     PlantValidation,
     MetrologyExport,
+    ManifestV0Exporter,
+    CodegenCommon,
+    CodegenRust,
+    CodegenSystemVerilog,
+    CodegenAmaranth,
     ExportGate,
     PlotsABNT,
-    ManifestV0Exporter,
     RecipeRunner,
     compile_fir_pipeline
 

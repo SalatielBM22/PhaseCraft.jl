@@ -55,6 +55,13 @@ export PhasePolicyMode,
     REPHASE_BIN_INT32,
     REPHASE_BIN_INT16,
     REPHASE_C_HEADER,
+    CodegenTargetFormat,
+    CODEGEN_RUST_COEFFS,
+    CODEGEN_RUST_FIR,
+    CODEGEN_SV_PKG,
+    CODEGEN_SV_FIR,
+    CODEGEN_AMARANTH_COEFFS,
+    CODEGEN_AMARANTH_FIR,
     AbstractPhaseSolver,
     AbstractExportGate,
     ProductionExportBlockedError,
@@ -130,6 +137,15 @@ end
     REPHASE_WAV_PCM32 = 9
     REPHASE_BIN_INT32 = 10
     REPHASE_BIN_INT16 = 11
+end
+
+@enum CodegenTargetFormat::UInt8 begin
+    CODEGEN_RUST_COEFFS = 1
+    CODEGEN_RUST_FIR = 2
+    CODEGEN_SV_PKG = 3
+    CODEGEN_SV_FIR = 4
+    CODEGEN_AMARANTH_COEFFS = 5
+    CODEGEN_AMARANTH_FIR = 6
 end
 
 abstract type AbstractPhaseSolver end

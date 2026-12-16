@@ -16,8 +16,13 @@ using ..OptimizationMOO
 using ..SparseConvexFIR
 using ..MetrologyExport
 using ..PlotsABNT
+using ..Contracts: CodegenTargetFormat, CODEGEN_RUST_COEFFS, CODEGEN_RUST_FIR,
+    CODEGEN_SV_PKG, CODEGEN_SV_FIR, CODEGEN_AMARANTH_COEFFS, CODEGEN_AMARANTH_FIR
+using ..CodegenCommon: validate_spdx_license
+using ..ExportGate: export_codegen_bundle
 
 export load_recipe_dict,
+    parse_recipe_codegen_config,
     build_spec_from_recipe,
     run_recipe
 
@@ -85,6 +90,33 @@ function build_spec_from_recipe(
         spec.phase_classes,
         spec.seed,
     )
+end
+
+"""
+    parse_recipe_codegen_config(recipe::AbstractDict) -> (targets::Vector{CodegenTargetFormat}, spdx_license::String)
+
+Parse optional additive `fpga_export.codegen_targets` and `fpga_export.codegen_spdx_license`
+fields from a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`).
+"""
+function parse_recipe_codegen_config(recipe::AbstractDict)::Tuple{Vector{CodegenTargetFormat}, String}
+    fpga_cfg = get(recipe, "fpga_export", Dict{String, Any}())
+    spdx = validate_spdx_license(String(get(fpga_cfg, "codegen_spdx_license", "MPL-2.0")))
+    raw_targets = get(fpga_cfg, "codegen_targets", String[])
+    target_map = Dict{String, CodegenTargetFormat}(
+        "RUST_COEFFS" => CODEGEN_RUST_COEFFS,
+        "RUST_FIR" => CODEGEN_RUST_FIR,
+        "SV_PKG" => CODEGEN_SV_PKG,
+        "SV_FIR" => CODEGEN_SV_FIR,
+        "AMARANTH_COEFFS" => CODEGEN_AMARANTH_COEFFS,
+        "AMARANTH_FIR" => CODEGEN_AMARANTH_FIR,
+    )
+    targets = CodegenTargetFormat[]
+    for raw in raw_targets
+        k = uppercase(String(raw))
+        haskey(target_map, k) || throw(ArgumentError("Unsupported codegen_targets entry '$raw'"))
+        push!(targets, target_map[k])
+    end
+    return targets, spdx
 end
 
 function _run_sparse_fpga_recipe(

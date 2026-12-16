@@ -9,7 +9,9 @@ All dependencies of `ScientificFIRCompiler` are permissively licensed (`MIT`, `A
 | Toolchain | Version / Profile | Role | Notes |
 | :--- | :--- | :--- | :--- |
 | **Julia** | `1.11.4+` (`aarch64-linux-gnu` / `x86_64-linux-gnu`) | Offline FIR compiler, conic/MILP solvers, `BigFloat(256)` golden oracles, MOO/MCDM, `ManifestV0Exporter` | On Termux/Android glibc hosts, run via `JULIA_NUM_PRECOMPILE_TASKS=1` (unset `LD_PRELOAD`) to avoid Android LMKD OOM kills during parallel precompilation. |
-| **Python 3** | `3.11+` (`jsonschema`, `numpy`, `matplotlib`) | Cross-language `dsp-coeff-manifest.schema.json` verification (`scripts/verify_manifest_python.py`) and ABNT NBR 14724 vector plotting (`scripts/render_abnt_*.py`) | Guarantees byte-for-byte SHA-256 parity with `OpenStrata` and `TesseraSyn` Amaranth HDL consumers. |
+| **Python 3** | `3.11+` (`jsonschema`, `numpy`, `matplotlib`, optional `amaranth`) | Cross-language `dsp-coeff-manifest.schema.json` verification (`scripts/verify_manifest_python.py`), Amaranth HDL codegen (`CodegenAmaranth.jl`), and ABNT NBR 14724 vector plotting (`scripts/render_abnt_*.py`) | Guarantees byte-for-byte SHA-256 parity (`ensure_ascii=True`) with `OpenStrata` and `TesseraSyn` Amaranth HDL consumers. |
+| **Rust (`rustc`)** | Edition `2024` (MSRV $\ge$ `1.93`, `#![no_std]`, `#![forbid(unsafe_code)]`) | Drop-in fixed-point FIR/Farrow & coefficient crate generation (`CodegenRust.jl`) | Verified via `rustc --edition=2024 --crate-type=lib -D warnings` and `0 LSB` fixed-point harness parity against Julia `Int128`. |
+| **SystemVerilog** | IEEE Std `1800-2017` (vendor-neutral, strict sync reset) | Drop-in `package` & pipelined FIR/Farrow RTL (`CodegenSystemVerilog.jl`, `:valid_ready` and `:axi4_stream`) plus `.mem`/`.coe` ROMs (`FPGARomExporters.jl`) | Zero vendor primitives (`DSP48E1`/`MULT18X18D`/`EHXPLLL`), optional `verilator --lint-only -Wall`. |
 
 ## 2. Verified Julia Package Dependencies (`Project.toml`)
 

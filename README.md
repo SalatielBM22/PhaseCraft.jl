@@ -25,7 +25,8 @@
    * **Vesma–Saramäki Modified & Transposed Farrow ASRC** ($\tilde{\mu} = \mu - 0.5$, Type-II/IV midpoint symmetry via `JuMP + Clarabel`, audited over `64–256` fractional phases to `< -140 dB` imaging) + **Unser B-Splines / O-MOMS** causal/anti-causal IIR prefilters (`FarrowAndSplines.jl`) for `TesseraSyn`.
 4. **Verification, BMOA & Fail-Closed Exporters (`src/verify/`, `src/export/`):**
    * `>128-bit` (`BigFloat(256)`) quantized-input $x_q$ oracle evaluation, **5 BMOA (`<B, M, O>`) stress families**, and static LLVM IR zero-allocation proofs (`AllocCheck.@check_allocs ignore_throw=false`).
-   * Closed-loop `PlantValidation` + fail-closed `ExportGate` (rePhase WAV `f32`/`f64`/`PCM24`/`PCM16`, TXT, BIN, C header) and canonical **`ManifestV0Exporter`** (`spec/dsp-coeff-manifest.schema.json`) verified cross-language by `scripts/verify_manifest_python.py`.
+   * Closed-loop `PlantValidation` + fail-closed `ExportGate` (rePhase WAV `f32`/`f64`/`PCM32`/`PCM24`/`PCM16` mono/stereo, TXT, BIN `f32`/`f64`/`int32`/`int16`, C header, plus manifest-backed SDR/multirate exports) and canonical **`ManifestV0Exporter`** (`spec/dsp-coeff-manifest.schema.json`, `ensure_ascii=True` dual SHA-256) with Verilog `.mem` / Xilinx `.coe` ROM emitters.
+   * **Drop-In Polyglot Codegen (`CodegenRust.jl`, `CodegenSystemVerilog.jl`, `CodegenAmaranth.jl`):** Fail-closed emission of `#![no_std]` `#![forbid(unsafe_code)]` Rust Edition 2024 crates, vendor-neutral IEEE 1800-2017 SystemVerilog (`:valid_ready` & `:axi4_stream`, strict sync reset), and Amaranth HDL (`amaranth.lib.wiring.Component` with symmetry pre-adders & `verify_taps_hash()`) sharing exact `0 LSB` convergent rounding (`K == 0/1/>=2`) and explicit saturation (`SYMMETRIC_SATURATE` vs. `TWOS_COMPLEMENT_SATURATE`).
    * Constrained Multi-Objective Optimization (`Metaheuristics.jl` + Sobol QMC + `MCDM` Knee/TOPSIS/VIKOR/ASF + GUM uncertainty) and ABNT NBR 5891 / 14724 / IBGE reporting.
 
 ---
