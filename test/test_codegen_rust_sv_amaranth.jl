@@ -41,7 +41,7 @@ function _make_edge_manifest(
     acc_int_bits = max(8, min_l1 - acc_frac_bits + 2)
     q_acc = QFormatSpec(acc_int_bits, acc_frac_bits)
     prov = OracleProvenanceSpec(
-        "JULIA_BIGFLOAT", "0.2.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 123,
+        "JULIA_BIGFLOAT", "0.3.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 123,
         0.01, 80.0, nothing, 0.25, nothing,
     )
     parhi = ParhiScheduleSpec(
@@ -79,7 +79,7 @@ function _make_cic_comp_manifest()
     q_acc = QFormatSpec(max(6, compute_l1_acc_bits(16, l1_int) - 31 + 1), 31)
     q_out = QFormatSpec(1, 23)
     prov = OracleProvenanceSpec(
-        "JULIA_BIGFLOAT", "0.2.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 20260401,
+        "JULIA_BIGFLOAT", "0.3.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 20260401,
         comp.cascade_passband_ripple_db, abs(comp.cascade_stopband_atten_db), nothing, 0.5, nothing,
     )
     parhi = ParhiScheduleSpec(
@@ -120,7 +120,7 @@ function _make_farrow_manifest()
     q_acc = QFormatSpec(max(10, min_l1 - 41 + 1), 41)
     q_out = QFormatSpec(1, 23)
     prov = OracleProvenanceSpec(
-        "JULIA_BIGFLOAT", "0.2.0", 256, "VESMA_SARAMAKI_MODIFIED_FARROW", "ROUND_HALF_TO_EVEN", 16, 20260402,
+        "JULIA_BIGFLOAT", "0.3.0", 256, "VESMA_SARAMAKI_MODIFIED_FARROW", "ROUND_HALF_TO_EVEN", 16, 20260402,
         far.passband_ripple_db, abs(far.worst_case_imaging_db), far.worst_case_imaging_db, 0.5, nothing,
     )
     parhi = ParhiScheduleSpec(

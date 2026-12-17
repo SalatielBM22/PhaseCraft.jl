@@ -60,35 +60,49 @@ jobs:
           verilator --version
       - name: Pkg.test (--check-bounds=yes)
         run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test(; julia_args=["--check-bounds=yes"])'
-      - name: Validate official recipes against compiler-recipe.schema.json
+      - name: Validate all official recipes against compiler-recipe.schema.json
         run: |
           python - <<'EOF'
-          import json, sys, tomllib
+          import glob, json, sys, tomllib
           from jsonschema import Draft202012Validator
-          v = Draft202012Validator(json.load(open("spec/compiler-recipe.schema.json")))
+          schema = json.load(open("spec/compiler-recipe.schema.json"))
+          v = Draft202012Validator(schema)
+          expected_wfs = set(schema["properties"]["workflow"]["enum"])
+          seen_wfs = set()
           bad = 0
-          for r in ("cic_compensation_ddc", "farrow_asrc_140db", "loudspeaker_lr24_linkwitz",
-                    "frm_narrowband_lowpass", "low_delay_socp_lowpass", "cytomic_svf_peq_iir"):
-              errs = list(v.iter_errors(tomllib.load(open(f"examples/recipes/{r}.toml", "rb"))))
+          files = sorted(glob.glob("examples/recipes/*.toml"))
+          assert len(files) >= 12, f"Expected >= 12 recipes, found {len(files)}"
+          for path in files:
+              data = tomllib.load(open(path, "rb"))
+              errs = list(v.iter_errors(data))
               for e in errs:
-                  print(f"::error file=examples/recipes/{r}.toml::{e.message}")
+                  print(f"::error file={path}::{e.message}")
               bad += len(errs)
+              seen_wfs.add(data.get("workflow"))
+          missing = sorted(expected_wfs - seen_wfs)
+          if missing:
+              print(f"::error::Missing official recipes for workflows: {missing}")
+              bad += 1
           sys.exit(1 if bad else 0)
           EOF
-      - name: Run official recipes through the CLI
+      - name: Run official deterministic recipes through the CLI
         run: |
-          for r in cic_compensation_ddc farrow_asrc_140db loudspeaker_lr24_linkwitz \
-                   frm_narrowband_lowpass low_delay_socp_lowpass cytomic_svf_peq_iir; do
+          for r in cic_compensation_ddc half_band_decimator farrow_asrc_140db \
+                   loudspeaker_lr24_linkwitz pure_phase_and_magnitude_eq \
+                   ifir_narrowband_lowpass frm_narrowband_lowpass low_delay_socp_lowpass \
+                   csd_multiplierless_lowpass multipoint_room_ddsp cytomic_svf_peq_iir; do
             julia --project=. --check-bounds=yes bin/phasecraft.jl --recipe "examples/recipes/$r.toml" --out "out_ci/$r"
           done
       - name: Verify manifests (JSON Schema 2020-12 + payload/taps SHA-256 parity)
         run: |
           set -e
+          # committed reference manifest
+          python scripts/verify_manifest_python.py examples/manifests/cic_compensation_ddc.manifest.json spec/dsp-coeff-manifest.schema.json
           # every manifest the recipes emitted (DIFF_IIR_BIQUADS emits a JSON report + no_std Rust instead)
           for m in out_ci/*/*.manifest.json; do
             python scripts/verify_manifest_python.py "$m" spec/dsp-coeff-manifest.schema.json
           done
-          test "$(ls out_ci/*/*.manifest.json | wc -l)" -ge 5
+          test "$(ls out_ci/*/*.manifest.json | wc -l)" -ge 10
       - name: verilator --lint-only -Wall on generated SystemVerilog (warnings fail the build)
         run: |
           set -e

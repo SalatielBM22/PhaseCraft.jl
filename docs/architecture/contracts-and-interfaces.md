@@ -15,8 +15,8 @@ Every boundary between modules, and between this compiler and the code that cons
 ### B2 — Declarative recipe
 
 * **From → to:** a TOML / JSON file (`examples/recipes/*.toml`) → `bin/phasecraft.jl` and `src/cli/RecipeRunner.jl` (with `MultirateRecipeHandlers.jl` and `AdvancedRecipeHandlers.jl`).
-* **Contract:** [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`, extended only additively). It covers 12 workflows (`EQ_MOO`, `SPARSE_FPGA_MOO`, `PARAMETRIC_REPHASE`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `FARROW_ASRC`, `MULTIRATE_IFIR`, `MULTIRATE_FRM`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`), the typed `[multirate]`, `[advanced_fir]` and `[direct_ddsp]` blocks, and `optimizer.spectral_backend`.
-* **Checked by:** `validate_recipe` / `bin/phasecraft.jl --validate-recipe` (JSON Schema 2020-12 with `additionalProperties: false`) before anything runs; `--list-workflows` prints the catalog. CI validates and runs every official recipe. Handlers stop with an error when a quantized metric misses its bound (`min_stopband_atten_db`, `max_imaging_db`, `max_erb_err_db`).
+* **Contract:** [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`, extended only additively). It covers all 12 workflows (`EQ_MOO`, `SPARSE_FPGA_MOO`, `PARAMETRIC_REPHASE`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `FARROW_ASRC`, `MULTIRATE_IFIR`, `MULTIRATE_FRM`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`) — every workflow has at least one official recipe under `examples/recipes/` — the typed `[multirate]`, `[advanced_fir]` and `[direct_ddsp]` blocks, `optimizer.spectral_backend`, standalone `parametric_phase` bands, and opt-in `OperatorC` / OSM excess-phase options (`coherence_model`, `coherence_n_averages`, `max_phase_std_deg`, `max_induced_gd_ms`, `excess_phase_*`).
+* **Checked by:** `validate_recipe` / `bin/phasecraft.jl --validate-recipe` (JSON Schema 2020-12 with `additionalProperties: false`) before anything runs; `--list-workflows` prints the catalog; `test/test_cli_workflows.jl` asserts 12/12 workflow coverage across `examples/recipes/*.toml`. CI validates all recipes and runs every deterministic recipe. Handlers stop with an error when a quantized metric misses its bound (`min_stopband_atten_db`, `max_imaging_db`, `max_erb_err_db`).
 
 ### B3 — Audio and codegen export
 
@@ -27,7 +27,7 @@ Every boundary between modules, and between this compiler and the code that cons
 ### B4 — Solvers and phase engine
 
 * **From → to:** `src/solvers/*` → `src/phase/*` and `src/optimize/*`.
-* **Contract:** `SynthesisResult`, `MinimumPhaseFactorResult`, `UnifiedPhaseTarget`, `SchurCohnCertification`.
+* **Contract:** `SynthesisResult`, `ParametricPhaseBand` (`ParametricPhaseEQ`: pure-phase all-pass $|H(\omega)| \equiv 1$ via `eval_phase_bank_response` and `phase_bands_to_evidence_item`), `OpenSoundMeterBridge` (`osm_measurement_to_phase_evidence`, consuming linear OSM $|\gamma|$ squared on import to canonical MSC $\gamma^2$), `MinimumPhaseFactorResult`, `UnifiedPhaseTarget`, `SchurCohnCertification`.
 * **Checked by:** independent implementations compared against each other: Simpson 1/3 and the zero-FFT periodic-trapezoid `BigFloat(256)` cepstral oracle (`kolmogorov_trapezoidal_minphase_oracle`) against FFT / DHCT; PD Cholesky + Orchard–Willson against Mian–Nainer. Every minimum-phase claim goes through `certify_minphase_auto` (exact `BigFloat(256)` Schur–Cohn up to 1024 taps, argument principle above).
 
 ### B5 — Hot evaluation kernel
@@ -51,8 +51,8 @@ Every boundary between modules, and between this compiler and the code that cons
 ### B8 — Direct DDSP proposal → deterministic certification
 
 * **From → to:** `src/diff/DiffFIRMultiPoint.jl`, `src/diff/DiffIIRBiquads.jl` (gradients from `AdjointFFTL.jl` / `ForwardDiff`) → `RecipeRunner` (`DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`), `ManifestV0Exporter`, `ExportGate` and Rust consumers.
-* **Contract:** `DiffFIRResult` (`accepted`, plus warm-start and proposal `DiffFIRCertification` measured on quantized taps); `SOSFitResult` + `SOSCertification`.
-* **Checked by:** a proposal replaces the deterministic warm start only if its quantized taps keep every hard limit (or strictly reduce the violation) and lower the exact multi-point ERB error. `diff_fir_to_manifest_v0` re-audits any other `coeff_format`. SOS cascades are re-certified against a `BigFloat(256)` DF-I oracle and after `Q2.30` quantization. `test/test_direct_ddsp_fir_and_iir.jl` covers complex-step VJP checks (< 1e-11) and `rustc` 2024 builds.
+* **Contract:** `DiffFIRResult` (`accepted`, plus warm-start and proposal `DiffFIRCertification` measured on quantized taps); `SOSFitResult` + `SOSCertification`; `eval_svf_time_domain` (`Float32`/`Float64`/`BigFloat` Cytomic/Simper TPT SVF time-domain evaluator avoiding low-frequency `Float32` DF-I conditioning loss).
+* **Checked by:** a proposal replaces the deterministic warm start only if its quantized taps keep every hard limit (or strictly reduce the violation) and lower the exact multi-point ERB error. `diff_fir_to_manifest_v0` re-audits any other `coeff_format`. SOS cascades are re-certified against a `BigFloat(256)` DF-I oracle and after `Q2.30` quantization; `eval_svf_time_domain` is benchmarked in `Float32`/`Float64` against `BigFloat(256)` near $|z| = 1$ (`test/test_adversarial_edge_cases.jl`). `test/test_direct_ddsp_fir_and_iir.jl` covers complex-step VJP checks (< 1e-11) and `rustc` 2024 builds.
 
 ## 2. Canonical Cryptographic Hashing Rules (`B1`)
 

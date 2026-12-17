@@ -16,7 +16,25 @@ The JSON schemas here are the single definition of the data that enters and leav
   * two SHA-256 hashes (`payloadSha256` over canonical UTF-8 compact sorted-key JSON; `tapsBinarySha256` over the little-endian signed `int64` bytes of all `banks[*].tapsInt`).
 
   `projectScope` keeps its three `v0.1.0` values (`OPENSTRATA`, `TESSERASYN`, `SHARED`) so existing manifests stay valid; the official recipes use `SHARED`.
-* [`compiler-recipe.schema.json`](compiler-recipe.schema.json) — **Declarative recipe schema (`v0.2.0`, JSON Schema 2020-12)** for the TOML / JSON recipes run by `bin/phasecraft.jl` (all twelve workflows; see `--list-workflows`).
+* [`compiler-recipe.schema.json`](compiler-recipe.schema.json) — **Declarative recipe schema (`v0.2.0`, JSON Schema 2020-12)** for the TOML / JSON recipes run by `bin/phasecraft.jl` (all twelve workflows; see `--list-workflows`). Additive fields on `v0.2.0` cover standalone pure-phase parametric EQ (`parametric_phase`: `phase_bell`, `phase_shelf`, `group_delay_bell`, $|H(\omega)| \equiv 1$, decoupled from `parametric_eq`), `OperatorC` coherence and group-delay controls (`coherence_model`, `coherence_n_averages`, `max_phase_std_deg`, `max_induced_gd_ms`), and OpenSoundMeter excess-phase bridge options (`excess_phase_bulk_delay_ms`, `excess_phase_alpha`, `excess_phase_fdw_cycles`).
+
+## Reference Manifest & Cross-Language Check
+
+A pre-generated, verified `v0.1.0` manifest emitted directly from [`examples/recipes/cic_compensation_ddc.toml`](../examples/recipes/cic_compensation_ddc.toml) lives at [`examples/manifests/cic_compensation_ddc.manifest.json`](../examples/manifests/cic_compensation_ddc.manifest.json) so consumers can inspect the exact wire format without running Julia first. Verify it independently in Python:
+
+```bash
+python3 scripts/verify_manifest_python.py examples/manifests/cic_compensation_ddc.manifest.json spec/dsp-coeff-manifest.schema.json
+```
+
+## Frozen `v0.1.0` Workflow Mapping Conventions
+
+`dsp-coeff-manifest.schema.json` (`v0.1.0`) stays frozen so downstream firmware, HDL, Rust and Python readers never break on new compiler workflows. Recent workflows map into the frozen `v0.1.0` enums while writing workflow-specific details to a companion `<name>_report.json`:
+
+| Workflow | Frozen `v0.1.0` Manifest Mapping | Companion `<name>_report.json` |
+| :--- | :--- | :--- |
+| `DIFF_FIR_MULTIPOINT` | `oracleProvenance.synthesisMethod = "IRLS_PCLS"` | Multi-position observations, warm-start vs. proposal certifications, augmented-Lagrangian diagnostics and multipliers |
+| `FWL_CSD` | `synthesisMethod = "FWL_MILP"`, `quantizationMethod = "CSD_MCM_EXACT"` | `max_spt`, `total_spt_terms`, `adders_estimate`, `gain_db_vs_direct`, `csd_digits_lsb_first` |
+| `MULTIRATE_IFIR`, `MULTIRATE_FRM` | Equivalent single-stage taps in `topology = "FIR_SYMMETRIC_FOLDED"`, `synthesisMethod = "FILIP_REMEZ"` | Individual cascaded stage taps (`model_taps`/`mask_taps` or `prototype_taps`/`mask_a_taps`/`mask_c_taps`) and `multiplier_savings_ratio` |
 
 ## Changing a Schema
 

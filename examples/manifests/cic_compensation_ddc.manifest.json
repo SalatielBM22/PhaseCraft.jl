@@ -1,0 +1,146 @@
+{
+  "integrity": {
+    "canonicalization": "CANONICAL_JSON_UTF8_SORTED_KEYS_COMPACT",
+    "hashAlgorithm": "SHA-256",
+    "payloadSha256": "c78b30d2011a07b5d2a8db496efa86ea238898a2b4884673cbb673c040539b78",
+    "tapsBinarySha256": "e7958504f82dec89b6a3a068ca0937c12669965a804c12272bbab84efc1ac348"
+  },
+  "manifestId": "cic_compensation_ddc_v0",
+  "oracleProvenance": {
+    "oraclePrecisionBits": 256,
+    "producerLanguage": "JULIA_BIGFLOAT",
+    "producerVersion": "PhaseCraft 0.3.0",
+    "quantizationMethod": "ROUND_HALF_TO_EVEN",
+    "realizedDenseGridFactor": 16,
+    "seed": 20260401,
+    "synthesisMethod": "FILIP_REMEZ",
+    "verifiedMetrics": {
+      "maxOracleErrorUlps": 55.92871988879051,
+      "passbandRippleDb": 0.011737267644172676,
+      "schurCohnMaxReflection": null,
+      "stopbandAttenuationDb": 51.67057332413427,
+      "worstCaseImagingDb": null
+    }
+  },
+  "payload": {
+    "banks": [
+      {
+        "bankId": "comp_fir_main",
+        "symmetry": "EVEN_SYMMETRIC",
+        "tapsInt": [
+          -131,
+          -199,
+          451,
+          394,
+          64,
+          -1092,
+          -1013,
+          554,
+          2530,
+          1756,
+          -2201,
+          -5746,
+          -3003,
+          7459,
+          20077,
+          25692,
+          20077,
+          7459,
+          -3003,
+          -5746,
+          -2201,
+          1756,
+          2530,
+          554,
+          -1013,
+          -1092,
+          64,
+          394,
+          451,
+          -199,
+          -131
+        ]
+      }
+    ],
+    "bitGrowthAndGain": {
+      "cicExactWidthBits": null,
+      "dcGainDecimal": "0.99932861328125",
+      "dcGainInt": "65492",
+      "l1NormDecimal": "1.8162841796875",
+      "l1NormInt": "119032",
+      "minAccBitsL1Bound": 33,
+      "minAccBitsTapBound": 39,
+      "nominalPassbandGainDecimal": "1.0",
+      "outputRightShiftBits": 8,
+      "tapCountNonZero": 31,
+      "tapCountTotal": 31
+    },
+    "clocking": {
+      "fabricClockHz": 98304000,
+      "inputSampleRateHz": 768000,
+      "outputSampleRateHz": 48000
+    },
+    "fixedPoint": {
+      "accumulatorFormat": {
+        "fracBits": 31,
+        "intBits": 3,
+        "signed": true,
+        "totalBits": 34
+      },
+      "coeffFormat": {
+        "fracBits": 16,
+        "intBits": 2,
+        "signed": true,
+        "totalBits": 18
+      },
+      "inputFormat": {
+        "fracBits": 15,
+        "intBits": 1,
+        "signed": true,
+        "totalBits": 16
+      },
+      "outputFormat": {
+        "fracBits": 23,
+        "intBits": 1,
+        "signed": true,
+        "totalBits": 24
+      },
+      "overflowPolicy": "SYMMETRIC_SATURATE",
+      "roundingMode": "CONVERGENT_HALF_TO_EVEN"
+    },
+    "parhiSchedule": {
+      "cSlowFactorC": 1,
+      "dspSlicePipelineStages": 2,
+      "executionMode": "UNFOLDED_PARALLEL",
+      "foldedEdges": [],
+      "foldingFactorN": 1,
+      "iterationBoundCycles": null,
+      "minFoldedEdgeDelay": 0,
+      "preRetimingApplied": false,
+      "symmetryPreAdderFolded": true,
+      "targetResourceBudgets": [
+        {
+          "maxBramTiles": 0,
+          "maxDspSlices": 16,
+          "siliconFamily": "LFE5U_25F",
+          "syncResetRequired": true
+        },
+        {
+          "maxBramTiles": 0,
+          "maxDspSlices": 16,
+          "siliconFamily": "XC7A50T",
+          "syncResetRequired": true
+        },
+        {
+          "maxBramTiles": 0,
+          "maxDspSlices": 16,
+          "siliconFamily": "GW5A_25",
+          "syncResetRequired": true
+        }
+      ]
+    },
+    "topology": "FIR_SYMMETRIC_FOLDED"
+  },
+  "projectScope": "SHARED",
+  "schemaVersion": "0.1.0"
+}

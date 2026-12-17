@@ -47,6 +47,8 @@ Every row is computed by the test suite on each push. "Measured" is the value th
 | `AdjointFFTL` VJPs | `rfft`, group delay, 4× true peak vs complex-step derivatives | 1.6·10⁻¹⁵, 4.0·10⁻¹⁴, 2.1·10⁻¹⁵ relative error | < 10⁻¹¹ | `test_direct_ddsp_fir_and_iir.jl` |
 | Partial excess-phase EQ | 40 Hz HP + fourth-order all-pass + 4.25 ms delay + incoherent reflection, $\alpha = 0.75$ | 0.014 rad error in 0.5–10 kHz; correction exactly 0 in the reflection band | < 0.03 rad; = 0 | `test_phase_plant_export.jl` |
 | $2\pi$ leakage | Random $\pm\pi$ phase in 10–35 Hz floor bins | No change in the 50 Hz–10 kHz band | < 10⁻¹² rad | `test_phase_plant_export.jl` |
+| Standalone pure-phase EQ | `PHASE_BELL` −90° (1 kHz) + `GROUP_DELAY_BELL` +1.5 ms (500 Hz), `:windowed` / `:iterative_wls_irls` | 0.010 dB / 0.082 dB max magnitude deviation, < 0.025 rad phase error | < 0.15 dB, < 0.025 rad | `test_parametric_workbench.jl` |
+| `Float32` Cytomic TPT SVF vs. DF-I | 25 Hz peaking EQ @ 192 kHz ($r_p = 0.9998$), vs. `BigFloat(256)` on `Q1.23` input | 7.33·10⁻⁵ vs. 5.17·10⁻² relative $L_2$ error (~705× lower error) | < 10⁻³, > 100× lower than DF-I | `test_adversarial_edge_cases.jl` |
 | Generated code | Rust, SystemVerilog and Amaranth from one manifest | `0 LSB` vs the Julia fixed-point reference (Icarus Verilog, Amaranth simulator); clean under `rustc -D warnings` and `verilator --lint-only -Wall` | exact match, no warnings | `test_codegen_rust_sv_amaranth.jl`, CI |
 
 ## 4. Capabilities
@@ -91,6 +93,9 @@ julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/frm_narro
 # Loudspeaker: Linkwitz-Riley 24 dB/oct + Linkwitz transform + allpass, exported for rePhase and as code
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/loudspeaker_lr24_linkwitz.toml --out out/loudspeaker
 
+# Decoupled magnitude + standalone pure-phase parametric EQ (|H| == 1 phase/group-delay bells)
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/pure_phase_and_magnitude_eq.toml --out out/phase_eq
+
 # SDR: CIC decimator + compensation FIR, and a sharp lowpass by frequency-response masking
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/cic_compensation_ddc.toml --out out/cic
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/frm_narrowband_lowpass.toml --out out/frm
@@ -99,12 +104,14 @@ julia --project=. bin/phasecraft.jl --recipe examples/recipes/frm_narrowband_low
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/farrow_asrc_140db.toml --out out/farrow
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/cytomic_svf_peq_iir.toml --out out/svf
 
-# Check an emitted manifest independently in Python
-python3 scripts/verify_manifest_python.py out/cic/cic_compensation_ddc.manifest.json spec/dsp-coeff-manifest.schema.json
+# Check an emitted manifest (or the committed reference manifest in examples/manifests/) in Python
+python3 scripts/verify_manifest_python.py examples/manifests/cic_compensation_ddc.manifest.json spec/dsp-coeff-manifest.schema.json
 
 # Full test suite, as CI runs it
 julia --project=. -e 'using Pkg; Pkg.test(; julia_args=["--check-bounds=yes"])'
 ```
+
+See [`examples/recipes/README.md`](examples/recipes/README.md) for all 14 ready-to-run recipes covering all 12 CLI workflows, and [`examples/manifests/`](examples/manifests/) for a pre-generated verified `v0.1.0` reference manifest.
 
 Partial excess-phase correction from an OpenSoundMeter export (`saveTXT`, `saveCSV` or `saveFRD`):
 
@@ -159,7 +166,7 @@ Full references: [`docs/references/bibliography.md`](docs/references/bibliograph
 @software{phasecraft_jl,
   title   = {{PhaseCraft.jl}: offline compilation and certification of digital filters},
   author  = {{PhaseCraft.jl Contributors}},
-  version = {0.2.0},
+  version = {0.3.0},
   year    = {2026},
   url     = {https://github.com/SalatielBM22/PhaseCraft.jl},
   license = {MPL-2.0}
@@ -190,7 +197,8 @@ Code (`src/`, `bin/`, `scripts/`, `test/`) is `MPL-2.0`. Documentation, schemas,
 * `src/` — the compiler, in layers: `core/`, `io/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `diff/`, `cli/`.
 * `bin/phasecraft.jl` — command-line entry point.
 * `spec/` — JSON schemas for the coefficient manifest and for recipes.
-* `examples/recipes/` — ready-to-run recipes, named by domain.
+* `examples/recipes/` — 14 ready-to-run recipes covering all 12 CLI workflows ([`examples/recipes/README.md`](examples/recipes/README.md)).
+* `examples/manifests/` — pre-generated, verified `v0.1.0` reference coefficient manifest.
 * `test/` — unit, oracle, cross-language and RTL simulation tests.
 * `scripts/` — Python manifest verifier and ABNT plot renderers.
 * `docs/` — architecture, decision records, literature review, bibliography, and CI overview ([`docs/ci.md`](docs/ci.md)).

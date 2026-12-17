@@ -19,7 +19,7 @@
 │ Layer 5: Direct DDSP (src/diff/) — gradient optimizers propose, Layers 3-4 certify             │
 │  AdjointFFTL.jl: exact rfft / group-delay / 4x true-peak VJPs (complex-step checked)           │
 │  DiffFIRMultiPoint.jl: multi-position FIR, L-BFGS + augmented Lagrangian, Kirkeby warm start   │
-│  DiffIIRBiquads.jl: stable polar / Cytomic SVF SOS, ForwardDiff + L-BFGS, BigFloat + Q2.30     │
+│  DiffIIRBiquads.jl: polar/Cytomic SVF + eval_svf_time_domain, ForwardDiff + L-BFGS, Q2.30      │
 └───────────────────────────────────────────────┬────────────────────────────────────────────────┘
                                                 ▼
 ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
@@ -48,8 +48,9 @@
 │ Layer 1: Synthesis, Phase, Multirate & Quantization                                            │
 │  src/solvers/: WindowCatalog (24 windows) · Synthesis (WindowingAndEQ, LinearWLS,              │
 │    PhaseSynthesis) · ParametricEQ · CrossoversAndPhase · FilipRemez · ConvexAutocorr           │
-│    SparseAndFWL · ComplexSOCP                                                                  │
+│    ParametricPhaseEQ · SparseAndFWL · ComplexSOCP                                              │
 │  src/phase/PhaseEngine.jl: SchurCohn · OperatorC · SpectralFactorization · ArbitraryPhase      │
+│    OpenSoundMeterBridge.jl (OSM linear |gamma| -> MSC gamma^2 excess-phase bridge)             │
 │  src/multirate/: HalfBandAndCIC · FarrowAndSplines · IfirAndFrm                                │
 │  src/quantize/: FixedPoint (Q_m.n) · CSDSearch (CSD / SPT, design_fwl_auto)                    │
 └───────────────────────────────────────────────┬────────────────────────────────────────────────┘

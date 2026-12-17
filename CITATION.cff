@@ -10,7 +10,7 @@ abstract: >-
   no_std Rust, SystemVerilog and Amaranth modules, and SHA-256-hashed coefficient manifests.
 authors:
   - name: "PhaseCraft.jl Contributors"
-version: 0.2.0
+version: 0.3.0
 license: MPL-2.0
 repository-code: "https://github.com/SalatielBM22/PhaseCraft.jl"
 keywords:

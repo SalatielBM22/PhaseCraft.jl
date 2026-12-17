@@ -82,7 +82,7 @@ end
 
         prov = OracleProvenanceSpec(
             "JULIA_BIGFLOAT",
-            "PhaseCraft 0.2.0",
+            "PhaseCraft 0.3.0",
             256,
             "FILIP_REMEZ",
             "ROUND_HALF_TO_EVEN",
@@ -188,7 +188,7 @@ end
 
         prov = OracleProvenanceSpec(
             "JULIA_BIGFLOAT",
-            "PhaseCraft 0.2.0",
+            "PhaseCraft 0.3.0",
             256,
             "VESMA_SARAMAKI_MODIFIED_FARROW",
             "ROUND_HALF_TO_EVEN",
@@ -254,7 +254,7 @@ end
             [SiliconResourceBudget("XC7A50T", 2, 0)],
         )
         prov = OracleProvenanceSpec(
-            "JULIA_BIGFLOAT", "0.2.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 1,
+            "JULIA_BIGFLOAT", "0.3.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 1,
             0.01, 80.0, nothing, 0.5, nothing,
         )
         @test_throws ArgumentError build_manifest_v0(
@@ -333,7 +333,7 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
 
         # End-to-end manifest with non-ASCII edgeId must produce byte-identical payloadSha256
         prov = OracleProvenanceSpec(
-            "JULIA_BIGFLOAT", "0.2.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 42,
+            "JULIA_BIGFLOAT", "0.3.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 42,
             0.01, 80.0, nothing, 0.5, nothing,
         )
         parhi_uni = ParhiScheduleSpec(
@@ -382,7 +382,7 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
         q_acc = QFormatSpec(max(6, compute_l1_acc_bits(16, l1_int) - 31 + 1), 31)
 
         prov = OracleProvenanceSpec(
-            "JULIA_BIGFLOAT", "0.2.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 7,
+            "JULIA_BIGFLOAT", "0.3.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 7,
             comp.cascade_passband_ripple_db, abs(comp.cascade_stopband_atten_db), nothing, 0.5, nothing,
         )
         parhi = ParhiScheduleSpec(
@@ -458,7 +458,7 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
         # Exact 18-bit signed two's-complement corner values: [-1, 0, 1, -2^17, 2^17-1]
         corner_taps = Int64[-1, 0, 1, -(1 << 17), (1 << 17) - 1]
         prov = OracleProvenanceSpec(
-            "JULIA_BIGFLOAT", "0.2.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 9,
+            "JULIA_BIGFLOAT", "0.3.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16, 9,
             0.01, 80.0, nothing, 0.25, nothing,
         )
         parhi = ParhiScheduleSpec(
@@ -509,5 +509,17 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
         @test !occursin("negedge rst_n", sv_src)
         @test occursin("always_ff @(posedge clk)", sv_src)
         @test occursin("rd_sample <= sample_ram[rd_addr];", sv_src)
+    end
+
+    @testset "Committed Reference Manifest (examples/manifests/cic_compensation_ddc.manifest.json)" begin
+        ref_path = joinpath(REPO_ROOT, "examples", "manifests", "cic_compensation_ddc.manifest.json")
+        @test isfile(ref_path)
+        ref_m = JSON3.read(read(ref_path, String), Dict{String, Any})
+        @test verify_manifest_v0(ref_m; schema_path=SCHEMA_PATH)
+        @test ref_m["oracleProvenance"]["producerVersion"] == "PhaseCraft 0.3.0"
+        py_ref = _run_python_verifier(ref_path)
+        @test py_ref["status"] == "PASS"
+        @test py_ref["payloadSha256"] == ref_m["integrity"]["payloadSha256"]
+        @test py_ref["tapsBinarySha256"] == ref_m["integrity"]["tapsBinarySha256"]
     end
 end

@@ -49,7 +49,7 @@ function parse_cli_args(args::Vector{String})
             i += 2
         elseif a in ("-h", "--help")
             println("""
-            PhaseCraft CLI v0.2.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Metaheuristics)
+            PhaseCraft CLI v0.3.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Metaheuristics)
             Options:
               --demo                     Run built-in synthetic transducer + Harman target demo
               --recipe <path.toml|json>  Execute declarative compiler recipe (spec/compiler-recipe.schema.json)
@@ -131,7 +131,7 @@ function main()
         build_demo_spec(seed)
     end
 
-    println("=== PhaseCraft v0.2.0 ===")
+    println("=== PhaseCraft v0.3.0 ===")
     println("Spec: $(spec.name) | fs = $(fmt_ptbr(spec.constraints.fs_hz / 1000.0, 1)) kHz | Algoritmo = $alg | Seed = $seed")
     res = compile_fir_pipeline(
         spec,
