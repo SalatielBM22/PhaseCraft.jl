@@ -59,6 +59,7 @@ export PhasePolicyMode,
     CodegenTargetFormat,
     CODEGEN_RUST_COEFFS,
     CODEGEN_RUST_FIR,
+    CODEGEN_RUST_FIR_DS32,
     CODEGEN_SV_PKG,
     CODEGEN_SV_FIR,
     CODEGEN_AMARANTH_COEFFS,
@@ -147,6 +148,7 @@ end
     CODEGEN_SV_FIR = 4
     CODEGEN_AMARANTH_COEFFS = 5
     CODEGEN_AMARANTH_FIR = 6
+    CODEGEN_RUST_FIR_DS32 = 7
 end
 
 abstract type AbstractPhaseSolver end

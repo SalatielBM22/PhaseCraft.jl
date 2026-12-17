@@ -12,6 +12,7 @@ using ..PlantValidation
 using ..MetrologyExport: abnt_round
 using ..ManifestV0Exporter: DEFAULT_MANIFEST_SCHEMA_PATH, verify_manifest_v0
 using ..CodegenRust: export_rust_coeffs, export_rust_fir
+using ..CodegenRustDoubleSingle: export_rust_fir_double_single
 using ..CodegenSystemVerilog: export_sv_coeffs_pkg, export_sv_fir
 using ..CodegenAmaranth: export_amaranth_coeffs, export_amaranth_fir
 
@@ -234,6 +235,8 @@ function export_codegen_artifact(
         return export_rust_coeffs(manifest, joinpath(out_dir, "$(stem)_coeffs.rs"); spdx_license=spdx_license, schema_path=schema_path)
     elseif target == CODEGEN_RUST_FIR
         return export_rust_fir(manifest, joinpath(out_dir, "$(stem)_fir.rs"); spdx_license=spdx_license, schema_path=schema_path)
+    elseif target == CODEGEN_RUST_FIR_DS32
+        return export_rust_fir_double_single(manifest, joinpath(out_dir, "$(stem)_fir_ds32.rs"); spdx_license=spdx_license, schema_path=schema_path)
     elseif target == CODEGEN_SV_PKG
         return export_sv_coeffs_pkg(manifest, joinpath(out_dir, "$(stem)_pkg.sv"); spdx_license=spdx_license, schema_path=schema_path)
     elseif target == CODEGEN_SV_FIR

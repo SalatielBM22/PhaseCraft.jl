@@ -17,7 +17,7 @@ using ..OptimizationMOO
 using ..SparseConvexFIR
 using ..MetrologyExport
 using ..PlotsABNT
-using ..Contracts: CodegenTargetFormat, CODEGEN_RUST_COEFFS, CODEGEN_RUST_FIR,
+using ..Contracts: CodegenTargetFormat, CODEGEN_RUST_COEFFS, CODEGEN_RUST_FIR, CODEGEN_RUST_FIR_DS32,
     CODEGEN_SV_PKG, CODEGEN_SV_FIR, CODEGEN_AMARANTH_COEFFS, CODEGEN_AMARANTH_FIR,
     REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII
 using ..AcousticImporters: load_measurement_auto, load_wav_measurement, load_rew_filters
@@ -123,6 +123,7 @@ function parse_recipe_codegen_config(recipe::AbstractDict)::Tuple{Vector{Codegen
     target_map = Dict{String, CodegenTargetFormat}(
         "RUST_COEFFS" => CODEGEN_RUST_COEFFS,
         "RUST_FIR" => CODEGEN_RUST_FIR,
+        "RUST_FIR_DS32" => CODEGEN_RUST_FIR_DS32,
         "SV_PKG" => CODEGEN_SV_PKG,
         "SV_FIR" => CODEGEN_SV_FIR,
         "AMARANTH_COEFFS" => CODEGEN_AMARANTH_COEFFS,

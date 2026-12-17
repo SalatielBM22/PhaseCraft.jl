@@ -37,12 +37,14 @@ include("optimize/SparseConvexFIR.jl")
 include("verify/OracleBMOA.jl")
 include("verify/PlantValidation.jl")
 include("verify/ContinuousBounds.jl")
+include("phase/TfsAndApodizing.jl")
 
 # Layer 4: Exporters & Declarative CLI Runner
 include("export/MetrologyExport.jl")
 include("export/ManifestV0Exporter.jl")
 include("export/CodegenCommon.jl")
 include("export/CodegenRust.jl")
+include("export/CodegenRustDoubleSingle.jl")
 include("export/CodegenSystemVerilog.jl")
 include("export/CodegenAmaranth.jl")
 include("solvers/ParametricWorkbench.jl")
@@ -94,10 +96,12 @@ using .SparseConvexFIR
 using .OracleBMOA
 using .PlantValidation
 using .ContinuousBounds
+using .TfsAndApodizing
 using .MetrologyExport
 using .ManifestV0Exporter
 using .CodegenCommon
 using .CodegenRust
+using .CodegenRustDoubleSingle
 using .CodegenSystemVerilog
 using .CodegenAmaranth
 using .ParametricWorkbench
@@ -142,10 +146,12 @@ export Spec,
     OracleBMOA,
     PlantValidation,
     ContinuousBounds,
+    TfsAndApodizing,
     MetrologyExport,
     ManifestV0Exporter,
     CodegenCommon,
     CodegenRust,
+    CodegenRustDoubleSingle,
     CodegenSystemVerilog,
     CodegenAmaranth,
     ParametricWorkbench,

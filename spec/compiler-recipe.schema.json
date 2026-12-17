@@ -142,6 +142,7 @@
             "enum": [
               "RUST_COEFFS",
               "RUST_FIR",
+              "RUST_FIR_DS32",
               "SV_PKG",
               "SV_FIR",
               "AMARANTH_COEFFS",

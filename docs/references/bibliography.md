@@ -99,7 +99,9 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Chang, T.-L. (1981). Suppression of limit cycles in digital filters designed with one magnitude-truncation quantizer. *IEEE Trans. Circuits Syst.*, 28(2), 107–111. DOI `10.1109/TCS.1981.1084956`.
 * Cockburn, A. (2005). *Hexagonal Architecture (Ports and Adapters)*. Technical article.
 * Davis, P. J. (1975). *Interpolation and Approximation*. Dover Publications (reprint of 1963 Blaisdell ed.). ISBN 978-0-486-62495-2.
+* Dekker, T. J. (1971). A floating-point technique for extending the available precision. *Numerische Mathematik*, 18(3), 224–242. DOI `10.1007/BF01397083`.
 * Glasberg, B. R., & Moore, B. C. J. (1990). Derivation of auditory filter shapes from notched-noise data. *Hearing Research*, 47(1–2), 103–138. DOI `10.1016/0378-5955(90)90170-T`.
+* Hida, Y., Li, X. S., & Bailey, D. H. (2001). Algorithms for quad-double precision floating point arithmetic. In *Proc. 15th IEEE Symp. Computer Arithmetic (ARITH-15)*, pp. 155–162. DOI `10.1109/ARITH.2001.930115`.
 * Higham, N. J. (2002). *Accuracy and Stability of Numerical Algorithms* (2nd ed.). SIAM. ISBN 978-0-89871-521-7. DOI `10.1137/1.9780898718027`.
 * IBGE (1993). *Normas de apresentação tabular* (3rd ed.). Fundação Instituto Brasileiro de Geografia e Estatística.
 * IEEE Std 754-2019 — *IEEE Standard for Floating-Point Arithmetic*. DOI `10.1109/IEEESTD.2019.8766229`.
