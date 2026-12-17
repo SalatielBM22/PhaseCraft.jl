@@ -3,7 +3,7 @@
 """
 Cross-language verifier for spec/dsp-coeff-manifest.schema.json (v0.1.0).
 
-Validates a manifest emitted by ScientificFIRCompiler (Julia) against:
+Validates a manifest emitted by PhaseCraft (Julia) against:
   1. JSON Schema Draft 2020-12 (spec/dsp-coeff-manifest.schema.json)
   2. Canonical UTF-8 compact sorted-key JSON SHA-256 (integrity.payloadSha256)
   3. Little-endian signed int64 binary tap stream SHA-256 (integrity.tapsBinarySha256)

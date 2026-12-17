@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """
 Render ABNT NBR 14724:2024 publication-grade vector plots (PDF, SVG, 300 DPI PNG)
-from ScientificFIRCompiler JSON plot bundle.
+from PhaseCraft JSON plot bundle.
 - Width: 160 mm (ABNT A4 text width)
 - Palette: Okabe-Ito (discrete) + viridis (continuous)
 - Locale: pt-BR decimal comma + Unicode minus (U+2212)
@@ -173,7 +173,7 @@ def render_bode(data, out_dir, prefix):
     )
     fig.text(
         0.5, 0.015,
-        f"Fonte: Elaborado pelo autor (ScientificFIRCompiler, FFTL.jl + Metaheuristics.jl, fs = {fmt_ptbr(fs_hz/1000.0, 1)} kHz).",
+        f"Fonte: Elaborado pelo autor (PhaseCraft, FFTL.jl + Metaheuristics.jl, fs = {fmt_ptbr(fs_hz/1000.0, 1)} kHz).",
         ha="center", va="bottom", fontsize=7.5, color="#333333",
     )
     return save_all(fig, out_dir, f"{prefix}_fig1_bode_abnt")
@@ -238,7 +238,7 @@ def render_impulse_etc(data, out_dir, prefix):
     )
     fig.text(
         0.5, 0.015,
-        "Fonte: Elaborado pelo autor (ScientificFIRCompiler, transformada anal\u00edtica via FFTL.jl).",
+        "Fonte: Elaborado pelo autor (PhaseCraft, transformada anal\u00edtica via FFTL.jl).",
         ha="center", va="bottom", fontsize=7.5, color="#333333",
     )
     return save_all(fig, out_dir, f"{prefix}_fig2_impulse_etc_abnt")
@@ -305,7 +305,7 @@ def render_pareto(data, out_dir, prefix):
     )
     fig.text(
         0.48, 0.015,
-        f"Fonte: Elaborado pelo autor (ScientificFIRCompiler, Metaheuristics.jl {data['algorithm']}, seed {data['seed']}).",
+        f"Fonte: Elaborado pelo autor (PhaseCraft, Metaheuristics.jl {data['algorithm']}, seed {data['seed']}).",
         ha="center", va="bottom", fontsize=7.5, color="#333333",
     )
     return save_all(fig, out_dir, f"{prefix}_fig3_pareto_abnt")

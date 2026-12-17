@@ -132,7 +132,7 @@ def plot_fig1_mag_phase(data, out_dir, prefix):
         f"(N = {m['n_eff']}, K = {m['n_active']} taps ativos, Q1.17)"
     )
     source = (
-        f"Fonte: Elaborado pelo autor via ScientificFIRCompiler (FFTL.jl + Reweighted-L1 FISTA + NSGA-II; "
+        f"Fonte: Elaborado pelo autor via PhaseCraft (FFTL.jl + Reweighted-L1 FISTA + NSGA-II; "
         f"fs = 48 kHz; ERB RMS = {fmt_pt(m['erb_rms_db'], 2)} dB)."
     )
     add_abnt_header_footer(fig, title, source)
@@ -176,7 +176,7 @@ def plot_fig2_group_delay(data, out_dir, prefix):
 
     title = "Figura 2 — Atraso de grupo na banda audível (20 Hz–20 kHz) — fase mínima esparsa"
     source = (
-        f"Fonte: Elaborado pelo autor via ScientificFIRCompiler "
+        f"Fonte: Elaborado pelo autor via PhaseCraft "
         f"(fs = 48 kHz; N = {m['n_eff']}; máx |τg| = {fmt_pt(m['max_gd_ms'], 3)} ms)."
     )
     add_abnt_header_footer(fig, title, source)
@@ -227,7 +227,7 @@ def plot_fig3_impulse_etc(data, out_dir, prefix):
         f"redução de {fmt_pt(m['mac_reduction_pct'], 1)}% em MAC/s"
     )
     source = (
-        f"Fonte: Elaborado pelo autor via ScientificFIRCompiler "
+        f"Fonte: Elaborado pelo autor via PhaseCraft "
         f"(K = {m['n_active']} ativos de N_nom = {m['n_nominal']}; {fmt_pt(m['mmacs_per_sec'], 3)} MMAC/s @ 48 kHz)."
     )
     add_abnt_header_footer(fig, title, source)
@@ -277,7 +277,7 @@ def plot_fig4_step_response(data, out_dir, prefix):
     m = data["summary"]
     title = f"Figura 4 — Resposta ao degrau unitário do filtro FIR esparso (N = {m['n_eff']}, fs = 48 kHz)"
     source = (
-        f"Fonte: Elaborado pelo autor via ScientificFIRCompiler "
+        f"Fonte: Elaborado pelo autor via PhaseCraft "
         f"(s∞ = {fmt_pt(s_final, 4)}; pico = {fmt_pt(s_peak, 4)}; mín = {fmt_pt(s_min, 4)})."
     )
     add_abnt_header_footer(fig, title, source)
@@ -335,7 +335,7 @@ def plot_fig5_pole_zero(data, out_dir, prefix):
         f"({n_zeros} zeros finitos e {n_poles} polos na origem)"
     )
     source = (
-        f"Fonte: Elaborado pelo autor via ScientificFIRCompiler "
+        f"Fonte: Elaborado pelo autor via PhaseCraft "
         f"(máx |z| = {fmt_pt(m['max_zero_radius'], 4)}; Schur-Cohn 256-bit: {m['schur_status']})."
     )
     add_abnt_header_footer(fig, title, source)
