@@ -337,7 +337,7 @@ function pfb_to_manifest_v0(
         for f in silicon_families]
     parhi = ParhiScheduleSpec("UNFOLDED_PARALLEL", 1, 1, nothing, 2, false, false, ParhiFoldedEdge[], budgets)
     ulps = max(res.bmoa.worst_direct_ulps, res.bmoa.worst_fma_ulps)
-    prov = OracleProvenanceSpec("JULIA_BIGFLOAT", "PhaseCraft 0.4.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16,
+    prov = OracleProvenanceSpec("JULIA_BIGFLOAT", "PhaseCraft 0.1.0", 256, "FILIP_REMEZ", "ROUND_HALF_TO_EVEN", 16,
         seed, res.channel_ripple_db, res.adjacent_channel_rejection_db, nothing, ulps, nothing)
     return build_manifest_v0(
         manifest_id=String(manifest_id), project_scope=String(project_scope), provenance=prov,

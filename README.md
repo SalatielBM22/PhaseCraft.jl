@@ -201,7 +201,7 @@ Full references: [`docs/references/bibliography.md`](docs/references/bibliograph
 @software{phasecraft_jl,
   title   = {{PhaseCraft.jl}: offline compilation and certification of digital filters},
   author  = {{PhaseCraft.jl Contributors}},
-  version = {0.4.0},
+  version = {0.1.0},
   year    = {2026},
   url     = {https://github.com/SalatielBM22/PhaseCraft.jl},
   license = {MPL-2.0}

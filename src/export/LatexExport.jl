@@ -16,7 +16,7 @@ using ..IIRFixedPointAudit: IIRFixedPointAuditResult
 
 export LatexBundle, export_latex_bundle, export_latex_bundle_from_recipe_result
 
-const LATEX_PHASECRAFT_VERSION = "0.4.0"
+const LATEX_PHASECRAFT_VERSION = "0.1.0"
 
 """Paths of all generated LaTeX/PGFPlots technical-documentation artifacts."""
 struct LatexBundle

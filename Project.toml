@@ -1,7 +1,7 @@
 name = "PhaseCraft"
 uuid = "6aae3cc3-965b-413d-98ce-800a08428c99"
 authors = ["SalatielBM22"]
-version = "0.4.0"
+version = "0.1.0"
 
 [deps]
 AllocCheck = "9b6a8646-10ed-4001-bbdc-1d2f46dfbb1a"

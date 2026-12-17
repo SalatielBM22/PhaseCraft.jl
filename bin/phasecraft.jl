@@ -71,7 +71,7 @@ function parse_cli_args(args::Vector{String})
             i += 2
         elseif a in ("-h", "--help")
             println("""
-            PhaseCraft CLI v0.4.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Metaheuristics)
+            PhaseCraft CLI v0.1.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Metaheuristics)
             Options:
               --doctor                   Check offline runtime environment (Julia, FFTL, zero-FFTW policy, optional tools)
               --json                     Emit machine-readable JSON output (with --doctor)
@@ -190,7 +190,7 @@ function main()
         build_demo_spec(seed)
     end
 
-    println("=== PhaseCraft v0.4.0 ===")
+    println("=== PhaseCraft v0.1.0 ===")
     println("Spec: $(spec.name) | fs = $(fmt_ptbr(spec.constraints.fs_hz / 1000.0, 1)) kHz | Algoritmo = $alg | Seed = $seed")
     res = compile_fir_pipeline(
         spec,

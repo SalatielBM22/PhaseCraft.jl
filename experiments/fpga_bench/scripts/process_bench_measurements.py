@@ -1018,7 +1018,7 @@ def run_self_test() -> int:
         h_sha = hashlib.sha256(b"".join(struct.pack("<q", t) for t in taps_int)).hexdigest()
         man = {
             "manifestId": "selftest_lpf31_v0",
-            "oracleProvenance": {"producerVersion": "PhaseCraft 0.4.0"},
+            "oracleProvenance": {"producerVersion": "PhaseCraft 0.1.0"},
             "integrity": {"payloadSha256": "a" * 64, "tapsBinarySha256": h_sha},
             "payload": {
                 "topology": "FIR_SYMMETRIC_FOLDED",

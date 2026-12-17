@@ -9,7 +9,7 @@
   "oracleProvenance": {
     "oraclePrecisionBits": 256,
     "producerLanguage": "JULIA_BIGFLOAT",
-    "producerVersion": "PhaseCraft 0.4.0",
+    "producerVersion": "PhaseCraft 0.1.0",
     "quantizationMethod": "ROUND_HALF_TO_EVEN",
     "realizedDenseGridFactor": 16,
     "seed": 20260401,

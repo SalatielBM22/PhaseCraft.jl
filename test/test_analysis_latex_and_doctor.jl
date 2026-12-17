@@ -257,7 +257,7 @@ end
         @test rep["status"] == "pass"
         @test rep["zero_fftw_policy"] == "pass"
         @test rep["temp_dir_writable"] == "pass"
-        @test rep["phasecraft_version"] == "0.4.0"
+        @test rep["phasecraft_version"] == "0.1.0"
         @test occursin("PhaseCraft Doctor", format_doctor_report(rep))
 
         # Doctor catches transitive FFTW_jll in Manifest.toml even when Project.toml is clean

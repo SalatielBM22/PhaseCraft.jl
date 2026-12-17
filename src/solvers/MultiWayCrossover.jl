@@ -310,7 +310,7 @@ function multiway_to_manifest_v0(
     parhi = ParhiScheduleSpec("UNFOLDED_PARALLEL", 1, 1, nothing, 2, fold, false, ParhiFoldedEdge[], budgets)
     ulps = maximum(max(cw.bmoa.worst_direct_ulps, cw.bmoa.worst_fma_ulps) for cw in res.ways)
     prov = OracleProvenanceSpec(
-        "JULIA_BIGFLOAT", "PhaseCraft 0.4.0", 256, "HOUSEHOLDER_QR_WLS", "ROUND_HALF_TO_EVEN",
+        "JULIA_BIGFLOAT", "PhaseCraft 0.1.0", 256, "HOUSEHOLDER_QR_WLS", "ROUND_HALF_TO_EVEN",
         max(8, res.spec.n_fft ÷ res.spec.n_taps), Int(res.spec.seed),
         res.sum_audit.max_sum_ripple_db, 0.0, nothing, ulps, nothing,
     )

@@ -419,7 +419,7 @@ function workbench_to_manifest_v0(
     sc_ref = (sc_q !== nothing && sc_q.status == :strictly_minimum_phase) ? sc_q.max_reflection_coeff : nothing
 
     prov = OracleProvenanceSpec(
-        "JULIA_BIGFLOAT", "PhaseCraft 0.4.0", audit.oracle_bits,
+        "JULIA_BIGFLOAT", "PhaseCraft 0.1.0", audit.oracle_bits,
         synth_str, "ROUND_HALF_TO_EVEN", res.spec.n_fft ÷ length(taps_q), Int(res.spec.seed),
         band_q.max, _stopband_atten_db(H_q, res.H_target), nothing,
         max(audit.worst_direct_ulps, audit.worst_fma_ulps), sc_ref,
