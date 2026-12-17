@@ -100,6 +100,9 @@ jobs:
               errs = list(validator.iter_errors(data))
               if errs:
                   raise ValueError("Schema errors:\n" + "\n".join(e.message for e in errs))
+              raw_name = str(data.get("name", ""))
+              if not re.fullmatch(r"[A-Za-z0-9_.-]+", raw_name) or ".." in raw_name or raw_name.startswith("."):
+                  raise ValueError(f"Unsafe recipe 'name' rejected: {raw_name!r}")
               for key in ("measured_csv", "measurement_file", "rew_filters_file"):
                   check_safe_path(key, data.get(key))
               targ = data.get("target")
@@ -173,7 +176,22 @@ jobs:
             python scripts/verify_manifest_python.py "$m" spec/dsp-coeff-manifest.schema.json | tee "/tmp/pc_verify/$(basename "$m").verify.json"
           done
           if ls out_build/*.sv >/dev/null 2>&1; then
-            verilator --lint-only -Wall out_build/*.sv
+            shopt -s nullglob
+            pkg_files=(out_build/*_pkg.sv)
+            fir_files=(out_build/*_fir.sv)
+            if [ "${#pkg_files[@]}" -gt 0 ] && [ "${#fir_files[@]}" -gt 0 ]; then
+              verilator --lint-only -Wall "${pkg_files[@]}" "${fir_files[@]}"
+            elif [ "${#fir_files[@]}" -gt 0 ]; then
+              for sv in "${fir_files[@]}"; do
+                verilator --lint-only -Wall "$sv"
+              done
+            fi
+            for sv in out_build/*.sv; do
+              case "$sv" in
+                *_pkg.sv|*_fir.sv) continue ;;
+              esac
+              verilator --lint-only -Wall "$sv"
+            done
             echo "PASS" > /tmp/pc_verify/verilator.status
           else
             echo "N/A" > /tmp/pc_verify/verilator.status
@@ -246,12 +264,38 @@ jobs:
                   f"| Producer | `{m['oracleProvenance']['producerVersion']}` |",
                   f"| Passband ripple (dB) | `{vm.get('passbandRippleDb')}` |",
                   f"| Stopband attenuation (dB) | `{vm.get('stopbandAttenuationDb')}` |",
+                  f"| Farrow worst-case imaging (dB) | `{vm.get('worstCaseImagingDb', 'N/A')}` |",
                   f"| Max oracle error (ULPs) | `{vm.get('maxOracleErrorUlps')}` |",
                   f"| Min accumulator ($L_1$ bound) | `{bg['minAccBitsL1Bound']} bits` |",
                   f"| `payloadSha256` | `{integ['payloadSha256']}` |",
                   f"| `tapsBinarySha256` | `{integ['tapsBinarySha256']}` |",
                   "",
               ]
+
+          reports = sorted(glob.glob("out_build/*_report.json"))
+          if reports and not manifests:
+              for rp in reports:
+                  rep = json.load(open(rp, "r", encoding="utf-8"))
+                  lines += [
+                      f"### Certified Report Metrics (`{os.path.basename(rp)}`)",
+                      "",
+                      "| Metric | Value |",
+                      "| :--- | :--- |",
+                  ]
+                  for k in (
+                      "workflow", "parametrization", "erb_err_q2_30_db", "erb_err_q_db",
+                      "max_pole_radius_q", "rel_l2_f64_vs_bigfloat", "rel_l2_f64",
+                      "denormal_free_f32", "lambda_q", "turning_point_hz",
+                      "alias_isolation_db", "multiplier_savings_ratio",
+                  ):
+                      if k in rep and rep[k] is not None:
+                          lines.append(f"| `{k}` | `{rep[k]}` |")
+                  fpa = rep.get("fixed_point_audit")
+                  if isinstance(fpa, dict):
+                      lines.append(f"| `fixed_point_audit.zero_input_limit_cycle_free` | `{fpa.get('zero_input_limit_cycle_free')}` ({fpa.get('zero_input_tail_peak_lsb')} LSB) |")
+                      lines.append(f"| `fixed_point_audit.overflow_limit_cycle_free` | `{fpa.get('overflow_limit_cycle_free')}` ({fpa.get('overload_recovery_tail_peak_lsb')} LSB) |")
+                      lines.append(f"| `fixed_point_audit.tone_sqnr_db` | `{fpa.get('tone_sqnr_db')}` (+`{fpa.get('ef_noise_reduction_db')}` dB EF) |")
+                  lines.append("")
 
           files = sorted(str(p.relative_to("out_build")) for p in pathlib.Path("out_build").rglob("*") if p.is_file())
           lines.append(f"### Emitted Artifacts ({len(files)} files)")

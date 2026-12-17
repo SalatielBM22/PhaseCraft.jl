@@ -16,13 +16,20 @@ function _repo_root()::String
     return normpath(joinpath(@__DIR__, "..", ".."))
 end
 
-function _check_zero_fftw(proj_path::AbstractString)::Bool
+function _check_zero_fftw(proj_path::AbstractString, manifest_path::AbstractString)::Bool
     isfile(proj_path) || return false
     d = TOML.parsefile(proj_path)
     deps = get(d, "deps", Dict{String, Any}())
     compat = get(d, "compat", Dict{String, Any}())
     for name in _FORBIDDEN_DEPS
         (haskey(deps, name) || haskey(compat, name)) && return false
+    end
+    if isfile(manifest_path)
+        m = TOML.parsefile(manifest_path)
+        mdeps = get(m, "deps", Dict{String, Any}())
+        for name in _FORBIDDEN_DEPS
+            haskey(mdeps, name) && return false
+        end
     end
     return true
 end
@@ -61,12 +68,13 @@ mandatory `zero_fftw_policy` and `temp_dir_writable` checks, and optional extern
 """
 function run_doctor(; project_root::AbstractString=_repo_root())::Dict{String, Any}
     proj_path = joinpath(project_root, "Project.toml")
+    manifest_path = joinpath(project_root, "Manifest.toml")
     pc_ver = isfile(proj_path) ? String(get(TOML.parsefile(proj_path), "version", "unknown")) : "unknown"
     fftl_ver = let v = pkgversion(FFTL)
         v === nothing ? "unknown" : string(v)
     end
 
-    zero_fftw_ok = _check_zero_fftw(proj_path)
+    zero_fftw_ok = _check_zero_fftw(proj_path, manifest_path)
     tmp_ok = _check_temp_writable()
     mandatory = Dict{String, String}(
         "zero_fftw_policy" => zero_fftw_ok ? "pass" : "fail",

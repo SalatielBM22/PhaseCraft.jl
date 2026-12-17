@@ -114,7 +114,7 @@ function _write_datasheet_table(
         "$(pt ? "Ondulação / erro em banda" : "Passband ripple / band error") & $(_fmt_opt(meta.ripple_db, 3, style))~dB",
         "$(pt ? "Atenuação em rejeição" : "Stopband attenuation") & $(_fmt_opt(meta.stopband_db, 2, style))~dB",
         "$(pt ? "Atraso de grupo máximo em banda" : "Max in-band group delay") & $(_fmt_num(meta.max_gd_ms, 3, style))~ms",
-        "Pre-ringing & $(_fmt_num(meta.preringing_db, 2, style))~dB",
+        "$(pt ? "Pré-ringing" : "Pre-ringing") & $(_fmt_num(meta.preringing_db, 2, style))~dB",
         "$(pt ? "True Peak 4\$\\times\$ (ITU-R BS.1770-5)" : "4\$\\times\$ True Peak (ITU-R BS.1770-5)") & $(_fmt_num(meta.true_peak_dbtp, 2, style))~dBTP",
         "$(pt ? "Oráculo BigFloat(256) (pior ULP)" : "BigFloat(256) oracle (worst ULP)") & $(_fmt_opt(meta.oracle_ulps, 2, style))",
         "$(pt ? "Certificação de fase mínima" : "Minimum-phase certification") & \\texttt{$(_tex_escape(meta.minphase_status))}",
@@ -136,7 +136,7 @@ function _write_datasheet_table(
             ]
             s = mw_res.sum_audit
             push!(b_mw, "\\midrule\n\\textbf{$(pt ? "Soma acústica" : "Acoustic sum")} & --- & $(_fmt_num(s.max_sum_gd_spread_ms, 3, style)) & $(_fmt_num(s.max_sum_ripple_db, 3, style))~dB & $(_fmt_num(s.rms_sum_err_db, 3, style))~dB")
-            hdr_mw = pt ? "Via & Pol. & Comp. [ms] & True Peak [dBTP] / Rip. & Pre-ringing / RMS" :
+            hdr_mw = pt ? "Via & Pol. & Comp. (ms) & True Peak (dBTP) / Ond. & Pré-ringing / RMS" :
                 "Way & Pol. & Delay [ms] & True Peak [dBTP] / Rip. & Pre-ringing / RMS"
             _write_booktabs(io, cap_mw, "$(lbl)_ways", "lrrrr", hdr_mw, b_mw, src)
         end
@@ -156,7 +156,7 @@ function _write_datasheet_table(
                 "Cytomic/Simper TPT SVF section parameters for \\texttt{$(nm)}."
             b3 = String["$(i) & $(_fmt_num(v.fc_hz, 2, style)) & $(_fmt_num(v.g, 6, style)) & $(_fmt_num(v.k, 5, style)) & $(_fmt_num(v.m0, 5, style)) & $(_fmt_num(v.m1, 5, style)) & $(_fmt_num(v.m2, 5, style))"
                 for (i, v) in enumerate(svf_sections)]
-            _write_booktabs(io, cap3, "$(lbl)_svf", "rrrrrrr", "\$s\$ & \$f_c\$ [Hz] & \$g\$ & \$k\$ & \$m_0\$ & \$m_1\$ & \$m_2\$", b3, src)
+            _write_booktabs(io, cap3, "$(lbl)_svf", "rrrrrrr", pt ? "\$s\$ & \$f_c\$ (Hz) & \$g\$ & \$k\$ & \$m_0\$ & \$m_1\$ & \$m_2\$" : "\$s\$ & \$f_c\$ [Hz] & \$g\$ & \$k\$ & \$m_0\$ & \$m_1\$ & \$m_2\$", b3, src)
         end
     end
     return String(path)
@@ -305,6 +305,12 @@ function export_latex_bundle(
     dsp_str = isempty(budgets) ? "---" : join(["$(b["maxDspSlices"]) ($(b["siliconFamily"]))" for b in budgets[1:min(2, length(budgets))]], ", ")
     wf_str = isempty(workflow) ? String(prov["synthesisMethod"]) : String(workflow)
     extra_rows, extra_macros = _report_extras(wf_str, report, style)
+    img_db = get(vm, "worstCaseImagingDb", nothing)
+    if img_db !== nothing && img_db isa Real && isfinite(Float64(img_db))
+        pt = style === :abnt_ptbr
+        push!(extra_macros, "ImagingAttenDb" => _fmt_num(img_db, 2, style))
+        push!(extra_rows, "$(pt ? "Imagem pior caso (Farrow)" : "Farrow worst-case imaging") & $(_fmt_num(img_db, 2, style))~dB")
+    end
     meta = (
         name=String(stem), workflow=wf_str, topology=topo, fs_hz=fs_filter,
         length_str="$(length(taps_q)) taps" * (length(banks) > 1 ? " ($(length(banks)) banks)" : ""),
@@ -329,7 +335,7 @@ function export_latex_bundle(
     style::Symbol=:ieee_en, fp_audit::Union{Nothing, IIRFixedPointAuditResult}=nothing,
 )::LatexBundle
     _validate_style(style)
-    ds = analyze_sos_realization(sos_res.sections, sos_res.gain, sos_res.fs_hz; svf=sos_res.svf, name=stem)
+    ds = analyze_sos_realization(cert.sections_q, cert.gain_q, sos_res.fs_hz; svf=sos_res.svf, name=stem)
     qf = cert.qformat
     extra_rows, extra_macros = _report_extras("DIFF_IIR_BIQUADS", nothing, style, fp_audit)
     meta = (

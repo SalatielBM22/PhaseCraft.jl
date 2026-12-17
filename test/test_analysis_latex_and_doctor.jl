@@ -81,8 +81,13 @@ function _assert_latex_bundle(lb::LatexBundle, style::Symbol; expect_pz::Union{N
 
     dtxt = read(lb.datasheet_tex_path, String)
     ftxt = read(lb.pgfplots_fragment_path, String)
+    stxt = read(lb.pgfplots_standalone_path, String)
+    @test occursin("\\usepackage{fontspec}", stxt)
+    @test occursin(r"axis y line\*=right, axis x line=none, ylabel=\{[^}]*\}, ylabel style=\{pcVermilion\}, ymin=[-0-9.]+, ymax=[-0-9.]+", ftxt)
     if style === :abnt_ptbr
         @test occursin("Fonte:", dtxt) && occursin("Fonte:", ftxt)
+        @test occursin("Pré-ringing", dtxt)
+        @test occursin("Frequência (Hz)", ftxt) && occursin("Magnitude (dB)", ftxt) && occursin("Atraso de grupo (ms)", ftxt)
         @test occursin("use comma", ftxt)
         @test occursin(r"\d+,\d+", dtxt)
     else
@@ -142,6 +147,9 @@ end
         df_bin = ds_sos.freq.freqs_hz[k_mid + 1] - ds_sos.freq.freqs_hz[k_mid - 1]
         gd_fd_ms = -(ds_sos.freq.phase_unwrapped_rad[k_mid + 1] - ds_sos.freq.phase_unwrapped_rad[k_mid - 1]) / (2π * df_bin) * 1000.0
         @test abs(ds_sos.freq.group_delay_ms[k_mid] - gd_fd_ms) < 5e-3
+        # Hybrid log+linear grid preserves sub-bass density even at 192 kHz
+        ds_sos_192 = analyze_sos_realization(fit.sections, fit.gain, 192_000.0; svf=fit.svf, name="svf_192", n_impulse=512)
+        @test count(f -> 20.0 <= f <= 100.0, ds_sos_192.freq.freqs_hz) >= 50
 
         # 3. Minimum / excess phase decomposition: |H_ex| == 1, recon err < 1e-12 rad, zero 2pi leakage
         n_fft = 2048
@@ -184,6 +192,7 @@ end
         tmp = mktempdir()
         recipes = [
             ("cic_compensation_ddc.toml", "cic_comp", true, "H_{\\mathrm{CIC}}"),
+            ("farrow_asrc_140db.toml", "farrow_asrc", true, "H(z, \\tilde{\\mu})"),
             ("pure_phase_and_magnitude_eq.toml", "phase_eq", false, "\\sum_{n=0}"),
             ("frm_narrowband_lowpass.toml", "frm_lp", false, "H_a(z^"),
             ("csd_multiplierless_lowpass.toml", "csd_lp", true, "\\sum_{n=0}"),
@@ -196,6 +205,9 @@ end
                 lb = export_latex_bundle_from_recipe_result(res, joinpath(tmp, "tex_$(stem)_$(st)"), stem; style=st)
                 _assert_latex_bundle(lb, st; expect_pz=expect_pz)
                 @test occursin(eq_needle, read(lb.model_eq_tex_path, String))
+                if stem == "farrow_asrc"
+                    @test occursin("\\newcommand{\\PhaseCraftImagingAttenDb}{", read(lb.metrics_tex_path, String))
+                end
                 if stem == "svf_iir"
                     dtxt = read(lb.datasheet_tex_path, String)
                     @test occursin("_sos}", dtxt) && occursin("_svf}", dtxt)
@@ -230,6 +242,13 @@ end
         @test rep["temp_dir_writable"] == "pass"
         @test rep["phasecraft_version"] == "0.4.0"
         @test occursin("PhaseCraft Doctor", format_doctor_report(rep))
+
+        # Doctor catches transitive FFTW_jll in Manifest.toml even when Project.toml is clean
+        bad_root = mktempdir()
+        write(joinpath(bad_root, "Project.toml"), "name = \"Probe\"\nversion = \"0.1.0\"\n[deps]\nFFTL = \"b53ef638-a7f0-46a4-97a9-16ee08a896af\"\n")
+        write(joinpath(bad_root, "Manifest.toml"), "manifest_format = \"2.0\"\n[[deps.FFTW_jll]]\nuuid = \"f5851436-0d7a-5f13-b9de-f02708fd171a\"\nversion = \"3.3.10+0\"\n")
+        rep_bad = run_doctor(; project_root=bad_root)
+        @test rep_bad["zero_fftw_policy"] == "fail" && rep_bad["status"] == "fail"
 
         doc_json = JSON3.read(read(`$AN_CLI --doctor --json`, String), Dict{String, Any})
         @test doc_json["status"] == "pass"

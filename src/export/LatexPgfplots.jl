@@ -5,17 +5,37 @@ function _sanitize_dat(v::Float64, fallback::Float64=0.0)::Float64
     return isfinite(v) ? v : fallback
 end
 
+function _inband_gd_limits(ds::RealizationDataset)::Tuple{Float64, Float64}
+    f, m, gd = ds.freq.freqs_hz, ds.freq.mag_db, ds.freq.group_delay_ms
+    m_peak = maximum((v for v in m if isfinite(v)); init=0.0)
+    m_thresh = m_peak - 40.0
+    vals = Float64[
+        gd[k] for k in eachindex(f)
+        if ds.band_low_hz <= f[k] <= ds.band_high_hz && isfinite(gd[k]) && isfinite(m[k]) && m[k] >= m_thresh
+    ]
+    if isempty(vals)
+        vals = Float64[gd[k] for k in eachindex(f) if ds.band_low_hz <= f[k] <= ds.band_high_hz && isfinite(gd[k])]
+    end
+    isempty(vals) && return (-1.0, 1.0)
+    gmin, gmax = minimum(vals), maximum(vals)
+    span = max(gmax - gmin, 0.1 * max(abs(gmax), abs(gmin), 1.0), 0.2)
+    pad = 0.15 * span
+    return (round(gmin - pad; digits=3), round(gmax + pad; digits=3))
+end
+
 function _write_bode_dat(path::AbstractString, ds::RealizationDataset; n_bins::Int=240)::Tuple{Float64, Float64}
     f = ds.freq.freqs_hz
     m = ds.freq.mag_db
     ph = ds.freq.phase_wrapped_rad .* (180.0 / π)
     gd = ds.freq.group_delay_ms
+    m_thresh = maximum((v for v in m if isfinite(v)); init=0.0) - 40.0
+    gd_pass = Float64[(isfinite(m[k]) && m[k] >= m_thresh && isfinite(gd[k])) ? gd[k] : 0.0 for k in eachindex(gd)]
 
-    # Preserve both magnitude extrema (notches/peaks) and group-delay extrema on a unified log-frequency grid
+    # Preserve both magnitude extrema (notches/peaks) and active-band group-delay extrema on a unified log grid
     f_lo = max(ds.band_low_hz * 0.5, minimum(x -> x > 0.0 ? x : Inf, f))
     f_hi = min(0.5 * ds.fs_hz, f[end])
     f_m, _ = decimate_log_minmax(f, m; n_bins=n_bins, f_min=f_lo, f_max=f_hi)
-    f_g, _ = decimate_log_minmax(f, gd; n_bins=max(60, n_bins ÷ 3), f_min=f_lo, f_max=f_hi)
+    f_g, _ = decimate_log_minmax(f, gd_pass; n_bins=max(60, n_bins ÷ 3), f_min=f_lo, f_max=f_hi)
     keep_f = sort!(unique!(vcat(f_m, f_g)))
 
     idxs = Int[]
@@ -137,15 +157,16 @@ function _write_pgfplots_fragment(
 )
     pt = style === :abnt_ptbr
     num_fmt = pt ? "/pgf/number format/use comma," : ""
-    lbl_freq = pt ? "Frequência [Hz]" : "Frequency [Hz]"
-    lbl_mag = "Magnitude [dB]"
-    lbl_phase = pt ? "Fase [\$^\\circ\$]" : "Phase [deg]"
-    lbl_gd = pt ? "Atraso de grupo [ms]" : "Group delay [ms]"
-    lbl_time = pt ? "Tempo [ms]" : "Time [ms]"
+    lbl_freq = pt ? "Frequência (Hz)" : "Frequency [Hz]"
+    lbl_mag = pt ? "Magnitude (dB)" : "Magnitude [dB]"
+    lbl_phase = pt ? "Fase (\$^\\circ\$)" : "Phase [deg]"
+    lbl_gd = pt ? "Atraso de grupo (ms)" : "Group delay [ms]"
+    lbl_time = pt ? "Tempo (ms)" : "Time [ms]"
     lbl_imp = pt ? "Impulso \$h[n]\$" : "Impulse \$h[n]\$"
-    lbl_etc = "ETC [dB]"
-    lbl_re = pt ? "\$\\operatorname{Re}\\{z\\}\$" : "\$\\operatorname{Re}\\{z\\}\$"
-    lbl_im = pt ? "\$\\operatorname{Im}\\{z\\}\$" : "\$\\operatorname{Im}\\{z\\}\$"
+    lbl_etc = pt ? "ETC (dB)" : "ETC [dB]"
+    lbl_re = "\$\\operatorname{Re}\\{z\\}\$"
+    lbl_im = "\$\\operatorname{Im}\\{z\\}\$"
+    gd_bounds = _inband_gd_limits(ds)
     t_a = pt ? "(a) Magnitude Bode" : "(a) Bode Magnitude"
     t_b = pt ? "(b) Fase e atraso de grupo" : "(b) Phase and Group Delay"
     t_c = pt ? "(c) Resposta ao impulso e ETC" : "(c) Impulse Response and ETC"
@@ -196,7 +217,7 @@ function _write_pgfplots_fragment(
         println(io, "\\begin{axis}[width=\\linewidth, height=4.4cm, xmode=log, xmin=$(round(f_bounds[1]; sigdigits=4)), xmax=$(round(f_bounds[2]; sigdigits=4)), axis y line*=left, xlabel={$(lbl_freq)}, ylabel={$(lbl_phase)}, ylabel style={pcBlue}, ymin=-185, ymax=185, title={$(t_b)}, grid=major, major grid style={black!15}]")
         println(io, "  \\addplot[pcBlue, semithick, no markers] table[x=freq_hz, y=phase_deg] {$(bode_file)};")
         println(io, "\\end{axis}")
-        println(io, "\\begin{axis}[width=\\linewidth, height=4.4cm, xmode=log, xmin=$(round(f_bounds[1]; sigdigits=4)), xmax=$(round(f_bounds[2]; sigdigits=4)), axis y line*=right, axis x line=none, ylabel={$(lbl_gd)}, ylabel style={pcVermilion}]")
+        println(io, "\\begin{axis}[width=\\linewidth, height=4.4cm, xmode=log, xmin=$(round(f_bounds[1]; sigdigits=4)), xmax=$(round(f_bounds[2]; sigdigits=4)), axis y line*=right, axis x line=none, ylabel={$(lbl_gd)}, ylabel style={pcVermilion}, ymin=$(gd_bounds[1]), ymax=$(gd_bounds[2])]")
         println(io, "  \\addplot[pcVermilion, thick, dashed, no markers] table[x=freq_hz, y=gd_ms] {$(bode_file)};")
         println(io, "\\end{axis}")
         println(io, "\\end{tikzpicture}")
@@ -258,6 +279,8 @@ function _write_standalone_tex(
         println(io, "\\ifPDFTeX")
         println(io, "  \\usepackage[T1]{fontenc}")
         println(io, "  \\usepackage[utf8]{inputenc}")
+        println(io, "\\else")
+        println(io, "  \\usepackage{fontspec}")
         println(io, "\\fi")
         println(io, "\\usepackage[$(margin_spec)]{geometry}")
         println(io, "\\usepackage{amsmath,amssymb}")

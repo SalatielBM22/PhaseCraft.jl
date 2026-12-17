@@ -215,11 +215,19 @@ function analyze_sos_realization(
     f_hi = band_high_hz === nothing ? 0.49 * fs : min(Float64(band_high_hz), 0.5 * fs)
     isfinite(f_lo) && isfinite(f_hi) && 0.0 < f_lo < f_hi || throw(ArgumentError("invalid band limits [$f_lo, $f_hi]"))
 
-    freqs_hz = collect(range(0.0, 0.5 * fs; length=n_freq))
+    # Hybrid log-frequency + linear grid: preserves sub-bass resolution at high fs (e.g. 20-100 Hz @ 192 kHz)
+    f_start = min(max(1.0, 0.5 * f_lo), 0.25 * fs)
+    n_log = n_freq ÷ 2
+    n_lin = n_freq - n_log
+    freqs_hz = sort!(unique!(vcat(
+        0.0,
+        exp.(range(log(f_start), log(0.5 * fs); length=n_log)),
+        collect(range(0.0, 0.5 * fs; length=n_lin)),
+    )))
     H = sos_response(sections, g, freqs_hz, fs)
     freq = FrequencyAnalysis(
         freqs_hz, H, Float64[20.0 * log10(max(abs(v), 1e-12)) for v in H], angle.(H),
-        unwrap_phase!(Vector{Float64}(undef, n_freq), H), _sos_group_delay_ms(sections, freqs_hz, fs), nothing, nothing,
+        unwrap_phase!(Vector{Float64}(undef, length(freqs_hz)), H), _sos_group_delay_ms(sections, freqs_hz, fs), nothing, nothing,
     )
 
     imp_in = zeros(Float64, n_impulse); imp_in[1] = 1.0
