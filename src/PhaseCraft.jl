@@ -47,7 +47,6 @@ include("export/CodegenAmaranth.jl")
 include("solvers/ParametricWorkbench.jl")
 include("core/AutoPlanner.jl")
 include("export/ExportGate.jl")
-include("export/PlotsABNT.jl")
 
 # Layer 5: Direct DDSP (exact adjoints + L-BFGS proposals, deterministic certification)
 include("diff/AdjointFFTL.jl")
@@ -61,6 +60,7 @@ include("solvers/MultiWayCrossover.jl")
 include("multirate/PulseShapingAndPFB.jl")
 include("verify/IIRFixedPointAudit.jl")
 include("export/LatexExport.jl")
+include("export/PlotsABNT.jl")
 
 # CLI: offline environment doctor & declarative recipes over every layer
 include("cli/Doctor.jl")

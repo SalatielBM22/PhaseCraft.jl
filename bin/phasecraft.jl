@@ -15,6 +15,7 @@ using PhaseCraft
 using PhaseCraft.Spec
 using PhaseCraft.MetrologyExport
 using PhaseCraft.LatexExport
+using PhaseCraft.PlotsABNT
 using PhaseCraft.Doctor
 using PhaseCraft.RecipeRunner
 
@@ -80,7 +81,7 @@ function parse_cli_args(args::Vector{String})
               --list-workflows           Print the 16 supported recipe workflows
               --latex                    Also emit LaTeX + PGFPlots technical documentation bundle under <out>/latex/
               --latex-style <style>      LaTeX style: ieee_en | abnt_ptbr (default: ieee_en)
-              --no-plots                 Skip Matplotlib ABNT plot rendering for EQ_MOO recipes
+              --no-plots                 Skip Matplotlib ABNT plot rendering (Bode, Impulse/ETC, Step, Pole-Zero, Pareto)
               --spec <path.toml|json>    Load FIRDesignSpec from TOML or JSON file
               --algorithm <name>         NSGA2 | SMS_EMOA | NSGA3 | CCMO | ECA | SHADE (default: NSGA2)
               --pop <int>                Population size (default: 40)
@@ -154,7 +155,12 @@ function main()
     if opts["mode"] == "recipe"
         rec_dict = load_recipe_dict(opts["recipe"])
         stem = String(get(rec_dict, "name", splitext(basename(opts["recipe"]))[1]))
-        res = run_recipe(opts["recipe"], out_dir; render_plots=(opts["no-plots"] != "true"))
+        do_plots = opts["no-plots"] != "true"
+        res = run_recipe(opts["recipe"], out_dir; render_plots=do_plots)
+        if do_plots && !(hasproperty(res, :plots) && res.plots !== nothing)
+            plots = generate_abnt_plots_from_recipe_result(res, out_dir, stem)
+            println("ABNT plots (PDF/SVG/PNG): Bode, Impulse+ETC, Step, Pole-Zero" * (plots.pareto_png !== nothing ? ", Pareto" : ""))
+        end
         println("=== PhaseCraft Recipe ($(res.workflow)) ===")
         println("Output: $(abspath(out_dir))")
         hasproperty(res, :bigfloat_rel_err) && println("BigFloat 256-bit rel_err = $(res.bigfloat_rel_err)")
