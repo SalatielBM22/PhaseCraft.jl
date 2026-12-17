@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MPL-2.0
 using Test
 using LinearAlgebra
+using Random
 using JSON3
 using WAV
 using ScientificFIRCompiler
@@ -8,6 +9,7 @@ using ScientificFIRCompiler.Spec
 using ScientificFIRCompiler.SpectralFFTL
 using ScientificFIRCompiler.Contracts
 using ScientificFIRCompiler.PhaseEngine
+using ScientificFIRCompiler.AcousticImporters: MeasurementRecord
 using ScientificFIRCompiler.PlantValidation
 using ScientificFIRCompiler.ExportGate
 
@@ -167,6 +169,60 @@ using ScientificFIRCompiler.ExportGate
         @test nat.intrinsic_phase_rad ≈ phi_base .+ op_a.c_e_rad
         phi_impl = apply_causalization(nat.intrinsic_phase_rad, freqs, fs, 32.0)
         @test phi_impl[100] ≈ nat.intrinsic_phase_rad[100] - (2π * freqs[100] / fs) * 32.0
+    end
+
+    @testset "PhaseEngine: validity-guided unwrapping, bounded induced group delay & OpenSoundMeter bridge" begin
+        fs = 48_000.0
+        ap2(x, fc) = -2 * atan((x / fc) * sqrt(2.0), 1 - (x / fc)^2) # continuous all-pass phase, 0 -> -2π
+        excess(x) = ap2(x, 300.0) + ap2(x, 3000.0)                  # 4th-order all-pass (3-way crossover)
+        induced_slope(c, f) = maximum(abs(c[i + 1] - c[i]) / (2π * (f[i + 1] - f[i]) / fs) for i in 1:(length(f) - 1))
+
+        # Random ±π phase in 10-35 Hz floor bins must not shift the valid band by 2π m
+        f = exp.(range(log(10.0), log(20_000.0); length=1000))
+        val = [x <= 35.0 ? NUM_FLOOR : NUM_VALID for x in f]
+        phi_clean = excess.(f)
+        phi_noisy = copy(phi_clean)
+        rng = MersenneTwister(1979)
+        for i in findall(==(NUM_FLOOR), val)
+            phi_noisy[i] = π * (2 * rand(rng) - 1)
+        end
+        mk(p) = PhaseEvidenceItem("excess", EVIDENCE_MEASURED, zeros(length(f)), p; alpha=0.75, validity=val)
+        c_clean = compute_operator_c(f, fs, [mk(phi_clean)]).c_e_rad
+        c_noisy = compute_operator_c(f, fs, [mk(phi_noisy)]).c_e_rad
+        band = findall(x -> 50.0 <= x <= 10_000.0, f)
+        @test maximum(abs.(c_noisy[band] .- c_clean[band])) < 1e-12
+        # 2π level taken at the lowest valid bin: the correction equals -alpha * excess, not a branch-shifted copy
+        @test maximum(abs(c_clean[i] + 0.75 * excess(f[i])) for i in band) < 1e-9
+
+        # max_induced_gd_ms bounds |dC_E/dω| everywhere, including the step at the validity boundary
+        op_lim = compute_operator_c(f, fs, [mk(phi_noisy)]; max_induced_gd_ms=0.5)
+        @test induced_slope(op_lim.c_e_rad, f) <= 0.5e-3 * fs * (1 + 1e-12)
+        @test op_lim.max_unit_mag_dev < 1e-14
+        @test_throws ArgumentError compute_operator_c(f, fs, [mk(phi_clean)]; max_induced_gd_ms=-1.0)
+
+        # OpenSoundMeter bridge: HP2 + 4th-order all-pass + 4.25 ms bulk delay + incoherent room reflection
+        fm = exp.(range(log(20.0), log(20_000.0); length=800))
+        hp2(x) = (s = im * x / 40.0; s^2 / (s^2 + sqrt(2.0) * s + 1))
+        refl = [120.0 <= x <= 250.0 ? 1.2 * sin(2π * x * 7e-3) : 0.0 for x in fm]
+        phase = [angle(hp2(x)) + excess(x) - 2π * x * 4.25e-3 + refl[i] for (i, x) in enumerate(fm)]
+        coh = [x < 30.0 ? 0.2 : (120.0 <= x <= 250.0 ? 0.3 : 0.97) for x in fm]
+        meas = MeasurementRecord(FrequencyResponse(fm, [20 * log10(abs(hp2(x))) for x in fm], phase), coh,
+            :opensoundmeter, :deg, Dict{String, String}())
+        freqs = [(k - 1) * fs / 8192 for k in 1:4097]
+        item = osm_measurement_to_phase_evidence(meas, freqs, fs; bulk_delay_ms=4.25, alpha_policy=0.75)
+        @test item.reference_frame == REF_FRAME_OBSERVED && item.bulk_delay_samples ≈ 4.25e-3 * fs
+        op = compute_operator_c(freqs, fs, [item])
+        coherent = findall(x -> 500.0 <= x <= 10_000.0, freqs)
+        @test maximum(abs(op.c_e_rad[i] + 0.75 * excess(freqs[i])) for i in coherent) < 0.03 # crossover phase recovered
+        @test all(op.c_e_rad[findall(x -> 125.0 <= x <= 245.0, freqs)] .== 0.0) # reflection band is not chased
+        @test op.c_e_rad[1] == 0.0 && all(op.c_e_rad[freqs .> 20_000.0] .== 0.0) # nothing claimed outside the measurement
+        c_lim = compute_operator_c(freqs, fs, [item]; max_induced_gd_ms=1.0).c_e_rad
+        @test induced_slope(c_lim, freqs) <= 1e-3 * fs * (1 + 1e-12)
+        @test c_lim[1] == 0.0 # DC stays real under the ramp
+        item_t = osm_measurement_to_phase_evidence(meas, freqs, fs; bulk_delay_ms=4.25,
+            hf_taper_start_hz=4000.0, hf_taper_end_hz=8000.0)
+        @test all(item_t.alpha[freqs .>= 8000.0] .== 0.0) && all(item_t.alpha[freqs .<= 4000.0] .== 0.75)
+        @test_throws ArgumentError osm_measurement_to_phase_evidence(meas, freqs, fs; bulk_delay_ms=4.25, hf_taper_start_hz=4000.0)
     end
 
     @testset "PhaseEngine: Arbitrary Phase (Direct Curve + Group-Delay Blend)" begin

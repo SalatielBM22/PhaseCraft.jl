@@ -21,6 +21,7 @@
 
 ## Phase Engineering & Spectral Factorization
 
+* Blauert, J., & Laws, P. (1978). Group delay distortions in electroacoustical systems. *J. Acoust. Soc. Am.*, 63(5), 1478–1483. DOI `10.1121/1.381841`.
 * Bracewell, R. N. (1983). Discrete Hartley transform. *J. Opt. Soc. Am.*, 73(12), 1832–1835.
 * Chen, X., & Parks, T. W. (1986). Design of optimal minimum phase FIR filters by direct factorization. *Signal Processing*, 10(4), 369–383.
 * Craven, P. G. (2004). Antialias filters and system transient response at high sample rates. *J. Audio Eng. Soc.*, 52(3), 216–242.
@@ -34,10 +35,12 @@
 * Linkwitz, S. H. (1976). Active crossover networks for noncoincident drivers. *J. Audio Eng. Soc.*, 24(1), 2–8.
 * Linkwitz, S. H. (1978). Loudspeaker system design. *Wireless World*, December 1978, p. 80 (Linkwitz Transform; series also published in the May and June 1978 issues).
 * Nuttall, A. H. (1981). Some windows with very good sidelobe behavior. *IEEE Trans. Acoust., Speech, Signal Process.*, 29(1), 84–91.
-* Karjalainen, M., & Paatero, T. (2001). Frequency-dependent signal windowing. *IEEE WASPAA*.
+* Karjalainen, M., & Paatero, T. (2001). Frequency-dependent signal windowing. *Proc. IEEE Workshop on Applications of Signal Processing to Audio and Acoustics (WASPAA)*, 35–38. DOI `10.1109/ASPAA.2001.969536`.
 * Kirkeby, O., Nelson, P. A., Hamada, H., & Orduna-Bustamante, F. (1998). Fast deconvolution of multichannel systems using regularization. *IEEE Trans. Speech Audio Process.*, 6(2), 189–194.
 * Kolmogorov, A. N. (1939, 1941). Stationary sequences in Hilbert space. *Bull. Moscow Univ.*, 2(6), 1–40.
 * Mian, G. A., & Nainer, A. P. (1982). A fast procedure to design equiripple minimum-phase FIR filters. *IEEE Trans. Circuits Syst.*, CAS-29(5), 327–331.
+* Mourjopoulos, J. N. (1994). Digital equalization of room acoustics. *J. Audio Eng. Soc.*, 42(11), 884–900.
+* Neely, S. T., & Allen, J. B. (1979). Invertibility of a room impulse response. *J. Acoust. Soc. Am.*, 66(1), 165–169. DOI `10.1121/1.383069`.
 * Olivier, J. C., & Barnard, E. (2022). Minimum phase finite impulse response filter design. *IET Signal Processing*. DOI `10.1049/sil2.12166`.
 * Orchard, H. J., & Willson, A. N. (2003). On the computation of a minimum-phase spectral factor. *IEEE Trans. Circuits Syst. I*, 50(3), 365–375.
 * Pei, S.-C., & Jaw, S.-B. (1989). Computation of discrete Hilbert transform through fast Hartley transform. *IEEE Trans. Circuits Syst.*, 36(9), 1251–1252.
@@ -78,6 +81,7 @@
 * ABNT NBR 5891:2014 — *Regras de arredondamento na numeração decimal*.
 * ABNT NBR 14724:2024 — *Trabalhos acadêmicos — Apresentação*; IBGE (1993) — *Normas de apresentação tabular*.
 * AES17-2020 — *AES standard method for digital audio engineering — Measurement of digital audio equipment*.
+* Bendat, J. S., & Piersol, A. G. (2010). *Random Data: Analysis and Measurement Procedures* (4th ed.). Wiley. DOI `10.1002/9781118032428`.
 * Cockburn, A. (2005). *Hexagonal Architecture (Ports and Adapters)*; Ousterhout, J. (2018). *A Philosophy of Software Design*; Parnas, D. L. (1972). *Commun. ACM*, 15(12), 1053–1058.
 * Glasberg, B. R., & Moore, B. C. J. (1990). Derivation of auditory filter shapes from notched-noise data. *Hearing Research*, 47(1–2), 103–138.
 * IEEE Std 754-2019 — *IEEE Standard for Floating-Point Arithmetic*.

@@ -152,25 +152,90 @@ function _unwrap_radians(phi::AbstractVector{Float64})::Vector{Float64}
     return out
 end
 
+# Unwrap only across NUM_VALID bins: floor / undefined bins never add a phase step, and a gap is bridged by the
+# minimal step between the valid bins on either side. The 2π level is fixed at the lowest valid bin, where the
+# excess phase of a causal all-pass is closest to its DC value 0; anchoring at a mid-band bin instead would
+# pick the wrong branch whenever |excess| > π there (e.g. above an LR4 crossover), which alpha < 1 turns into a
+# constant phase rotation. With every bin valid this equals a plain unwrap from the first bin.
+function _unwrap_validity_guided(
+    wrapped::AbstractVector{Float64},
+    validity::AbstractVector{NumericalValidity},
+)::Vector{Float64}
+    out = zeros(Float64, length(wrapped))
+    prev = 0
+    @inbounds for i in eachindex(wrapped)
+        validity[i] == NUM_VALID || continue
+        if prev == 0
+            out[i] = wrapped[i]
+        else
+            d = wrapped[i] - wrapped[prev]
+            out[i] = out[prev] + d - 2π * round(d / (2π))
+        end
+        prev = i
+    end
+    return out
+end
+
+# Most-supported valid bin; ties go to the bin closest (in log frequency) to the geometric centre of the valid band
+function _support_anchor(freqs_hz, total_support, valid)::Int
+    idx = findall(valid)
+    isempty(idx) && return 0
+    smax = maximum(total_support[idx])
+    cand = filter(i -> total_support[i] == smax, idx)
+    pos = filter(i -> freqs_hz[i] > 0.0, idx)
+    isempty(pos) && return cand[1]
+    lc = 0.5 * (log(freqs_hz[pos[1]]) + log(freqs_hz[pos[end]]))
+    return argmin(i -> freqs_hz[i] > 0.0 ? abs(log(freqs_hz[i]) - lc) : Inf, cand)
+end
+
+# Rate limiter run outward from the anchor: |ΔC/Δω| <= tau_max (samples) between every pair of neighbouring bins,
+# including the steps into and out of invalid regions, so C_E has a bounded slope and never jumps. A slope-bounded
+# C_E that is 0 at DC (real filter) obeys |C_E(ω)| <= tau_max * ω, so the target is clamped to that envelope first;
+# the limiter then keeps it, which pins C_E(0) = 0 exactly.
+function _limit_phase_slope(c, freqs_hz, fs_hz, anchor::Int, tau_max::Float64)
+    env = [tau_max * 2π * freqs_hz[i] / fs_hz for i in eachindex(c)]
+    c = clamp.(c, -env, env)
+    out = copy(c)
+    for (range_, step) in ((anchor + 1):length(c) => -1, (anchor - 1):-1:1 => 1)
+        for i in range_
+            j = i + step
+            lim = tau_max * abs(2π * (freqs_hz[i] - freqs_hz[j]) / fs_hz)
+            out[i] = clamp(out[j] + clamp(c[i] - out[j], -lim, lim), -env[i], env[i]) # outer clamp: rounding only
+        end
+    end
+    return out
+end
+
 """
-    compute_operator_c(freqs_hz, fs_hz, items::AbstractVector{PhaseEvidenceItem}) -> OperatorCResult
+    compute_operator_c(freqs_hz, fs_hz, items; max_induced_gd_ms=nothing) -> OperatorCResult
 
 Compute the canonical evidence-backed phase correction Operator C (`|H_C(w)| == 1`, `confidence != alpha`,
-explicit `bulk_delay_samples` de-embedding, causalization delay `D_c` strictly excluded).
+explicit `bulk_delay_samples` de-embedding, causalization delay `D_c` strictly excluded). Each item's phase
+difference is unwrapped over its `NUM_VALID` bins only (`_unwrap_validity_guided`), so phase noise in floor /
+undefined bins cannot shift the valid band by `2π m`.
+
+With `max_induced_gd_ms`, the summed `C_E` is rate-limited outward from the most-supported valid bin so that
+`|dC_E/dω| <= max_induced_gd_ms * fs_hz / 1000` samples everywhere and `C_E(0) = 0`: the induced group delay is
+bounded and the steps at validity boundaries become ramps (so `C_E` may then be non-zero next to invalid bins,
+while `item_contributions_rad` stay exactly zero there).
 """
 function compute_operator_c(
     freqs_hz::AbstractVector{Float64},
     fs_hz::Float64,
-    items::AbstractVector{PhaseEvidenceItem},
+    items::AbstractVector{PhaseEvidenceItem};
+    max_induced_gd_ms::Union{Nothing, Float64}=nothing,
 )::OperatorCResult
     n = length(freqs_hz)
     n >= 2 || throw(ArgumentError("freqs_hz requires at least 2 points"))
     fs_hz > 0.0 || throw(ArgumentError("fs_hz must be positive"))
+    max_induced_gd_ms === nothing || (isfinite(max_induced_gd_ms) && max_induced_gd_ms > 0.0) ||
+        throw(ArgumentError("max_induced_gd_ms must be positive and finite"))
 
     c_e = zeros(Float64, n)
     contribs = Vector{Vector{Float64}}(undef, length(items))
     labels = Vector{String}(undef, length(items))
     any_valid = falses(n)
+    total_support = zeros(Float64, n)
 
     for (idx, item) in enumerate(items)
         length(item.reference_phase_rad) == n ||
@@ -192,18 +257,24 @@ function compute_operator_c(
             z = cis(phi_r[i] - phi_a[i])
             wrapped_diff[i] = angle(z)
         end
-        delta_phi = _unwrap_radians(wrapped_diff)
+        delta_phi = _unwrap_validity_guided(wrapped_diff, item.validity)
 
         contrib = zeros(Float64, n)
         @inbounds for i in 1:n
             if item.validity[i] == NUM_VALID
                 contrib[i] = item.support[i] * item.alpha[i] * delta_phi[i]
                 c_e[i] += contrib[i]
+                total_support[i] += item.support[i]
                 any_valid[i] = true
             end
         end
         contribs[idx] = contrib
         labels[idx] = item.label
+    end
+
+    if max_induced_gd_ms !== nothing
+        anchor = _support_anchor(freqs_hz, total_support, any_valid)
+        anchor > 0 && (c_e = _limit_phase_slope(c_e, freqs_hz, fs_hz, anchor, max_induced_gd_ms * fs_hz / 1000.0))
     end
 
     h_c = Vector{ComplexF64}(undef, n)

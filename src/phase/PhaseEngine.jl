@@ -5,6 +5,7 @@ using LinearAlgebra
 using ..Spec
 using ..SpectralFFTL
 using ..Contracts
+using ..AcousticImporters: MeasurementRecord, coherence_to_operator_c_support
 
 export SchurCohnCertification,
     MinimumPhaseFactorResult,
@@ -28,6 +29,7 @@ export SchurCohnCertification,
     kolmogorov_simpson_minphase_oracle,
     kolmogorov_trapezoidal_minphase_oracle,
     compute_operator_c,
+    osm_measurement_to_phase_evidence,
     build_natural_phase_target,
     apply_causalization,
     build_arbitrary_phase_target,
@@ -36,6 +38,7 @@ export SchurCohnCertification,
 
 include("SchurCohn.jl")
 include("OperatorC.jl")
+include("OpenSoundMeterBridge.jl")
 include("SpectralFactorization.jl")
 include("ArbitraryPhase.jl")
 

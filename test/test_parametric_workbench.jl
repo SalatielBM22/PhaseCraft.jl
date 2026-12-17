@@ -7,6 +7,7 @@ using TOML
 using WAV
 using ScientificFIRCompiler
 using ScientificFIRCompiler.Contracts
+using ScientificFIRCompiler.Spec: FrequencyResponse
 using ScientificFIRCompiler.SpectralFFTL
 using ScientificFIRCompiler.PhaseEngine
 using ScientificFIRCompiler.WindowCatalog
@@ -72,6 +73,30 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         @test supp[2] == 0.0 && val[2] == NUM_FLOOR
         @test 0.0 < supp[3] < 1.0 && val[3] == NUM_VALID
         @test supp[4] == 1.0 && val[4] == NUM_VALID
+        # Nothing is claimed outside the measured band [20 Hz, 10 kHz]: no coherence extrapolated to DC or Nyquist
+        s_out, v_out = coherence_to_operator_c_support(m_osm, [0.0, 10.0, 19.9, 10_000.1, 24_000.0])
+        @test all(==(0.0), s_out) && all(==(NUM_FLOOR), v_out)
+        # Bendat & Piersol phase-error model: fewer averages or lower coherence -> less support
+        bp(g2, nd) = coherence_to_operator_c_support(
+            MeasurementRecord(FrequencyResponse([100.0, 10_000.0], [0.0, 0.0], [0.0, 0.0]), [g2, g2], :opensoundmeter,
+                :deg, Dict{String, String}()), [1000.0]; coherence_model=:bendat_piersol, n_averages=nd)[1][1]
+        @test issorted([bp(g2, 16) for g2 in (0.2, 0.35, 0.5, 0.7, 0.95)])
+        @test issorted([bp(0.5, nd) for nd in (2, 4, 8, 16, 64)])
+        @test bp(0.5, 2) < bp(0.5, 64) && bp(0.2, 16) < bp(0.95, 16) && bp(0.95, 16) == 1.0
+
+        # OSM coherence exported in percent, plus an informational delay header (never applied automatically)
+        osm_pct = joinpath(tmp, "osm_percent.txt")
+        open(osm_pct, "w") do io
+            println(io, "# OpenSoundMeter Transfer Function Export")
+            println(io, "# Delay: 3.45 ms")
+            for (f, m, ph, c) in ((20.0, 80.0, 10.0, 96.0), (1000.0, 84.0, -90.0, 98.0), (10_000.0, 81.0, -150.0, 50.0))
+                println(io, "$f $m $ph $c")
+            end
+        end
+        m_pct = load_opensoundmeter_measurement(osm_pct; coherence_scale=:percent)
+        @test m_pct.coherence ≈ [0.96, 0.98, 0.50]
+        @test m_pct.metadata["delay_ms"] == "3.45"
+        @test_throws ArgumentError load_opensoundmeter_measurement(osm_pct) # 96 > 1 on the unit scale
 
         # 3. Classic .frd fixture
         frd_path = joinpath(tmp, "driver.frd")

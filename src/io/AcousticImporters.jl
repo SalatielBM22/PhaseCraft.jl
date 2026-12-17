@@ -131,20 +131,26 @@ function load_rew_measurement(path::AbstractString)::MeasurementRecord
 end
 
 """
-    load_opensoundmeter_measurement(path::AbstractString) -> MeasurementRecord
+    load_opensoundmeter_measurement(path; coherence_scale=:unit) -> MeasurementRecord
 
-Parse a 4-column OpenSoundMeter (OSM) export (`Freq(Hz) Magnitude(dB) Phase(deg) Coherence`),
-converting phase degrees to radians and validating coherence in `[0, 1]`.
+Parse a 4-column OpenSoundMeter (OSM) export (`Freq(Hz) Magnitude(dB) Phase(deg) Coherence`), converting
+phase degrees to radians. `coherence_scale = :unit` expects coherence in `[0, 1]`, `:percent` in `[0, 100]`
+(divided by 100); any value outside the declared range is rejected. A header such as `Delay: 3.45 ms` is kept
+as `metadata["delay_ms"]` for information only: it is never applied without an explicit `bulk_delay_ms`.
 """
-function load_opensoundmeter_measurement(path::AbstractString)::MeasurementRecord
+function load_opensoundmeter_measurement(path::AbstractString; coherence_scale::Symbol=:unit)::MeasurementRecord
+    coherence_scale in (:unit, :percent) || throw(ArgumentError("coherence_scale must be :unit or :percent"))
     rows, meta = _parse_measurement_table(path; comment_prefixes=("#", "*", ";"), min_cols=4, max_cols=4)
     freqs = Float64[r[1] for r in rows]
     mags = Float64[r[2] for r in rows]
     phases = Float64[r[3] * (π / 180.0) for r in rows]
+    hi = coherence_scale === :percent ? 100.0 : 1.0
     cohs = Float64[r[4] for r in rows]
     for (i, c) in enumerate(cohs)
-        0.0 <= c <= 1.0 || throw(ArgumentError("OpenSoundMeter coherence[$i]=$c outside [0, 1] in '$path'"))
+        0.0 <= c <= hi || throw(ArgumentError("OpenSoundMeter coherence[$i]=$c outside [0, $hi] in '$path'"))
     end
+    cohs ./= hi
+    _record_delay_ms!(meta)
     return MeasurementRecord(
         FrequencyResponse(freqs, mags, phases),
         cohs,
@@ -152,6 +158,19 @@ function load_opensoundmeter_measurement(path::AbstractString)::MeasurementRecor
         :deg,
         meta,
     )
+end
+
+# Header delay ("Delay: 3.45 ms" / "... 0.00345 s") -> metadata["delay_ms"]; values without a unit are ignored
+function _record_delay_ms!(meta::Dict{String, String})
+    for (k, v) in collect(meta)
+        occursin("delay", lowercase(k)) || continue
+        m = match(r"^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(ms|s)\b"i, v)
+        m === nothing && continue
+        x = parse(Float64, m.captures[1]) * (lowercase(m.captures[2]) == "s" ? 1000.0 : 1.0)
+        meta["delay_ms"] = string(x)
+        return meta
+    end
+    return meta
 end
 
 """
@@ -226,58 +245,65 @@ function load_measurement_auto(path::AbstractString)::MeasurementRecord
 end
 
 """
-    coherence_to_operator_c_support(meas, target_freqs_hz; min_coherence=0.80, transition_width=0.10)
+    coherence_to_operator_c_support(meas, target_freqs_hz; min_coherence=0.80, transition_width=0.10,
+                                    coherence_model=:raised_cosine, n_averages=16, max_phase_std_deg=10.0)
         -> (support::Vector{Float64}, validity::Vector{NumericalValidity})
 
-Bridge OpenSoundMeter coherence directly into `OperatorC` (`PhaseEvidenceItem`): interpolates
-coherence over `target_freqs_hz`, applies a raised-cosine taper across
-`[min_coherence - transition_width, min_coherence]`, and marks bins below the floor as `NUM_FLOOR`.
+Map measured (magnitude-squared) coherence onto `OperatorC` support. Outside the measured band
+`[fx[1], fx[end]]` there is no evidence: `support = 0` and `NUM_FLOOR` (no extrapolation towards DC or Nyquist).
+Inside, coherence is interpolated linearly and mapped by
+
+* `:raised_cosine`: 0 below `min_coherence - transition_width`, 1 above `min_coherence`, raised cosine between;
+* `:bendat_piersol`: the random phase error of `n_averages` averages (Bendat & Piersol, 2010),
+  `σφ = sqrt(1 - γ²) / (|γ| sqrt(2 n_d))`; support 1 while `σφ <= max_phase_std_deg`, falling along a raised
+  cosine to 0 at twice that limit.
+
+Bins with zero support are `NUM_FLOOR`. A measurement without coherence gives support 1 inside its band.
 """
 function coherence_to_operator_c_support(
     meas::MeasurementRecord,
     target_freqs_hz::AbstractVector{Float64};
     min_coherence::Float64=0.80,
     transition_width::Float64=0.10,
+    coherence_model::Symbol=:raised_cosine,
+    n_averages::Int=16,
+    max_phase_std_deg::Float64=10.0,
 )::Tuple{Vector{Float64}, Vector{NumericalValidity}}
     0.0 < min_coherence <= 1.0 || throw(ArgumentError("min_coherence must lie in (0, 1]"))
     0.0 < transition_width <= min_coherence ||
         throw(ArgumentError("transition_width must lie in (0, min_coherence]"))
+    coherence_model in (:raised_cosine, :bendat_piersol) ||
+        throw(ArgumentError("coherence_model must be :raised_cosine or :bendat_piersol"))
+    n_averages >= 1 && max_phase_std_deg > 0.0 ||
+        throw(ArgumentError("n_averages must be >= 1 and max_phase_std_deg > 0"))
 
     n = length(target_freqs_hz)
-    if meas.coherence === nothing
-        return ones(Float64, n), fill(NUM_VALID, n)
-    end
-
     fx = meas.response.freqs_hz
     cx = meas.coherence
     c_lo = max(0.0, min_coherence - transition_width)
-    supp = Vector{Float64}(undef, n)
-    val = Vector{NumericalValidity}(undef, n)
+    s_max = deg2rad(max_phase_std_deg)
+    supp = zeros(Float64, n)
+    val = fill(NUM_FLOOR, n)
     m = length(fx)
 
     @inbounds for i in 1:n
         f = target_freqs_hz[i]
-        coh = if f <= fx[1]
-            cx[1]
-        elseif f >= fx[m]
-            cx[m]
+        fx[1] <= f <= fx[m] || continue # never claim evidence where nothing was measured
+        coh = if cx === nothing
+            1.0
         else
             k = clamp(searchsortedlast(fx, f), 1, m - 1)
             t = (f - fx[k]) / max(fx[k + 1] - fx[k], 1e-30)
-            cx[k] + t * (cx[k + 1] - cx[k])
+            clamp(cx[k] + t * (cx[k + 1] - cx[k]), 0.0, 1.0)
         end
-        coh = clamp(coh, 0.0, 1.0)
-        if coh <= c_lo
-            supp[i] = 0.0
-            val[i] = NUM_FLOOR
-        elseif coh >= min_coherence
-            supp[i] = 1.0
-            val[i] = NUM_VALID
+        s = if coherence_model === :bendat_piersol
+            sigma = coh <= 0.0 ? Inf : sqrt(1.0 - coh) / (sqrt(coh) * sqrt(2.0 * n_averages))
+            sigma <= s_max ? 1.0 : sigma >= 2.0 * s_max ? 0.0 : 0.5 * (1.0 + cos(π * (sigma - s_max) / s_max))
         else
-            u = (coh - c_lo) / (min_coherence - c_lo)
-            supp[i] = 0.5 * (1.0 - cos(π * u))
-            val[i] = NUM_VALID
+            coh <= c_lo ? 0.0 : coh >= min_coherence ? 1.0 : 0.5 * (1.0 - cos(π * (coh - c_lo) / (min_coherence - c_lo)))
         end
+        supp[i] = s
+        s > 0.0 && (val[i] = NUM_VALID)
     end
     return supp, val
 end
