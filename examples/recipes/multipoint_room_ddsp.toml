@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Direct DDSP multi-position room EQ: 3 synthetic listening positions (position 3 includes an incoherent
 # modal null below the 250 Hz Schroeder frequency), minimum-phase 255-tap FIR optimized via L-BFGS +

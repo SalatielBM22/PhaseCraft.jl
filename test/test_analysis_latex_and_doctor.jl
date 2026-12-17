@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 using Test
 using JSON3
@@ -83,6 +84,8 @@ function _assert_latex_bundle(lb::LatexBundle, style::Symbol; expect_pz::Union{N
     ftxt = read(lb.pgfplots_fragment_path, String)
     stxt = read(lb.pgfplots_standalone_path, String)
     @test occursin("\\usepackage{fontspec}", stxt)
+    @test !occursin(r"\{-\d", mtxt)
+    @test !occursin(r"&\s*-\d", dtxt)
     @test occursin(r"axis y line\*=right, axis x line=none, ylabel=\{[^}]*\}, ylabel style=\{pcVermilion\}, ymin=[-0-9.]+, ymax=[-0-9.]+", ftxt)
     if style === :abnt_ptbr
         @test occursin("Fonte:", dtxt) && occursin("Fonte:", ftxt)
@@ -90,10 +93,14 @@ function _assert_latex_bundle(lb::LatexBundle, style::Symbol; expect_pz::Union{N
         @test occursin("Frequência (Hz)", ftxt) && occursin("Magnitude (dB)", ftxt) && occursin("Atraso de grupo (ms)", ftxt)
         @test occursin("use comma", ftxt)
         @test occursin(r"\d+,\d+", dtxt)
+        @test occursin("left=3.0cm,top=3.0cm,right=2.0cm,bottom=2.0cm", stxt)
+        @test occursin("\\usepackage{icomma}", stxt)
     else
         @test occursin("Source:", dtxt) && occursin("Source:", ftxt)
         @test !occursin("use comma", ftxt)
         @test occursin(r"\d+\.\d+", dtxt)
+        @test occursin("margin=1.8cm", stxt)
+        @test !occursin("\\usepackage{icomma}", stxt)
     end
 end
 
@@ -206,11 +213,21 @@ end
                 _assert_latex_bundle(lb, st; expect_pz=expect_pz)
                 @test occursin(eq_needle, read(lb.model_eq_tex_path, String))
                 if stem == "farrow_asrc"
-                    @test occursin("\\newcommand{\\PhaseCraftImagingAttenDb}{", read(lb.metrics_tex_path, String))
+                    mtxt = read(lb.metrics_tex_path, String)
+                    dtxt = read(lb.datasheet_tex_path, String)
+                    @test occursin("\\newcommand{\\PhaseCraftImagingAttenDb}{", mtxt)
+                    if st === :abnt_ptbr
+                        @test occursin(r"\\newcommand\{\\PhaseCraftImagingAttenDb\}\{\\ensuremath\{-\}1[45]\d,\d{2}\}", mtxt)
+                        @test occursin(r"\\ensuremath\{-\}1[45]\d,\d{2}~dB", dtxt)
+                    else
+                        @test occursin(r"\\newcommand\{\\PhaseCraftImagingAttenDb\}\{\\ensuremath\{-\}1[45]\d\.\d{2}\}", mtxt)
+                        @test occursin(r"\\ensuremath\{-\}1[45]\d\.\d{2}~dB", dtxt)
+                    end
                 end
                 if stem == "svf_iir"
                     dtxt = read(lb.datasheet_tex_path, String)
                     @test occursin("_sos}", dtxt) && occursin("_svf}", dtxt)
+                    @test occursin("\\ensuremath{-}", dtxt)
                 end
                 if stem == "cic_comp"
                     @test occursin("LFE5U\\_25F", read(lb.datasheet_tex_path, String))
@@ -291,5 +308,24 @@ end
             @test isfile(joinpath(AN_RECIPES, rp))
         end
         @test recipe_presets == disk_recipes
+    end
+
+    @testset "BibTeX sync audit & reproducible reference case-study bundle (--smoke)" begin
+        if Sys.which("python3") !== nothing
+            @test success(`python3 $(joinpath(AN_ROOT, "scripts", "check_bib_sync.py"))`)
+        end
+        tmp_cases = mktempdir()
+        cases_script = joinpath(AN_ROOT, "scripts", "reproduce_case_studies.jl")
+        @test success(pipeline(`$(Base.julia_cmd()) --project=$AN_ROOT --check-bounds=yes $cases_script --out $tmp_cases --style abnt_ptbr --smoke`; stdout=devnull))
+        for fname in ("doctor_environment.json", "case_studies_summary.json", "case_studies_master_table.tex", "case_studies_appendix_figures.tex", "phasecraft.bib")
+            p = joinpath(tmp_cases, fname)
+            @test isfile(p) && filesize(p) > 0
+        end
+        mtab = read(joinpath(tmp_cases, "case_studies_master_table.tex"), String)
+        @test _braces_balanced(mtab)
+        @test occursin("Fonte:", mtab) && !occursin(r"&\s*-\d", mtab)
+        summ = JSON3.read(read(joinpath(tmp_cases, "case_studies_summary.json"), String), Dict{String, Any})
+        @test summ["mode"] == "smoke" && length(summ["cases"]) == 2
+        @test summ["doctor_status"] == "pass"
     end
 end

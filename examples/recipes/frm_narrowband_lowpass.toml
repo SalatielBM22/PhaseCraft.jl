@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Sharp narrowband lowpass via frequency-response masking (Lim 1986): 0.40 pi -> 0.42 pi, ~50 dB.
 # The manifest bank is the equivalent single-stage response; prototype / masking taps and the multiplier

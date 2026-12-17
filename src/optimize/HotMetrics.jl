@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Zero-Allocation Hot-Loop Metric Kernel & 4x ITU-R BS.1770-5 True Peak Evaluator
 

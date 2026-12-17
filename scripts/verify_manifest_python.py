@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 """
 Cross-language verifier for spec/dsp-coeff-manifest.schema.json (v0.1.0).

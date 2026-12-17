@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Included by RecipeRunner: MULTI_WAY_CROSSOVER, WARPED_FIR, PULSE_SHAPING_RRC, PFB_CHANNELIZER,
 # plus the optional fixed-point IIR limit-cycle audit helper invoked by DIFF_IIR_BIQUADS.

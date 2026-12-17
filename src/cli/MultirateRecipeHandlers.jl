@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Included by RecipeRunner: MULTIRATE_CIC_COMP, MULTIRATE_HALF_BAND and FARROW_ASRC workflows, plus the
 # shared manifest v0 + FPGA ROM (.mem/.coe) + codegen emission also used by SPARSE_FPGA_MOO.

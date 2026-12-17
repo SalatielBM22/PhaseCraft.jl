@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 name: ci
 
@@ -29,8 +30,10 @@ jobs:
       - name: SPDX headers, REUSE.toml and zero (A)GPL-licensed files
         run: |
           python3 -c "import tomllib; d = tomllib.load(open('REUSE.toml', 'rb')); assert d['version'] == 1 and d['annotations']"
-          missing=$(git ls-files 'src/*.jl' 'src/**/*.jl' 'test/*.jl' 'bin/*' 'scripts/*' 'examples/**/*.toml' | xargs grep -L "SPDX-License-Identifier" || true)
+          missing=$(git ls-files 'src/*.jl' 'src/**/*.jl' 'test/*.jl' 'bin/*' 'scripts/*' 'examples/**/*.toml' 'experiments/**/scripts/*' | xargs grep -L "SPDX-License-Identifier" || true)
           if [ -n "$missing" ]; then echo "::error::Missing SPDX-License-Identifier: $missing"; exit 1; fi
+          missing_cr=$(git ls-files 'src/*.jl' 'src/**/*.jl' 'test/*.jl' 'bin/*' 'scripts/*' 'examples/**/*.toml' 'experiments/**/scripts/*' | xargs grep -L "SPDX-FileCopyrightText" || true)
+          if [ -n "$missing_cr" ]; then echo "::error::Missing SPDX-FileCopyrightText: $missing_cr"; exit 1; fi
           if git ls-files | xargs grep -l -E "SPDX-License-Identifier: *A?GPL"; then echo "::error::(A)GPL-licensed file in repository"; exit 1; fi
       - name: Zero FFTW policy (no FFTW / FFTW_jll / MKL_jll in Project.toml or Manifest.toml)
         run: |
@@ -39,6 +42,8 @@ jobs:
           fi
       - name: Markdown, GFM MathJax & Mermaid lint
         run: python3 scripts/lint_markdown_math.py
+      - name: Bibliography & BibTeX 1-to-1 sync audit
+        run: python3 scripts/check_bib_sync.py
 
   julia-python-rust:
     name: Julia 1.11 Pkg.test, recipe manifests (Python) & rustc 2024

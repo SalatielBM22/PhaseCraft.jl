@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 module RecipeRunner
 
@@ -242,7 +243,7 @@ function _run_sparse_fpga_recipe(
     )
 end
 
-# Recipe `parametric_eq` array -> ParametricEQBand (shared by PARAMETRIC_REPHASE and DIFF_IIR_BIQUADS)
+# Recipe `parametric_eq` array -> ParametricEQBand (shared by PARAMETRIC_WORKBENCH and DIFF_IIR_BIQUADS)
 function _parse_eq_bands(recipe::AbstractDict)::Vector{ParametricEQBand}
     kind_map = Dict("peaking" => BAND_PEAKING, "low_shelf" => BAND_LOW_SHELF, "high_shelf" => BAND_HIGH_SHELF, "notch" => BAND_NOTCH, "tilt" => BAND_TILT)
     alg_map = Dict("constant_q" => EQ_CONSTANT_Q, "proportional_q" => EQ_PROPORTIONAL_Q, "constant_shape" => EQ_CONSTANT_SHAPE, "raised_cosine" => EQ_RAISED_COSINE)
@@ -271,7 +272,7 @@ function _parse_phase_bands(recipe::AbstractDict)::Vector{ParametricPhaseBand}
     ]
 end
 
-function _run_parametric_rephase_recipe(
+function _run_parametric_workbench_recipe(
     recipe::AbstractDict,
     base_dir::AbstractString,
     out_dir::AbstractString,
@@ -376,7 +377,7 @@ function _run_parametric_rephase_recipe(
     rate_set = rates === nothing ? nothing : map(compile_multirate_set(wb, Float64.(rates); auto_plan=ap)) do e
         merge((fs_hz=e.fs_hz, plan=e.plan, result=e.result), emit(e.result, "$(name)_$(round(Int, e.fs_hz))hz"))
     end
-    return (workflow="PARAMETRIC_REPHASE", result=res, manifest=main.manifest, manifest_path=main.manifest_path,
+    return (workflow="PARAMETRIC_WORKBENCH", result=res, manifest=main.manifest, manifest_path=main.manifest_path,
         rephase=main.rephase, codegen=main.codegen, auto_plan=plan, rate_set=rate_set)
 end
 
@@ -394,8 +395,8 @@ function run_recipe(
     recipe = load_recipe_dict(recipe_path)
     workflow = uppercase(String(get(recipe, "workflow", "EQ_MOO")))
     base_dir = dirname(abspath(recipe_path))
-    if workflow == "PARAMETRIC_REPHASE"
-        return _run_parametric_rephase_recipe(recipe, base_dir, out_dir)
+    if workflow == "PARAMETRIC_WORKBENCH"
+        return _run_parametric_workbench_recipe(recipe, base_dir, out_dir)
     elseif haskey(_MULTIRATE_HANDLERS, workflow)
         tgts, spdx = parse_recipe_codegen_config(recipe)
         return _MULTIRATE_HANDLERS[workflow](recipe, out_dir, tgts, spdx)

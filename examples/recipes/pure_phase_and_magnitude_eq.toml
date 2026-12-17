@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Decoupled magnitude and pure-phase parametric EQ: linear-phase raised-cosine magnitude EQ combined with
 # standalone ParametricPhaseEQ (|H(w)| == 1) phase bell and group-delay bell under an Operator C group-delay ceiling.
@@ -5,7 +6,7 @@
 
 schemaVersion = "0.2.0"
 name = "pure_phase_and_magnitude_eq"
-workflow = "PARAMETRIC_REPHASE"
+workflow = "PARAMETRIC_WORKBENCH"
 projectScope = "SHARED"
 seed = 20260408
 n_taps = 1025

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # WAV impulse-response import, quasi-anechoic gating, and Keele (1974) near-field/far-field splicing.
 # Included and re-exported by AcousticImporters.

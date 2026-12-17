@@ -1,0 +1,1075 @@
+% SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+% SPDX-License-Identifier: Apache-2.0
+% =============================================================================
+% PhaseCraft.jl Canonical Bibliography (103 entries)
+% Synchronized 1-to-1 with docs/references/bibliography.md (verified by
+% scripts/check_bib_sync.py in CI). Zero fabricated DOIs.
+%
+% Usage with abntex2 (BibTeX / abntex2cite):
+%   \usepackage[alf]{abntex2cite}
+%   \bibliography{phasecraft}
+%   % Note (ABNT NBR 10520:2023): for initial-uppercase parenthetical citations
+%   % (e.g., "(Filip, 2016)" instead of "(FILIP, 2016)"), pass `abnt-etal-list=3`
+%   % and configure `biblatex-abnt` (recommended) or `\citeoption{abnt-emphasize=bf}`.
+%
+% Usage with biblatex-abnt (Biber, recommended for ABNT NBR 10520:2023):
+%   \usepackage[style=abnt,backend=biber,giveninits=true,extrayear]{biblatex}
+%   \addbibresource{phasecraft.bib}
+% =============================================================================
+
+% =============================================================================
+% 1. FIR Synthesis, Minimax, WLS/IRLS, Windows & Convex Optimization (21)
+% =============================================================================
+
+@article{adams1991fir,
+  author  = {Adams, John W.},
+  title   = {{FIR} digital filters with least-squares stopbands subject to peak-gain constraints},
+  journal = {IEEE Transactions on Circuits and Systems},
+  year    = {1991},
+  volume  = {38},
+  number  = {4},
+  pages   = {376--388},
+  doi     = {10.1109/31.75395}
+}
+
+@article{akima1970interpolation,
+  author  = {Akima, Hiroshi},
+  title   = {A new method of interpolation and smooth curve fitting based on local procedures},
+  journal = {Journal of the ACM},
+  year    = {1970},
+  volume  = {17},
+  number  = {4},
+  pages   = {589--602},
+  doi     = {10.1145/321607.321609}
+}
+
+@inproceedings{albrecht2001cosine,
+  author    = {Albrecht, Hans-Helge},
+  title     = {A family of cosine-sum windows for high-resolution measurements},
+  booktitle = {Proceedings of the IEEE International Conference on Acoustics, Speech, and Signal Processing (ICASSP 2001)},
+  year      = {2001},
+  volume    = {5},
+  pages     = {3081--3084},
+  doi       = {10.1109/ICASSP.2001.940309}
+}
+
+@article{baran2010sparse,
+  author  = {Baran, Thomas and Wei, Dong and Oppenheim, Alan V.},
+  title   = {Linear programming algorithms for sparse filter design},
+  journal = {IEEE Transactions on Signal Processing},
+  year    = {2010},
+  volume  = {58},
+  number  = {3},
+  pages   = {1605--1617},
+  doi     = {10.1109/TSP.2009.2036471}
+}
+
+@article{burrus1994irls,
+  author  = {Burrus, C. Sidney and Barreto, Jose A. and Selesnick, Ivan W.},
+  title   = {Iterative reweighted least-squares design of {FIR} filters},
+  journal = {IEEE Transactions on Signal Processing},
+  year    = {1994},
+  volume  = {42},
+  number  = {11},
+  pages   = {2926--2936},
+  doi     = {10.1109/78.330353}
+}
+
+@article{candes2008reweighted,
+  author  = {Candès, Emmanuel J. and Wakin, Michael B. and Boyd, Stephen P.},
+  title   = {Enhancing sparsity by reweighted $\ell_1$ minimization},
+  journal = {Journal of Fourier Analysis and Applications},
+  year    = {2008},
+  volume  = {14},
+  number  = {5--6},
+  pages   = {877--905},
+  doi     = {10.1007/s00041-008-9045-x}
+}
+
+@article{filip2016robust,
+  author  = {Filip, Silviu-Ioan},
+  title   = {A robust and scalable implementation of the {Parks--McClellan} algorithm for designing {FIR} filters},
+  journal = {ACM Transactions on Mathematical Software},
+  year    = {2016},
+  volume  = {43},
+  number  = {1},
+  pages   = {1--24},
+  note    = {Article 7; published online 2016, issue 2017},
+  doi     = {10.1145/2904902}
+}
+
+@article{harris1978windows,
+  author  = {Harris, Fredric J.},
+  title   = {On the use of windows for harmonic analysis with the discrete {Fourier} transform},
+  journal = {Proceedings of the IEEE},
+  year    = {1978},
+  volume  = {66},
+  number  = {1},
+  pages   = {51--83},
+  doi     = {10.1109/PROC.1978.10837}
+}
+
+@techreport{heinzel2002spectrum,
+  author      = {Heinzel, Gerhard and Rüdiger, Albrecht and Schilling, Roland},
+  title       = {Spectrum and spectral density estimation by the {Discrete Fourier} transform ({DFT}), including a comprehensive list of window functions},
+  institution = {Max-Planck-Institut für Gravitationsphysik (Albert-Einstein-Institut)},
+  year        = {2002},
+  type        = {Technical Report}
+}
+
+@inproceedings{kaiser1974nonrecursive,
+  author    = {Kaiser, James F.},
+  title     = {Nonrecursive digital filter design using the {$I_0$}-sinh window function},
+  booktitle = {Proceedings of the 1974 IEEE International Symposium on Circuits and Systems (ISCAS '74)},
+  address   = {San Francisco, CA},
+  year      = {1974},
+  pages     = {20--23}
+}
+
+@article{karam1995complex,
+  author  = {Karam, Lina J. and McClellan, James H.},
+  title   = {Complex {Chebyshev} approximation for {FIR} filter design},
+  journal = {IEEE Transactions on Circuits and Systems II: Analog and Digital Signal Processing},
+  year    = {1995},
+  volume  = {42},
+  number  = {3},
+  pages   = {207--216},
+  doi     = {10.1109/82.372870}
+}
+
+@article{kodek1980fwl,
+  author  = {Kodek, Dušan M.},
+  title   = {Design of optimal finite wordlength {FIR} digital filters using integer programming techniques},
+  journal = {IEEE Transactions on Acoustics, Speech, and Signal Processing},
+  year    = {1980},
+  volume  = {28},
+  number  = {3},
+  pages   = {304--308},
+  doi     = {10.1109/TASSP.1980.1163407}
+}
+
+@article{kodek2024fwl,
+  author  = {Kodek, Dušan M.},
+  title   = {An algorithm for the design of optimal finite wordlength {FIR} filters},
+  journal = {Digital Signal Processing},
+  year    = {2024},
+  volume  = {144},
+  pages   = {104275},
+  doi     = {10.1016/j.dsp.2023.104275}
+}
+
+@article{mcclellan1973unified,
+  author  = {McClellan, James H. and Parks, Thomas W.},
+  title   = {A unified approach to the design of optimum {FIR} linear-phase digital filters},
+  journal = {IEEE Transactions on Circuit Theory},
+  year    = {1973},
+  volume  = {20},
+  number  = {6},
+  pages   = {697--701},
+  doi     = {10.1109/TCT.1973.1083764}
+}
+
+@article{nuttall1981windows,
+  author  = {Nuttall, Albert H.},
+  title   = {Some windows with very good sidelobe behavior},
+  journal = {IEEE Transactions on Acoustics, Speech, and Signal Processing},
+  year    = {1981},
+  volume  = {29},
+  number  = {1},
+  pages   = {84--91},
+  doi     = {10.1109/TASSP.1981.1163506}
+}
+
+@article{odonoghue2015restart,
+  author  = {O'Donoghue, Brendan and Candès, Emmanuel},
+  title   = {Adaptive restart for accelerated gradient schemes},
+  journal = {Foundations of Computational Mathematics},
+  year    = {2015},
+  volume  = {15},
+  number  = {3},
+  pages   = {715--732},
+  doi     = {10.1007/s10208-013-9150-3}
+}
+
+@article{selesnick1996pcls,
+  author  = {Selesnick, Ivan W. and Lang, Markus and Burrus, C. Sidney},
+  title   = {Constrained least square design of {FIR} filters without specified transition bands},
+  journal = {IEEE Transactions on Signal Processing},
+  year    = {1996},
+  volume  = {44},
+  number  = {8},
+  pages   = {1879--1892},
+  doi     = {10.1109/78.533710}
+}
+
+@article{slepian1978prolate,
+  author  = {Slepian, David},
+  title   = {Prolate spheroidal wave functions, {Fourier} analysis, and uncertainty -- {V}: The discrete case},
+  journal = {Bell System Technical Journal},
+  year    = {1978},
+  volume  = {57},
+  number  = {5},
+  pages   = {1371--1430},
+  doi     = {10.1002/j.1538-7305.1978.tb02104.x}
+}
+
+@article{wu2013lowdelay,
+  author  = {Wu, Changzhi and Gao, David Y. and Teo, Kok Lay},
+  title   = {A direct optimization method for low group delay {FIR} filter design},
+  journal = {Signal Processing},
+  year    = {2013},
+  volume  = {93},
+  number  = {7},
+  pages   = {1764--1772},
+  doi     = {10.1016/j.sigpro.2013.01.015}
+}
+
+@inproceedings{wu1996sdp,
+  author    = {Wu, Shao-Po and Boyd, Stephen and Vandenberghe, Lieven},
+  title     = {{FIR} filter design via semidefinite programming and spectral factorization},
+  booktitle = {Proceedings of the 35th IEEE Conference on Decision and Control (CDC)},
+  year      = {1996},
+  volume    = {1},
+  pages     = {271--276},
+  doi       = {10.1109/CDC.1996.574313}
+}
+
+@incollection{wu1999spectral,
+  author    = {Wu, Shao-Po and Boyd, Stephen and Vandenberghe, Lieven},
+  title     = {{FIR} filter design via spectral factorization and convex optimization},
+  booktitle = {Applied and Computational Control, Signals, and Circuits},
+  publisher = {Birkhäuser},
+  year      = {1999},
+  volume    = {1},
+  pages     = {215--245},
+  doi       = {10.1007/978-1-4612-0571-5_5}
+}
+
+% =============================================================================
+% 2. Phase Engineering, Electroacoustics & Spectral Factorization (25)
+% =============================================================================
+
+@article{blauert1978groupdelay,
+  author  = {Blauert, Jens and Laws, Peter},
+  title   = {Group delay distortions in electroacoustical systems},
+  journal = {Journal of the Acoustical Society of America},
+  year    = {1978},
+  volume  = {63},
+  number  = {5},
+  pages   = {1478--1483},
+  doi     = {10.1121/1.381841}
+}
+
+@article{bracewell1983hartley,
+  author  = {Bracewell, Ronald N.},
+  title   = {Discrete {Hartley} transform},
+  journal = {Journal of the Optical Society of America},
+  year    = {1983},
+  volume  = {73},
+  number  = {12},
+  pages   = {1832--1835},
+  doi     = {10.1364/JOSA.73.001832}
+}
+
+@article{chen1986factorization,
+  author  = {Chen, Xiangkun and Parks, Thomas W.},
+  title   = {Design of optimal minimum phase {FIR} filters by direct factorization},
+  journal = {Signal Processing},
+  year    = {1986},
+  volume  = {10},
+  number  = {4},
+  pages   = {369--383},
+  doi     = {10.1016/0165-1684(86)90045-9}
+}
+
+@article{craven2004antialias,
+  author  = {Craven, Peter G.},
+  title   = {Antialias filters and system transient response at high sample rates},
+  journal = {Journal of the Audio Engineering Society},
+  year    = {2004},
+  volume  = {52},
+  number  = {3},
+  pages   = {216--242},
+  note    = {AES E-Library ID 12992}
+}
+
+@article{dameravenkata2000hilbert,
+  author  = {Damera-Venkata, Niranjan and Evans, Brian L. and McCaslin, Shawn R.},
+  title   = {Design of optimal minimum-phase digital {FIR} filters using discrete {Hilbert} transforms},
+  journal = {IEEE Transactions on Signal Processing},
+  year    = {2000},
+  volume  = {48},
+  number  = {5},
+  pages   = {1491--1495},
+  doi     = {10.1109/78.840000}
+}
+
+@article{hatziantoniou2000smoothing,
+  author  = {Hatziantoniou, Panagiotis D. and Mourjopoulos, John N.},
+  title   = {Generalized fractional-octave smoothing of audio and acoustic responses},
+  journal = {Journal of the Audio Engineering Society},
+  year    = {2000},
+  volume  = {48},
+  number  = {4},
+  pages   = {259--280}
+}
+
+@article{harma2000warped,
+  author  = {Härmä, Aki and Karjalainen, Matti and Savioja, Lauri and Välimäki, Vesa and Laine, Unto K. and Huopaniemi, Jyri},
+  title   = {Frequency-warped signal processing for audio applications},
+  journal = {Journal of the Audio Engineering Society},
+  year    = {2000},
+  volume  = {48},
+  number  = {11},
+  pages   = {1011--1031}
+}
+
+@article{herrmann1970minphase,
+  author  = {Herrmann, Otto and Schüssler, Hans Wilhelm},
+  title   = {Design of nonrecursive digital filters with minimum phase},
+  journal = {Electronics Letters},
+  year    = {1970},
+  volume  = {6},
+  number  = {11},
+  pages   = {329--330},
+  doi     = {10.1049/el:19700232}
+}
+
+@inproceedings{horbach2007crossover1,
+  author    = {Horbach, Ulrich and Keele, D. B., Jr.},
+  title     = {Application of linear-phase digital crossover filters to pair-wise symmetric multi-way loudspeakers, {Part 1}: Control of off-axis frequency response},
+  booktitle = {AES 32nd International Conference: DSP for Loudspeakers},
+  address   = {Hillerød, Denmark},
+  year      = {2007},
+  note      = {Sept. 21--23, 2007; AES E-Library ID 14199}
+}
+
+@inproceedings{horbach2007crossover2,
+  author    = {Horbach, Ulrich and Keele, D. B., Jr.},
+  title     = {Application of linear-phase digital crossover filters to pair-wise symmetric multi-way loudspeakers, {Part 2}: Control of beamwidth and polar shape},
+  booktitle = {AES 32nd International Conference: DSP for Loudspeakers},
+  address   = {Hillerød, Denmark},
+  year      = {2007},
+  note      = {Sept. 21--23, 2007; AES E-Library ID 14208}
+}
+
+@inproceedings{karjalainen2001fdw,
+  author    = {Karjalainen, Matti and Paatero, Tuomas},
+  title     = {Frequency-dependent signal windowing},
+  booktitle = {Proceedings of the IEEE Workshop on Applications of Signal Processing to Audio and Acoustics (WASPAA)},
+  year      = {2001},
+  pages     = {35--38},
+  doi       = {10.1109/ASPAA.2001.969536}
+}
+
+@article{keele1974nearfield,
+  author  = {Keele, D. B., Jr.},
+  title   = {Low-frequency loudspeaker assessment by nearfield sound-pressure measurement},
+  journal = {Journal of the Audio Engineering Society},
+  year    = {1974},
+  volume  = {22},
+  number  = {3},
+  pages   = {154--162}
+}
+
+@article{kirkeby1998deconvolution,
+  author  = {Kirkeby, Ole and Nelson, Philip A. and Hamada, Hareo and Orduna-Bustamante, Felipe},
+  title   = {Fast deconvolution of multichannel systems using regularization},
+  journal = {IEEE Transactions on Speech and Audio Processing},
+  year    = {1998},
+  volume  = {6},
+  number  = {2},
+  pages   = {189--194},
+  doi     = {10.1109/89.661479}
+}
+
+@article{kolmogorov1941stationary,
+  author  = {Kolmogorov, Andrey N.},
+  title   = {Stationary sequences in {Hilbert} space},
+  journal = {Bulletin of Moscow University},
+  year    = {1941},
+  volume  = {2},
+  number  = {6},
+  pages   = {1--40},
+  note    = {Originally circulated 1939; published 1941}
+}
+
+@article{linkwitz1976crossover,
+  author  = {Linkwitz, Siegfried H.},
+  title   = {Active crossover networks for noncoincident drivers},
+  journal = {Journal of the Audio Engineering Society},
+  year    = {1976},
+  volume  = {24},
+  number  = {1},
+  pages   = {2--8}
+}
+
+@article{linkwitz1978transform,
+  author  = {Linkwitz, Siegfried H.},
+  title   = {Loudspeaker system design},
+  journal = {Wireless World},
+  year    = {1978},
+  month   = dec,
+  pages   = {80},
+  note    = {Linkwitz Transform; series also published in the May and June 1978 issues}
+}
+
+@article{mian1982cepstrum,
+  author  = {Mian, Gian Antonio and Nainer, A. P.},
+  title   = {A fast procedure to design equiripple minimum-phase {FIR} filters},
+  journal = {IEEE Transactions on Circuits and Systems},
+  year    = {1982},
+  volume  = {29},
+  number  = {5},
+  pages   = {327--331},
+  doi     = {10.1109/TCS.1982.1085145}
+}
+
+@article{mourjopoulos1994room,
+  author  = {Mourjopoulos, John N.},
+  title   = {Digital equalization of room acoustics},
+  journal = {Journal of the Audio Engineering Society},
+  year    = {1994},
+  volume  = {42},
+  number  = {11},
+  pages   = {884--900}
+}
+
+@article{neely1979invertibility,
+  author  = {Neely, Stephen T. and Allen, Jont B.},
+  title   = {Invertibility of a room impulse response},
+  journal = {Journal of the Acoustical Society of America},
+  year    = {1979},
+  volume  = {66},
+  number  = {1},
+  pages   = {165--169},
+  doi     = {10.1121/1.383069}
+}
+
+@article{olivier2022minphase,
+  author  = {Olivier, Jan C. and Barnard, Etienne},
+  title   = {Minimum phase finite impulse response filter design},
+  journal = {IET Signal Processing},
+  year    = {2022},
+  volume  = {17},
+  number  = {1},
+  pages   = {e12166},
+  note    = {Published online 2022; issue 2023},
+  doi     = {10.1049/sil2.12166}
+}
+
+@article{orchard2003spectral,
+  author  = {Orchard, H. J. and Willson, Alan N.},
+  title   = {On the computation of a minimum-phase spectral factor},
+  journal = {IEEE Transactions on Circuits and Systems I: Fundamental Theory and Applications},
+  year    = {2003},
+  volume  = {50},
+  number  = {3},
+  pages   = {365--375},
+  doi     = {10.1109/TCSI.2003.808851}
+}
+
+@article{pei1989hilbert,
+  author  = {Pei, Soo-Chang and Jaw, Sy-Been},
+  title   = {Computation of discrete {Hilbert} transform through fast {Hartley} transform},
+  journal = {IEEE Transactions on Circuits and Systems},
+  year    = {1989},
+  volume  = {36},
+  number  = {9},
+  pages   = {1251--1252},
+  doi     = {10.1109/31.34675}
+}
+
+@article{pei2006cepstrum,
+  author  = {Pei, Soo-Chang and Lin, Huei-Shan},
+  title   = {Minimum-phase {FIR} filter design using real cepstrum},
+  journal = {IEEE Transactions on Circuits and Systems II: Express Briefs},
+  year    = {2006},
+  volume  = {53},
+  number  = {10},
+  pages   = {1113--1117},
+  doi     = {10.1109/TCSII.2006.882193}
+}
+
+@article{smith1999bark,
+  author  = {Smith, Julius O. and Abel, Jonathan S.},
+  title   = {Bark and {ERB} bilinear transforms},
+  journal = {IEEE Transactions on Speech and Audio Processing},
+  year    = {1999},
+  volume  = {7},
+  number  = {6},
+  pages   = {697--708},
+  doi     = {10.1109/89.799695}
+}
+
+@article{wilson1969factorization,
+  author  = {Wilson, Granville Tunnicliffe},
+  title   = {Factorization of the covariance generating function of a pure moving average process},
+  journal = {SIAM Journal on Numerical Analysis},
+  year    = {1969},
+  volume  = {6},
+  number  = {1},
+  pages   = {1--7},
+  doi     = {10.1137/0706001}
+}
+
+% =============================================================================
+% 3. Multirate DSP, Farrow ASRC, B-Splines & VLSI Architecture (14)
+% =============================================================================
+
+@inproceedings{babic2002transposed,
+  author    = {Babić, Djordje and Vesma, Jussi and Saramäki, Tapio and Renfors, Markku},
+  title     = {Implementation of the transposed {Farrow} structure},
+  booktitle = {Proceedings of the IEEE International Symposium on Circuits and Systems (ISCAS 2002)},
+  year      = {2002},
+  volume    = {4},
+  pages     = {IV-5--IV-8},
+  doi       = {10.1109/ISCAS.2002.1010374}
+}
+
+@article{blu2001moms,
+  author  = {Blu, Thierry and Thévenaz, Philippe and Unser, Michael},
+  title   = {{MOMS}: Maximal-order interpolation of minimal support},
+  journal = {IEEE Transactions on Image Processing},
+  year    = {2001},
+  volume  = {10},
+  number  = {7},
+  pages   = {1069--1080},
+  doi     = {10.1109/83.931101}
+}
+
+@inproceedings{farrow1988delay,
+  author    = {Farrow, Cecil W.},
+  title     = {A continuously variable digital delay element},
+  booktitle = {Proceedings of the IEEE International Symposium on Circuits and Systems (ISCAS 1988)},
+  year      = {1988},
+  pages     = {2641--2645},
+  doi       = {10.1109/ISCAS.1988.15483}
+}
+
+@article{harris2003pfb,
+  author  = {Harris, Fredric J. and Dick, Chris and Rice, Michael},
+  title   = {Digital receivers and transmitters using polyphase filter banks for wireless communications},
+  journal = {IEEE Transactions on Microwave Theory and Techniques},
+  year    = {2003},
+  volume  = {51},
+  number  = {4},
+  pages   = {1395--1412},
+  doi     = {10.1109/TMTT.2003.809176}
+}
+
+@article{hogenauer1981cic,
+  author  = {Hogenauer, Eugene B.},
+  title   = {An economical class of digital filters for decimation and interpolation},
+  journal = {IEEE Transactions on Acoustics, Speech, and Signal Processing},
+  year    = {1981},
+  volume  = {29},
+  number  = {2},
+  pages   = {155--162},
+  doi     = {10.1109/TASSP.1981.1163535}
+}
+
+@article{laakso1996splitting,
+  author  = {Laakso, Timo I. and Välimäki, Vesa and Karjalainen, Matti and Laine, Unto K.},
+  title   = {Splitting the unit delay},
+  journal = {IEEE Signal Processing Magazine},
+  year    = {1996},
+  volume  = {13},
+  number  = {1},
+  pages   = {30--60},
+  doi     = {10.1109/79.482137}
+}
+
+@article{lim1986frm,
+  author  = {Lim, Yong Ching},
+  title   = {Frequency-response masking approach for the synthesis of sharp linear phase digital filters},
+  journal = {IEEE Transactions on Circuits and Systems},
+  year    = {1986},
+  volume  = {33},
+  number  = {4},
+  pages   = {357--364},
+  doi     = {10.1109/TCS.1986.1085930}
+}
+
+@article{neuvo1984ifir,
+  author  = {Neuvo, Yrjö and Dong, Cheng-Yu and Mitra, Sanjit K.},
+  title   = {Interpolated finite impulse response filters},
+  journal = {IEEE Transactions on Acoustics, Speech, and Signal Processing},
+  year    = {1984},
+  volume  = {32},
+  number  = {3},
+  pages   = {563--570},
+  doi     = {10.1109/TASSP.1984.1164348}
+}
+
+@book{parhi1999vlsi,
+  author    = {Parhi, Keshab K.},
+  title     = {{VLSI} Digital Signal Processing Systems: Design and Implementation},
+  publisher = {Wiley},
+  year      = {1999}
+}
+
+@book{proakis2008digital,
+  author    = {Proakis, John G. and Salehi, Masoud},
+  title     = {Digital Communications},
+  edition   = {5},
+  publisher = {McGraw-Hill},
+  year      = {2008}
+}
+
+@article{unser1999splines,
+  author  = {Unser, Michael},
+  title   = {Splines: A perfect fit for signal and image processing},
+  journal = {IEEE Signal Processing Magazine},
+  year    = {1999},
+  volume  = {16},
+  number  = {6},
+  pages   = {22--38},
+  doi     = {10.1109/79.799930}
+}
+
+@book{vaidyanathan1993multirate,
+  author    = {Vaidyanathan, P. P.},
+  title     = {Multirate Systems and Filter Banks},
+  publisher = {Prentice Hall},
+  year      = {1993}
+}
+
+@article{vaidyanathan1987halfband,
+  author  = {Vaidyanathan, P. P. and Nguyen, Truong Q.},
+  title   = {A ``trick'' for the design of {FIR} half-band filters},
+  journal = {IEEE Transactions on Circuits and Systems},
+  year    = {1987},
+  volume  = {34},
+  number  = {3},
+  pages   = {297--300},
+  doi     = {10.1109/TCS.1987.1086124}
+}
+
+@article{vesma2007farrow,
+  author  = {Vesma, Jussi and Saramäki, Tapio},
+  title   = {Polynomial-based interpolation filters -- {Part I}: Filter synthesis},
+  journal = {Circuits, Systems, and Signal Processing},
+  year    = {2007},
+  volume  = {26},
+  number  = {2},
+  pages   = {115--146},
+  doi     = {10.1007/s00034-005-0704-8}
+}
+
+% =============================================================================
+% 4. Differentiable DSP, Automatic Differentiation & Numerical Optimization (10)
+% =============================================================================
+
+@article{defossez2022diffq,
+  author        = {Défossez, Alexandre and Adi, Yossi and Synnaeve, Gabriel},
+  title         = {Differentiable model compression via pseudo quantization noise},
+  journal       = {Transactions on Machine Learning Research},
+  year          = {2022},
+  eprint        = {2104.09987},
+  archiveprefix = {arXiv},
+  note          = {OpenReview DijnKziche},
+  doi           = {10.48550/arXiv.2104.09987}
+}
+
+@inproceedings{engel2020ddsp,
+  author        = {Engel, Jesse and Hantrakul, Lamtharn and Gu, Chenjie and Roberts, Adam},
+  title         = {{DDSP}: Differentiable digital signal processing},
+  booktitle     = {Proceedings of the International Conference on Learning Representations (ICLR 2020)},
+  year          = {2020},
+  eprint        = {2001.04643},
+  archiveprefix = {arXiv},
+  note          = {OpenReview B1x1ma4tDr},
+  doi           = {10.48550/arXiv.2001.04643}
+}
+
+@article{hayes2024ddsp,
+  author  = {Hayes, Ben and Shier, Jordie and Fazekas, György and McPherson, Andrew and Saitis, Charalampos},
+  title   = {A review of differentiable digital signal processing for music and speech synthesis},
+  journal = {Frontiers in Signal Processing},
+  year    = {2024},
+  volume  = {3},
+  pages   = {1284100},
+  doi     = {10.3389/frsip.2023.1284100}
+}
+
+@inproceedings{kuznetsov2020iir,
+  author    = {Kuznetsov, Boris and Parker, Julian D. and Esqueda, Fabián},
+  title     = {Differentiable {IIR} filters for machine learning applications},
+  booktitle = {Proceedings of the 23rd International Conference on Digital Audio Effects (DAFx2020)},
+  address   = {Vienna, Austria},
+  year      = {2020},
+  pages     = {297--303}
+}
+
+@article{liu1989lbfgs,
+  author  = {Liu, Dong C. and Nocedal, Jorge},
+  title   = {On the limited memory {BFGS} method for large scale optimization},
+  journal = {Mathematical Programming},
+  year    = {1989},
+  volume  = {45},
+  number  = {1--3},
+  pages   = {503--528},
+  doi     = {10.1007/BF01589116}
+}
+
+@article{martins2003complexstep,
+  author  = {Martins, Joaquim R. R. A. and Sturdza, Peter and Alonso, Juan J.},
+  title   = {The complex-step derivative approximation},
+  journal = {ACM Transactions on Mathematical Software},
+  year    = {2003},
+  volume  = {29},
+  number  = {3},
+  pages   = {245--262},
+  doi     = {10.1145/838250.838251}
+}
+
+@book{nocedal2006optimization,
+  author    = {Nocedal, Jorge and Wright, Stephen J.},
+  title     = {Numerical Optimization},
+  edition   = {2},
+  publisher = {Springer},
+  year      = {2006},
+  doi       = {10.1007/978-0-387-40065-5}
+}
+
+@techreport{simper2013svf,
+  author      = {Simper, Andrew},
+  title       = {Linear trapezoidal integrated state variable filter ({SvfLinearTrapOptimised2})},
+  institution = {Cytomic},
+  year        = {2013},
+  type        = {Technical Note}
+}
+
+@article{squire1998complexstep,
+  author  = {Squire, William and Trapp, George},
+  title   = {Using complex variables to estimate derivatives of real functions},
+  journal = {SIAM Review},
+  year    = {1998},
+  volume  = {40},
+  number  = {1},
+  pages   = {110--112},
+  doi     = {10.1137/S003614459631241X}
+}
+
+@book{zavalishin2018va,
+  author    = {Zavalishin, Vadim},
+  title     = {The Art of {VA} Filter Design},
+  edition   = {rev. 2.1.0},
+  publisher = {Native Instruments},
+  year      = {2018}
+}
+
+% =============================================================================
+% 5. Metrology, Audio Standards, Numerical Analysis & Software Architecture (24)
+% =============================================================================
+
+@manual{abnt2014nbr5891,
+  organization = {{Associação Brasileira de Normas Técnicas}},
+  title        = {{ABNT NBR 5891}: Regras de arredondamento na numeração decimal},
+  address      = {Rio de Janeiro},
+  year         = {2014}
+}
+
+@manual{abnt2018nbr6023,
+  organization = {{Associação Brasileira de Normas Técnicas}},
+  title        = {{ABNT NBR 6023}: Informação e documentação -- Referências -- Elaboração},
+  address      = {Rio de Janeiro},
+  year         = {2018}
+}
+
+@manual{abnt2023nbr10520,
+  organization = {{Associação Brasileira de Normas Técnicas}},
+  title        = {{ABNT NBR 10520}: Informação e documentação -- Citações em documentos -- Apresentação},
+  address      = {Rio de Janeiro},
+  year         = {2023}
+}
+
+@manual{abnt2024nbr14724,
+  organization = {{Associação Brasileira de Normas Técnicas}},
+  title        = {{ABNT NBR 14724}: Trabalhos acadêmicos -- Apresentação},
+  address      = {Rio de Janeiro},
+  year         = {2024}
+}
+
+@manual{aes2020aes17,
+  organization = {{Audio Engineering Society}},
+  title        = {{AES17-2020}: {AES} standard method for digital audio engineering -- Measurement of digital audio equipment},
+  year         = {2020}
+}
+
+@book{bendat2010random,
+  author    = {Bendat, Julius S. and Piersol, Allan G.},
+  title     = {Random Data: Analysis and Measurement Procedures},
+  edition   = {4},
+  publisher = {Wiley},
+  year      = {2010},
+  doi       = {10.1002/9781118032428}
+}
+
+@article{chang1981limitcycles,
+  author  = {Chang, Tien-Lin},
+  title   = {Suppression of limit cycles in digital filters designed with one magnitude-truncation quantizer},
+  journal = {IEEE Transactions on Circuits and Systems},
+  year    = {1981},
+  volume  = {28},
+  number  = {2},
+  pages   = {107--111},
+  doi     = {10.1109/TCS.1981.1084956}
+}
+
+@misc{cockburn2005hexagonal,
+  author = {Cockburn, Alistair},
+  title  = {Hexagonal Architecture (Ports and Adapters)},
+  year   = {2005},
+  note   = {Technical article}
+}
+
+@article{glasberg1990erb,
+  author  = {Glasberg, Brian R. and Moore, Brian C. J.},
+  title   = {Derivation of auditory filter shapes from notched-noise data},
+  journal = {Hearing Research},
+  year    = {1990},
+  volume  = {47},
+  number  = {1--2},
+  pages   = {103--138},
+  doi     = {10.1016/0378-5955(90)90170-T}
+}
+
+@manual{ibge1993tabular,
+  organization = {{Fundação Instituto Brasileiro de Geografia e Estatística}},
+  title        = {Normas de apresentação tabular},
+  edition      = {3},
+  address      = {Rio de Janeiro},
+  year         = {1993}
+}
+
+@manual{ieee2019std754,
+  organization = {{Institute of Electrical and Electronics Engineers}},
+  title        = {{IEEE Std 754-2019}: {IEEE} Standard for Floating-Point Arithmetic},
+  year         = {2019},
+  doi          = {10.1109/IEEESTD.2019.8766229}
+}
+
+@manual{iso2022iso80000,
+  organization = {{International Organization for Standardization}},
+  title        = {{ISO 80000-1:2022}: Quantities and units -- {Part 1}: General},
+  address      = {Geneva},
+  year         = {2022}
+}
+
+@manual{itur2023bs1770,
+  organization = {{International Telecommunication Union}},
+  title        = {{ITU-R BS.1770-5}: Algorithms to measure audio programme loudness and true-peak audio level},
+  address      = {Geneva},
+  year         = {2023}
+}
+
+@article{jackson1970roundoff,
+  author  = {Jackson, Leland B.},
+  title   = {On the interaction of roundoff noise and dynamic range in digital filters},
+  journal = {Bell System Technical Journal},
+  year    = {1970},
+  volume  = {49},
+  number  = {2},
+  pages   = {159--184},
+  doi     = {10.1002/j.1538-7305.1970.tb01763.x}
+}
+
+@manual{jcgm2008gum,
+  organization = {{Joint Committee for Guides in Metrology}},
+  title        = {{JCGM 100:2008} ({GUM}): Evaluation of measurement data -- Guide to the expression of uncertainty in measurement},
+  year         = {2008},
+  doi          = {10.59161/JCGM100-2008E}
+}
+
+@misc{jiang2026bmoa,
+  author        = {Jiang, Hao and Hossain, Emon and Yu, Fei and Xia, Cheng and Ren, Ming and Zhu, Jie and Guan, Qiang},
+  title         = {{BMOA}: Baseline-Mechanism-Outcome Attribution for Compiler-Induced Numerical Deviations},
+  year          = {2026},
+  eprint        = {2607.27270v1},
+  archiveprefix = {arXiv},
+  note          = {[Preprint]},
+  doi           = {10.48550/arXiv.2607.27270}
+}
+
+@article{joldes2017doubleword,
+  author  = {Joldes, Mioara and Muller, Jean-Michel and Popescu, Valentina},
+  title   = {Tight and rigorous error bounds for basic building blocks of double-word arithmetic},
+  journal = {ACM Transactions on Mathematical Software},
+  year    = {2017},
+  volume  = {44},
+  number  = {2},
+  pages   = {1--27},
+  note    = {Article 15; published online 2017, issue 2018},
+  doi     = {10.1145/3121432}
+}
+
+@article{laakso1992errorfeedback,
+  author  = {Laakso, Timo I. and Hartimo, Iiro O.},
+  title   = {Noise reduction in recursive digital filters using high-order error feedback},
+  journal = {IEEE Transactions on Signal Processing},
+  year    = {1992},
+  volume  = {40},
+  number  = {5},
+  pages   = {1096--1107},
+  doi     = {10.1109/78.134473}
+}
+
+@article{lipshitz1992dither,
+  author  = {Lipshitz, Stanley P. and Wannamaker, Robert A. and Vanderkooy, John},
+  title   = {Quantization and dither: A theoretical survey},
+  journal = {Journal of the Audio Engineering Society},
+  year    = {1992},
+  volume  = {40},
+  number  = {5},
+  pages   = {355--375},
+  note    = {AES E-Library ID 7047}
+}
+
+@article{moroney1980wordlength,
+  author  = {Moroney, Paul and Willsky, Alan S. and Houpt, Paul K.},
+  title   = {The digital implementation of control compensators: The coefficient wordlength issue},
+  journal = {IEEE Transactions on Automatic Control},
+  year    = {1980},
+  volume  = {25},
+  number  = {4},
+  pages   = {621--630},
+  doi     = {10.1109/TAC.1980.1102397}
+}
+
+@book{muller2018handbook,
+  author    = {Muller, Jean-Michel and Brunie, Nicolas and de Dinechin, Florent and Jeannerod, Claude-Pierre and Joldes, Mioara and Lefèvre, Vincent and Melquiond, Guillaume and Revol, Nathalie and Torres, Serge},
+  title     = {Handbook of Floating-Point Arithmetic},
+  edition   = {2},
+  publisher = {Birkhäuser},
+  year      = {2018},
+  doi       = {10.1007/978-3-319-76526-6}
+}
+
+@book{ousterhout2018design,
+  author    = {Ousterhout, John},
+  title     = {A Philosophy of Software Design},
+  publisher = {Yaknyam Press},
+  year      = {2018}
+}
+
+@article{parnas1972criteria,
+  author  = {Parnas, David Lorge},
+  title   = {On the criteria to be used in decomposing systems into modules},
+  journal = {Communications of the ACM},
+  year    = {1972},
+  volume  = {15},
+  number  = {12},
+  pages   = {1053--1058},
+  doi     = {10.1145/361598.361623}
+}
+
+@article{trefethen2014trapezoidal,
+  author  = {Trefethen, Lloyd N. and Weideman, J. A. C.},
+  title   = {The exponentially convergent trapezoidal rule},
+  journal = {SIAM Review},
+  year    = {2014},
+  volume  = {56},
+  number  = {3},
+  pages   = {385--458},
+  doi     = {10.1137/130932132}
+}
+
+% =============================================================================
+% 6. Core Software & Scientific Dependencies (9)
+% =============================================================================
+
+@article{goulart2026clarabel,
+  author  = {Goulart, Paul J. and Chen, Yuwen},
+  title   = {Clarabel: An interior-point solver for conic programs with quadratic objectives},
+  journal = {Mathematical Programming Computation},
+  year    = {2026},
+  volume  = {18},
+  number  = {4},
+  pages   = {1279--1361},
+  note    = {Published online May 2026; formerly preprint arXiv:2405.12762},
+  doi     = {10.1007/s12532-026-00320-7}
+}
+
+@article{huangfu2018highs,
+  author  = {Huangfu, Qi and Hall, J. A. Julian},
+  title   = {Parallelizing the dual revised simplex method},
+  journal = {Mathematical Programming Computation},
+  year    = {2018},
+  volume  = {10},
+  number  = {1},
+  pages   = {119--142},
+  doi     = {10.1007/s12532-017-0130-5}
+}
+
+@misc{knopp2026faster,
+  author        = {Knopp, Tobias},
+  title         = {Faster than the {West}: agentic engineering of a portable fast {Fourier} transform},
+  year          = {2026},
+  eprint        = {2612.00427v1},
+  archiveprefix = {arXiv},
+  note          = {[Preprint]},
+  doi           = {10.48550/arXiv.2612.00427}
+}
+
+@misc{knopp2026fftl,
+  author    = {Knopp, Tobias and {FFTL.jl contributors}},
+  title     = {{FFTL.jl}: Fastest {Fourier} Transform in {Lübeck} (v0.3.5)},
+  publisher = {Zenodo},
+  year      = {2026},
+  url       = {https://github.com/JuliaMath/FFTL.jl},
+  note      = {[Software]},
+  doi       = {10.5281/zenodo.24430374}
+}
+
+@article{lubin2023jump,
+  author  = {Lubin, Miles and Dowson, Oscar and Dias Garcia, Joaquim and Huchette, Joey and Legat, Benoît and Vielma, Juan Pablo},
+  title   = {{JuMP} 1.0: recent improvements to a modeling language for mathematical optimization},
+  journal = {Mathematical Programming Computation},
+  year    = {2023},
+  volume  = {15},
+  number  = {3},
+  pages   = {581--589},
+  doi     = {10.1007/s12532-023-00239-3}
+}
+
+@article{mejiadedios2022metaheuristics,
+  author  = {Mejía-de-Dios, Jesús-Adolfo and Mezura-Montes, Efrén},
+  title   = {Metaheuristics: A {Julia} package for single- and multi-objective optimization},
+  journal = {Journal of Open Source Software},
+  year    = {2022},
+  volume  = {7},
+  number  = {78},
+  pages   = {4723},
+  doi     = {10.21105/joss.04723}
+}
+
+@article{mogensen2018optim,
+  author  = {Mogensen, Patrick Kofod and Riseth, Asbjørn Nilsen},
+  title   = {Optim: A mathematical optimization package for {Julia}},
+  journal = {Journal of Open Source Software},
+  year    = {2018},
+  volume  = {3},
+  number  = {24},
+  pages   = {615},
+  doi     = {10.21105/joss.00615}
+}
+
+@misc{revels2016forwarddiff,
+  author        = {Revels, Jarrett and Lubin, Miles and Papamarkou, Theodore},
+  title         = {Forward-mode automatic differentiation in {Julia}},
+  year          = {2016},
+  eprint        = {1607.07892},
+  archiveprefix = {arXiv},
+  note          = {[Preprint]},
+  doi           = {10.48550/arXiv.1607.07892}
+}
+
+@misc{smokotnin2024osm,
+  author = {Smokotnin, Pavel},
+  title  = {Open Sound Meter ({psmokotnin/osm}, {GPL-3.0})},
+  year   = {2024},
+  url    = {https://github.com/psmokotnin/osm},
+  note   = {[Software]. Export format and coherence definition read from src/source/stored.cpp, src/math/coherence.cpp and src/source/measurement.cpp}
+}

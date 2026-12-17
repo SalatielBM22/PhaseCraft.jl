@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # PhaseCraft Architecture Overview
@@ -10,7 +11,7 @@
 flowchart TB
   CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.2.0 · 16 workflows · --doctor · --latex"]
   L5["Layer 5: Direct DDSP (src/diff/)<br/>AdjointFFTL · DiffFIRMultiPoint · DiffIIRBiquads (propose only)"]
-  L4["Layer 4: Exporters & Analysis (src/export/, src/analysis/)<br/>ManifestV0Exporter · ExportGate · Rust / SV / Amaranth · rePhase · LatexExport · RealizationAnalysis<br/>Compositions: ParametricWorkbench · AutoPlanner"]
+  L4["Layer 4: Exporters & Analysis (src/export/, src/analysis/)<br/>ManifestV0Exporter · ExportGate · Rust / SV / Amaranth · rePhase-compat · LatexExport · RealizationAnalysis<br/>Compositions: ParametricWorkbench · AutoPlanner"]
   L3["Layer 3: Independent Verification & Certification (src/verify/)<br/>OracleBMOA BigFloat(256) · PlantValidation · IIRFixedPointAudit Int128"]
   L2["Layer 2: Optimize (src/optimize/)<br/>OptimizationMOO (HotMetrics, MOORunner, MCDM) · SparseConvexFIR"]
   L1["Layer 1: Synthesis, Phase, Multirate & Quantization<br/>solvers: WindowCatalog, Remez, WLS, ParametricEQ/PhaseEQ, MultiWayCrossover, WarpedFIR, Convex/SOCP<br/>phase: SchurCohn, OperatorC, SpectralFactorization, OSM bridge<br/>multirate: HalfBand, CIC, Farrow, IFIR/FRM, RRC/PFB · quantize: Qm.n, CSD"]

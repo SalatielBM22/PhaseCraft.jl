@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 """Strict Markdown, GFM MathJax, Table, Link, and Mermaid linter for PhaseCraft.jl.
 

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Measured response (OpenSoundMeter / REW) -> PhaseEvidenceItem for coherence-guided partial equalization of
 # excess phase. Included by PhaseEngine.

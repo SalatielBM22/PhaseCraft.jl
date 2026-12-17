@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Contributing
@@ -18,4 +19,5 @@ AI coding assistants are welcome; the same checks apply to their output (see "AI
 ## Licensing and commits
 
 * **Licenses (`REUSE.toml`):** `MPL-2.0` for `src/`, `bin/`, `scripts/`, `test/` and `Project.toml`; `Apache-2.0` for `spec/`, `docs/`, `examples/` and governance files. No `GPL` / `AGPL` code.
-* **Commits:** short imperative messages (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`). No personal copyright headers and no DCO `Signed-off-by:` trailers.
+* **Contributor License Agreement (CLA):** All Pull Requests require accepting [`CLA.md`](CLA.md) via the PR template checkbox or an explicit PR comment.
+* **Headers & commits:** Include `SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22` and `SPDX-License-Identifier` matching `REUSE.toml`. Use short imperative commit messages (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`).

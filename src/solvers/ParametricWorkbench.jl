@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 module ParametricWorkbench
 
@@ -228,7 +229,7 @@ end
 """
     compile_parametric_workbench(wb::WorkbenchSpec) -> WorkbenchResult
 
-End-to-end deterministic parametric/rePhase acoustic workbench: assembles REW/OSM/FRD measurements,
+End-to-end deterministic parametric acoustic workbench: assembles REW/OSM/FRD measurements,
 REW AutoEQ banks, parametric EQ/shelving, crossovers, Linkwitz transforms, allpass sections, and
 coherence-gated `OperatorC` crossover phase linearizers into an `N`-tap FIR with full metrology.
 """
@@ -379,7 +380,7 @@ end
     workbench_to_manifest_v0(res::WorkbenchResult; kwargs...) -> Dict{String, Any}
 
 Quantize a compiled `WorkbenchResult` and emit a schema-verified `spec/dsp-coeff-manifest.schema.json`
-(v0.1.0) manifest ready for `ExportGate` (rePhase WAV/TXT/BIN) and `Codegen*` (Rust/SV/Amaranth).
+(v0.1.0) manifest ready for `ExportGate` (rePhase-compatible WAV/TXT/BIN) and `Codegen*` (Rust/SV/Amaranth).
 Every `verifiedMetrics` entry is measured on the quantized taps `taps_q`: band error and stopband
 attenuation on the workbench grid, `maxOracleErrorUlps` from a 256-bit `run_bmoa_audit`, and the
 Schur-Cohn reflection bound recertified (`null` if quantization breaks minimum phase or the exact step-down

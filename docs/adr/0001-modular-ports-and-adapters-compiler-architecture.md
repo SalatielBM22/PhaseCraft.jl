@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0001: Modular Ports-and-Adapters Compiler Architecture and File-Size Discipline

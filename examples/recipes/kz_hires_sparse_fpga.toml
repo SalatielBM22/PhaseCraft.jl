@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Declarative recipe replacing bin/compile_kz_hires_sparse_fpga.jl
 # Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/kz_hires_sparse_fpga.toml --out ./out_kz_hires

@@ -1,4 +1,5 @@
 #!/usr/bin/env julia
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # PhaseCraft.jl command-line interface (offline, constraint-based filter compiler)
 # Usage:

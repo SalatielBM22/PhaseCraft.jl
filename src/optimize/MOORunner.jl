@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Constrained Multi-Objective FIR Optimization Runner (Metaheuristics.jl + Sobol QMC + BLAS=1 Guard)
 

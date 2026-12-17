@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Half-band decimation filter (Vaidyanathan-Nguyen 1987): 31 taps with exact structural zero taps,
 # 96 kHz -> 48 kHz, passband 0.40 pi -> stopband 0.60 pi, quantized to Q1.17 and re-verified on a dense grid.

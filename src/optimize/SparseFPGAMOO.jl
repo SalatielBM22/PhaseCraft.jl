@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Sparse FPGA 4-Objective Multi-Objective Optimizer (NSGA-II + Sobol QMC + BLAS=1)
 

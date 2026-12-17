@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Synthesizable SystemVerilog Sparse FIR Exporters (Reference / Legacy Auxiliary Generators)
 # Note: for production FPGA designs, use the manifest-driven emitters (CodegenSystemVerilog, CodegenAmaranth),

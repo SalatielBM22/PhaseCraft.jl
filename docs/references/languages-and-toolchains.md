@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Languages, Toolchains, and Verified Package Ecosystem
@@ -33,11 +34,11 @@ All dependencies of `PhaseCraft` are permissively licensed (`MIT`, `Apache-2.0`,
 | `Sobol.jl` | `MIT` | Low-discrepancy Sobol QMC initialization |
 | `JSON3.jl` | `MIT` | Fast JSON parsing and emission |
 | `JSONSchema.jl` | `MIT` | Draft 2020-12 JSON Schema validation directly inside Julia tests and exporters |
-| `WAV.jl` | `MIT` | IEEE `Float32`/`Float64` and TPDF-dithered `PCM16`/`PCM24`/`PCM32` WAV artifact emission, mono or stereo (rePhase `RePhaseWriters.jl`) |
+| `WAV.jl` | `MIT` | IEEE `Float32`/`Float64` and TPDF-dithered `PCM16`/`PCM24`/`PCM32` WAV artifact emission, mono or stereo (rePhase-compatible `RePhaseWriters.jl`) |
 | `SHA`, `TOML`, `LinearAlgebra`, `Statistics`, `Random`, `Printf`, `Dates`, `Test` | `MIT` (Julia stdlib) | Cryptographic SHA-256, TOML recipes, Householder QR / Cholesky / Eigen, testing |
 
 ## 3. Where the Output Goes
 
-* **Audio and electroacoustics:** rePhase WAV / TXT / BIN / C header files (`RePhaseWriters.jl`, mono or stereo) and `#![no_std]` Rust modules for FIR filters and SOS / Cytomic SVF IIR cascades.
+* **Audio and electroacoustics:** rePhase-compatible WAV / TXT / BIN / C header files (`RePhaseWriters.jl`, mono or stereo) and `#![no_std]` Rust modules for FIR filters and SOS / Cytomic SVF IIR cascades.
 * **SDR and multirate chains:** Hogenauer CIC exact register widths, inverse-sinc compensation FIRs, half-band cascades, Modified / Transposed Farrow ASRC banks and IFIR / FRM filters, delivered as `spec/dsp-coeff-manifest.schema.json` manifests or `.mem` / `.coe` ROM images.
 * **FPGA:** IEEE 1800-2017 SystemVerilog and Amaranth modules generated from a verified manifest and simulated bit-exact (`0 LSB`) against the Julia fixed-point reference; any external HDL generator or simulator can read the same manifest.

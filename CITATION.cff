@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 cff-version: 1.2.0
 message: "If you use PhaseCraft.jl, please cite it using the metadata below, together with the FFTL.jl and solver references that your work relies on."
@@ -6,10 +7,10 @@ title: "PhaseCraft.jl: offline compilation and certification of digital filters"
 abstract: >-
   PhaseCraft.jl is an offline compiler for digital filters (FIR, multirate, sample-rate conversion and stable
   IIR cascades) written in Julia on FFTL.jl. It sizes and synthesizes filters from specifications or acoustic
-  measurements, re-certifies every quantized realization against BigFloat(256) oracles, and emits rePhase files,
+  measurements, re-certifies every quantized realization against BigFloat(256) oracles, and emits rePhase-compatible audio/FIR files,
   no_std Rust, SystemVerilog and Amaranth modules, and SHA-256-hashed coefficient manifests.
 authors:
-  - name: "PhaseCraft.jl Contributors"
+  - name: "SalatielBM22"
 version: 0.4.0
 license: MPL-2.0
 repository-code: "https://github.com/SalatielBM22/PhaseCraft.jl"

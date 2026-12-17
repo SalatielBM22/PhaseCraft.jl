@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Contracts and Interface Design Specification
@@ -15,7 +16,7 @@ Every boundary between modules, and between this compiler and the code that cons
 ### B2 — Declarative recipe
 
 * **From → to:** a TOML / JSON file (`examples/recipes/*.toml`) → `bin/phasecraft.jl` and `src/cli/RecipeRunner.jl` (with `MultirateRecipeHandlers.jl`, `AdvancedRecipeHandlers.jl`, and `ExtendedRecipeHandlers.jl`).
-* **Contract:** [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`, extended only additively). It covers all 16 workflows (`EQ_MOO`, `SPARSE_FPGA_MOO`, `PARAMETRIC_REPHASE`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `FARROW_ASRC`, `MULTIRATE_IFIR`, `MULTIRATE_FRM`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`, `MULTI_WAY_CROSSOVER`, `WARPED_FIR`, `PULSE_SHAPING_RRC`, `PFB_CHANNELIZER`) — every workflow has at least one official recipe under `examples/recipes/` — typed solver blocks (`[multirate]`, `[advanced_fir]`, `[direct_ddsp]`, `[multiway_crossover]`, `[warped_fir]`, `[pulse_shaping]`, `[pfb_channelizer]`), `ir_gate_*` WAV gating keys, `fixed_point_state_audit`, `optimizer.spectral_backend`, standalone `parametric_phase` bands, and opt-in `OperatorC` / OSM excess-phase options.
+* **Contract:** [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`, extended only additively). It covers all 16 workflows (`EQ_MOO`, `SPARSE_FPGA_MOO`, `PARAMETRIC_WORKBENCH`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `FARROW_ASRC`, `MULTIRATE_IFIR`, `MULTIRATE_FRM`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`, `MULTI_WAY_CROSSOVER`, `WARPED_FIR`, `PULSE_SHAPING_RRC`, `PFB_CHANNELIZER`) — every workflow has at least one official recipe under `examples/recipes/` — typed solver blocks (`[multirate]`, `[advanced_fir]`, `[direct_ddsp]`, `[multiway_crossover]`, `[warped_fir]`, `[pulse_shaping]`, `[pfb_channelizer]`), `ir_gate_*` WAV gating keys, `fixed_point_state_audit`, `optimizer.spectral_backend`, standalone `parametric_phase` bands, and opt-in `OperatorC` / OSM excess-phase options.
 * **Checked by:** `validate_recipe` / `bin/phasecraft.jl --validate-recipe` (JSON Schema 2020-12 with `additionalProperties: false`) before anything runs; `--list-workflows` prints the 16-workflow catalog; `--doctor [--json]` verifies the offline runtime environment and zero-FFTW policy; `--latex --latex-style <ieee_en|abnt_ptbr>` emits read-only LaTeX/PGFPlots bundles; `test/test_cli_workflows.jl` asserts 16/16 workflow coverage across `examples/recipes/*.toml`. CI validates all 18 recipes and runs all 15 deterministic recipes. Handlers stop with an error when a quantized metric misses its bound (`min_stopband_atten_db`, `max_imaging_db`, `max_erb_err_db`, `max_sum_ripple_db`, `max_peak_isi_db`, `min_eye_opening`, `min_alias_isolation_db`).
 
 ### B3 — Audio and codegen export
@@ -73,7 +74,36 @@ Julia (`SHA.jl`) and Python (`hashlib.sha256`) must produce the same hashes, byt
    * Encode every tap as a signed two's-complement 64-bit little-endian integer (`htol(Int64(v))` in Julia; `struct.pack("<q", v)` in Python).
    * Concatenate all bytes and compute lowercase 64-hex SHA-256.
 
-## 3. Error Handling
+## 3. Declarative CLI vs. Julia Programmatic API
+
+`PhaseCraft.jl` separates reproducible, schema-checked batch compilation (**CLI workflows**) from lower-level building blocks exposed directly in the **Julia API** for custom pipelines, research scripts, and downstream packages.
+
+### Table 1 — Declarative CLI Workflows (16/16 Schema-Validated)
+
+All 16 workflows run via `bin/phasecraft.jl --recipe <file.toml> --out <dir>` under [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`), with 18 ready-to-run official recipes catalogued in [`examples/recipes/README.md`](../../examples/recipes/README.md):
+
+| Domain | Declarative CLI Workflows | Official Recipes |
+| :--- | :--- | :--- |
+| **Electroacoustics & Phase** | `EQ_MOO`, `PARAMETRIC_WORKBENCH`, `DIFF_FIR_MULTIPOINT`, `MULTI_WAY_CROSSOVER`, `WARPED_FIR` | `demo_harman_eq`, `loudspeaker_lr24_linkwitz`, `pure_phase_and_magnitude_eq`, `multipoint_room_ddsp`, `three_way_lr24_crossover`, `bark_wfir_room_eq` |
+| **Multirate, ASRC & Narrow-Transition** | `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `FARROW_ASRC`, `MULTIRATE_IFIR`, `MULTIRATE_FRM`, `LOW_DELAY_SOCP` | `cic_compensation_ddc`, `half_band_decimator`, `farrow_asrc_140db`, `ifir_narrowband_lowpass`, `frm_narrowband_lowpass`, `low_delay_socp_lowpass` |
+| **SDR & Polyphase Filter Banks** | `PULSE_SHAPING_RRC` (`kind = "rrc"` or `"nyquist_m"`), `PFB_CHANNELIZER` | `rrc_pulse_shaping_sdr`, `pfb_channelizer_16ch` |
+| **Fixed-Point IIR, Sparse & FPGA** | `DIFF_IIR_BIQUADS` (optional `[direct_ddsp.fixed_point_state_audit]`), `SPARSE_FPGA_MOO`, `FWL_CSD` | `cytomic_svf_peq_iir`, `kz_sparse_fpga`, `kz_hires_sparse_fpga`, `csd_multiplierless_lowpass` |
+
+### Table 2 — Advanced Julia API Primitives Without a Dedicated Standalone CLI Workflow
+
+The primitives below are first-class exported Julia APIs with full test coverage, intentionally kept as composable programmatic building blocks (or optional hooks inside existing workflows) rather than separate top-level CLI workflow enums:
+
+| Module | Exported Symbol(s) | Purpose | CLI Hook (if any) | Test Coverage |
+| :--- | :--- | :--- | :--- | :--- |
+| `ComplexSOCP` | `design_complex_fir_socp` | Asymmetric complex-coefficient I/Q FIR minimax SOCP (Karam & McClellan, 1995) | Julia API only | `test_socp_csd_ifir_frm.jl`, `test_adversarial_edge_cases.jl` |
+| `FarrowAndSplines` | `bspline_prefilter`, `bspline_eval`, `omoms3_prefilter`, `omoms3_eval` | Causal/anti-causal IIR-prefiltered B-spline (degree 3/5) and O-MOMS3 block interpolation (Unser, 1999; Blu et al., 2001) | Julia API only (streaming ASRC CLI uses `FARROW_ASRC`) | `test_multirate_cic_and_farrow.jl` |
+| `PhaseEngine` (`ArbitraryPhase`) | `ArbitraryPhaseCurve`, `ArbitraryPhaseBlend` | Prescribed arbitrary phase/group-delay curves and weighted multi-policy phase blending | `ArbitraryPhaseCurve` accepted via `WorkbenchSpec`; blending is Julia API only | `test_phase_plant_export.jl`, `test_adversarial_edge_cases.jl` |
+| `AcousticImporters` (`ImpulseMeasurementIO`) | `splice_nearfield_farfield` | Keele (1974) near-field woofer/port + quasi-anechoic far-field log-frequency splicing with fail-closed $f_{\text{splice}} \ge f_{\min,\text{valid}}$ | Julia API only (`.wav` quasi-anechoic gating is available in CLI via `ir_gate_*`) | `test_wav_multiway_wfir.jl` |
+| `RealizationAnalysis` | `decompose_minimum_excess_phase` | Explicit $H_{\text{obs}}(\omega) = H_{\min}(\omega) \cdot H_{\text{ex}}(\omega)$ factorization over `NUM_VALID` bins with zero $2\pi$ leakage | Julia API only (read-only analysis boundary) | `test_analysis_latex_and_doctor.jl` |
+| `AutoPlanner` | `compile_multirate_set` | Batch compilation of a single `WorkbenchSpec` or `FIRDesignSpec` contract across multiple sample rates $f_s$ | Also invoked in `PARAMETRIC_WORKBENCH` when `target_sample_rates_hz` is set | `test_autoplan_batched_and_polish.jl`, `test_parametric_workbench.jl` |
+| `PulseShapingAndPFB` | `design_nyquist_m_filter` | Exact zero-ISI Nyquist $M$-th band FIR synthesis preserving $h[D + kM] = 0$ after quantization | Also exposed in `PULSE_SHAPING_RRC` via `[pulse_shaping] kind = "nyquist_m"` | `test_sdr_pfb_and_iir_limit_cycles.jl` |
+
+## 4. Error Handling
 
 * Inputs are validated where they enter: API constructors and the CLI (`FrequencyResponse`, `validate_spec`, `PhaseEvidenceItem`, `ArbitraryPhaseCurve`, `ManifestV0Exporter`, `validate_recipe`).
 * Invalid configurations raise typed exceptions (`ArgumentError`, `ValidationArtifactMismatchError`, `ProductionExportBlockedError`, `DomainError`); broken specifications are never silently clamped.

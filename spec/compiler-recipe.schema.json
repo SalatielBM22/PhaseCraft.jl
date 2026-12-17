@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://salatielbm22.github.io/spec/v0/compiler-recipe.schema.json",
   "title": "PhaseCraft Declarative Recipe Schema",
-  "description": "Declarative TOML/JSON recipe schema driving PhaseCraft CLI pipelines across all 16 workflows (perceptual EQ MOO, sparse FPGA FIR, rePhase workbench, multirate Half-Band/CIC+comp/IFIR/FRM, Modified/Transposed Farrow ASRC, low-delay SOCP, CSD FWL, Direct DDSP multi-point FIR / stable IIR biquads, multi-way crossovers, frequency-warped FIR, RRC/Nyquist pulse shaping, and PFB channelizers).",
+  "description": "Declarative TOML/JSON recipe schema driving PhaseCraft CLI pipelines across all 16 workflows (perceptual EQ MOO, sparse FPGA FIR, parametric acoustic workbench, multirate Half-Band/CIC+comp/IFIR/FRM, Modified/Transposed Farrow ASRC, low-delay SOCP, CSD FWL, Direct DDSP multi-point FIR / stable IIR biquads, multi-way crossovers, frequency-warped FIR, RRC/Nyquist pulse shaping, and PFB channelizers).",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "name", "workflow"],
@@ -18,7 +18,7 @@
     "workflow": {
       "type": "string",
       "enum": [
-        "EQ_MOO", "SPARSE_FPGA_MOO", "MULTIRATE_CIC_COMP", "MULTIRATE_HALF_BAND", "FARROW_ASRC", "PARAMETRIC_REPHASE",
+        "EQ_MOO", "SPARSE_FPGA_MOO", "MULTIRATE_CIC_COMP", "MULTIRATE_HALF_BAND", "FARROW_ASRC", "PARAMETRIC_WORKBENCH",
         "MULTIRATE_IFIR", "MULTIRATE_FRM", "LOW_DELAY_SOCP", "FWL_CSD", "DIFF_FIR_MULTIPOINT", "DIFF_IIR_BIQUADS",
         "MULTI_WAY_CROSSOVER", "WARPED_FIR", "PULSE_SHAPING_RRC", "PFB_CHANNELIZER"
       ]
@@ -163,19 +163,19 @@
     "n_taps": { "type": "integer", "minimum": 7, "maximum": 131071 },
     "f_res_hz": {
       "type": "number", "exclusiveMinimum": 0.0,
-      "description": "PARAMETRIC_REPHASE: explicit frequency resolution for auto_taps/auto_fft/target_sample_rates_hz; omitted = estimate_auto_f_res from the contract's features."
+      "description": "PARAMETRIC_WORKBENCH: explicit frequency resolution for auto_taps/auto_fft/target_sample_rates_hz; omitted = estimate_auto_f_res from the contract's features."
     },
     "auto_taps": {
       "type": "boolean",
-      "description": "PARAMETRIC_REPHASE: size n_taps with plan_filter_dimensions (resolution, constraints.max_group_delay_ms, minimum-phase escalation)."
+      "description": "PARAMETRIC_WORKBENCH: size n_taps with plan_filter_dimensions (resolution, constraints.max_group_delay_ms, minimum-phase escalation)."
     },
     "auto_fft": {
       "type": "boolean",
-      "description": "PARAMETRIC_REPHASE: set the analysis FFT to the AutoPlan n_fft (bin <= f_res/4)."
+      "description": "PARAMETRIC_WORKBENCH: set the analysis FFT to the AutoPlan n_fft (bin <= f_res/4)."
     },
     "target_sample_rates_hz": {
       "type": "array", "minItems": 1, "items": { "type": "number", "exclusiveMinimum": 0.0 },
-      "description": "PARAMETRIC_REPHASE: also compile the contract at each rate (compile_multirate_set), emitting <name>_<fs>hz bundles with resolution and group delay preserved."
+      "description": "PARAMETRIC_WORKBENCH: also compile the contract at each rate (compile_multirate_set), emitting <name>_<fs>hz bundles with resolution and group delay preserved."
     },
     "memetic_polish": {
       "type": "boolean",

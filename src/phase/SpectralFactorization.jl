@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Minimum-Phase Spectral Factorization (Problems B & C)
 # Strict invariants:

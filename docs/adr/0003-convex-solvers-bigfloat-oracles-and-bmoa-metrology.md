@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0003: Convex Conic Solvers, `>128-Bit` Quantized-Input Oracles, and BMOA Attribution

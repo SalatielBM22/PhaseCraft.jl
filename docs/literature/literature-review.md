@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Scientific Literature Review: FIR Synthesis, Spectral Factorization, Multirate ASRC, and Numerical Metrology
@@ -45,7 +46,7 @@ This review grounds every solver, phase transformation, multirate architecture, 
 
 * **Quantized-Input Oracles, Floating-Point Arithmetic & BMOA (`<B, M, O>`, Jiang et al., 2026; Muller et al., 2018; Joldes, Muller & Popescu, 2017; IEEE Std 754-2019):** Evaluating `BigFloat(256)` references strictly over quantized IEEE 754-2019 inputs $x_q$ separates algorithmic rounding from input quantization; fractional ULP metrology follows Muller et al. (2018), double-word (`Double64`) error bounds follow Joldes, Muller & Popescu (2017), and Baseline–Mechanism–Outcome Attribution (BMOA; Jiang et al., 2026) separates Baseline deviation $D_s$ from Reference error $E_i$ across 5 deterministic stress families.
 * **Steady-State BMOA Window:** For $N > 512$ the audit drives $N + n_{\text{eval}} - 1$ stimulus samples and compares only the $n_{\text{eval}}$ outputs $n \ge N$, each of which exercises every tap: $O(n_{\text{eval}} N)$ instead of $O(N^2)$, bit-identical (0 ULP) to the matching outputs of the full evaluation.
-* **Metrology & Compliance:** ABNT NBR 5891:2014 (half-to-even rounding), ABNT NBR 14724:2024 / IBGE (1993) tables & figures, JCGM 100:2008 (GUM uncertainty), AES17-2020, ITU-R BS.1770-5 (2023; 4× True Peak), Lipshitz, Wannamaker & Vanderkooy (1992; 2 LSB TPDF dither), and Parhi (1999; VLSI folding $D_F \ge 0$).
+* **Metrology & Compliance:** ABNT NBR 5891:2014 (half-to-even rounding), ABNT NBR 14724:2024 / ABNT NBR 6023:2018 / ABNT NBR 10520:2023 / IBGE (1993) (academic presentation, references, citations, and tables/figures), ISO 80000-1:2022 (SI quantities, units, and typographic minus), JCGM 100:2008 (GUM uncertainty), AES17-2020, ITU-R BS.1770-5 (2023; 4× True Peak), Lipshitz, Wannamaker & Vanderkooy (1992; 2 LSB TPDF dither), and Parhi (1999; VLSI folding $D_F \ge 0$).
 
 ---
 

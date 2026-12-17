@@ -1,11 +1,12 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
-# Declarative rePhase-parity loudspeaker workbench recipe:
+# Declarative loudspeaker parametric workbench recipe (rePhase-compatible export):
 # Linkwitz-Riley 24 dB/oct + Linkwitz Transform (80 Hz Q=0.9 -> 40 Hz Q=0.707) +
 # 2nd-order Allpass + Raised Cosine EQ + Albrecht-6 window -> WAV/TXT + Rust/SV/Amaranth.
 
 schemaVersion = "0.2.0"
 name = "loudspeaker_lr24_linkwitz"
-workflow = "PARAMETRIC_REPHASE"
+workflow = "PARAMETRIC_WORKBENCH"
 projectScope = "SHARED"
 seed = 20260408
 n_taps = 1025

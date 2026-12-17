@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 using Test
 using LinearAlgebra
@@ -345,7 +346,7 @@ using PhaseCraft.ExportGate
 
         @test occursin("FIR_SHA256", read(receipt.paths[REPHASE_C_HEADER], String))
         manifest = JSON3.read(read(receipt.manifest_path, String))
-        @test manifest["format_family"] == "rePhase_industry_standard"
+        @test manifest["format_family"] == "rephase_compatible_export"
         @test manifest["gate_status"] == "VALIDATION_PASS"
     end
 end

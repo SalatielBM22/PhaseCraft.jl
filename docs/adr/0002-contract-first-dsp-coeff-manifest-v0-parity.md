@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # ADR-0002: Contract-First `dsp-coeff-manifest` v0 Parity Between Julia and Python/Amaranth

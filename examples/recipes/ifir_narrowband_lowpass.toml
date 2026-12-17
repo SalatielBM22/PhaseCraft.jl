@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Narrowband lowpass via Interpolated FIR F(z^L)G(z) (Neuvo, Dong & Mitra 1984): 0.04 pi -> 0.06 pi, >= 60 dB.
 # The manifest bank holds the equivalent single-stage response; model / masking stage taps and multiplier savings

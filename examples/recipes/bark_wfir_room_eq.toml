@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Bark-scale frequency-warped FIR (WFIR; Smith & Abel 1999, Harma et al. 2000) room EQ
 schemaVersion = "0.2.0"

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Sparse Reweighted-L1 FISTA (Candes-Wakin-Boyd + O'Donoghue-Candes) & Pole-Zero Analysis
 

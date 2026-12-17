@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Direct DDSP fit of a 4-band parametric EQ with 5 Cytomic (Simper) TPT SVF sections, stable by
 # construction, certified against a BigFloat(256) DF-I oracle and Q2.30 quantization, exported as a

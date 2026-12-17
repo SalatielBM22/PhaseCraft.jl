@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Included by RecipeRunner: MULTIRATE_IFIR, MULTIRATE_FRM, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR_MULTIPOINT
 # and DIFF_IIR_BIQUADS, plus the workflow catalog and recipe schema validation used by bin/phasecraft.jl.
@@ -16,7 +17,7 @@ const RECIPE_SCHEMA_PATH = normpath(joinpath(@__DIR__, "..", "..", "spec", "comp
 const RECIPE_WORKFLOWS = [
     "EQ_MOO" => "Perceptual FIR EQ: constrained MOO (NSGA2/SMS_EMOA/NSGA3/CCMO/ECA/SHADE) + MCDM winner, WAV/CSV/JSON, ABNT plots",
     "SPARSE_FPGA_MOO" => "Sparse Q1.17 FIR for FPGA (reweighted-L1 MOO), SV PARALLEL/TDM, optional manifest v0 + codegen",
-    "PARAMETRIC_REPHASE" => "rePhase-style workbench (PEQ, crossovers, allpass, Linkwitz transform) -> manifest v0 + rePhase WAV/TXT",
+    "PARAMETRIC_WORKBENCH" => "Parametric acoustic workbench (PEQ, pure-phase EQ, crossovers, allpass, Linkwitz transform) -> manifest v0 + rePhase-compatible WAV/TXT",
     "MULTIRATE_CIC_COMP" => "Hogenauer CIC + inverse-sinc compensation FIR (Filip Remez) -> manifest v0 + .mem/.coe + codegen",
     "MULTIRATE_HALF_BAND" => "Vaidyanathan-Nguyen half-band FIR with exact zero taps -> manifest v0 + .mem/.coe + codegen",
     "FARROW_ASRC" => "Vesma-Saramaki Modified / Transposed Farrow ASRC banks, quantized imaging audit -> manifest v0",

@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Built-in synthetic transducer + Harman perceptual EQ recipe
 # Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/demo_harman_eq.toml --out ./out_demo

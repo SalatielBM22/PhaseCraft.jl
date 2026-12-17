@@ -1,3 +1,4 @@
+<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Canonical Bibliography
@@ -89,6 +90,8 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 ## Metrology, Audio Standards, Numerical Analysis & Software Architecture
 
 * ABNT NBR 5891:2014 — *Regras de arredondamento na numeração decimal*.
+* ABNT NBR 6023:2018 — *Informação e documentação — Referências — Elaboração*.
+* ABNT NBR 10520:2023 — *Informação e documentação — Citações em documentos — Apresentação*.
 * ABNT NBR 14724:2024 — *Trabalhos acadêmicos — Apresentação*.
 * AES17-2020 — *AES standard method for digital audio engineering — Measurement of digital audio equipment*.
 * Bendat, J. S., & Piersol, A. G. (2010). *Random Data: Analysis and Measurement Procedures* (4th ed.). Wiley. DOI `10.1002/9781118032428`.
@@ -97,6 +100,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Glasberg, B. R., & Moore, B. C. J. (1990). Derivation of auditory filter shapes from notched-noise data. *Hearing Research*, 47(1–2), 103–138. DOI `10.1016/0378-5955(90)90170-T`.
 * IBGE (1993). *Normas de apresentação tabular* (3rd ed.). Fundação Instituto Brasileiro de Geografia e Estatística.
 * IEEE Std 754-2019 — *IEEE Standard for Floating-Point Arithmetic*. DOI `10.1109/IEEESTD.2019.8766229`.
+* ISO 80000-1:2022 — *Quantities and units — Part 1: General*.
 * ITU-R BS.1770-5 (2023) — *Algorithms to measure audio programme loudness and true-peak audio level*.
 * Jackson, L. B. (1970). On the interaction of roundoff noise and dynamic range in digital filters. *Bell System Technical Journal*, 49(2), 159–184. DOI `10.1002/j.1538-7305.1970.tb01763.x`.
 * JCGM 100:2008 (GUM) — *Evaluation of measurement data — Guide to the expression of uncertainty in measurement*. DOI `10.59161/JCGM100-2008E`.

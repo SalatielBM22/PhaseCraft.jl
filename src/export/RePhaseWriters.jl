@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Low-level industry-standard rePhase writers (mono + stereo/dual-mono, NO SMIR v2).
 # Included internally by ExportGate.jl to maintain strict LOC modularity.
@@ -213,7 +214,7 @@ function _write_plant_qualification_json(
     crc_hex = @sprintf("0x%08X", impl.coefficients_crc32)
     manifest_path = joinpath(out_dir, "$(stem)_qualification.json")
     manifest = Dict(
-        "format_family" => "rePhase_industry_standard",
+        "format_family" => "rephase_compatible_export",
         "generated_utc" => Dates.format(now(UTC), dateformat"yyyy-mm-ddTHH:MM:SSZ"),
         "gate_status" => string(report.status),
         "forced_override" => force,

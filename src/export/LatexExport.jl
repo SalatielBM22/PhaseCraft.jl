@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 module LatexExport
 
@@ -48,7 +49,8 @@ _tex_label(s::AbstractString) = replace(lowercase(String(s)), r"[^a-z0-9_-]+" =>
 function _fmt_num(x::Real, digits::Int, style::Symbol)::String
     xf = Float64(x)
     !isfinite(xf) && return "---"
-    return style === :abnt_ptbr ? fmt_ptbr(xf, digits) : Printf.format(Printf.Format("%.$(digits)f"), abnt_round(xf, digits))
+    s = style === :abnt_ptbr ? fmt_ptbr(xf, digits) : Printf.format(Printf.Format("%.$(digits)f"), abnt_round(xf, digits))
+    return startswith(s, "-") ? "\\ensuremath{-}" * s[2:end] : s
 end
 
 _fmt_opt(v, digits::Int, style::Symbol) = (v === nothing || !(v isa Real) || !isfinite(Float64(v))) ? "---" : _fmt_num(v, digits, style)
@@ -131,7 +133,7 @@ function _write_datasheet_table(
             cap_mw = pt ? "Vias coordenadas e auditoria da soma acústica quantizada de \\texttt{$(nm)}." :
                 "Coordinated crossover ways and quantized acoustic sum audit for \\texttt{$(nm)}."
             b_mw = String[
-                "\\texttt{$(_tex_escape(w.spec.name))} & $(w.auto_polarity_sign > 0 ? "+1" : "-1") & $(_fmt_num(w.applied_delay_ms, 3, style)) & $(_fmt_num(w.analysis.time.true_peak_4x_dbtp, 2, style)) & $(_fmt_num(w.analysis.time.preringing_db, 2, style))"
+                "\\texttt{$(_tex_escape(w.spec.name))} & $(w.auto_polarity_sign > 0 ? "+1" : "\\ensuremath{-}1") & $(_fmt_num(w.applied_delay_ms, 3, style)) & $(_fmt_num(w.analysis.time.true_peak_4x_dbtp, 2, style)) & $(_fmt_num(w.analysis.time.preringing_db, 2, style))"
                 for w in mw_res.ways
             ]
             s = mw_res.sum_audit
@@ -263,7 +265,8 @@ function _report_extras(wf::AbstractString, report, style::Symbol, fp_audit::Uni
     if fp_audit !== nothing
         push!(rows, "$(pt ? "Auditoria ponto fixo IIR (estado / EF)" : "IIR fixed-point audit (state / EF)") & \\texttt{Q$(fp_audit.q_state.int_bits).$(fp_audit.q_state.frac_bits) / $(_tex_escape(String(fp_audit.error_feedback)))}")
         push!(rows, "$(pt ? "Ciclo-limite granular / overflow" : "Granular / overflow limit cycles") & $(fp_audit.zero_input_tail_peak_lsb)~LSB ($(fp_audit.zero_input_limit_cycle_free ? "PASS" : "FAIL")) / $(fp_audit.overload_recovery_tail_peak_lsb)~LSB ($(fp_audit.overflow_limit_cycle_free ? "PASS" : "FAIL"))")
-        push!(rows, "$(pt ? "SQNR 997~Hz / ganho Error Feedback" : "997~Hz SQNR / Error-Feedback gain") & $(_fmt_num(fp_audit.tone_sqnr_db, 2, style))~dB (+$(_fmt_num(fp_audit.ef_noise_reduction_db, 2, style))~dB)")
+        ef_sign = fp_audit.ef_noise_reduction_db >= 0.0 ? "+" : ""
+        push!(rows, "$(pt ? "SQNR 997~Hz / ganho Error Feedback" : "997~Hz SQNR / Error-Feedback gain") & $(_fmt_num(fp_audit.tone_sqnr_db, 2, style))~dB ($(ef_sign)$(_fmt_num(fp_audit.ef_noise_reduction_db, 2, style))~dB)")
     end
     return rows, macros
 end

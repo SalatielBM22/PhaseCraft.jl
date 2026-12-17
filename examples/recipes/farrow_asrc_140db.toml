@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Vesma-Saramaki minimax Modified Farrow ASRC (N=10, P=5, alpha=0.22), 48 kHz -> 96 kHz.
 # Imaging is re-measured on the quantized Q5.23 banks and must stay below -140 dB (fail-closed);

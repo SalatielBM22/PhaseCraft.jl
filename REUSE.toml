@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 version = 1
 
@@ -5,6 +6,7 @@ version = 1
 path = [
   "README.md",
   "LICENSING.md",
+  "CLA.md",
   "CONTRIBUTING.md",
   "CITATION.cff",
   "REUSE.toml",
@@ -13,8 +15,12 @@ path = [
   "spec/**",
   "docs/**",
   "examples/**",
+  "experiments/**/*.md",
+  "experiments/**/recipes/**",
+  "experiments/**/measurements/**",
+  "experiments/**/synthesis_reports/**",
 ]
-SPDX-FileCopyrightText = "2026 PhaseCraft.jl Contributors"
+SPDX-FileCopyrightText = "Copyright © 2026 SalatielBM22"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
@@ -25,6 +31,8 @@ path = [
   "bin/**",
   "scripts/**",
   "test/**",
+  "experiments/**/scripts/**",
+  "experiments/**/rtl/**",
 ]
-SPDX-FileCopyrightText = "2026 PhaseCraft.jl Contributors"
+SPDX-FileCopyrightText = "Copyright © 2026 SalatielBM22"
 SPDX-License-Identifier = "MPL-2.0"

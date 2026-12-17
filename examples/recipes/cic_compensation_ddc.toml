@@ -1,3 +1,4 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Digital down-converter: Hogenauer CIC (N=5, R=16, M=1) + low-rate inverse-sinc compensation FIR (31 taps, Filip Remez).
 # Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/cic_compensation_ddc.toml --out ./out_cic
