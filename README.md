@@ -8,13 +8,18 @@
 [![License: MPL-2.0 / Apache-2.0](https://img.shields.io/badge/License-MPL--2.0%20%2F%20Apache--2.0-blue.svg)](LICENSING.md)
 [![FFT: FFTL.jl (MIT)](https://img.shields.io/badge/FFT-FFTL.jl%20%28MIT%2C%20zero%20FFTW%29-2ea44f.svg)](https://github.com/JuliaMath/FFTL.jl)
 
-**Offline compilation and certification of digital filters, from specification or acoustic measurement to quantized code.**
+**Offline compilation and post-quantization verification of 1D digital filters, from specification or acoustic measurement to quantized code.**
 
-## 1. Motivation
+> **Status (`v0.1.0`, pre-release):** Active research and engineering compiler under academic review. No public release has been tagged yet; all CI figures below reflect deterministic synthetic verification tests, while physical loudspeaker and `XC7A50T` hardware-in-the-loop (HIL) validation lives under [`experiments/fpga_bench/`](experiments/fpga_bench/).
 
-A filter designed in `Float64` is not the filter that runs. Before it reaches an audio DSP, a `#![no_std]` Rust firmware or an FPGA, its coefficients are rounded to a fixed-point format, its accumulators get a finite width, and a resampler or a crossover may be split into banks or cascades. Each of these steps can break the stopband, the passband ripple or the stability that the design promised. Datasheets and design tools usually report the unquantized design; the deployed filter is rarely measured.
+## 1. Motivation & Primary Focus
 
-`PhaseCraft.jl` closes that gap. It designs FIR filters, multirate chains, sample-rate converters and stable IIR cascades in Julia on [`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl), then treats every quantized realization as a new filter: it measures it again on a dense grid, checks it against `BigFloat(256)` reference arithmetic evaluated on the *quantized* inputs, and refuses to export anything that misses a limit. The second problem it addresses is phase. Acoustic measurements (REW, OpenSoundMeter, `.frd`) contain excess phase from crossovers and drivers, mixed with room reflections and noise. `PhaseCraft.jl` corrects only the part of that excess phase that the measurement's coherence supports, with a ceiling on the group delay the correction may add.
+A filter designed in `Float64` is not the filter that runs. Before it reaches an audio DSP, a `#![no_std]` Rust firmware or an FPGA, its coefficients are rounded to a fixed-point format, its accumulators get a finite width, and a resampler or a crossover may be split into banks or cascades. Each of these steps can break the stopband, the passband ripple or the stability that the design promised. Datasheets and design tools usually report the unquantized design; the deployed filter is rarely re-verified.
+
+`PhaseCraft.jl` closes that gap around a single offline core (the `dsp-coeff-manifest` contract, post-quantization verification against `BigFloat(256)` references and analytic continuous-frequency FIR bounds, and bit-exact code generation):
+
+* **Primary domain — Audio, electroacoustics and HIL FPGA validation:** loudspeaker/headphone EQ, coherence-guided partial excess-phase correction (REW, OpenSoundMeter, `.frd`, `.wav`), multi-way crossovers, and real-time `XC7A50T` + `PCM1808`/`PCM5102A` bench deployment (`experiments/fpga_bench/`).
+* **Secondary testbed — 1D multirate and SDR filters:** CIC + compensation, half-band, Farrow ASRC, IFIR/FRM, RRC/Nyquist pulse shaping, and DFT-PFB channelizers share the exact same verification and manifest core to exercise the generality of the 1D contract. Users only run the workflows and target tools they need (pure audio workflows require no FPGA/Rust toolchain).
 
 ## 2. Compilation Flow
 
@@ -29,12 +34,12 @@ flowchart LR
 
 1. **Input.** A TOML recipe names the workflow, sample rates, band edges and hard limits (stopband attenuation, ripple, group delay, pre-ringing, true peak). Measurements are imported with their coherence; OpenSoundMeter's linear coherence $|\gamma|$ is converted to magnitude-squared coherence $\gamma^2$ on import.
 2. **Size and synthesize.** `AutoPlanner` derives filter lengths and FFT sizes from the contract. The method fits the problem: Filip's improved Remez, Householder-QR WLS / IRLS, convex autocorrelation LP / SOCP / SDP, low-delay SOCP, half-band, CIC compensation, Modified / Transposed Farrow, IFIR / FRM, coherence-guided partial excess-phase equalization, or Direct DDSP (gradient fitting with exact adjoints, no neural network).
-3. **Quantize and certify.** Coefficients are quantized (any signed `Qm.n`, or CSD), re-measured on a dense grid ($\ge 8N$ points), compared with `BigFloat(256)` oracles and linear-FIR BMOA diagnostic stress families (an operational attribution interface adapted from Jiang et al., 2026, not a formal proof system), and certified minimum phase by Schur–Cohn or the argument principle where required. Generated hardware is simulated bit-exact (`0 LSB`) against the Julia fixed-point reference. A fail-closed `ExportGate` blocks any output whose checks did not pass.
+3. **Quantize and verify.** Coefficients are quantized (any signed `Qm.n`, or CSD), re-measured on a dense grid ($\ge 8N$ points), optionally bounded continuously across every $\omega \in [\omega_a, \omega_b]$ via analytic 1st/2nd-order inter-sample envelopes (`ContinuousBounds.jl`), compared with `BigFloat(256)` references and linear-FIR BMOA diagnostic stress families (an operational attribution interface adapted from Jiang et al., 2026, not a formal proof system), and checked for minimum phase via Schur–Cohn or the argument principle where required. Generated RTL is verified for functional arithmetic parity (`0 LSB` in Icarus Verilog and Amaranth) and post-synthesis `XC7` cell counts in Yosys (place-and-route timing closure $F_{\max}$/WNS requires Vivado or `openXC7`). A fail-closed `ExportGate` blocks any output whose checks did not pass.
 4. **Emit.** rePhase-compatible WAV / TXT / BIN / C header (mono or stereo), Rust 2024 `#![no_std]`, IEEE 1800-2017 SystemVerilog, Amaranth, `.mem` / `.coe` ROM images, and the `v0.1.0` coefficient manifest with two SHA-256 hashes ([`spec/dsp-coeff-manifest.schema.json`](spec/dsp-coeff-manifest.schema.json)).
 
-## 3. Results Verified in CI
+## 3. Synthetic Regression Results Verified in CI
 
-Every row is computed by the test suite on each push. "Measured" is the value the current code produces in that test configuration; "Test requires" is the bound the test asserts, so a regression fails CI before it reaches a release.
+Every row below is computed automatically on each push over **deterministic synthetic test fixtures** (not real room or loudspeaker acoustic measurements; see §6 for real-world acoustic and silicon boundaries). "Measured" is what the current code produces; "Test requires" is the bound CI asserts.
 
 | Result | Configuration | Measured | Test requires | Test file |
 | :--- | :--- | :--- | :--- | :--- |
@@ -52,7 +57,8 @@ Every row is computed by the test suite on each push. "Measured" is the value th
 | Multi-way LR-24 & Bark WFIR | 3-way LR-24 `:linear`/`:minimum` (`300 Hz`/`3 kHz`, `N=1025`) & 64-tap Bark WFIR (`λ ≈ 0.766`, `Q1.23`) | < 0.05 dB / < 0.10 dB quantized sum ripple; < 0.35 dB WFIR ERB error (< 10⁻¹³ vs `BigFloat(256)`) | < 0.15 dB / < 0.25 dB; < 0.5 dB, < 10⁻¹² | `test_wav_multiway_wfir.jl` |
 | RRC / Nyquist $M$-th band & 16-ch PFB | RRC (`sps=8, α=0.25, span=16`, `Q1.23`), Nyquist-4 (`0` ISI), 16-ch PFB (`K=8`, `Q1.17`) | −46.1 dB peak ISI (`0.995` eye), exact `0.0` Nyquist-4 ISI; 75.7 dB PFB alias isolation | < −40 dB, > 0.99, `= 0.0`; > 60 dB | `test_sdr_pfb_and_iir_limit_cycles.jl` |
 | IIR limit cycles & Error Feedback | Resonant 100 Hz / 500 Hz biquad (`Q=8`), `Q1.15`/`Q1.23` `Int128` vs. `BigFloat(256)` | `0 LSB` recovery (saturation) vs. `30 764 LSB` (`:wrap_around`); +57.0 dB exact / +56.8 dB integer EF gain | `0 LSB` sat, > 10⁴ LSB wrap; > 15 dB EF gain | `test_sdr_pfb_and_iir_limit_cycles.jl` |
-| Generated code | Rust, SystemVerilog and Amaranth from one manifest | `0 LSB` vs the Julia fixed-point reference (Icarus Verilog, Amaranth simulator); clean under `rustc -D warnings` and `verilator --lint-only -Wall` | exact match, no warnings | `test_codegen_rust_sv_amaranth.jl`, CI |
+| Analytic continuous FIR bounds | Phase-centered Lipschitz + 2nd-order Green's-function bound vs. 65 536-pt reference (`N = 31..63`) | Continuous upper/lower envelope holds on every $\omega$ (2nd-order margin strictly tighter than 1st-order) | zero off-grid violations | `test_continuous_bounds.jl` |
+| Generated code & RTL synthesis | Rust, SystemVerilog and Amaranth from one manifest | Functional `0 LSB` parity (Icarus Verilog, Amaranth), `0` warnings (`rustc -D warnings`, `verilator --lint-only -Wall`), and real Yosys `XC7` post-synthesis `DSP48E1`/`LUT`/`FF` audit (P&R $F_{\max}$/WNS via Vivado/`openXC7` in `experiments/fpga_bench/`) | exact match, clean lint, non-zero `XC7` synthesis | `test_codegen_rust_sv_amaranth.jl`, CI |
 
 ## 4. Capabilities
 
@@ -165,21 +171,25 @@ You can compile and download a verified filter bundle (manifests, WAV/TXT, Rust,
 * **Offline only.** Julia's garbage collector and the conic solvers never run inside real-time audio or SDR callbacks; what ships is a pre-quantized, hashed coefficient set.
 * **Exact methods have ceilings, with automatic fallbacks.** `BigFloat(256)` Schur–Cohn certification up to 1024 taps, then the $O(N \log N)$ argument principle; full BMOA transient audits up to 512 taps; exact `HiGHS` FWL MILP up to 61 taps, then `Clarabel` minimax LP plus CSD local search; KYP-SDP convex design is practical only up to about 120–200 taps, and there the formulation must be chosen by hand. The full table is in Section 10 of [`docs/literature/literature-review.md`](docs/literature/literature-review.md).
 * **FRM savings are bounded** by roughly $\sqrt{\pi / (8\Delta\omega)}$ (2.5× at $\Delta\omega = 0.02\pi$); IFIR and FRM pay off only for narrow transitions.
-* **Excess-phase correction is local.** A correction derived from one position holds near that position (Neely & Allen, 1979; Mourjopoulos, 1994). Across a gap of invalid bins where the true phase moves by more than $\pi$, the data cannot resolve the phase. Near the lower band edge the minimum-phase reference depends on how the magnitude is continued below the measurement (0.12 rad error at 40–110 Hz in the synthetic test). OpenSoundMeter's coherence comes from at most 21 frames, so the Bendat & Piersol model should be given an honest `n_averages`.
-* **Numerical risks and their mitigations** (intersample negativity in discretized LPs, deep-stopband Remez, unit-circle zeros in cepstral methods, Farrow aliasing under decimation, precompilation memory on Android) are listed in [`docs/architecture/limitations-and-risks.md`](docs/architecture/limitations-and-risks.md).
+* **Functional `0 LSB` simulation is not silicon timing closure.** `iverilog`, Amaranth simulation, `verilator --lint-only -Wall`, and Yosys `synth_xilinx -family xc7` verify functional bit-exactness and real Artix-7 cell inference (`DSP48E1`, `LUT`, `FF`), not place-and-route timing closure ($F_{\max}$, WNS/WHS, or routing congestion). The parallel `acc_comb` sum tree in `CodegenSystemVerilog.jl` is single-cycle combinational after `prod_reg`; it suits audio clock rates (`12.288 MHz` on `XC7A50T` in `experiments/fpga_bench/rtl/`), whereas high tap counts or `> 100 MHz` targets require pipelined adder trees or TDM folding (`export_fpga_sv_sparse_fir_tdm`) plus Vivado / `openXC7` STA sign-off.
+* **Discrete-grid checks vs. continuous bounds.** Measuring a filter on a finite FFT grid ($\ge 8N$ points) is sampling, not a formal proof. For continuous guarantees over all $\omega \in [\omega_a, \omega_b]$, use `ContinuousBounds.bound_fir_band_continuous` (exact phase-centered Lipschitz + 2nd-order Green's-function inter-sample envelopes) or exact KYP-SDP (`ConvexAutocorr.jl`). BMOA (`OracleBMOA.jl`) is an operational diagnostic interface, not a formal proof system.
+* **Real acoustics vs. synthetic CI fixtures.** Excess-phase correction derived from one position holds only locally (Neely & Allen, 1979; Mourjopoulos, 1994), cannot unwrap across invalid gaps exceeding $\pi$, depends on low-frequency magnitude continuation (`0.12 rad` edge sensitivity in the synthetic fixture), and inherits OpenSoundMeter's 21-frame coherence ceiling. Real rooms add correlated early reflections, nonlinear driver distortion (which depresses coherence $\gamma^2$ where linear phase is still valid), off-axis pre-ringing, and gating truncation bias that synthetic CI fixtures do not model; physical validation on real transducers and hardware is tracked under [`experiments/fpga_bench/`](experiments/fpga_bench/).
+* **Toolchain weight (Julia/TTFX) and `FFTL.jl` maturity trade-off.** Compiling filters locally requires Julia 1.11+ plus `JuMP`/`Clarabel`/`HiGHS`, with noticeable first-run precompilation latency (TTFX). Deployed runtime artifacts (`WAV`, `#![no_std]` Rust, SystemVerilog, C headers) have zero Julia dependency, and `.github/workflows/compile-filter.yml` builds bundles remotely without local installation. Replacing GPL `FFTW` with `FFTL.jl` (`v0.3.5`, 2026) trades a licensing constraint for a younger dependency; every `FFTL.jl` verification path is cross-checked in CI against the structurally independent butterfly-free `OracleBMOA.direct_bigfloat_dft` in `BigFloat(256)` (`< 1e-65` relative error for `BigFloat` FFTL, `< 1e-14` for `Float64`).
+* **Full risk register:** [`docs/architecture/limitations-and-risks.md`](docs/architecture/limitations-and-risks.md).
 
-## 7. AI-Assisted Development
+## 7. AI-Assisted Development & Verification Boundaries
 
-`FFTL.jl`, the FFT library this package is built on, was written by a coding agent under the guidance of a domain expert; Knopp (2026) describes how. `PhaseCraft.jl` is developed the same way: generative AI coding assistants speed up implementation, refactoring and test writing.
+`FFTL.jl`, the FFT library this package builds on, was developed with a coding agent under domain-expert supervision (Knopp, 2026). `PhaseCraft.jl` follows a similar workflow: generative AI coding assistants accelerate implementation, refactoring, and test authoring, while architecture, layer boundaries, literature selection, numerical contracts, and verification criteria are set and audited by the author.
 
-Decisions are made by hand: the architecture and its layer boundaries, the choice of methods and literature, the numerical contracts (formats, tolerances, ceilings), the manifest schema, and which results count as verified. No coefficient or generated file depends on trusting the assistant, because every result passes checks that do not care how the code was written:
+Automated checks catch **arithmetic, stability, and cross-target translation defects**, regardless of how code was drafted:
 
-* independent `BigFloat(256)` oracles evaluated on quantized inputs, and BMOA stress families;
-* complex-step derivative tests for every hand-written adjoint;
-* bit-exact simulation of the generated hardware (Icarus Verilog, Amaranth simulator) against the Julia fixed-point reference;
-* `verilator --lint-only -Wall` and `rustc -D warnings` on the generated code;
-* a separate Python implementation of the manifest hashes, cross-checked in CI;
-* new literature references checked against Crossref, DataCite or arXiv before they are cited.
+* independent `BigFloat(256)` references evaluated on exact quantized inputs, butterfly-free `direct_bigfloat_dft` cross-checks, analytic inter-sample FIR bounds (`ContinuousBounds.jl`), and BMOA diagnostic audits;
+* complex-step derivative tests for hand-derived adjoints;
+* bit-exact `0 LSB` simulation (Icarus Verilog, Amaranth), `verilator --lint-only -Wall`, Yosys `XC7` synthesis checks, and `rustc --edition=2024 -D warnings`;
+* an independent Python verifier (`scripts/verify_manifest_python.py`) for JSON Schema and dual SHA-256 manifest hashes;
+* primary-source metadata verification against Crossref, DataCite, and arXiv (`scripts/check_bib_sync.py`).
+
+**What automated oracles do *not* replace:** If a conceptual or physical modeling mistake (for example, a phase sign convention, a coherence-noise assumption, or an acoustic measurement boundary condition) is shared by both the implementation and its synthetic tests, automated CI will still pass. Closing that gap requires independent human/domain review and physical bench measurements (`experiments/fpga_bench/`) — which is why `PhaseCraft.jl` remains at pre-release `v0.1.0` pending formal academic review.
 
 ## 8. Acknowledgements, Dependencies and Citation
 

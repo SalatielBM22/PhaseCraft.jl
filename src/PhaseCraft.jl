@@ -36,6 +36,7 @@ include("optimize/SparseConvexFIR.jl")
 # Layer 3: Independent Verification & Certification
 include("verify/OracleBMOA.jl")
 include("verify/PlantValidation.jl")
+include("verify/ContinuousBounds.jl")
 
 # Layer 4: Exporters & Declarative CLI Runner
 include("export/MetrologyExport.jl")
@@ -92,6 +93,7 @@ using .OptimizationMOO
 using .SparseConvexFIR
 using .OracleBMOA
 using .PlantValidation
+using .ContinuousBounds
 using .MetrologyExport
 using .ManifestV0Exporter
 using .CodegenCommon
@@ -139,6 +141,7 @@ export Spec,
     SparseConvexFIR,
     OracleBMOA,
     PlantValidation,
+    ContinuousBounds,
     MetrologyExport,
     ManifestV0Exporter,
     CodegenCommon,

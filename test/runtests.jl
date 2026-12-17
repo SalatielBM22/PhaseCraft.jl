@@ -348,6 +348,7 @@ end
 
 include("test_convex_solvers_and_oracles.jl")
 include("test_oracle_bmoa.jl")
+include("test_continuous_bounds.jl")
 include("test_multirate_cic_and_farrow.jl")
 include("test_manifest_v0_contract.jl")
 include("test_codegen_rust_sv_amaranth.jl")
