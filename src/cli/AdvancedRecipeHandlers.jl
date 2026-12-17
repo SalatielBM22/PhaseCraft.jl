@@ -25,7 +25,11 @@ const RECIPE_WORKFLOWS = [
     "LOW_DELAY_SOCP" => "Low-delay almost-linear-phase FIR (Wu-Gao-Teo SOCP, Clarabel) -> quantized manifest v0 + codegen",
     "FWL_CSD" => "Multiplierless CSD finite-word-length lowpass (minimax LP + CSD local search) -> manifest v0 + SPT/adder report",
     "DIFF_FIR_MULTIPOINT" => "Direct DDSP multi-position FIR correction (L-BFGS + augmented Lagrangian, certified) -> manifest v0 + rePhase",
-    "DIFF_IIR_BIQUADS" => "Direct DDSP stable SOS / Cytomic SVF fit, BigFloat(256) + Q2.30 certification -> JSON + no_std Rust",
+    "DIFF_IIR_BIQUADS" => "Direct DDSP stable SOS / Cytomic SVF fit, BigFloat(256) + Q2.30 + optional FP limit-cycle audit -> JSON + Rust",
+    "MULTI_WAY_CROSSOVER" => "Coordinated 2/3/4-way crossover (LR/Hermite/Horbach-Keele, all-pass sum audit) -> multi-bank manifest v0 + rePhase",
+    "WARPED_FIR" => "Bark/ERB frequency-warped FIR (Smith-Abel/Harma), BigFloat(256) + quantized lambda -> JSON + no_std Rust",
+    "PULSE_SHAPING_RRC" => "RRC / Nyquist M-th band pulse shaping with explicit ISI/eye/ACLR metrology -> manifest v0 + codegen",
+    "PFB_CHANNELIZER" => "M-channel DFT-polyphase channelizer (Harris-Dick-Rice/Vaidyanathan) -> FIR_POLYPHASE manifest v0 + report",
 ]
 
 """`list_workflows() -> Vector{Pair{String,String}}`: every recipe `workflow` with a one-line description."""
@@ -238,8 +242,11 @@ function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
         "max_pole_radius" => cert.max_pole_radius, "max_pole_radius_q" => cert.max_pole_radius_q, "r_max" => res.r_max,
         "oracle_bits" => cert.oracle_bits, "rel_l2_f64_vs_bigfloat" => cert.rel_l2_f64, "rel_l2_f32_vs_bigfloat" => cert.rel_l2_f32,
         "denormal_free_f32" => cert.denormal_free_f32, "q2_30_sections" => secs(cert.sections_q), "q2_30_gain" => cert.gain_q)
+    fp_aud = _maybe_run_iir_fp_audit(dd, res, fs)
+    fp_aud !== nothing && (rep["fixed_point_state_audit"] = _iir_fp_audit_dict(fp_aud))
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    return (workflow="DIFF_IIR_BIQUADS", result=res, certification=cert, rust_path=rs, report_path=rpath, manifest_path=nothing)
+    return (workflow="DIFF_IIR_BIQUADS", result=res, certification=cert, fixed_point_audit=fp_aud,
+        rust_path=rs, report_path=rpath, manifest_path=nothing)
 end
 
 const _ADVANCED_HANDLERS = Dict(

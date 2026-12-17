@@ -1,0 +1,24 @@
+# SPDX-License-Identifier: Apache-2.0
+# 16-channel DFT-Polyphase Filter Bank (PFB) channelizer (Harris, Dick & Rice 2003)
+schemaVersion = "0.2.0"
+name = "pfb_channelizer_16ch"
+workflow = "PFB_CHANNELIZER"
+projectScope = "SHARED"
+seed = 20260401
+
+[constraints]
+fs_hz = 30720000.0
+min_stopband_atten_db = 65.0
+
+[pfb_channelizer]
+n_channels = 16
+taps_per_channel = 8
+passband_frac = 0.80
+stopband_atten_db = 70.0
+oversample_factor = 1
+min_alias_isolation_db = 60.0
+input_format = "Q1.15"
+coeff_format = "Q1.17"
+output_format = "Q1.23"
+fabric_clock_hz = 122880000
+silicon_families = ["XC7A50T", "LFE5U_45F"]

@@ -53,10 +53,12 @@ include("diff/AdjointFFTL.jl")
 include("diff/DiffFIRMultiPoint.jl")
 include("diff/DiffIIRBiquads.jl")
 
-# Canonical Realization Analysis, Multi-Way Crossovers, Warped FIR & LaTeX/PGFPlots Presentation
+# Canonical Realization Analysis, Multi-Way Crossovers, Warped FIR, SDR/PFB & IIR Fixed-Point Audit
 include("analysis/RealizationAnalysis.jl")
 include("solvers/WarpedFIR.jl")
 include("solvers/MultiWayCrossover.jl")
+include("multirate/PulseShapingAndPFB.jl")
+include("verify/IIRFixedPointAudit.jl")
 include("export/LatexExport.jl")
 
 # CLI: offline environment doctor & declarative recipes over every layer
@@ -105,6 +107,8 @@ using .DiffIIRBiquads
 using .RealizationAnalysis
 using .WarpedFIR
 using .MultiWayCrossover
+using .PulseShapingAndPFB
+using .IIRFixedPointAudit
 using .LatexExport
 using .Doctor
 using .RecipeRunner
@@ -150,6 +154,8 @@ export Spec,
     RealizationAnalysis,
     WarpedFIR,
     MultiWayCrossover,
+    PulseShapingAndPFB,
+    IIRFixedPointAudit,
     LatexExport,
     Doctor,
     RecipeRunner,

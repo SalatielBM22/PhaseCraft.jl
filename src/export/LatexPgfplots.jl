@@ -94,6 +94,34 @@ function _write_pz_dat(path::AbstractString, ds::RealizationDataset)::Tuple{Unio
     return (String(path), r_lim)
 end
 
+function _write_multiway_dat(path::AbstractString, mw_res; n_bins::Int=220)::Tuple{String, Vector{String}, Tuple{Float64, Float64}}
+    sa = mw_res.sum_audit
+    f = sa.freqs_hz
+    f_lo = max(mw_res.spec.band_low_hz * 0.5, minimum(x -> x > 0.0 ? x : Inf, f))
+    f_hi = min(0.5 * mw_res.spec.fs_hz, f[end])
+    f_keep, _ = decimate_log_minmax(f, sa.sum_mag_db; n_bins=n_bins, f_min=f_lo, f_max=f_hi)
+    idxs = Int[]
+    for fq in f_keep
+        k = clamp(searchsortedfirst(f, fq), 1, length(f))
+        (isempty(idxs) || idxs[end] != k) && push!(idxs, k)
+    end
+    isempty(idxs) && (idxs = collect(2:min(length(f), 256)))
+    n_ways = length(mw_res.ways)
+    way_cols = ["way_$i" for i in 1:n_ways]
+    open(path, "w") do io
+        println(io, "freq_hz ", join(way_cols, " "), " sum_db")
+        for k in idxs
+            @printf(io, "%.8g", _sanitize_dat(f[k], 1.0))
+            for w in mw_res.ways
+                m_w = w.analysis.freq.mag_db[clamp(k, 1, length(w.analysis.freq.mag_db))]
+                @printf(io, " %.4f", clamp(_sanitize_dat(m_w, -120.0), -120.0, 40.0))
+            end
+            @printf(io, " %.4f\n", clamp(_sanitize_dat(sa.sum_mag_db[k], -120.0), -120.0, 40.0))
+        end
+    end
+    return (String(path), String[w.spec.name for w in mw_res.ways], (max(f[idxs[1]], 1e-3), max(f[idxs[end]], f[idxs[1]] * 1.1)))
+end
+
 function _write_pgfplots_fragment(
     path::AbstractString,
     ds::RealizationDataset,
@@ -103,7 +131,9 @@ function _write_pgfplots_fragment(
     f_bounds::Tuple{Float64, Float64},
     t_bounds::Tuple{Float64, Float64},
     pz_lim::Float64,
-    style::Symbol,
+    style::Symbol;
+    multiway_file::Union{Nothing, AbstractString}=nothing,
+    multiway_names::Vector{String}=String[],
 )
     pt = style === :abnt_ptbr
     num_fmt = pt ? "/pgf/number format/use comma," : ""
@@ -139,12 +169,23 @@ function _write_pgfplots_fragment(
         pt && println(io, "\\caption{$(cap)}\\label{fig:$(_tex_label(ds.name))}")
         println(io, "\\pgfplotsset{compat=1.18, $(num_fmt) tick label style={font=\\scriptsize}, label style={font=\\footnotesize}, title style={font=\\footnotesize\\bfseries}}")
 
-        # Panel (a): Bode Magnitude
+        # Panel (a): Bode Magnitude (or multi-way overlay + acoustic sum)
         println(io, "\\begin{minipage}[t]{$(panel_w)}\\centering")
         println(io, "\\begin{tikzpicture}")
-        println(io, "\\begin{axis}[width=\\linewidth, height=4.4cm, xmode=log, xmin=$(round(f_bounds[1]; sigdigits=4)), xmax=$(round(f_bounds[2]; sigdigits=4)), xlabel={$(lbl_freq)}, ylabel={$(lbl_mag)}, title={$(t_a)}, grid=both, major grid style={black!18}, minor grid style={black!8}]")
-        println(io, "  \\addplot[pcBlue, thick, no markers] table[x=freq_hz, y=mag_db] {$(bode_file)};")
-        println(io, "\\end{axis}")
+        if multiway_file !== nothing && !isempty(multiway_names)
+            println(io, "\\begin{axis}[width=\\linewidth, height=4.4cm, xmode=log, xmin=$(round(f_bounds[1]; sigdigits=4)), xmax=$(round(f_bounds[2]; sigdigits=4)), ymin=-48, ymax=12, xlabel={$(lbl_freq)}, ylabel={$(lbl_mag)}, title={$(t_a)}, grid=both, major grid style={black!18}, minor grid style={black!8}, legend pos=south west, legend style={font=\\tiny, fill opacity=0.85}]")
+            way_colors = ("pcBlue", "pcOrange", "pcGreen", "pcVermilion")
+            for (i, wn) in enumerate(multiway_names)
+                col = way_colors[mod1(i, length(way_colors))]
+                println(io, "  \\addplot[$(col), semithick, no markers] table[x=freq_hz, y=way_$(i)] {$(multiway_file)}; \\addlegendentry{$(_tex_escape(wn))}")
+            end
+            println(io, "  \\addplot[black, thick, dashed, no markers] table[x=freq_hz, y=sum_db] {$(multiway_file)}; \\addlegendentry{$(pt ? "Soma" : "Sum")}")
+            println(io, "\\end{axis}")
+        else
+            println(io, "\\begin{axis}[width=\\linewidth, height=4.4cm, xmode=log, xmin=$(round(f_bounds[1]; sigdigits=4)), xmax=$(round(f_bounds[2]; sigdigits=4)), xlabel={$(lbl_freq)}, ylabel={$(lbl_mag)}, title={$(t_a)}, grid=both, major grid style={black!18}, minor grid style={black!8}]")
+            println(io, "  \\addplot[pcBlue, thick, no markers] table[x=freq_hz, y=mag_db] {$(bode_file)};")
+            println(io, "\\end{axis}")
+        end
         println(io, "\\end{tikzpicture}")
         println(io, "\\end{minipage}")
         println(io, pz_file === nothing ? "\\\\[4pt]" : "\\hfill")

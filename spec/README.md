@@ -16,7 +16,7 @@ The JSON schemas here are the single definition of the data that enters and leav
   * two SHA-256 hashes (`payloadSha256` over canonical UTF-8 compact sorted-key JSON; `tapsBinarySha256` over the little-endian signed `int64` bytes of all `banks[*].tapsInt`).
 
   `projectScope` keeps its three `v0.1.0` values (`OPENSTRATA`, `TESSERASYN`, `SHARED`) so existing manifests stay valid; the official recipes use `SHARED`.
-* [`compiler-recipe.schema.json`](compiler-recipe.schema.json) — **Declarative recipe schema (`v0.2.0`, JSON Schema 2020-12)** for the TOML / JSON recipes run by `bin/phasecraft.jl` (all twelve workflows; see `--list-workflows`). Additive fields on `v0.2.0` cover standalone pure-phase parametric EQ (`parametric_phase`: `phase_bell`, `phase_shelf`, `group_delay_bell`, $|H(\omega)| \equiv 1$, decoupled from `parametric_eq`), `OperatorC` coherence and group-delay controls (`coherence_model`, `coherence_n_averages`, `max_phase_std_deg`, `max_induced_gd_ms`), and OpenSoundMeter excess-phase bridge options (`excess_phase_bulk_delay_ms`, `excess_phase_alpha`, `excess_phase_fdw_cycles`).
+* [`compiler-recipe.schema.json`](compiler-recipe.schema.json) — **Declarative recipe schema (`v0.2.0`, JSON Schema 2020-12)** for the TOML / JSON recipes run by `bin/phasecraft.jl` (all sixteen workflows; see `--list-workflows`). Additive fields on `v0.2.0` cover standalone pure-phase parametric EQ (`parametric_phase`: `phase_bell`, `phase_shelf`, `group_delay_bell`, $|H(\omega)| \equiv 1$, decoupled from `parametric_eq`), `OperatorC` coherence and group-delay controls (`coherence_model`, `coherence_n_averages`, `max_phase_std_deg`, `max_induced_gd_ms`), OpenSoundMeter excess-phase bridge options (`excess_phase_*`), `.wav` quasi-anechoic gating keys (`ir_channel`, `ir_gate_left_ms`, `ir_gate_right_ms`), `[direct_ddsp.fixed_point_state_audit]`, and typed blocks `[multiway_crossover]`, `[warped_fir]`, `[pulse_shaping]`, and `[pfb_channelizer]`.
 
 ## Reference Manifest & Cross-Language Check
 
@@ -35,6 +35,9 @@ python3 scripts/verify_manifest_python.py examples/manifests/cic_compensation_dd
 | `DIFF_FIR_MULTIPOINT` | `oracleProvenance.synthesisMethod = "IRLS_PCLS"` | Multi-position observations, warm-start vs. proposal certifications, augmented-Lagrangian diagnostics and multipliers |
 | `FWL_CSD` | `synthesisMethod = "FWL_MILP"`, `quantizationMethod = "CSD_MCM_EXACT"` | `max_spt`, `total_spt_terms`, `adders_estimate`, `gain_db_vs_direct`, `csd_digits_lsb_first` |
 | `MULTIRATE_IFIR`, `MULTIRATE_FRM` | Equivalent single-stage taps in `topology = "FIR_SYMMETRIC_FOLDED"`, `synthesisMethod = "FILIP_REMEZ"` | Individual cascaded stage taps (`model_taps`/`mask_taps` or `prototype_taps`/`mask_a_taps`/`mask_c_taps`) and `multiplier_savings_ratio` |
+| `MULTI_WAY_CROSSOVER` | One named bank per driver way (`banks[1..W]`), `synthesisMethod = "HOUSEHOLDER_QR_WLS"` | Per-way polarity/delay/True Peak + quantized `acoustic_sum` ripple, RMS error and group-delay spread |
+| `PULSE_SHAPING_RRC` | Symmetric pulse-shaping bank in `topology = "FIR_SYMMETRIC_FOLDED"`, `synthesisMethod = "HOUSEHOLDER_QR_WLS"` | Pre/post-quantization `peak_isi_db`, `rms_isi_db`, `eye_opening_ratio`, `aclr_db` and stopband attenuation |
+| `PFB_CHANNELIZER` | Native `topology = "FIR_POLYPHASE"` with $M$ named polyphase branch banks (`pfb_ch_0..pfb_ch_{M-1}`), `synthesisMethod = "FILIP_REMEZ"` | `channel_ripple_db`, `adjacent_channel_rejection_db`, end-to-end tone `alias_isolation_db` and `analysis_sum_ripple_db` |
 
 ## Changing a Schema
 

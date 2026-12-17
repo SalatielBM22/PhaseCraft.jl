@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# Root-Raised Cosine (RRC) SDR pulse-shaping FIR with explicit post-quantization ISI metrology
+schemaVersion = "0.2.0"
+name = "rrc_pulse_shaping_sdr"
+workflow = "PULSE_SHAPING_RRC"
+projectScope = "SHARED"
+seed = 20260401
+
+[constraints]
+fs_hz = 30720000.0
+min_stopband_atten_db = 24.0
+
+[pulse_shaping]
+kind = "rrc"
+sps = 8
+rolloff = 0.25
+span_symbols = 12
+window_kind = "rectangular"
+max_peak_isi_db = -25.0
+min_eye_opening = 0.95
+input_format = "Q1.15"
+coeff_format = "Q1.23"
+output_format = "Q1.23"
+silicon_families = ["XC7A50T", "LFE5U_25F"]
+
+[fpga_export]
+codegen_targets = ["RUST_FIR", "SV_FIR"]
+codegen_spdx_license = "MPL-2.0"

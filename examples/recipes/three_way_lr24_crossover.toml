@@ -1,0 +1,44 @@
+# SPDX-License-Identifier: Apache-2.0
+# Coordinated 3-way Linkwitz-Riley 4th-order (24 dB/oct) linear-phase loudspeaker crossover
+schemaVersion = "0.2.0"
+name = "three_way_lr24_crossover"
+workflow = "MULTI_WAY_CROSSOVER"
+projectScope = "SHARED"
+seed = 20260401
+n_taps = 1025
+
+[constraints]
+fs_hz = 48000.0
+band_low_hz = 25.0
+band_high_hz = 20000.0
+quantization = "Q1.23"
+
+[window]
+kind = "albrecht_6"
+
+[multiway_crossover]
+crossover_freqs_hz = [300.0, 3000.0]
+family = "linkwitz_riley"
+order = 4
+phase_mode = "linear"
+synthesis_method = "windowed"
+max_sum_ripple_db = 0.25
+
+[[multiway_crossover.ways]]
+name = "woofer"
+gain_db = 0.0
+acoustic_delay_ms = 0.0
+
+[[multiway_crossover.ways]]
+name = "midrange"
+gain_db = 0.0
+acoustic_delay_ms = 0.15
+
+[[multiway_crossover.ways]]
+name = "tweeter"
+gain_db = 0.0
+acoustic_delay_ms = 0.35
+
+[fpga_export]
+codegen_targets = ["RUST_FIR"]
+codegen_spdx_license = "MPL-2.0"

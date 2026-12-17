@@ -19,7 +19,7 @@ using ..PlotsABNT
 using ..Contracts: CodegenTargetFormat, CODEGEN_RUST_COEFFS, CODEGEN_RUST_FIR,
     CODEGEN_SV_PKG, CODEGEN_SV_FIR, CODEGEN_AMARANTH_COEFFS, CODEGEN_AMARANTH_FIR,
     REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII
-using ..AcousticImporters: load_measurement_auto, load_rew_filters
+using ..AcousticImporters: load_measurement_auto, load_wav_measurement, load_rew_filters
 using ..ParametricEQ: EQGainAlgorithm, EQ_CONSTANT_Q, EQ_PROPORTIONAL_Q, EQ_CONSTANT_SHAPE, EQ_RAISED_COSINE,
     EQBandKind, BAND_PEAKING, BAND_LOW_SHELF, BAND_HIGH_SHELF, BAND_NOTCH, BAND_TILT, ParametricEQBand
 using ..ParametricPhaseEQ: PhaseBandKind, PHASE_BELL, PHASE_SHELF, GROUP_DELAY_BELL, ParametricPhaseBand
@@ -41,6 +41,7 @@ export load_recipe_dict,
 
 include("MultirateRecipeHandlers.jl")
 include("AdvancedRecipeHandlers.jl")
+include("ExtendedRecipeHandlers.jl")
 
 """
     load_recipe_dict(path::AbstractString) -> Dict{String, Any}
@@ -285,8 +286,18 @@ function _run_parametric_rephase_recipe(
     win_kind = Symbol(lowercase(String(get(win_cfg, "kind", "albrecht_6"))))
 
     meas_f = get(recipe, "measurement_file", nothing)
-    meas = (meas_f !== nothing && !isempty(String(meas_f))) ?
-        load_measurement_auto(isabspath(String(meas_f)) ? String(meas_f) : joinpath(base_dir, String(meas_f))) : nothing
+    meas = if meas_f !== nothing && !isempty(String(meas_f))
+        mp = isabspath(String(meas_f)) ? String(meas_f) : joinpath(base_dir, String(meas_f))
+        if endswith(lowercase(mp), ".wav")
+            load_wav_measurement(mp; channel=Int(get(recipe, "ir_channel", 1)),
+                gate_left_ms=get(recipe, "ir_gate_left_ms", nothing),
+                gate_right_ms=get(recipe, "ir_gate_right_ms", nothing)).record
+        else
+            load_measurement_auto(mp)
+        end
+    else
+        nothing
+    end
     rew_f = get(recipe, "rew_filters_file", nothing)
     rew_bank = (rew_f !== nothing && !isempty(String(rew_f))) ?
         load_rew_filters(isabspath(String(rew_f)) ? String(rew_f) : joinpath(base_dir, String(rew_f))) : nothing
@@ -372,9 +383,8 @@ end
 """
     run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
 
-Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`) for any of the 12 workflows in
-`list_workflows()`: `EQ_MOO`, `SPARSE_FPGA_MOO`, `PARAMETRIC_REPHASE`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`,
-`FARROW_ASRC`, `MULTIRATE_IFIR`, `MULTIRATE_FRM`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`.
+Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`) for any of the 16 workflows in
+`list_workflows()`.
 """
 function run_recipe(
     recipe_path::AbstractString,
@@ -392,6 +402,9 @@ function run_recipe(
     elseif haskey(_ADVANCED_HANDLERS, workflow)
         tgts, spdx = parse_recipe_codegen_config(recipe)
         return _ADVANCED_HANDLERS[workflow](recipe, base_dir, out_dir, tgts, spdx)
+    elseif haskey(_EXTENDED_HANDLERS, workflow)
+        tgts, spdx = parse_recipe_codegen_config(recipe)
+        return _EXTENDED_HANDLERS[workflow](recipe, base_dir, out_dir, tgts, spdx)
     end
     spec = build_spec_from_recipe(recipe, base_dir)
     if workflow == "SPARSE_FPGA_MOO"

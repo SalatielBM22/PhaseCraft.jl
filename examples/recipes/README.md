@@ -3,9 +3,9 @@
 # Official Compiler Recipes (`examples/recipes/`)
 
 * **License:** `Apache-2.0` (`REUSE.toml`).
-* **Contract:** Every `.toml` file here conforms to [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`), uses `projectScope = "SHARED"`, and is validated in CI. Together, these 14 recipes cover **all 12 CLI workflows** (`bin/phasecraft.jl --list-workflows`).
+* **Contract:** Every `.toml` file here conforms to [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`), uses `projectScope = "SHARED"`, and is validated in CI. Together, these 18 recipes cover **all 16 CLI workflows** (`bin/phasecraft.jl --list-workflows`).
 
-## Catalog (14 Recipes · 12/12 Workflows)
+## Catalog (18 Recipes · 16/16 Workflows)
 
 | Recipe | Workflow | Key Parameters | CLI Command |
 | :--- | :--- | :--- | :--- |
@@ -23,6 +23,10 @@
 | [`csd_multiplierless_lowpass.toml`](csd_multiplierless_lowpass.toml) | `FWL_CSD` | Multiplierless CSD lowpass (`N = 81`, `0.20π -> 0.30π`, `Q1.13`, `max_spt = 3`, `>= 45 dB`), CSD/adder report + Rust/SV | `julia --project=. bin/phasecraft.jl --recipe examples/recipes/csd_multiplierless_lowpass.toml --out out/csd` |
 | [`multipoint_room_ddsp.toml`](multipoint_room_ddsp.toml) | `DIFF_FIR_MULTIPOINT` | Direct DDSP multi-position room EQ (`3` synthetic positions, `N = 255`, `n_fft = 4096`, `minimum` phase, `f_S = 250 Hz`, `Q1.23`), rePhase + Rust | `julia --project=. bin/phasecraft.jl --recipe examples/recipes/multipoint_room_ddsp.toml --out out/ddsp` |
 | [`cytomic_svf_peq_iir.toml`](cytomic_svf_peq_iir.toml) | `DIFF_IIR_BIQUADS` | Direct DDSP 5-section Cytomic TPT SVF cascade fitted to 4 peaking EQs (`r_max = 0.998`, `Q2.30` ERB error `< 0.5 dB`), `no_std` Rust + JSON report | `julia --project=. bin/phasecraft.jl --recipe examples/recipes/cytomic_svf_peq_iir.toml --out out/svf` |
+| [`three_way_lr24_crossover.toml`](three_way_lr24_crossover.toml) | `MULTI_WAY_CROSSOVER` | Coordinated 3-way LR-24 (`300 Hz` / `3 kHz`, `:linear`, `N = 1025`, `Q1.23`, acoustic delay alignment, sum ripple `<= 0.25 dB`), multi-bank manifest + rePhase + Rust | `julia --project=. bin/phasecraft.jl --recipe examples/recipes/three_way_lr24_crossover.toml --out out/xo3` |
+| [`bark_wfir_room_eq.toml`](bark_wfir_room_eq.toml) | `WARPED_FIR` | 64-tap Bark-warped minimum-phase FIR (`48 kHz`, `λ_Bark ≈ 0.766`, `Q1.23` quantized weights + `λ_q`), `no_std` Rust + JSON report | `julia --project=. bin/phasecraft.jl --recipe examples/recipes/bark_wfir_room_eq.toml --out out/wfir` |
+| [`rrc_pulse_shaping_sdr.toml`](rrc_pulse_shaping_sdr.toml) | `PULSE_SHAPING_RRC` | Root-Raised Cosine pulse shaper (`sps = 8`, `α = 0.25`, `span = 12`, `30.72 MHz`, `Q1.23`), ISI/eye/ACLR report + manifest + Rust/SV | `julia --project=. bin/phasecraft.jl --recipe examples/recipes/rrc_pulse_shaping_sdr.toml --out out/rrc` |
+| [`pfb_channelizer_16ch.toml`](pfb_channelizer_16ch.toml) | `PFB_CHANNELIZER` | 16-channel DFT-polyphase channelizer (`8` taps/ch, `30.72 MHz`, `Q1.17`, alias isolation `>= 60 dB`), `FIR_POLYPHASE` manifest + report | `julia --project=. bin/phasecraft.jl --recipe examples/recipes/pfb_channelizer_16ch.toml --out out/pfb16` |
 
 ## Validation & Reference Manifest
 

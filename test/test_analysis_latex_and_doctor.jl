@@ -228,7 +228,7 @@ end
         @test rep["status"] == "pass"
         @test rep["zero_fftw_policy"] == "pass"
         @test rep["temp_dir_writable"] == "pass"
-        @test rep["phasecraft_version"] == "0.3.0"
+        @test rep["phasecraft_version"] == "0.4.0"
         @test occursin("PhaseCraft Doctor", format_doctor_report(rep))
 
         doc_json = JSON3.read(read(`$AN_CLI --doctor --json`, String), Dict{String, Any})

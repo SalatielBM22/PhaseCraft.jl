@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://salatielbm22.github.io/spec/v0/compiler-recipe.schema.json",
   "title": "PhaseCraft Declarative Recipe Schema",
-  "description": "Declarative TOML/JSON recipe schema driving PhaseCraft CLI pipelines (perceptual EQ MOO, sparse FPGA FIR, rePhase workbench, multirate Half-Band/CIC+comp/IFIR/FRM, Modified/Transposed Farrow ASRC, low-delay SOCP, CSD FWL, and Direct DDSP multi-point FIR / stable IIR biquads).",
+  "description": "Declarative TOML/JSON recipe schema driving PhaseCraft CLI pipelines across all 16 workflows (perceptual EQ MOO, sparse FPGA FIR, rePhase workbench, multirate Half-Band/CIC+comp/IFIR/FRM, Modified/Transposed Farrow ASRC, low-delay SOCP, CSD FWL, Direct DDSP multi-point FIR / stable IIR biquads, multi-way crossovers, frequency-warped FIR, RRC/Nyquist pulse shaping, and PFB channelizers).",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "name", "workflow"],
@@ -19,7 +19,8 @@
       "type": "string",
       "enum": [
         "EQ_MOO", "SPARSE_FPGA_MOO", "MULTIRATE_CIC_COMP", "MULTIRATE_HALF_BAND", "FARROW_ASRC", "PARAMETRIC_REPHASE",
-        "MULTIRATE_IFIR", "MULTIRATE_FRM", "LOW_DELAY_SOCP", "FWL_CSD", "DIFF_FIR_MULTIPOINT", "DIFF_IIR_BIQUADS"
+        "MULTIRATE_IFIR", "MULTIRATE_FRM", "LOW_DELAY_SOCP", "FWL_CSD", "DIFF_FIR_MULTIPOINT", "DIFF_IIR_BIQUADS",
+        "MULTI_WAY_CROSSOVER", "WARPED_FIR", "PULSE_SHAPING_RRC", "PFB_CHANNELIZER"
       ]
     },
     "projectScope": {
@@ -155,6 +156,9 @@
       }
     },
     "measurement_file": { "type": ["string", "null"] },
+    "ir_channel": { "type": "integer", "minimum": 1 },
+    "ir_gate_left_ms": { "type": ["number", "null"], "minimum": 0.0 },
+    "ir_gate_right_ms": { "type": ["number", "null"], "exclusiveMinimum": 0.0 },
     "rew_filters_file": { "type": ["string", "null"] },
     "n_taps": { "type": "integer", "minimum": 7, "maximum": 131071 },
     "f_res_hz": {
@@ -357,7 +361,109 @@
         "phase_weight": { "type": "number", "minimum": 0.0 },
         "n_grid": { "type": "integer", "minimum": 8 },
         "n_starts": { "type": "integer", "minimum": 1 },
-        "max_erb_err_db": { "type": "number", "exclusiveMinimum": 0.0, "description": "DIFF_IIR_BIQUADS fail-closed bound on the Q2.30 dense-grid ERB error." }
+        "max_erb_err_db": { "type": "number", "exclusiveMinimum": 0.0, "description": "DIFF_IIR_BIQUADS fail-closed bound on the Q2.30 dense-grid ERB error." },
+        "fixed_point_state_audit": {
+          "oneOf": [
+            { "type": "boolean" },
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": { "type": "boolean" },
+                "q_state": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+                "q_coeff": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+                "requant": { "type": "string", "enum": ["round_half_to_even", "truncate", "magnitude_truncation", "tpdf_dither"] },
+                "overflow": { "type": "string", "enum": ["symmetric_saturate", "twos_complement_saturate", "wrap_around"] },
+                "error_feedback": { "type": "string", "enum": ["none", "first_order", "second_order_exact", "second_order_integer"] }
+              }
+            }
+          ],
+          "description": "DIFF_IIR_BIQUADS: optional DF-I fixed-point limit-cycle & error-feedback audit."
+        }
+      }
+    },
+    "multiway_crossover": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "MULTI_WAY_CROSSOVER: coordinated 2-, 3-, or 4-way crossover with quantized acoustic sum certification.",
+      "properties": {
+        "crossover_freqs_hz": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "type": "number", "exclusiveMinimum": 0.0 } },
+        "family": { "type": "string", "enum": ["linkwitz_riley", "butterworth", "bessel", "brickwall", "hermite_c2", "horbach_keele"] },
+        "order": { "type": "integer", "minimum": 1 },
+        "phase_mode": { "type": "string", "enum": ["linear", "minimum"] },
+        "synthesis_method": { "type": "string", "enum": ["windowed", "iterative_wls_irls"] },
+        "n_fft": { "type": "integer", "minimum": 0 },
+        "max_sum_ripple_db": { "type": "number", "exclusiveMinimum": 0.0 },
+        "ways": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1 },
+              "gain_db": { "type": "number" },
+              "acoustic_delay_ms": { "type": "number", "minimum": 0.0 },
+              "polarity_invert": { "type": "boolean" },
+              "parametric_eq": { "type": "array" },
+              "parametric_phase": { "type": "array" },
+              "linkwitz_transforms": { "type": "array" }
+            }
+          }
+        }
+      }
+    },
+    "warped_fir": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "WARPED_FIR: Bark/ERB frequency-warped FIR (Smith & Abel 1999; Harma et al. 2000).",
+      "properties": {
+        "lambda": { "oneOf": [{ "type": "number", "exclusiveMinimum": -1.0, "exclusiveMaximum": 1.0 }, { "type": "string", "enum": ["bark"] }] },
+        "phase_mode": { "type": "string", "enum": ["minimum", "linear"] },
+        "use_wls_qr": { "type": "boolean" },
+        "n_grid": { "type": "integer", "minimum": 16 },
+        "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "lambda_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "max_erb_err_db": { "type": "number", "exclusiveMinimum": 0.0 }
+      }
+    },
+    "pulse_shaping": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "PULSE_SHAPING_RRC: Root-Raised Cosine or Nyquist M-th band pulse-shaping FIR with explicit ISI metrology.",
+      "properties": {
+        "kind": { "type": "string", "enum": ["rrc", "nyquist_m"] },
+        "sps": { "type": "integer", "minimum": 2 },
+        "rolloff": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "span_symbols": { "type": "integer", "minimum": 2 },
+        "window_kind": { "type": "string" },
+        "window_beta": { "type": "number", "minimum": 0.0 },
+        "max_peak_isi_db": { "type": "number", "maximum": 0.0 },
+        "min_eye_opening": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "silicon_families": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"] } }
+      }
+    },
+    "pfb_channelizer": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "PFB_CHANNELIZER: M-channel DFT-polyphase channelizer (Harris, Dick & Rice 2003; Vaidyanathan 1993).",
+      "properties": {
+        "n_channels": { "type": "integer", "minimum": 2 },
+        "taps_per_channel": { "type": "integer", "minimum": 2 },
+        "passband_frac": { "type": "number", "minimum": 0.1, "maximum": 0.98 },
+        "stopband_atten_db": { "type": "number", "minimum": 20.0 },
+        "oversample_factor": { "type": "integer", "enum": [1, 2] },
+        "min_alias_isolation_db": { "type": "number", "minimum": 0.0 },
+        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "fabric_clock_hz": { "type": "integer", "exclusiveMinimum": 0 },
+        "silicon_families": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"] } }
       }
     }
   }

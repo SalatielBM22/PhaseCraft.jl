@@ -36,10 +36,12 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Craven, P. G. (2004). Antialias filters and system transient response at high sample rates. *J. Audio Eng. Soc.*, 52(3), 216–242. AES E-Library ID `12992`.
 * Damera-Venkata, N., Evans, B. L., & McCaslin, S. R. (2000). Design of optimal minimum-phase digital FIR filters using discrete Hilbert transforms. *IEEE Trans. Signal Process.*, 48(5), 1491–1495. DOI `10.1109/78.840000`.
 * Hatziantoniou, P. D., & Mourjopoulos, J. N. (2000). Generalized fractional-octave smoothing of audio and acoustic responses. *J. Audio Eng. Soc.*, 48(4), 259–280.
+* Härmä, A., Karjalainen, M., Savioja, L., Välimäki, V., Laine, U. K., & Huopaniemi, J. (2000). Frequency-warped signal processing for audio applications. *J. Audio Eng. Soc.*, 48(11), 1011–1031.
 * Herrmann, O., & Schüssler, H. W. (1970). Design of nonrecursive digital filters with minimum phase. *Electron. Lett.*, 6(11), 329–330. DOI `10.1049/el:19700232`.
 * Horbach, U., & Keele, D. B., Jr. (2007). Application of linear-phase digital crossover filters to pair-wise symmetric multi-way loudspeakers, Part 1: Control of off-axis frequency response. In *AES 32nd Int. Conf.: DSP for Loudspeakers*, Hillerød, Denmark, Sept. 21–23, 2007. AES E-Library ID `14199`.
 * Horbach, U., & Keele, D. B., Jr. (2007). Application of linear-phase digital crossover filters to pair-wise symmetric multi-way loudspeakers, Part 2: Control of beamwidth and polar shape. In *AES 32nd Int. Conf.: DSP for Loudspeakers*, Hillerød, Denmark, Sept. 21–23, 2007. AES E-Library ID `14208`.
 * Karjalainen, M., & Paatero, T. (2001). Frequency-dependent signal windowing. In *Proc. IEEE Workshop on Applications of Signal Processing to Audio and Acoustics (WASPAA)*, pp. 35–38. DOI `10.1109/ASPAA.2001.969536`.
+* Keele, D. B., Jr. (1974). Low-frequency loudspeaker assessment by nearfield sound-pressure measurement. *J. Audio Eng. Soc.*, 22(3), 154–162.
 * Kirkeby, O., Nelson, P. A., Hamada, H., & Orduna-Bustamante, F. (1998). Fast deconvolution of multichannel systems using regularization. *IEEE Trans. Speech Audio Process.*, 6(2), 189–194. DOI `10.1109/89.661479`.
 * Kolmogorov, A. N. (1939, 1941). Stationary sequences in Hilbert space. *Bull. Moscow Univ.*, 2(6), 1–40.
 * Linkwitz, S. H. (1976). Active crossover networks for noncoincident drivers. *J. Audio Eng. Soc.*, 24(1), 2–8.
@@ -51,6 +53,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Orchard, H. J., & Willson, A. N. (2003). On the computation of a minimum-phase spectral factor. *IEEE Trans. Circuits Syst. I*, 50(3), 365–375. DOI `10.1109/TCSI.2003.808851`.
 * Pei, S.-C., & Jaw, S.-B. (1989). Computation of discrete Hilbert transform through fast Hartley transform. *IEEE Trans. Circuits Syst.*, 36(9), 1251–1252. DOI `10.1109/31.34675`.
 * Pei, S.-C., & Lin, H.-S. (2006). Minimum-phase FIR filter design using real cepstrum. *IEEE Trans. Circuits Syst. II*, 53(10), 1113–1117. DOI `10.1109/TCSII.2006.882193`.
+* Smith, J. O., & Abel, J. S. (1999). Bark and ERB bilinear transforms. *IEEE Trans. Speech Audio Process.*, 7(6), 697–708. DOI `10.1109/89.799695`.
 * Wilson, G. (1969). Factorization of the covariance generating function of a pure moving average process. *SIAM J. Numer. Anal.*, 6(1), 1–7. DOI `10.1137/0706001`.
 
 ## Multirate DSP, Farrow ASRC, B-Splines & VLSI Architecture
@@ -58,12 +61,15 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Babić, D., Vesma, J., Saramäki, T., & Renfors, M. (2002). Implementation of the transposed Farrow structure. In *Proc. IEEE Int. Symp. Circuits and Systems (ISCAS 2002)*, Vol. 4, pp. IV-5–IV-8. DOI `10.1109/ISCAS.2002.1010374`.
 * Blu, T., Thévenaz, P., & Unser, M. (2001). MOMS: Maximal-order interpolation of minimal support. *IEEE Trans. Image Process.*, 10(7), 1069–1080. DOI `10.1109/83.931101`.
 * Farrow, C. W. (1988). A continuously variable digital delay element. In *Proc. IEEE Int. Symp. Circuits and Systems (ISCAS 1988)*, pp. 2641–2645. DOI `10.1109/ISCAS.1988.15483`.
+* Harris, F. J., Dick, C., & Rice, M. (2003). Digital receivers and transmitters using polyphase filter banks for wireless communications. *IEEE Trans. Microwave Theory Tech.*, 51(4), 1395–1412. DOI `10.1109/TMTT.2003.809176`.
 * Hogenauer, E. B. (1981). An economical class of digital filters for decimation and interpolation. *IEEE Trans. Acoust., Speech, Signal Process.*, 29(2), 155–162. DOI `10.1109/TASSP.1981.1163535`.
 * Laakso, T. I., Välimäki, V., Karjalainen, M., & Laine, U. K. (1996). Splitting the unit delay. *IEEE Signal Process. Mag.*, 13(1), 30–60. DOI `10.1109/79.482137`.
 * Lim, Y. C. (1986). Frequency-response masking approach for the synthesis of sharp linear phase digital filters. *IEEE Trans. Circuits Syst.*, 33(4), 357–364. DOI `10.1109/TCS.1986.1085930`.
 * Neuvo, Y., Dong, C.-Y., & Mitra, S. K. (1984). Interpolated finite impulse response filters. *IEEE Trans. Acoust., Speech, Signal Process.*, 32(3), 563–570. DOI `10.1109/TASSP.1984.1164348`.
 * Parhi, K. K. (1999). *VLSI Digital Signal Processing Systems: Design and Implementation*. Wiley.
+* Proakis, J. G., & Salehi, M. (2008). *Digital Communications* (5th ed.). McGraw-Hill.
 * Unser, M. (1999). Splines: A perfect fit for signal and image processing. *IEEE Signal Process. Mag.*, 16(6), 22–38. DOI `10.1109/79.799930`.
+* Vaidyanathan, P. P. (1993). *Multirate Systems and Filter Banks*. Prentice Hall.
 * Vaidyanathan, P. P., & Nguyen, T. Q. (1987). A "trick" for the design of FIR half-band filters. *IEEE Trans. Circuits Syst.*, 34(3), 297–300. DOI `10.1109/TCS.1987.1086124`.
 * Vesma, J., & Saramäki, T. (2007). Polynomial-based interpolation filters — Part I: Filter synthesis. *Circuits, Systems, and Signal Processing*, 26(2), 115–146. DOI `10.1007/s00034-005-0704-8`.
 
@@ -86,15 +92,19 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * ABNT NBR 14724:2024 — *Trabalhos acadêmicos — Apresentação*.
 * AES17-2020 — *AES standard method for digital audio engineering — Measurement of digital audio equipment*.
 * Bendat, J. S., & Piersol, A. G. (2010). *Random Data: Analysis and Measurement Procedures* (4th ed.). Wiley. DOI `10.1002/9781118032428`.
+* Chang, T.-L. (1981). Suppression of limit cycles in digital filters designed with one magnitude-truncation quantizer. *IEEE Trans. Circuits Syst.*, 28(2), 107–111. DOI `10.1109/TCS.1981.1084956`.
 * Cockburn, A. (2005). *Hexagonal Architecture (Ports and Adapters)*. Technical article.
 * Glasberg, B. R., & Moore, B. C. J. (1990). Derivation of auditory filter shapes from notched-noise data. *Hearing Research*, 47(1–2), 103–138. DOI `10.1016/0378-5955(90)90170-T`.
 * IBGE (1993). *Normas de apresentação tabular* (3rd ed.). Fundação Instituto Brasileiro de Geografia e Estatística.
 * IEEE Std 754-2019 — *IEEE Standard for Floating-Point Arithmetic*. DOI `10.1109/IEEESTD.2019.8766229`.
 * ITU-R BS.1770-5 (2023) — *Algorithms to measure audio programme loudness and true-peak audio level*.
+* Jackson, L. B. (1970). On the interaction of roundoff noise and dynamic range in digital filters. *Bell System Technical Journal*, 49(2), 159–184. DOI `10.1002/j.1538-7305.1970.tb01763.x`.
 * JCGM 100:2008 (GUM) — *Evaluation of measurement data — Guide to the expression of uncertainty in measurement*. DOI `10.59161/JCGM100-2008E`.
 * Jiang, H., Hossain, E., Yu, F., Xia, C., Ren, M., Zhu, J., & Guan, Q. (2026) [Preprint]. BMOA: Baseline-Mechanism-Outcome Attribution for Compiler-Induced Numerical Deviations. arXiv:2607.27270v1. DOI `10.48550/arXiv.2607.27270`.
 * Joldes, M., Muller, J.-M., & Popescu, V. (2017). Tight and rigorous error bounds for basic building blocks of double-word arithmetic. *ACM Trans. Math. Softw.*, 44(2), Article 15, pp. 1–27 (published online 2017; issue 2018). DOI `10.1145/3121432`.
+* Laakso, T. I., & Hartimo, I. O. (1992). Noise reduction in recursive digital filters using high-order error feedback. *IEEE Trans. Signal Process.*, 40(5), 1096–1107. DOI `10.1109/78.134473`.
 * Lipshitz, S. P., Wannamaker, R. A., & Vanderkooy, J. (1992). Quantization and dither: A theoretical survey. *J. Audio Eng. Soc.*, 40(5), 355–375. AES E-Library ID `7047`.
+* Moroney, P., Willsky, A. S., & Houpt, P. K. (1980). The digital implementation of control compensators: The coefficient wordlength issue. *IEEE Trans. Automatic Control*, 25(4), 621–630. DOI `10.1109/TAC.1980.1102397`.
 * Muller, J.-M., Brunie, N., de Dinechin, F., Jeannerod, C.-P., Joldes, M., Lefèvre, V., Melquiond, G., Revol, N., & Torres, S. (2018). *Handbook of Floating-Point Arithmetic* (2nd ed.). Birkhäuser. DOI `10.1007/978-3-319-76526-6`.
 * Ousterhout, J. (2018). *A Philosophy of Software Design*. Yaknyam Press.
 * Parnas, D. L. (1972). On the criteria to be used in decomposing systems into modules. *Commun. ACM*, 15(12), 1053–1058. DOI `10.1145/361598.361623`.

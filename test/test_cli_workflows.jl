@@ -43,14 +43,14 @@ end
         schema = JSON3.read(read(joinpath(CLI_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any})
         enum = Set(String.(schema["properties"]["workflow"]["enum"]))
         wfs = first.(list_workflows())
-        @test length(wfs) == 12 && Set(wfs) == enum
+        @test length(wfs) == 16 && Set(wfs) == enum
         covered_wfs = Set{String}()
         for f in filter(endswith(".toml"), readdir(CLI_RECIPES; join=true))
             wf = String(validate_recipe(f)["workflow"])
             @test wf in enum
             push!(covered_wfs, wf)
         end
-        @test covered_wfs == enum # all 12 CLI workflows must have at least one valid example recipe
+        @test covered_wfs == enum # all 16 CLI workflows must have at least one valid example recipe
         tmp = mktempdir()
         bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_FRM\"\n[advanced_fir]\npassband_edge = 0.4\nunknown_key = 1\n")
         @test_throws ArgumentError validate_recipe(bad)

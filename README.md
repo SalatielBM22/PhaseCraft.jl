@@ -49,15 +49,18 @@ Every row is computed by the test suite on each push. "Measured" is the value th
 | $2\pi$ leakage | Random $\pm\pi$ phase in 10–35 Hz floor bins | No change in the 50 Hz–10 kHz band | < 10⁻¹² rad | `test_phase_plant_export.jl` |
 | Standalone pure-phase EQ | `PHASE_BELL` −90° (1 kHz) + `GROUP_DELAY_BELL` +1.5 ms (500 Hz), `:windowed` / `:iterative_wls_irls` | 0.010 dB / 0.082 dB max magnitude deviation, < 0.025 rad phase error | < 0.15 dB, < 0.025 rad | `test_parametric_workbench.jl` |
 | `Float32` Cytomic TPT SVF vs. DF-I | 25 Hz peaking EQ @ 192 kHz ($r_p = 0.9998$), vs. `BigFloat(256)` on `Q1.23` input | 7.33·10⁻⁵ vs. 5.17·10⁻² relative $L_2$ error (~705× lower error) | < 10⁻³, > 100× lower than DF-I | `test_adversarial_edge_cases.jl` |
+| Multi-way LR-24 & Bark WFIR | 3-way LR-24 `:linear`/`:minimum` (`300 Hz`/`3 kHz`, `N=1025`) & 64-tap Bark WFIR (`λ ≈ 0.766`, `Q1.23`) | < 0.05 dB / < 0.10 dB quantized sum ripple; < 0.35 dB WFIR ERB error (< 10⁻¹³ vs `BigFloat(256)`) | < 0.15 dB / < 0.25 dB; < 0.5 dB, < 10⁻¹² | `test_wav_multiway_wfir.jl` |
+| RRC / Nyquist-$M$ & 16-ch PFB | RRC (`sps=8, α=0.25, span=16`, `Q1.23`), Nyquist-4 (`0` ISI), 16-ch PFB (`K=8`, `Q1.17`) | −46.1 dB peak ISI (`0.995` eye), exact `0.0` Nyquist-4 ISI; 75.7 dB PFB alias isolation | < −40 dB, > 0.99, `= 0.0`; > 60 dB | `test_sdr_pfb_and_iir_limit_cycles.jl` |
+| IIR limit cycles & Error Feedback | Resonant 100 Hz / 500 Hz biquad (`Q=8`), `Q1.15`/`Q1.23` `Int128` vs. `BigFloat(256)` | `0 LSB` recovery (saturation) vs. `30 764 LSB` (`:wrap_around`); +57.0 dB exact / +56.8 dB integer EF gain | `0 LSB` sat, > 10⁴ LSB wrap; > 15 dB EF gain | `test_sdr_pfb_and_iir_limit_cycles.jl` |
 | Generated code | Rust, SystemVerilog and Amaranth from one manifest | `0 LSB` vs the Julia fixed-point reference (Icarus Verilog, Amaranth simulator); clean under `rustc -D warnings` and `verilator --lint-only -Wall` | exact match, no warnings | `test_codegen_rust_sv_amaranth.jl`, CI |
 
 ## 4. Capabilities
 
 ### By domain
 
-* **Acoustic and loudspeaker EQ:** perceptual FIR EQ by constrained multi-objective search (NSGA-II and others, with an MCDM winner); a rePhase-style workbench with 24 windows, parametric magnitude EQ, standalone pure-phase parametric EQ (`ParametricPhaseEQ`: phase bells, phase shelves, and group-delay bells with $|H(\omega)| \equiv 1$, strictly decoupled from magnitude EQ), Linkwitz–Riley, Bessel and Horbach–Keele crossovers, allpass sections and Linkwitz transforms; linear, minimum, mixed, apodizing and arbitrary phase; partial correction of measured excess phase (REW, OpenSoundMeter, `.frd`) guided by coherence, with an optional group-delay ceiling.
-* **Multirate and SDR:** half-band, CIC with compensation FIR, Modified / Transposed Farrow ASRC (below −140 dB imaging), IFIR and FRM for narrow transitions, low-delay almost-linear-phase FIR and complex I/Q FIR.
-* **Fixed point and FPGA codegen:** any signed `Qm.n` format, CSD multiplierless coefficients, sparse FIR and exact accumulator widths. Rust 2024 `no_std`, IEEE 1800-2017 SystemVerilog, Amaranth and `.mem` / `.coe` ROMs share one bit-exact rounding and saturation model.
+* **Acoustic and loudspeaker EQ:** `.wav` impulse-response import with asymmetric quasi-anechoic time gating and Keele (1974) near-field/far-field splicing (`ImpulseMeasurementIO.jl`); perceptual FIR EQ by constrained multi-objective search (NSGA-II and others, with an MCDM winner); a rePhase-style workbench with 24 windows, parametric magnitude EQ, standalone pure-phase parametric EQ (`ParametricPhaseEQ`: phase bells, phase shelves, and group-delay bells with $|H(\omega)| \equiv 1$, strictly decoupled from magnitude EQ), coordinated 2/3/4-way crossovers with exact Linkwitz (1976) all-pass trees (`MultiWayCrossover.jl`), Bark/ERB frequency-warped FIR (`WarpedFIR.jl`), Linkwitz–Riley, Bessel and Horbach–Keele crossovers, allpass sections and Linkwitz transforms; linear, minimum, mixed, apodizing and arbitrary phase; partial correction of measured excess phase (REW, OpenSoundMeter, `.frd`, `.wav`) guided by coherence, with an optional group-delay ceiling.
+* **Multirate and SDR:** half-band, CIC with compensation FIR, Modified / Transposed Farrow ASRC (below −140 dB imaging), IFIR and FRM for narrow transitions, low-delay almost-linear-phase FIR, complex I/Q FIR, Root-Raised Cosine (RRC) & Nyquist $M$-th band pulse shaping with explicit ISI/eye/ACLR metrology, and $M$-channel DFT-Polyphase Filter Bank (PFB) channelizers (`PulseShapingAndPFB.jl`).
+* **Fixed point, IIR limit cycles and FPGA codegen:** any signed `Qm.n` format, CSD multiplierless coefficients, sparse FIR, exact accumulator widths, and exact `Int128` DF-I fixed-point IIR limit-cycle & 1st/2nd-order error-feedback audits (`IIRFixedPointAudit.jl`). Rust 2024 `no_std`, IEEE 1800-2017 SystemVerilog, Amaranth and `.mem` / `.coe` ROMs share one bit-exact rounding and saturation model.
 * **Direct differentiable fitting:** exact adjoints of FFT-based filter metrics (`AdjointFFTL.jl`), multi-position FIR correction with an augmented Lagrangian, and biquad / Cytomic SVF cascades that are stable for every parameter value. The optimizer only proposes coefficients; the deterministic checks above decide whether they are used.
 
 ### Workflows (`bin/phasecraft.jl --recipe`)
@@ -75,7 +78,11 @@ Every row is computed by the test suite on each push. "Measured" is the value th
 | `LOW_DELAY_SOCP` | Low-delay, almost-linear-phase FIR | Manifest, codegen, group-delay report |
 | `FWL_CSD` | Multiplierless lowpass with canonic signed digits | Manifest, CSD / adder report, codegen |
 | `DIFF_FIR_MULTIPOINT` | FIR correction fitted over several measurement positions | Manifest, rePhase WAV / TXT, codegen |
-| `DIFF_IIR_BIQUADS` | Stable biquad / Cytomic SVF cascade fitted to an EQ curve | `no_std` Rust module, certification report |
+| `DIFF_IIR_BIQUADS` | Stable biquad / Cytomic SVF cascade fitted to an EQ curve (+ optional FP limit-cycle audit) | `no_std` Rust module, certification report |
+| `MULTI_WAY_CROSSOVER` | Coordinated 2-, 3-, or 4-way crossover with quantized acoustic sum certification | Multi-bank manifest, per-way rePhase WAV / TXT, codegen |
+| `WARPED_FIR` | Bark/ERB frequency-warped FIR (dual quantization of weights and $\lambda$) | `no_std` Rust WFIR module, certification report |
+| `PULSE_SHAPING_RRC` | Root-Raised Cosine or Nyquist $M$-th band pulse shaper with ISI/eye/ACLR metrology | Manifest, ISI report, `.mem` / `.coe`, codegen |
+| `PFB_CHANNELIZER` | $M$-channel DFT-polyphase filter bank channelizer (critical or $2\times$ oversampled) | `FIR_POLYPHASE` manifest, isolation report, `.mem` / `.coe` |
 
 Methods and references: [`docs/literature/literature-review.md`](docs/literature/literature-review.md). Layer diagram: [`docs/architecture/overview.md`](docs/architecture/overview.md).
 
@@ -107,6 +114,12 @@ julia --project=. bin/phasecraft.jl --recipe examples/recipes/frm_narrowband_low
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/farrow_asrc_140db.toml --out out/farrow
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/cytomic_svf_peq_iir.toml --out out/svf
 
+# Coordinated 3-way crossover, Bark WFIR room EQ, SDR RRC pulse shaper & 16-channel PFB channelizer
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/three_way_lr24_crossover.toml --out out/xo3 --latex --latex-style abnt_ptbr
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/bark_wfir_room_eq.toml --out out/wfir --latex
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/rrc_pulse_shaping_sdr.toml --out out/rrc --latex
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/pfb_channelizer_16ch.toml --out out/pfb16 --latex
+
 # Check an emitted manifest (or the committed reference manifest in examples/manifests/) in Python
 python3 scripts/verify_manifest_python.py examples/manifests/cic_compensation_ddc.manifest.json spec/dsp-coeff-manifest.schema.json
 
@@ -114,7 +127,7 @@ python3 scripts/verify_manifest_python.py examples/manifests/cic_compensation_dd
 julia --project=. -e 'using Pkg; Pkg.test(; julia_args=["--check-bounds=yes"])'
 ```
 
-See [`examples/recipes/README.md`](examples/recipes/README.md) for all 14 ready-to-run recipes covering all 12 CLI workflows, and [`examples/manifests/`](examples/manifests/) for a pre-generated verified `v0.1.0` reference manifest.
+See [`examples/recipes/README.md`](examples/recipes/README.md) for all 18 ready-to-run recipes covering all 16 CLI workflows, and [`examples/manifests/`](examples/manifests/) for a pre-generated verified `v0.1.0` reference manifest.
 
 Partial excess-phase correction from an OpenSoundMeter export (`saveTXT`, `saveCSV` or `saveFRD`):
 
@@ -134,7 +147,7 @@ On memory-constrained machines (for example Termux on Android), set `JULIA_NUM_P
 You can compile and download a verified filter bundle (manifests, WAV/TXT, Rust, SystemVerilog, Amaranth, and LaTeX/PGFPlots reports — optionally compiled to PDF with Tectonic) directly from GitHub:
 
 1. Open the **Actions** tab and select the **`compile-filter`** workflow ([`.github/workflows/compile-filter.yml`](.github/workflows/compile-filter.yml)).
-2. Click **Run workflow**, choose any of the 14 official presets (or `custom_toml` and paste a valid TOML recipe), pick `emit_latex`, `latex_style` (`ieee_en` / `abnt_ptbr`) and `compile_latex_pdf`.
+2. Click **Run workflow**, choose any of the 18 official presets (or `custom_toml` and paste a valid TOML recipe), pick `emit_latex`, `latex_style` (`ieee_en` / `abnt_ptbr`) and `compile_latex_pdf`.
 3. Inspect the metrics and SHA-256 hashes in the **Job Summary** and download the `phasecraft-<name>-artifacts` ZIP bundle.
 
 ## 6. Known Limits and Scalability Ceilings
@@ -177,7 +190,7 @@ Full references: [`docs/references/bibliography.md`](docs/references/bibliograph
 @software{phasecraft_jl,
   title   = {{PhaseCraft.jl}: offline compilation and certification of digital filters},
   author  = {{PhaseCraft.jl Contributors}},
-  version = {0.3.0},
+  version = {0.4.0},
   year    = {2026},
   url     = {https://github.com/SalatielBM22/PhaseCraft.jl},
   license = {MPL-2.0}
@@ -208,7 +221,7 @@ Code (`src/`, `bin/`, `scripts/`, `test/`) is `MPL-2.0`. Documentation, schemas,
 * `src/` — the compiler, in layers: `core/`, `io/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `analysis/`, `export/`, `diff/`, `cli/`.
 * `bin/phasecraft.jl` — command-line entry point.
 * `spec/` — JSON schemas for the coefficient manifest and for recipes.
-* `examples/recipes/` — 14 ready-to-run recipes covering all 12 CLI workflows ([`examples/recipes/README.md`](examples/recipes/README.md)).
+* `examples/recipes/` — 18 ready-to-run recipes covering all 16 CLI workflows ([`examples/recipes/README.md`](examples/recipes/README.md)).
 * `examples/manifests/` — pre-generated, verified `v0.1.0` reference coefficient manifest.
 * `test/` — unit, oracle, cross-language and RTL simulation tests.
 * `scripts/` — Python manifest verifier and ABNT plot renderers.

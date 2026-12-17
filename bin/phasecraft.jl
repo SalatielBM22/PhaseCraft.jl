@@ -69,14 +69,14 @@ function parse_cli_args(args::Vector{String})
             i += 2
         elseif a in ("-h", "--help")
             println("""
-            PhaseCraft CLI v0.3.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Metaheuristics)
+            PhaseCraft CLI v0.4.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Metaheuristics)
             Options:
               --doctor                   Check offline runtime environment (Julia, FFTL, zero-FFTW policy, optional tools)
               --json                     Emit machine-readable JSON output (with --doctor)
               --demo                     Run built-in synthetic transducer + Harman target demo
               --recipe <path.toml|json>  Execute declarative compiler recipe (spec/compiler-recipe.schema.json)
               --validate-recipe <path>   Validate a recipe against spec/compiler-recipe.schema.json without running it
-              --list-workflows           Print the 12 supported recipe workflows
+              --list-workflows           Print the 16 supported recipe workflows
               --latex                    Also emit LaTeX + PGFPlots technical documentation bundle under <out>/latex/
               --latex-style <style>      LaTeX style: ieee_en | abnt_ptbr (default: ieee_en)
               --no-plots                 Skip Matplotlib ABNT plot rendering for EQ_MOO recipes
@@ -183,7 +183,7 @@ function main()
         build_demo_spec(seed)
     end
 
-    println("=== PhaseCraft v0.3.0 ===")
+    println("=== PhaseCraft v0.4.0 ===")
     println("Spec: $(spec.name) | fs = $(fmt_ptbr(spec.constraints.fs_hz / 1000.0, 1)) kHz | Algoritmo = $alg | Seed = $seed")
     res = compile_fir_pipeline(
         spec,
