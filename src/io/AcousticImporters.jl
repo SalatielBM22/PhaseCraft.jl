@@ -1,16 +1,25 @@
 # SPDX-License-Identifier: MPL-2.0
 module AcousticImporters
 
+using WAV
 using ..Spec: FrequencyResponse, load_fr_csv
+using ..SpectralFFTL: SpectralWorkspace, next_pow2, eval_freq_response!
 using ..Contracts: NumericalValidity, NUM_VALID, NUM_FLOOR
 
 export MeasurementRecord,
     ImportedFilterBand,
     REWFilterBank,
+    IRPeakInfo,
+    QuasiAnechoicGateReport,
+    GatedImpulseRecord,
     active_filters,
     load_rew_measurement,
     load_opensoundmeter_measurement,
     load_frd_measurement,
+    load_wav_measurement,
+    detect_ir_peak,
+    apply_quasi_anechoic_gate,
+    splice_nearfield_farfield,
     load_measurement_auto,
     coherence_to_operator_c_support,
     load_rew_filters
@@ -233,6 +242,7 @@ Auto-detect acoustic measurement format (`:opensoundmeter`, `:rew`, `:frd`, or `
 """
 function load_measurement_auto(path::AbstractString)::MeasurementRecord
     isfile(path) || throw(ArgumentError("Measurement file not found: $path"))
+    endswith(lowercase(path), ".wav") && return load_wav_measurement(path).record
     has_rew_marker = false
     has_osm_marker = false
     sample_4col = Float64[]
@@ -447,5 +457,7 @@ function load_rew_filters(path::AbstractString)::REWFilterBank
 
     return REWFilterBank(preamp_db, filters, notes)
 end
+
+include("ImpulseMeasurementIO.jl")
 
 end # module AcousticImporters

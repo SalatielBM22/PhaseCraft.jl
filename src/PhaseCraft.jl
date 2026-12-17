@@ -53,8 +53,10 @@ include("diff/AdjointFFTL.jl")
 include("diff/DiffFIRMultiPoint.jl")
 include("diff/DiffIIRBiquads.jl")
 
-# Canonical Realization Analysis & Publication LaTeX/PGFPlots Presentation
+# Canonical Realization Analysis, Multi-Way Crossovers, Warped FIR & LaTeX/PGFPlots Presentation
 include("analysis/RealizationAnalysis.jl")
+include("solvers/WarpedFIR.jl")
+include("solvers/MultiWayCrossover.jl")
 include("export/LatexExport.jl")
 
 # CLI: offline environment doctor & declarative recipes over every layer
@@ -101,6 +103,8 @@ using .AdjointFFTL
 using .DiffFIRMultiPoint
 using .DiffIIRBiquads
 using .RealizationAnalysis
+using .WarpedFIR
+using .MultiWayCrossover
 using .LatexExport
 using .Doctor
 using .RecipeRunner
@@ -144,6 +148,8 @@ export Spec,
     DiffFIRMultiPoint,
     DiffIIRBiquads,
     RealizationAnalysis,
+    WarpedFIR,
+    MultiWayCrossover,
     LatexExport,
     Doctor,
     RecipeRunner,
