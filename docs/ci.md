@@ -1,10 +1,10 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# `.github/` — Continuous Integration
+# Continuous Integration (`.github/workflows/ci.yml`)
 
 * **License:** `Apache-2.0` (`REUSE.toml`).
 
-[`workflows/ci.yml`](workflows/ci.yml) runs on every `push` and `pull_request`:
+[`../.github/workflows/ci.yml`](../.github/workflows/ci.yml) runs on every `push` and `pull_request`:
 
 1. **`structure`:** enforces the `<= 500 LOC` ceiling across `src/**/*.jl`, requires an `SPDX-License-Identifier` header on every source, test, CLI, script and recipe file, parses `REUSE.toml`, rejects any `GPL`/`AGPL`-licensed repository file, and blocks `FFTW`, `FFTW_jll` (GPL-2.0) and `MKL_jll` in `Project.toml`/`Manifest.toml` (zero-FFTW policy: every FFT runs on `FFTL.jl`).
 2. **`julia-python-rust`:**

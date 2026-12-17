@@ -14,8 +14,10 @@ using PhaseCraft.WindowCatalog
 using PhaseCraft.Synthesis
 using PhaseCraft.AcousticImporters
 using PhaseCraft.ParametricEQ
+using PhaseCraft.ParametricPhaseEQ
 using PhaseCraft.CrossoversAndPhase
 using PhaseCraft.ParametricWorkbench
+using PhaseCraft.AutoPlanner
 using PhaseCraft.ManifestV0Exporter
 using PhaseCraft.ExportGate
 using PhaseCraft.RecipeRunner
@@ -442,5 +444,152 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         @test isfile(run_res.manifest_path)
         @test isfile(run_res.rephase.paths[REPHASE_WAV_F32])
         @test run_res.codegen !== nothing && isfile(run_res.codegen.paths[CODEGEN_RUST_FIR])
+    end
+
+    @testset "Standalone ParametricPhaseEQ, Orthogonality, OperatorC Exposure & TOML Recipe" begin
+        fs = 48_000.0
+        ws = SpectralWorkspace(8192)
+        freqs = Float64[(k - 1) * fs / ws.n_fft for k in 1:(ws.n_rfft)]
+
+        # 1. PHASE_BELL (:raised_cosine compact support & :gaussian), PHASE_SHELF, GROUP_DELAY_BELL
+        b_rc = ParametricPhaseBand(PHASE_BELL, 1000.0; phase_deg=-90.0, q=2.0, shape=:raised_cosine)
+        b_ga = ParametricPhaseBand(PHASE_BELL, 1000.0; phase_deg=-90.0, q=2.0, shape=:gaussian)
+        b_sh = ParametricPhaseBand(PHASE_SHELF, 800.0; phase_deg=90.0, q=1.5)
+        b_gd = ParametricPhaseBand(GROUP_DELAY_BELL, 500.0; delay_ms=1.5, q=1.5, shape=:raised_cosine)
+
+        b_oct = octave_bandwidth_from_q(2.0)
+        p_rc = eval_phase_band_rad(b_rc, [0.0, 1000.0 * 2.0^(-1.05 * b_oct), 1000.0, 1000.0 * 2.0^(1.05 * b_oct)])
+        @test p_rc[1] == 0.0 && p_rc[2] == 0.0 && p_rc[4] == 0.0
+        @test abs(p_rc[3] - deg2rad(-90.0)) < 1e-14
+
+        p_ga = eval_phase_band_rad(b_ga, [0.0, 1000.0 * 2.0^(-0.5 * b_oct), 1000.0, 1000.0 * 2.0^(0.5 * b_oct)])
+        @test p_ga[1] == 0.0
+        @test abs(p_ga[3] - deg2rad(-90.0)) < 1e-14
+        @test abs(p_ga[2] - 0.5 * deg2rad(-90.0)) < 1e-12 && abs(p_ga[2] - p_ga[4]) < 1e-14
+
+        p_sh = eval_phase_band_rad(b_sh, [0.0, 100.0, 800.0, 10_000.0])
+        @test p_sh[1] == 0.0 && p_sh[2] == 0.0
+        @test abs(p_sh[3] - deg2rad(45.0)) < 1e-14
+        @test abs(p_sh[4] - deg2rad(90.0)) < 1e-14
+        p_sh_taper = eval_phase_band_rad(b_sh, freqs; nyquist_taper_hz=20_000.0)
+        @test abs(rem2pi(p_sh_taper[end], RoundNearest)) < 1e-12 || abs(abs(rem2pi(p_sh_taper[end], RoundNearest)) - π) < 1e-12
+
+        p_gd = eval_phase_band_rad(b_gd, freqs)
+        @test p_gd[1] == 0.0
+        k500 = argmin(abs.(freqs .- 500.0))
+        gd_num_ms = -(p_gd[k500 + 1] - p_gd[k500 - 1]) / (2π * (freqs[k500 + 1] - freqs[k500 - 1])) * 1000.0
+        @test abs(gd_num_ms - 1.5) < 1e-3
+
+        # Unit magnitude |H(w)| == 1 to < 1e-14 and exact orthogonality with :linear magnitude EQ
+        H_ph = eval_phase_bank_response([b_rc, b_gd], freqs)
+        @test maximum(abs.(abs.(H_ph) .- 1.0)) < 1e-14
+        eq_lin = [ParametricEQBand(BAND_PEAKING, 1000.0, 5.0, 2.0; algorithm=EQ_RAISED_COSINE, phase_mode=:linear)]
+        H_eq = eval_eq_bank_response(eq_lin, freqs, ws)
+        H_comb = H_eq .* H_ph
+        @test maximum(abs.(abs.(H_comb) .- abs.(H_eq))) < 1e-13
+        @test maximum(abs.(angle.(H_comb .* conj.(H_ph)))) < 1e-12
+
+        # 2. Pure-phase FIR synthesis in :windowed and :iterative_wls_irls (< 0.15 dB mag deviation in band)
+        inb = findall(f -> 20.0 <= f <= 20_000.0, freqs)
+        for (meth, N) in ((:windowed, 1025), (:iterative_wls_irls, 513))
+            wb_pp = WorkbenchSpec(
+                "pure_phase_$(meth)"; fs_hz=fs, n_taps=N, n_fft=8192,
+                synthesis_method=meth, window_kind=:tukey, window_alpha=0.25,
+                phase_bands=[b_rc, b_gd],
+            )
+            res_pp = compile_parametric_workbench(wb_pp)
+            max_mag_dev = maximum(abs(20.0 * log10(max(abs(res_pp.H_realized[k]), 1e-12))) for k in inb)
+            @test max_mag_dev < 0.15
+            M_del = 0.5 * (N - 1)
+            max_ph_err = maximum(
+                abs(angle(res_pp.H_realized[k] * cis(2π * freqs[k] / fs * M_del) * conj(res_pp.H_target[k])))
+                for k in inb
+            )
+            @test max_ph_err < 0.025
+            gd_s = group_delay_samples!(zeros(length(freqs)), ws, res_pp.taps_f64)
+            ex_gd_500 = (gd_s[k500] - M_del) * 1000.0 / fs
+            @test abs(ex_gd_500 - 1.5) < 0.05
+        end
+
+        # 3. OperatorC integration: phase_bands_to_evidence_item + max_induced_gd_ms + OSM excess-phase bridge in WorkbenchSpec
+        ev = phase_bands_to_evidence_item([b_rc, b_gd], freqs)
+        op_lim = compute_operator_c(freqs, fs, [ev]; max_induced_gd_ms=0.5)
+        dphi_max_ms = maximum(abs(op_lim.c_e_rad[i + 1] - op_lim.c_e_rad[i]) / (2π * (freqs[i + 1] - freqs[i])) for i in 1:(length(freqs) - 1)) * 1000.0
+        @test dphi_max_ms <= 0.5 + 1e-9
+
+        wb_lim = WorkbenchSpec("phase_gd_cap"; fs_hz=fs, n_taps=513, n_fft=8192, phase_bands=[b_gd], max_induced_gd_ms=0.5)
+        res_lim = compile_parametric_workbench(wb_lim)
+        @test maximum(abs.(abs.(res_lim.H_target) .- 1.0)) < 1e-13
+
+        # OSM excess-phase bridge + Bendat-Piersol coherence inside WorkbenchSpec
+        f_m = exp.(range(log(20.0), log(20_000.0); length=300))
+        d_ms = 2.0
+        ap_synth = eval_allpass_response(AllpassSection(2, 1000.0; q=1.0), f_m)
+        ph_m = angle.(ap_synth .* cis.(-2π .* f_m .* (d_ms / 1000.0)))
+        coh_m = Float64[150.0 <= f <= 250.0 ? 0.25 : 0.96 for f in f_m]
+        meas_osm = MeasurementRecord(FrequencyResponse(f_m, zeros(length(f_m)), ph_m), coh_m, :opensoundmeter, :deg, Dict{String, String}())
+        wb_osm = WorkbenchSpec(
+            "wb_osm_op_c"; fs_hz=fs, n_taps=513, n_fft=4096,
+            measurement=meas_osm, coherence_model=:bendat_piersol, coherence_n_averages=16,
+            max_phase_std_deg=10.0, max_induced_gd_ms=1.0,
+            excess_phase_bulk_delay_ms=d_ms, excess_phase_alpha=0.75, excess_phase_fdw_cycles=6.0,
+        )
+        res_osm = compile_parametric_workbench(wb_osm)
+        @test maximum(abs.(abs.(res_osm.H_target) .- 1.0)) < 1e-13
+        @test maximum(abs.(imag.(res_osm.H_target))) > 0.1
+
+        # 4. AutoPlanner respects narrow phase_bands and compile_multirate_set preserves phase_bands
+        wb_narrow = WorkbenchSpec("narrow_ph"; fs_hz=fs, phase_bands=[ParametricPhaseBand(PHASE_BELL, 100.0; phase_deg=60.0, q=5.0)])
+        @test estimate_auto_f_res(wb_narrow) <= (100.0 / 5.0) / 2.5 + 1e-9
+        mr_set = compile_multirate_set(wb_narrow, [48_000.0, 96_000.0]; auto_plan=AutoPlanConfig(f_res_hz=20.0))
+        @test length(mr_set) == 2 && all(e -> length(e.result.spec.phase_bands) == 1, mr_set)
+
+        # 5. Declarative TOML recipe combining [[parametric_eq]] (:linear) + [[parametric_phase]]
+        tmp = mktempdir()
+        rec_path = joinpath(tmp, "mag_plus_phase.toml")
+        write(rec_path, """
+        schemaVersion = "0.2.0"
+        name = "test_mag_plus_phase_eq"
+        workflow = "PARAMETRIC_REPHASE"
+        n_taps = 1025
+        synthesis_method = "windowed"
+        [constraints]
+        fs_hz = 48000.0
+        band_low_hz = 20.0
+        band_high_hz = 20000.0
+        [window]
+        kind = "tukey"
+        alpha = 0.25
+        [[parametric_eq]]
+        kind = "peaking"
+        fc_hz = 1000.0
+        gain_db = -3.0
+        q = 2.0
+        algorithm = "raised_cosine"
+        phase_mode = "linear"
+        enabled = true
+        [[parametric_phase]]
+        kind = "phase_bell"
+        fc_hz = 1000.0
+        phase_deg = -90.0
+        q = 2.0
+        shape = "raised_cosine"
+        enabled = true
+        [[parametric_phase]]
+        kind = "group_delay_bell"
+        fc_hz = 500.0
+        delay_ms = 1.5
+        q = 1.5
+        shape = "raised_cosine"
+        enabled = true
+        """)
+        rschema = JSONSchema.Schema(JSON3.read(read(WB_RECIPE_SCHEMA, String), Dict{String, Any}))
+        @test JSONSchema.validate(rschema, TOML.parsefile(rec_path)) === nothing
+        rec_res = run_recipe(rec_path, joinpath(tmp, "out"))
+        @test rec_res.workflow == "PARAMETRIC_REPHASE"
+        @test length(rec_res.result.spec.eq_bands) == 1
+        @test length(rec_res.result.spec.phase_bands) == 2
+        @test rec_res.result.rms_band_err_db < 0.15
+        @test isfile(rec_res.manifest_path)
     end
 end

@@ -65,10 +65,10 @@ function design_low_delay_fir_socp(
 )::LowDelayFIRResult
     N, d = n_taps, Float64(target_delay)
     N >= 3 || throw(ArgumentError("n_taps must be >= 3"))
-    0.0 < d <= (N - 1) / 2 || throw(ArgumentError("target_delay must lie in (0, (n_taps - 1)/2]"))
+    (isfinite(d) && 0.0 < d <= (N - 1) / 2) || throw(ArgumentError("target_delay must be finite in (0, (n_taps - 1)/2]"))
     bs = [(Float64(b[1]), Float64(b[2]), Float64(b[3]), Float64(b[4])) for b in bands]
-    all(b -> 0.0 <= b[1] < b[2] <= π && b[3] >= 0.0 && b[4] > 0.0, bs) ||
-        throw(ArgumentError("bands must be (w_lo < w_hi in [0, pi], magnitude >= 0, weight > 0)"))
+    (!isempty(bs) && all(b -> all(isfinite, b) && 0.0 <= b[1] < b[2] <= π && b[3] >= 0.0 && b[4] > 0.0, bs)) ||
+        throw(ArgumentError("bands must be non-empty finite (w_lo < w_hi in [0, pi], magnitude >= 0, weight > 0)"))
     K = n_grid > 0 ? n_grid : 20 * N
     om, mg, wt = Float64[], Float64[], Float64[]
     for (lo, hi, m, w) in bs
@@ -133,10 +133,13 @@ function design_complex_fir_socp(
     N = n_taps
     N >= 2 || throw(ArgumentError("n_taps must be >= 2"))
     om = Float64.(omegas)
-    all(w -> -π <= w <= π, om) || throw(ArgumentError("omegas must lie in [-pi, pi]"))
+    (!isempty(om) && all(w -> isfinite(w) && -π <= w <= π, om)) ||
+        throw(ArgumentError("omegas must be non-empty finite values in [-pi, pi]"))
     sample(f, w) = f isa AbstractVector ? f : map(f, w)
     D, W = ComplexF64.(sample(desired_complex, om)), Float64.(sample(weights, om))
     length(D) == length(W) == length(om) || throw(ArgumentError("desired_complex/weights must match omegas"))
+    (all(isfinite, D) && all(w -> isfinite(w) && w >= 0.0, W)) ||
+        throw(ArgumentError("desired_complex and weights must be finite (weights >= 0)"))
     C = [cos(w * n) for w in om, n in 0:(N - 1)]
     S = [sin(w * n) for w in om, n in 0:(N - 1)]
     x, delta, st = _minimax_socp([C S], [-S C], real.(D), imag.(D), W)

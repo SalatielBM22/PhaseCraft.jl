@@ -20,6 +20,7 @@ export BiquadSection,
     fit_sos_ddsp,
     fit_sos_ddsp_expanded,
     eval_sos_time_domain,
+    eval_svf_time_domain,
     eval_sos_bigfloat_oracle,
     quantize_sos_fixed,
     certify_sos,
@@ -117,7 +118,7 @@ function _loss(p, c, grid)
     J = zero(eltype(p))
     for k in eachindex(grid.w)
         H = _cascade(secs, gain, grid.w[k])
-        e = 20 * log10(abs(H)) - grid.T[k]
+        e = 10 * log10(abs2(H) + 1e-30) - grid.T[k]
         J += grid.wt[k] * e^2
         c.use_phase && (J += c.phase_weight * grid.wt[k] * angle(H * conj(grid.Href[k]))^2)
     end
@@ -160,7 +161,10 @@ function _fit(grid, fs_hz, f_lo, f_hi; parametrization::Symbol=:pole_zero_polar,
         kmin::Float64=0.1, kmax::Float64=10.0, phase_weight::Float64=0.0, iterations::Int=800,
         n_starts::Int=3, seed::UInt64=UInt64(20260401), gamma::Float64=1.0)
     parametrization in (:pole_zero_polar, :cytomic_svf) || throw(ArgumentError("unknown parametrization $parametrization"))
-    0.0 < r_max < 1.0 && n_sections >= 1 || throw(ArgumentError("need 0 < r_max < 1 and n_sections >= 1"))
+    all(isfinite, (fs_hz, f_lo, f_hi, r_max, fmin_hz, fmax_hz, kmin, kmax, phase_weight, gamma)) ||
+        throw(ArgumentError("fit_sos_ddsp parameters must be finite"))
+    0.0 < r_max < 1.0 && n_sections >= 1 && fs_hz > 0.0 && 0.0 < fmin_hz < fmax_hz < 0.5 * fs_hz ||
+        throw(ArgumentError("need fs_hz > 0, 0 < fmin_hz < fmax_hz < fs/2, 0 < r_max < 1 and n_sections >= 1"))
     c = (param=parametrization, K=n_sections, minphase=minimum_phase, r_max=r_max, fs=fs_hz, fmin=fmin_hz,
         fmax=fmax_hz, kmin=kmin, kmax=kmax, phase_weight=phase_weight, use_phase=phase_weight > 0 && grid.Href !== nothing)
     f = p -> _loss(p, c, grid)
@@ -202,6 +206,14 @@ exact gradients from `ForwardDiff.jl`. `:pole_zero_polar` / `:cytomic_svf` are s
 function fit_sos_ddsp(freqs_hz::AbstractVector{Float64}, target_mag_db::AbstractVector{Float64}, fs_hz::Float64;
         target_phase_rad=nothing, coherence=nothing, band_low_hz::Float64=20.0,
         band_high_hz::Float64=0.45 * fs_hz, kwargs...)
+    (isfinite(fs_hz) && fs_hz > 0.0 && isfinite(band_low_hz) && isfinite(band_high_hz)) ||
+        throw(ArgumentError("fs_hz, band_low_hz and band_high_hz must be finite (fs_hz > 0)"))
+    length(freqs_hz) == length(target_mag_db) && all(isfinite, freqs_hz) && all(isfinite, target_mag_db) ||
+        throw(ArgumentError("freqs_hz and target_mag_db must have equal length and finite values"))
+    (target_phase_rad === nothing || (length(target_phase_rad) == length(freqs_hz) && all(isfinite, target_phase_rad))) ||
+        throw(ArgumentError("target_phase_rad length mismatch or non-finite values"))
+    (coherence === nothing || (length(coherence) == length(freqs_hz) && all(isfinite, coherence))) ||
+        throw(ArgumentError("coherence length mismatch or non-finite values"))
     idx = _band(freqs_hz, band_low_hz, band_high_hz)
     length(idx) >= 2 || throw(ArgumentError("fewer than 2 grid points inside the band"))
     wt = compute_erb_weights(freqs_hz[idx], band_low_hz, band_high_hz)
@@ -222,7 +234,8 @@ time-domain wrap-around / truncation of the target impulse response is damped by
 function fit_sos_ddsp_expanded(h_target::AbstractVector{Float64}, fs_hz::Float64; gamma::Float64=1.003,
         n_fft::Int=max(16, next_pow2(length(h_target))), band_low_hz::Float64=20.0,
         band_high_hz::Float64=0.45 * fs_hz, kwargs...)
-    gamma > 1.0 || throw(ArgumentError("expanded-circle mode needs gamma > 1"))
+    (isfinite(fs_hz) && fs_hz > 0.0 && isfinite(gamma) && gamma > 1.0 && !isempty(h_target) && all(isfinite, h_target)) ||
+        throw(ArgumentError("expanded-circle mode needs finite h_target, fs_hz > 0 and finite gamma > 1"))
     ws = SpectralWorkspace(n_fft)
     Hd = eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, h_target .* gamma .^ -(0:(length(h_target) - 1)))
     freqs = [(k - 1) * fs_hz / n_fft for k in 1:(ws.n_rfft)]
@@ -249,6 +262,39 @@ function eval_sos_time_domain(sections, gain, x::AbstractVector; T::Type=Float64
             T <: Base.IEEEFloat && abs(yn) < floatmin(T) && (yn = zero(T))
             x2, x1, y2, y1 = x1, xn, y1, yn
             y[n] = yn
+        end
+    end
+    return y
+end
+
+"""
+    eval_svf_time_domain(svf_sections, x; T=Float64) -> Vector{T}
+
+Andrew Simper (2013) linear trapezoidal TPT state-variable filter cascade in arithmetic `T`
+with anti-denormal guard for IEEE floating-point types. Preserves low-frequency conditioning
+near `|z| = 1` where Direct Form I `Float32` suffers catastrophic cancellation in `1 + a1 + a2`.
+"""
+function eval_svf_time_domain(svf_sections::AbstractVector{CytomicSVFSection}, x::AbstractVector; T::Type=Float64)
+    y = T[T(v) for v in x]
+    two = T(2)
+    for s in svf_sections
+        g, k, m0, m1, m2 = T(s.g), T(s.k), T(s.m0), T(s.m1), T(s.m2)
+        a1 = inv(one(T) + g * (g + k))
+        a2 = g * a1
+        a3 = g * a2
+        ic1 = ic2 = zero(T)
+        @inbounds for n in eachindex(y)
+            v0 = y[n]
+            v3 = v0 - ic2
+            v1 = a1 * ic1 + a2 * v3
+            v2 = ic2 + a2 * ic1 + a3 * v3
+            ic1 = two * v1 - ic1
+            ic2 = two * v2 - ic2
+            if T <: Base.IEEEFloat
+                abs(ic1) < floatmin(T) && (ic1 = zero(T))
+                abs(ic2) < floatmin(T) && (ic2 = zero(T))
+            end
+            y[n] = m0 * v0 + m1 * v1 + m2 * v2
         end
     end
     return y

@@ -82,8 +82,8 @@ certified on a dense grid; specs are tightened until the realized cascade meets 
 """
 function design_ifir(wp::Real, ws::Real, delta_p::Real, delta_s::Real; L::Union{Nothing, Int}=nothing, precision_bits::Int=0)
     wp, ws, dp, ds = Float64(wp), Float64(ws), Float64(delta_p), Float64(delta_s)
-    0.0 < wp < ws < π || throw(ArgumentError("Require 0 < wp < ws < pi"))
-    0.0 < dp < 1.0 && 0.0 < ds < 1.0 || throw(ArgumentError("Require 0 < delta_p, delta_s < 1"))
+    all(isfinite, (wp, ws, dp, ds)) && 0.0 < wp < ws < π || throw(ArgumentError("Require finite 0 < wp < ws < pi"))
+    0.0 < dp < 1.0 && 0.0 < ds < 1.0 || throw(ArgumentError("Require finite 0 < delta_p, delta_s < 1"))
     L_max = floor(Int, π / ws) - 1
     est(l) = _mults(kaiser_fir_length(dp / 2, ds, l * (ws - wp))) + _mults(kaiser_fir_length(dp / 2, ds, 2π / l - ws - wp))
     Lsel = L === nothing ? (L_max >= 2 ? argmin(est, 2:L_max) : throw(ArgumentError("ws too wide for IFIR (L < 2)"))) : L
@@ -150,8 +150,8 @@ is certified on a dense grid and the specs are tightened until it meets `(delta_
 """
 function design_frm(wp::Real, ws::Real, delta_p::Real, delta_s::Real; M::Union{Nothing, Int}=nothing, precision_bits::Int=0)
     wp, ws, dp, ds = Float64(wp), Float64(ws), Float64(delta_p), Float64(delta_s)
-    0.0 < wp < ws < π || throw(ArgumentError("Require 0 < wp < ws < pi"))
-    0.0 < dp < 1.0 && 0.0 < ds < 1.0 || throw(ArgumentError("Require 0 < delta_p, delta_s < 1"))
+    all(isfinite, (wp, ws, dp, ds)) && 0.0 < wp < ws < π || throw(ArgumentError("Require finite 0 < wp < ws < pi"))
+    0.0 < dp < 1.0 && 0.0 < ds < 1.0 || throw(ArgumentError("Require finite 0 < delta_p, delta_s < 1"))
     function est(m)
         e = _frm_edges(wp, ws, m)
         _valid_edges(e) || return typemax(Int)

@@ -2,14 +2,18 @@
 module ParametricWorkbench
 
 using LinearAlgebra
+using ..Contracts: EVIDENCE_USER_PRESCRIBED
 using ..Spec: FrequencyResponse, default_band_high_hz
 using ..SpectralFFTL: SpectralWorkspace, eval_freq_response!, irfft!, group_delay_samples!, next_pow2
 using ..FixedPoint: QFormatSpec, compute_preringing_db, compute_l1_acc_bits, estimate_dsp_slices
-using ..PhaseEngine: SchurCohnCertification, PhaseEvidenceItem, certify_schur_cohn, compute_operator_c, certify_minphase_auto
+using ..PhaseEngine: SchurCohnCertification, PhaseEvidenceItem, ArbitraryPhaseCurve,
+    certify_schur_cohn, compute_operator_c, certify_minphase_auto,
+    osm_measurement_to_phase_evidence, build_arbitrary_phase_target
 using ..WindowCatalog: build_window
 using ..Synthesis: synthesize_linear_wls_qr, synthesize_minphase_kolmogorov, synthesize_minphase_dhct, compute_erb_weights
 using ..AcousticImporters: MeasurementRecord, REWFilterBank, coherence_to_operator_c_support
 using ..ParametricEQ: EQGainAlgorithm, EQ_CONSTANT_Q, ParametricEQBand, from_rew_filter_bank, eval_eq_bank_response
+using ..ParametricPhaseEQ: ParametricPhaseBand, eval_phase_bank_response, phase_bands_to_evidence_item
 using ..CrossoversAndPhase: CrossoverSpec, AllpassSection, LinkwitzTransformSpec,
     eval_crossover_response, eval_allpass_response, eval_linkwitz_transform, crossover_phase_linearizer
 using ..ManifestV0Exporter: DEFAULT_MANIFEST_SCHEMA_PATH, ParhiFoldedEdge, SiliconResourceBudget,
@@ -42,63 +46,77 @@ struct WorkbenchSpec
     rew_eq_algorithm::EQGainAlgorithm
     rew_eq_phase_mode::Symbol
     eq_bands::Vector{ParametricEQBand}
+    phase_bands::Vector{ParametricPhaseBand}
+    arbitrary_phase::Union{Nothing, ArbitraryPhaseCurve}
     crossovers::Vector{CrossoverSpec}
     linkwitz_transforms::Vector{LinkwitzTransformSpec}
     allpass_sections::Vector{AllpassSection}
     phase_linearizers::Vector{CrossoverSpec}
     min_coherence::Float64
     coherence_transition::Float64
+    coherence_model::Symbol
+    coherence_n_averages::Int
+    max_phase_std_deg::Float64
+    max_induced_gd_ms::Union{Nothing, Float64}
+    excess_phase_bulk_delay_ms::Union{Nothing, Float64}
+    excess_phase_alpha::Float64
+    excess_phase_fdw_cycles::Union{Nothing, Float64}
     band_low_hz::Float64
     band_high_hz::Float64
     seed::UInt64
 
     function WorkbenchSpec(
         name::AbstractString;
-        fs_hz::Real=48_000.0,
-        n_taps::Int=1025,
-        n_fft::Int=0,
-        synthesis_method::Symbol=:windowed,
-        window_kind::Symbol=:albrecht_6,
-        window_beta::Real=6.5,
-        window_atten_db::Real=70.0,
-        window_alpha::Real=0.5,
-        window_nw::Real=3.0,
-        irls_iters::Int=4,
-        irls_lp::Real=4.0,
-        preamp_db::Real=0.0,
-        measurement::Union{Nothing, MeasurementRecord}=nothing,
-        rew_filters::Union{Nothing, REWFilterBank}=nothing,
-        rew_eq_algorithm::EQGainAlgorithm=EQ_CONSTANT_Q,
-        rew_eq_phase_mode::Symbol=:minimum,
+        fs_hz::Real=48_000.0, n_taps::Int=1025, n_fft::Int=0,
+        synthesis_method::Symbol=:windowed, window_kind::Symbol=:albrecht_6,
+        window_beta::Real=6.5, window_atten_db::Real=70.0, window_alpha::Real=0.5, window_nw::Real=3.0,
+        irls_iters::Int=4, irls_lp::Real=4.0, preamp_db::Real=0.0,
+        measurement::Union{Nothing, MeasurementRecord}=nothing, rew_filters::Union{Nothing, REWFilterBank}=nothing,
+        rew_eq_algorithm::EQGainAlgorithm=EQ_CONSTANT_Q, rew_eq_phase_mode::Symbol=:minimum,
         eq_bands::AbstractVector{ParametricEQBand}=ParametricEQBand[],
+        phase_bands::AbstractVector{ParametricPhaseBand}=ParametricPhaseBand[],
+        arbitrary_phase::Union{Nothing, ArbitraryPhaseCurve}=nothing,
         crossovers::AbstractVector{CrossoverSpec}=CrossoverSpec[],
         linkwitz_transforms::AbstractVector{LinkwitzTransformSpec}=LinkwitzTransformSpec[],
         allpass_sections::AbstractVector{AllpassSection}=AllpassSection[],
         phase_linearizers::AbstractVector{CrossoverSpec}=CrossoverSpec[],
-        min_coherence::Real=0.80,
-        coherence_transition::Real=0.10,
-        band_low_hz::Real=20.0,
-        band_high_hz::Union{Nothing, Real}=nothing,
-        seed::UInt64=UInt64(20260401),
+        min_coherence::Real=0.80, coherence_transition::Real=0.10,
+        coherence_model::Symbol=:raised_cosine, coherence_n_averages::Int=16, max_phase_std_deg::Real=10.0,
+        max_induced_gd_ms::Union{Nothing, Real}=nothing, excess_phase_bulk_delay_ms::Union{Nothing, Real}=nothing,
+        excess_phase_alpha::Real=0.75, excess_phase_fdw_cycles::Union{Nothing, Real}=6.0,
+        band_low_hz::Real=20.0, band_high_hz::Union{Nothing, Real}=nothing, seed::UInt64=UInt64(20260401),
     )
-        fs = Float64(fs_hz)
-        fs > 0.0 || throw(ArgumentError("fs_hz must be > 0"))
+        fs, mpsd, epal = Float64(fs_hz), Float64(max_phase_std_deg), Float64(excess_phase_alpha)
+        (isfinite(fs) && fs > 0.0) || throw(ArgumentError("fs_hz must be finite and > 0"))
         n_taps >= 7 || throw(ArgumentError("n_taps must be >= 7"))
         synthesis_method in (:windowed, :iterative_wls_irls, :minphase_kolmogorov, :minphase_dhct) ||
             throw(ArgumentError("Unsupported synthesis_method :$synthesis_method"))
+        coherence_model in (:raised_cosine, :bendat_piersol) ||
+            throw(ArgumentError("coherence_model must be :raised_cosine or :bendat_piersol"))
+        (coherence_n_averages >= 1 && isfinite(mpsd) && mpsd > 0.0) ||
+            throw(ArgumentError("coherence_n_averages must be >= 1 and max_phase_std_deg finite > 0"))
+        migd = max_induced_gd_ms === nothing ? nothing : Float64(max_induced_gd_ms)
+        epbd = excess_phase_bulk_delay_ms === nothing ? nothing : Float64(excess_phase_bulk_delay_ms)
+        epfdw = excess_phase_fdw_cycles === nothing ? nothing : Float64(excess_phase_fdw_cycles)
+        (migd === nothing || (isfinite(migd) && migd > 0.0)) || throw(ArgumentError("max_induced_gd_ms must be finite > 0"))
+        (epbd === nothing || isfinite(epbd)) && isfinite(epal) || throw(ArgumentError("excess_phase parameters must be finite"))
+        (epfdw === nothing || (isfinite(epfdw) && epfdw > 0.0)) || throw(ArgumentError("excess_phase_fdw_cycles must be finite > 0"))
+        blo, bhi = Float64(band_low_hz), band_high_hz === nothing ? default_band_high_hz(fs) : Float64(band_high_hz)
+        (isfinite(blo) && isfinite(bhi) && 0.0 <= blo < bhi) ||
+            throw(ArgumentError("band_low_hz and band_high_hz must be finite with 0 <= band_low_hz < band_high_hz"))
+        all(isfinite, (Float64(preamp_db), Float64(min_coherence), Float64(coherence_transition), Float64(irls_lp))) ||
+            throw(ArgumentError("WorkbenchSpec numeric parameters must be finite"))
         m_fft = n_fft > 0 ? next_pow2(max(n_fft, 4 * n_taps)) : next_pow2(max(8 * n_taps, 4096))
         return new(
             String(name), fs, n_taps, m_fft, synthesis_method, window_kind,
             Float64(window_beta), Float64(window_atten_db), Float64(window_alpha), Float64(window_nw),
             irls_iters, Float64(irls_lp), Float64(preamp_db),
             measurement, rew_filters, rew_eq_algorithm, rew_eq_phase_mode,
-            Vector{ParametricEQBand}(eq_bands),
-            Vector{CrossoverSpec}(crossovers),
-            Vector{LinkwitzTransformSpec}(linkwitz_transforms),
-            Vector{AllpassSection}(allpass_sections),
-            Vector{CrossoverSpec}(phase_linearizers),
+            Vector{ParametricEQBand}(eq_bands), Vector{ParametricPhaseBand}(phase_bands), arbitrary_phase,
+            Vector{CrossoverSpec}(crossovers), Vector{LinkwitzTransformSpec}(linkwitz_transforms),
+            Vector{AllpassSection}(allpass_sections), Vector{CrossoverSpec}(phase_linearizers),
             Float64(min_coherence), Float64(coherence_transition),
-            Float64(band_low_hz), band_high_hz === nothing ? default_band_high_hz(fs) : Float64(band_high_hz), seed,
+            coherence_model, coherence_n_averages, mpsd, migd, epbd, epal, epfdw, blo, bhi, seed,
         )
     end
 end
@@ -172,6 +190,7 @@ function _compute_true_peak_4x_dbtp(taps::Vector{Float64})::Float64
     H1 = eval_freq_response!(Vector{ComplexF64}(undef, ws1.n_rfft), ws1, taps)
     H4 = zeros(ComplexF64, ws4.n_rfft)
     H4[1:(ws1.n_rfft)] .= H1 .* 4.0
+    H4[ws1.n_rfft] *= 0.5 # split Nyquist bin symmetrically for exact bandlimited 4x sinc interpolation
     y4 = Vector{Float64}(undef, ws4.n_fft)
     irfft!(y4, ws4, H4)
     pk = maximum(abs, y4)
@@ -237,20 +256,44 @@ function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
     for ap in wb.allpass_sections
         H_target .*= eval_allpass_response(ap, freqs)
     end
+    items = PhaseEvidenceItem[]
     if !isempty(wb.phase_linearizers)
-        supp, val = if wb.measurement !== nothing
-            coherence_to_operator_c_support(
-                wb.measurement, freqs;
-                min_coherence=wb.min_coherence, transition_width=wb.coherence_transition,
-            )
-        else
-            nothing, nothing
+        supp, val = wb.measurement === nothing ? (nothing, nothing) : coherence_to_operator_c_support(
+            wb.measurement, freqs;
+            min_coherence=wb.min_coherence, transition_width=wb.coherence_transition,
+            coherence_model=wb.coherence_model, n_averages=wb.coherence_n_averages,
+            max_phase_std_deg=wb.max_phase_std_deg,
+        )
+        for (i, xo) in enumerate(wb.phase_linearizers)
+            push!(items, crossover_phase_linearizer(xo, freqs; label="xo_lin_$(i)", support=supp, validity=val))
         end
-        items = PhaseEvidenceItem[
-            crossover_phase_linearizer(xo, freqs; label="xo_lin_$(i)", support=supp, validity=val)
-            for (i, xo) in enumerate(wb.phase_linearizers)
-        ]
-        op_c = compute_operator_c(freqs, wb.fs_hz, items)
+    end
+    if wb.measurement !== nothing && wb.excess_phase_bulk_delay_ms !== nothing
+        push!(items, osm_measurement_to_phase_evidence(
+            wb.measurement, freqs, wb.fs_hz;
+            bulk_delay_ms=wb.excess_phase_bulk_delay_ms, fdw_cycles=wb.excess_phase_fdw_cycles,
+            min_coherence=wb.min_coherence, transition_width=wb.coherence_transition,
+            alpha_policy=wb.excess_phase_alpha, coherence_model=wb.coherence_model,
+            n_averages=wb.coherence_n_averages, max_phase_std_deg=wb.max_phase_std_deg,
+        ))
+    end
+    if !isempty(wb.phase_bands)
+        if wb.max_induced_gd_ms !== nothing
+            push!(items, phase_bands_to_evidence_item(wb.phase_bands, freqs))
+        else
+            H_target .*= eval_phase_bank_response(wb.phase_bands, freqs)
+        end
+    end
+    if wb.arbitrary_phase !== nothing
+        arb = build_arbitrary_phase_target(freqs, wb.fs_hz, wb.arbitrary_phase)
+        if wb.max_induced_gd_ms !== nothing
+            push!(items, PhaseEvidenceItem("arbitrary_phase", EVIDENCE_USER_PRESCRIBED, arb.intrinsic_phase_rad, zeros(Float64, n_rfft)))
+        else
+            H_target .*= cis.(arb.intrinsic_phase_rad)
+        end
+    end
+    if !isempty(items)
+        op_c = compute_operator_c(freqs, wb.fs_hz, items; max_induced_gd_ms=wb.max_induced_gd_ms)
         H_target .*= op_c.h_c
     end
 
@@ -258,12 +301,15 @@ function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
     N = wb.n_taps
     is_zero_phase = maximum(abs.(imag.(H_target))) < 1e-11
     taps = if wb.synthesis_method == :windowed
-        H_w = H_target
+        H_w = copy(H_target)
         if iseven(N)
             # Exact half-sample centering at (N-1)/2: an integer index shift would leave a 0.5-sample bias
-            H_w = [H_target[k] * cis(-2π * (k - 1) / wb.n_fft * 0.5 * (N - 1)) for k in 1:n_rfft]
-            H_w[end] = ComplexF64(real(H_w[end]), 0.0) # C2R Nyquist bin must be real
+            @inbounds for k in 1:n_rfft
+                H_w[k] *= cis(-2π * (k - 1) / wb.n_fft * 0.5 * (N - 1))
+            end
         end
+        H_w[1] = ComplexF64(real(H_w[1]), 0.0)
+        H_w[end] = ComplexF64(real(H_w[end]), 0.0) # C2R DC and Nyquist bins must be real
         irfft!(ws.real_buf, ws, H_w)
         M = iseven(N) ? 0 : (N - 1) >> 1
         win = build_window(
@@ -284,19 +330,30 @@ function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
         end
         h
     elseif wb.synthesis_method == :iterative_wls_irls
-        # Subsample dense grid to <= max(4*N, 512) bins for crisp Householder-QR IRLS conditioning
+        # Hybrid log-frequency + uniform subsampling: dense bass coverage + full-band conditioning
         n_sub = min(n_rfft, max(4 * N, 512))
-        idxs = unique(round.(Int, range(1, n_rfft; length=n_sub)))
+        idxs = if n_sub >= n_rfft
+            collect(1:n_rfft)
+        else
+            n_log = n_sub ÷ 2
+            f_min_bin = wb.fs_hz / wb.n_fft
+            f_lo = max(wb.band_low_hz, f_min_bin)
+            f_hi = min(wb.band_high_hz, 0.49 * wb.fs_hz)
+            f_lo < f_hi || ((f_lo, f_hi) = (f_min_bin, 0.49 * wb.fs_hz))
+            idx_log = Int[clamp(round(Int, f * wb.n_fft / wb.fs_hz) + 1, 1, n_rfft) for f in exp.(range(log(f_lo), log(f_hi); length=n_log))]
+            idx_uni = round.(Int, range(1, n_rfft; length=n_sub - n_log))
+            sort!(unique(vcat(1, idx_log, idx_uni, n_rfft)))
+        end
         f_sub = freqs[idxs]
         H_sub = H_target[idxs]
         w_erb = compute_erb_weights(f_sub, wb.band_low_hz, min(wb.band_high_hz, 0.49 * wb.fs_hz))
         peak_sub = max(maximum(abs, H_sub), 1e-6)
-        # Relative-dB weighting: w_k * |H - H_des|^2 approximates ERB-weighted dB error across passband & rolloff
         w_rel = Float64[max(w_erb[k], 1e-4) / max(abs(H_sub[k]) / peak_sub, 0.05)^2 for k in eachindex(f_sub)]
-        if is_zero_phase
+        if is_zero_phase && isodd(N)
             synthesize_linear_wls_qr(f_sub, real.(H_sub), w_rel, wb.fs_hz, N; irls_iters=wb.irls_iters, lp=wb.irls_lp)
         else
-            _synthesize_complex_wls_irls_qr(f_sub, H_sub, w_rel, wb.fs_hz, N; irls_iters=wb.irls_iters, lp=wb.irls_lp)
+            h_c = _synthesize_complex_wls_irls_qr(f_sub, H_sub, w_rel, wb.fs_hz, N; irls_iters=wb.irls_iters, lp=wb.irls_lp)
+            is_zero_phase ? 0.5 .* (h_c .+ reverse(h_c)) : h_c
         end
     elseif wb.synthesis_method == :minphase_kolmogorov
         synthesize_minphase_kolmogorov(abs.(H_target), ws, N)

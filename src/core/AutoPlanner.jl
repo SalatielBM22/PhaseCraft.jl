@@ -192,6 +192,7 @@ end
 
 function _features(wb::WorkbenchSpec, cfg::AutoPlanConfig)::Vector{Float64}
     df = Float64[b.fc_hz / b.q for b in wb.eq_bands if b.enabled]
+    append!(df, [b.fc_hz / b.q for b in wb.phase_bands if b.enabled])
     wb.rew_filters !== nothing && append!(df, [b.fc_hz / b.q for b in wb.rew_filters.filters if b.enabled && b.q > 0])
     append!(df, [ap.fc_hz / ap.q for ap in wb.allpass_sections])
     for lt in wb.linkwitz_transforms
@@ -241,11 +242,15 @@ function _with_rate(wb::WorkbenchSpec, fs::Float64, n::Int, n_fft::Int, method::
         window_beta=wb.window_beta, window_atten_db=wb.window_atten_db, window_alpha=wb.window_alpha,
         window_nw=wb.window_nw, irls_iters=wb.irls_iters, irls_lp=wb.irls_lp, preamp_db=wb.preamp_db,
         measurement=wb.measurement, rew_filters=wb.rew_filters, rew_eq_algorithm=wb.rew_eq_algorithm,
-        rew_eq_phase_mode=wb.rew_eq_phase_mode, eq_bands=wb.eq_bands, crossovers=wb.crossovers,
+        rew_eq_phase_mode=wb.rew_eq_phase_mode, eq_bands=wb.eq_bands, phase_bands=wb.phase_bands,
+        arbitrary_phase=wb.arbitrary_phase, crossovers=wb.crossovers,
         linkwitz_transforms=wb.linkwitz_transforms, allpass_sections=wb.allpass_sections,
         phase_linearizers=wb.phase_linearizers, min_coherence=wb.min_coherence,
-        coherence_transition=wb.coherence_transition, band_low_hz=wb.band_low_hz,
-        band_high_hz=min(wb.band_high_hz, default_band_high_hz(fs)), seed=wb.seed,
+        coherence_transition=wb.coherence_transition, coherence_model=wb.coherence_model,
+        coherence_n_averages=wb.coherence_n_averages, max_phase_std_deg=wb.max_phase_std_deg,
+        max_induced_gd_ms=wb.max_induced_gd_ms, excess_phase_bulk_delay_ms=wb.excess_phase_bulk_delay_ms,
+        excess_phase_alpha=wb.excess_phase_alpha, excess_phase_fdw_cycles=wb.excess_phase_fdw_cycles,
+        band_low_hz=wb.band_low_hz, band_high_hz=min(wb.band_high_hz, default_band_high_hz(fs)), seed=wb.seed,
     )
 end
 

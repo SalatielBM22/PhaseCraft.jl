@@ -182,6 +182,15 @@
       "enum": ["windowed", "iterative_wls_irls", "minphase_kolmogorov", "minphase_dhct"]
     },
     "preamp_db": { "type": "number" },
+    "min_coherence": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 1.0 },
+    "coherence_transition": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 1.0 },
+    "coherence_model": { "type": "string", "enum": ["raised_cosine", "bendat_piersol"] },
+    "coherence_n_averages": { "type": "integer", "minimum": 1 },
+    "max_phase_std_deg": { "type": "number", "exclusiveMinimum": 0.0 },
+    "max_induced_gd_ms": { "type": ["number", "null"], "exclusiveMinimum": 0.0 },
+    "excess_phase_bulk_delay_ms": { "type": ["number", "null"] },
+    "excess_phase_alpha": { "type": "number" },
+    "excess_phase_fdw_cycles": { "type": ["number", "null"], "exclusiveMinimum": 0.0 },
     "window": {
       "type": "object",
       "additionalProperties": false,
@@ -206,6 +215,24 @@
           "q": { "type": "number", "exclusiveMinimum": 0.0 },
           "algorithm": { "type": "string", "enum": ["constant_q", "proportional_q", "constant_shape", "raised_cosine"] },
           "phase_mode": { "type": "string", "enum": ["linear", "minimum"] },
+          "enabled": { "type": "boolean" }
+        }
+      }
+    },
+    "parametric_phase": {
+      "type": "array",
+      "description": "Standalone pure-phase parametric EQ bands (|H(w)| == 1), decoupled from magnitude EQ.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "fc_hz"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["phase_bell", "phase_shelf", "group_delay_bell"] },
+          "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
+          "phase_deg": { "type": "number" },
+          "delay_ms": { "type": "number" },
+          "q": { "type": "number", "exclusiveMinimum": 0.0 },
+          "shape": { "type": "string", "enum": ["raised_cosine", "gaussian"] },
           "enabled": { "type": "boolean" }
         }
       }

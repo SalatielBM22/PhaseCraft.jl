@@ -6,7 +6,7 @@ Terms used across the code, the schemas and the documentation:
 
 * **ASRC (Arbitrary Sample-Rate Conversion):** Continuous-ratio resampling ($f_{\text{out}} / f_{\text{in}} \in \mathbb{R}^+$) realized via Hybrid Polyphase + Modified Farrow (interpolation) or Transposed Farrow (decimation).
 * **AutoPlan:** Contract-driven sizing (`AutoPlanner.jl`): from the target's frequency resolution and `max_group_delay_ms` it recommends `n_taps`, the analysis FFT (bin $\le f_{\text{res}}/4$) and minimum-phase escalation, and recompiles one contract at several sample rates.
-* **BMOA (`<B, M, O>`):** Build–Microarchitecture–Oracle numerical attribution framework (Jiang et al., 2026) separating Baseline deviation $D_s = d(y_c, y_s)$ from Reference error $E_i = d(y_i, r)$ across 5 deterministic stress families.
+* **BMOA (`<B, M, O>`):** Baseline–Mechanism–Outcome Attribution framework (Jiang et al., 2026) separating Baseline deviation $D_s = d(y_c, y_s)$ from Reference error $E_i = d(y_i, r)$ across 5 deterministic stress families.
 * **CIC (Cascaded Integrator–Comb):** Multiplierless multirate decimator/interpolator (Hogenauer, 1981) with order $N_{\text{cic}}$, rate factor $R$, differential delay $M \in \{1, 2\}$, and exact bit growth $\lceil N_{\text{cic}} \log_2(R M) \rceil$.
 * **CSD (Canonic Signed Digit):** Non-adjacent signed-digit form ($d_i \in \{-1, 0, 1\}$, $d_i d_{i+1} = 0$) with the fewest non-zero digits; each tap costs (SPT terms $-1$) adders in a multiplierless datapath (`CSDSearch.jl`).
 * **Cytomic / TPT SVF:** Andrew Simper's trapezoidal (topology-preserving transform, Zavalishin) state-variable filter: $g = \tan(\pi f_c/f_s)$, $k = 1/Q$, output $m_0 v_0 + m_1 v_1 + m_2 v_2$; stable for any $g, k > 0$ and well behaved under audio-rate modulation.

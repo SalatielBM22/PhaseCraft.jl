@@ -70,9 +70,14 @@ references:
         given-names: Paul J.
       - family-names: Chen
         given-names: Yuwen
-    year: 2024
-    journal: "arXiv preprint"
-    doi: 10.48550/arXiv.2405.12762
+    journal: "Mathematical Programming Computation"
+    volume: 18
+    issue: 4
+    start: 1279
+    end: 1361
+    year: 2026
+    doi: 10.1007/s12532-026-00320-7
+    notes: "Formerly arXiv:2405.12762"
   - type: article
     title: "Parallelizing the dual revised simplex method"
     authors:

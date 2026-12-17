@@ -14,6 +14,7 @@ include("phase/PhaseEngine.jl")
 include("solvers/WindowCatalog.jl")
 include("solvers/Synthesis.jl")
 include("solvers/ParametricEQ.jl")
+include("solvers/ParametricPhaseEQ.jl")
 include("solvers/CrossoversAndPhase.jl")
 include("solvers/FilipRemez.jl")
 include("solvers/ConvexAutocorr.jl")
@@ -66,6 +67,7 @@ using .PhaseEngine
 using .WindowCatalog
 using .Synthesis
 using .ParametricEQ
+using .ParametricPhaseEQ
 using .CrossoversAndPhase
 using .FilipRemez
 using .ConvexAutocorr
@@ -105,6 +107,7 @@ export Spec,
     WindowCatalog,
     Synthesis,
     ParametricEQ,
+    ParametricPhaseEQ,
     CrossoversAndPhase,
     FilipRemez,
     ConvexAutocorr,

@@ -22,6 +22,7 @@ using ..Contracts: CodegenTargetFormat, CODEGEN_RUST_COEFFS, CODEGEN_RUST_FIR,
 using ..AcousticImporters: load_measurement_auto, load_rew_filters
 using ..ParametricEQ: EQGainAlgorithm, EQ_CONSTANT_Q, EQ_PROPORTIONAL_Q, EQ_CONSTANT_SHAPE, EQ_RAISED_COSINE,
     EQBandKind, BAND_PEAKING, BAND_LOW_SHELF, BAND_HIGH_SHELF, BAND_NOTCH, BAND_TILT, ParametricEQBand
+using ..ParametricPhaseEQ: PhaseBandKind, PHASE_BELL, PHASE_SHELF, GROUP_DELAY_BELL, ParametricPhaseBand
 using ..CrossoversAndPhase: CrossoverSpec, AllpassSection, LinkwitzTransformSpec
 using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0
 using ..AutoPlanner: AutoPlanConfig, estimate_auto_f_res, plan_filter_dimensions, compile_multirate_set
@@ -254,6 +255,21 @@ function _parse_eq_bands(recipe::AbstractDict)::Vector{ParametricEQBand}
     ]
 end
 
+# Recipe `parametric_phase` array -> ParametricPhaseBand (pure-phase EQ, |H| == 1)
+function _parse_phase_bands(recipe::AbstractDict)::Vector{ParametricPhaseBand}
+    kind_map = Dict("phase_bell" => PHASE_BELL, "phase_shelf" => PHASE_SHELF, "group_delay_bell" => GROUP_DELAY_BELL)
+    return ParametricPhaseBand[
+        ParametricPhaseBand(
+            kind_map[lowercase(String(b["kind"]))], b["fc_hz"];
+            phase_deg=get(b, "phase_deg", 0.0),
+            delay_ms=get(b, "delay_ms", 0.0),
+            q=get(b, "q", 1.0 / sqrt(2.0)),
+            shape=Symbol(lowercase(String(get(b, "shape", "raised_cosine")))),
+            enabled=Bool(get(b, "enabled", true)),
+        ) for b in get(recipe, "parametric_phase", Any[])
+    ]
+end
+
 function _run_parametric_rephase_recipe(
     recipe::AbstractDict,
     base_dir::AbstractString,
@@ -276,6 +292,7 @@ function _run_parametric_rephase_recipe(
         load_rew_filters(isabspath(String(rew_f)) ? String(rew_f) : joinpath(base_dir, String(rew_f))) : nothing
 
     eq_bands = _parse_eq_bands(recipe)
+    phase_bands = _parse_phase_bands(recipe)
     xos = CrossoverSpec[
         CrossoverSpec(
             Symbol(lowercase(String(x["family"]))), Symbol(lowercase(String(x["pass_type"]))),
@@ -304,8 +321,19 @@ function _run_parametric_rephase_recipe(
         window_alpha=Float64(get(win_cfg, "alpha", 0.5)),
         window_nw=Float64(get(win_cfg, "nw", 3.0)),
         preamp_db=Float64(get(recipe, "preamp_db", 0.0)),
-        measurement=meas, rew_filters=rew_bank, eq_bands=eq_bands,
+        measurement=meas, rew_filters=rew_bank, eq_bands=eq_bands, phase_bands=phase_bands,
         crossovers=xos, linkwitz_transforms=lts, allpass_sections=aps,
+        min_coherence=Float64(get(recipe, "min_coherence", 0.80)),
+        coherence_transition=Float64(get(recipe, "coherence_transition", 0.10)),
+        coherence_model=Symbol(lowercase(String(get(recipe, "coherence_model", "raised_cosine")))),
+        coherence_n_averages=Int(get(recipe, "coherence_n_averages", 16)),
+        max_phase_std_deg=Float64(get(recipe, "max_phase_std_deg", 10.0)),
+        max_induced_gd_ms=get(recipe, "max_induced_gd_ms", nothing),
+        excess_phase_bulk_delay_ms=get(recipe, "excess_phase_bulk_delay_ms", nothing),
+        excess_phase_alpha=Float64(get(recipe, "excess_phase_alpha", 0.75)),
+        excess_phase_fdw_cycles=get(recipe, "excess_phase_fdw_cycles", 6.0),
+        band_low_hz=Float64(get(c_dict, "band_low_hz", 20.0)),
+        band_high_hz=get(c_dict, "band_high_hz", nothing),
         seed=UInt64(get(recipe, "seed", 20260401)),
     )
     wb = WorkbenchSpec(name; wb_kw..., n_taps=n_taps)

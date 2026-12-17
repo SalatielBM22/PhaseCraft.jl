@@ -53,7 +53,7 @@ Every row is computed by the test suite on each push. "Measured" is the value th
 
 ### By domain
 
-* **Acoustic and loudspeaker EQ:** perceptual FIR EQ by constrained multi-objective search (NSGA-II and others, with an MCDM winner); a rePhase-style workbench with 24 windows, parametric EQ, Linkwitz–Riley, Bessel and Horbach–Keele crossovers, allpass sections and Linkwitz transforms; linear, minimum, mixed, apodizing and arbitrary phase; partial correction of measured excess phase (REW, OpenSoundMeter, `.frd`) guided by coherence, with an optional group-delay ceiling.
+* **Acoustic and loudspeaker EQ:** perceptual FIR EQ by constrained multi-objective search (NSGA-II and others, with an MCDM winner); a rePhase-style workbench with 24 windows, parametric magnitude EQ, standalone pure-phase parametric EQ (`ParametricPhaseEQ`: phase bells, phase shelves, and group-delay bells with $|H(\omega)| \equiv 1$, strictly decoupled from magnitude EQ), Linkwitz–Riley, Bessel and Horbach–Keele crossovers, allpass sections and Linkwitz transforms; linear, minimum, mixed, apodizing and arbitrary phase; partial correction of measured excess phase (REW, OpenSoundMeter, `.frd`) guided by coherence, with an optional group-delay ceiling.
 * **Multirate and SDR:** half-band, CIC with compensation FIR, Modified / Transposed Farrow ASRC (below −140 dB imaging), IFIR and FRM for narrow transitions, low-delay almost-linear-phase FIR and complex I/Q FIR.
 * **Fixed point and FPGA codegen:** any signed `Qm.n` format, CSD multiplierless coefficients, sparse FIR and exact accumulator widths. Rust 2024 `no_std`, IEEE 1800-2017 SystemVerilog, Amaranth and `.mem` / `.coe` ROMs share one bit-exact rounding and saturation model.
 * **Direct differentiable fitting:** exact adjoints of FFT-based filter metrics (`AdjointFFTL.jl`), multi-position FIR correction with an augmented Lagrangian, and biquad / Cytomic SVF cascades that are stable for every parameter value. The optimizer only proposes coefficients; the deterministic checks above decide whether they are used.
@@ -64,7 +64,7 @@ Every row is computed by the test suite on each push. "Measured" is the value th
 | :--- | :--- | :--- |
 | `EQ_MOO` | Perceptual FIR EQ by constrained multi-objective search | WAV, CSV, JSON metrology, ABNT plots |
 | `SPARSE_FPGA_MOO` | Sparse `Q1.17` FIR for FPGA (`PARALLEL` / `TDM`) | SystemVerilog, WAV, optional manifest + codegen |
-| `PARAMETRIC_REPHASE` | rePhase-style workbench: PEQ, crossovers, allpass, Linkwitz transform | Manifest, rePhase WAV / TXT, codegen |
+| `PARAMETRIC_REPHASE` | rePhase-style workbench: PEQ, standalone pure-phase EQ, crossovers, allpass, Linkwitz transform | Manifest, rePhase WAV / TXT, codegen |
 | `MULTIRATE_CIC_COMP` | Hogenauer CIC + inverse-sinc compensation FIR | Manifest, `.mem` / `.coe`, codegen |
 | `MULTIRATE_HALF_BAND` | Vaidyanathan–Nguyen half-band with exact zero taps | Manifest, `.mem` / `.coe`, codegen |
 | `FARROW_ASRC` | Modified / Transposed Farrow sample-rate converter | Manifest, `.mem` / `.coe`, codegen |
@@ -145,7 +145,7 @@ Decisions are made by hand: the architecture and its layer boundaries, the choic
 `PhaseCraft.jl` stands on the work of others. In particular:
 
 * **[`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl)** (Knopp & FFTL.jl contributors, 2026; Zenodo DOI [`10.5281/zenodo.24430374`](https://doi.org/10.5281/zenodo.24430374); Knopp, 2026, [arXiv:2612.00427](https://arxiv.org/abs/2612.00427)): every FFT in this package runs on it (spectral metrics, Kolmogorov factorization, the adjoints), with no FFTW.
-* **[`JuMP`](https://github.com/jump-dev/JuMP.jl)** (Lubin et al., 2023), **[`Clarabel`](https://github.com/oxfordcontrol/Clarabel.jl)** (Goulart & Chen, 2024) and **[`HiGHS`](https://github.com/ERGO-Code/HiGHS)** (Huangfu & Hall, 2018): convex and mixed-integer filter design.
+* **[`JuMP`](https://github.com/jump-dev/JuMP.jl)** (Lubin et al., 2023), **[`Clarabel`](https://github.com/oxfordcontrol/Clarabel.jl)** (Goulart & Chen, 2026) and **[`HiGHS`](https://github.com/ERGO-Code/HiGHS)** (Huangfu & Hall, 2018): convex and mixed-integer filter design.
 * **[`Metaheuristics.jl`](https://github.com/jmejia8/Metaheuristics.jl)** (Mejía-de-Dios & Mezura-Montes, 2022): multi-objective search.
 * **[`Optim.jl`](https://github.com/JuliaNLSolvers/Optim.jl)** (Mogensen & Riseth, 2018) and **[`ForwardDiff.jl`](https://github.com/JuliaDiff/ForwardDiff.jl)** (Revels, Lubin & Papamarkou, 2016): Direct DDSP.
 * **[`DoubleFloats.jl`](https://github.com/JuliaMath/DoubleFloats.jl)** (extended precision) and **[`AllocCheck.jl`](https://github.com/JuliaLang/AllocCheck.jl)** (static allocation proofs).
@@ -193,4 +193,4 @@ Code (`src/`, `bin/`, `scripts/`, `test/`) is `MPL-2.0`. Documentation, schemas,
 * `examples/recipes/` — ready-to-run recipes, named by domain.
 * `test/` — unit, oracle, cross-language and RTL simulation tests.
 * `scripts/` — Python manifest verifier and ABNT plot renderers.
-* `docs/` — architecture, decision records, literature review and bibliography.
+* `docs/` — architecture, decision records, literature review, bibliography, and CI overview ([`docs/ci.md`](docs/ci.md)).

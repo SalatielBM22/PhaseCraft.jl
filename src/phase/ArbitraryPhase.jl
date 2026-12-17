@@ -23,6 +23,7 @@ struct ArbitraryPhaseCurve
         n = length(frequencies_hz)
         n >= 2 || throw(ArgumentError("ArbitraryPhaseCurve requires at least 2 frequency points"))
         f = Float64.(frequencies_hz)
+        all(isfinite, f) || throw(ArgumentError("ArbitraryPhaseCurve frequencies contain non-finite values"))
         for i in 2:n
             f[i] > f[i - 1] || throw(ArgumentError("ArbitraryPhaseCurve frequencies must be strictly increasing"))
         end
@@ -72,12 +73,15 @@ struct ArbitraryPhaseBlend
         wl = Float64.(w_linear)
         wm = Float64.(w_minimum)
         wn = Float64.(w_natural)
+        a = Float64(anchor_phase_rad)
+        (all(isfinite, wl) && all(isfinite, wm) && all(isfinite, wn) && isfinite(a)) ||
+            throw(ArgumentError("ArbitraryPhaseBlend weights and anchor_phase_rad must be finite"))
         for i in 1:n
             s = wl[i] + wm[i] + wn[i]
             (wl[i] >= 0.0 && wm[i] >= 0.0 && wn[i] >= 0.0 && abs(s - 1.0) <= 1e-6) ||
                 throw(ArgumentError("Blend weights at index $i must be non-negative and sum to 1 (got $s)"))
         end
-        return new(wl, wm, wn, Float64(anchor_phase_rad))
+        return new(wl, wm, wn, a)
     end
 end
 

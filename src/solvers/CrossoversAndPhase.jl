@@ -117,8 +117,8 @@ struct LinkwitzTransformSpec
         fp = Float64(fp_hz)
         qpf = Float64(qp)
         mb = Float64(max_boost_db)
-        (f0 > 0.0 && fp > 0.0 && q0f > 0.0 && qpf > 0.0) ||
-            throw(ArgumentError("LinkwitzTransformSpec requires positive f0_hz, q0, fp_hz, qp"))
+        (all(isfinite, (f0, q0f, fp, qpf, mb)) && f0 > 0.0 && fp > 0.0 && q0f > 0.0 && qpf > 0.0) ||
+            throw(ArgumentError("LinkwitzTransformSpec requires finite positive f0_hz, q0, fp_hz, qp and finite max_boost_db"))
         phase_mode in (:linear, :minimum) ||
             throw(ArgumentError("phase_mode must be :linear or :minimum"))
         dc_db = 40.0 * log10(f0 / fp)

@@ -26,6 +26,23 @@ struct SpatialObservation
     phase_rad::Union{Nothing, Vector{Float64}}
     coherence::Union{Nothing, Vector{Float64}}
     weight::Float64
+
+    function SpatialObservation(
+        id::AbstractString, freqs_hz::AbstractVector{<:Real}, mag_db::AbstractVector{<:Real},
+        phase_rad::Union{Nothing, AbstractVector{<:Real}}, coherence::Union{Nothing, AbstractVector{<:Real}}, weight::Real,
+    )
+        f, m, w = Float64.(freqs_hz), Float64.(mag_db), Float64(weight)
+        length(f) == length(m) >= 2 && all(isfinite, f) && all(isfinite, m) ||
+            throw(ArgumentError("SpatialObservation '$id': finite matching freqs_hz/mag_db (>= 2 points) required"))
+        p = phase_rad === nothing ? nothing : Float64.(phase_rad)
+        c = coherence === nothing ? nothing : Float64.(coherence)
+        (p === nothing || (length(p) == length(f) && all(isfinite, p))) ||
+            throw(ArgumentError("SpatialObservation '$id': phase_rad length mismatch or non-finite"))
+        (c === nothing || (length(c) == length(f) && all(isfinite, c))) ||
+            throw(ArgumentError("SpatialObservation '$id': coherence length mismatch or non-finite"))
+        (isfinite(w) && w > 0.0) || throw(ArgumentError("SpatialObservation '$id': weight must be finite and > 0"))
+        return new(String(id), f, m, p, c, w)
+    end
 end
 
 """
@@ -57,6 +74,32 @@ Base.@kwdef struct DiffFIRContract
     excursion_hpf_hz::Union{Nothing, Float64} = nothing
     quantization::QuantizationMode = QUANT_Q1_23
     seed::UInt64 = UInt64(20260401)
+
+    function DiffFIRContract(
+        fs_hz::Float64, n_taps::Int, n_fft::Int, observations::Vector{SpatialObservation},
+        target_freqs_hz::Vector{Float64}, target_mag_db::Vector{Float64},
+        band_low_hz::Float64, band_high_hz::Float64, min_coherence::Float64,
+        schroeder_hz::Union{Nothing, Float64}, max_modal_boost_db::Float64,
+        spatial_variance_weight::Float64, max_boost_db::Float64, max_cut_db::Float64,
+        max_group_delay_ms::Float64, max_preringing_db::Float64, max_true_peak_dbtp::Float64,
+        peak_anchor_index::Int, excursion_hpf_hz::Union{Nothing, Float64},
+        quantization::QuantizationMode, seed::UInt64,
+    )
+        (isfinite(fs_hz) && fs_hz > 0.0) || throw(ArgumentError("fs_hz must be finite and > 0"))
+        all(isfinite, (band_low_hz, band_high_hz, min_coherence, max_modal_boost_db, spatial_variance_weight,
+            max_boost_db, max_cut_db, max_group_delay_ms, max_preringing_db, max_true_peak_dbtp)) ||
+            throw(ArgumentError("DiffFIRContract numeric limits must be finite"))
+        (schroeder_hz === nothing || (isfinite(schroeder_hz) && schroeder_hz > 0.0)) ||
+            throw(ArgumentError("schroeder_hz must be finite and > 0"))
+        (excursion_hpf_hz === nothing || (isfinite(excursion_hpf_hz) && excursion_hpf_hz > 0.0)) ||
+            throw(ArgumentError("excursion_hpf_hz must be finite and > 0"))
+        (all(isfinite, target_freqs_hz) && all(isfinite, target_mag_db)) ||
+            throw(ArgumentError("target_freqs_hz and target_mag_db must contain only finite values"))
+        return new(fs_hz, n_taps, n_fft, observations, target_freqs_hz, target_mag_db,
+            band_low_hz, band_high_hz, min_coherence, schroeder_hz, max_modal_boost_db,
+            spatial_variance_weight, max_boost_db, max_cut_db, max_group_delay_ms, max_preringing_db,
+            max_true_peak_dbtp, peak_anchor_index, excursion_hpf_hz, quantization, seed)
+    end
 end
 
 """Exact (non-smoothed) metrics of the quantized taps `taps_q`; `violation` sums the dB / ms excesses."""
