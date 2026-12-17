@@ -13,6 +13,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Baran, T. A., Wei, D., & Oppenheim, A. V. (2010). Linear programming algorithms for sparse filter design. *IEEE Trans. Signal Process.*, 58(3), 1605–1617. DOI `10.1109/TSP.2009.2036471`.
 * Burrus, C. S., Barreto, J. A., & Selesnick, I. W. (1994). Iterative reweighted least-squares design of FIR filters. *IEEE Trans. Signal Process.*, 42(11), 2926–2936. DOI `10.1109/78.330353`.
 * Candès, E. J., Wakin, M. B., & Boyd, S. P. (2008). Enhancing sparsity by reweighted $\ell_1$ minimization. *J. Fourier Anal. Appl.*, 14(5–6), 877–905. DOI `10.1007/s00041-008-9045-x`.
+* Dumitrescu, B. (2017). *Positive Trigonometric Polynomials and Signal Processing Applications* (2nd ed.). Springer. ISBN 978-3-319-53687-3. DOI `10.1007/978-3-319-53688-0`.
 * Filip, S.-I. (2016). A robust and scalable implementation of the Parks–McClellan algorithm for designing FIR filters. *ACM Trans. Math. Softw.*, 43(1), Article 7, pp. 1–24 (published online 2016; issue 2017). DOI `10.1145/2904902`.
 * Harris, F. J. (1978). On the use of windows for harmonic analysis with the discrete Fourier transform. *Proc. IEEE*, 66(1), 51–83. DOI `10.1109/PROC.1978.10837`.
 * Heinzel, G., Rüdiger, A., & Schilling, R. (2002). Spectrum and spectral density estimation by the Discrete Fourier transform (DFT), including a comprehensive list of window functions. *Max-Planck-Institut für Gravitationsphysik (AEI)* Technical Report.
@@ -97,7 +98,9 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Bendat, J. S., & Piersol, A. G. (2010). *Random Data: Analysis and Measurement Procedures* (4th ed.). Wiley. DOI `10.1002/9781118032428`.
 * Chang, T.-L. (1981). Suppression of limit cycles in digital filters designed with one magnitude-truncation quantizer. *IEEE Trans. Circuits Syst.*, 28(2), 107–111. DOI `10.1109/TCS.1981.1084956`.
 * Cockburn, A. (2005). *Hexagonal Architecture (Ports and Adapters)*. Technical article.
+* Davis, P. J. (1975). *Interpolation and Approximation*. Dover Publications (reprint of 1963 Blaisdell ed.). ISBN 978-0-486-62495-2.
 * Glasberg, B. R., & Moore, B. C. J. (1990). Derivation of auditory filter shapes from notched-noise data. *Hearing Research*, 47(1–2), 103–138. DOI `10.1016/0378-5955(90)90170-T`.
+* Higham, N. J. (2002). *Accuracy and Stability of Numerical Algorithms* (2nd ed.). SIAM. ISBN 978-0-89871-521-7. DOI `10.1137/1.9780898718027`.
 * IBGE (1993). *Normas de apresentação tabular* (3rd ed.). Fundação Instituto Brasileiro de Geografia e Estatística.
 * IEEE Std 754-2019 — *IEEE Standard for Floating-Point Arithmetic*. DOI `10.1109/IEEESTD.2019.8766229`.
 * ISO 80000-1:2022 — *Quantities and units — Part 1: General*.
@@ -112,6 +115,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Muller, J.-M., Brunie, N., de Dinechin, F., Jeannerod, C.-P., Joldes, M., Lefèvre, V., Melquiond, G., Revol, N., & Torres, S. (2018). *Handbook of Floating-Point Arithmetic* (2nd ed.). Birkhäuser. DOI `10.1007/978-3-319-76526-6`.
 * Ousterhout, J. (2018). *A Philosophy of Software Design*. Yaknyam Press.
 * Parnas, D. L. (1972). On the criteria to be used in decomposing systems into modules. *Commun. ACM*, 15(12), 1053–1058. DOI `10.1145/361598.361623`.
+* Rump, S. M. (2010). Verification methods: Rigorous results using floating-point arithmetic. *Acta Numerica*, 19, 287–449. DOI `10.1017/S096249291000005X`.
 * Trefethen, L. N., & Weideman, J. A. C. (2014). The exponentially convergent trapezoidal rule. *SIAM Review*, 56(3), 385–458. DOI `10.1137/130932132`.
 
 ## Core Software & Scientific Dependencies

@@ -5,10 +5,12 @@ module ContinuousBounds
 using ..SpectralFFTL: SpectralWorkspace, next_pow2, eval_freq_response!
 
 export ContinuousBandBound,
+    ContinuousBoundSummary,
     fir_lipschitz_constants,
     bound_fir_band_continuous,
     bound_fir_band_continuous_hz,
-    certify_fir_stopband_continuous
+    certify_fir_stopband_continuous,
+    summarize_continuous_bound
 
 """
     ContinuousBandBound
@@ -19,9 +21,16 @@ across every frequency `ω ∈ [w_lo_rad, w_hi_rad]` (not only at discrete FFT g
 Combines:
 1. 1st-order phase-centered Lipschitz bound `|H(ω) - H(ω_k)| <= (Δω/2) * L_1(h; c_1)`
    where `L_1(h; c) = sum(|n - c| * |h[n]|)` and `c_1` is the `|h|`-weighted median;
-2. 2nd-order Green's-function linear-interpolation bound on each subinterval `[θ_j, θ_{j+1}]`:
+2. 2nd-order Peano-kernel / Green's-function linear-interpolation bound on each subinterval
+   `[θ_j, θ_{j+1}]` (Davis, 1975, Ch. III):
    `|H_c2(ω) - H_c2,lin(ω)| <= (Δω^2 / 8) * L_2(h; c_2)` where `L_2(h; c) = sum((n - c)^2 * |h[n]|)`
-   and `c_2` is the `|h|`-weighted centroid (plus `64 * eps(Float64) * ||h||_1` FFT rounding pad).
+   and `c_2` is the `|h|`-weighted centroid;
+3. Conservative IEEE Std 754-2019 floating-point error padding and directed outward rounding
+   (`γ_k = k*u/(1 - k*u)` summation inflation per Higham, 2002, Ch. 3–4; `nextfloat`/`prevfloat`
+   outward bounds per Rump, 2010; FFTL error margin per Knopp, 2026).
+
+For exact semi-infinite non-negativity of trigonometric polynomials without grid sampling,
+contrast with KYP-SDP / Gram-matrix formulations in `ConvexAutocorr.jl` (Dumitrescu, 2017).
 """
 struct ContinuousBandBound
     w_lo_rad::Float64
@@ -45,10 +54,56 @@ struct ContinuousBandBound
 end
 
 """
+    ContinuousBoundSummary
+
+Metrological single-pass decimal summary of a `ContinuousBandBound`:
+- Nominal descriptors (`grid_max_mag`, `grid_min_mag`, `dw_rad`) follow **ABNT NBR 5891:2014**
+  convergent round-half-to-even (`RoundNearest`).
+- Certified envelopes round strictly outward (`RoundUp` for upper bounds, ripple, and margins;
+  `RoundDown` for lower bounds and stopband attenuation) per IEEE Std 754-2019 and Rump (2010),
+  ensuring decimal reporting never overstates guaranteed attenuation or understates ripple.
+"""
+struct ContinuousBoundSummary
+    digits::Int
+    nominal_rounding_standard::String
+    bound_rounding_standard::String
+    grid_max_mag::Float64
+    grid_min_mag::Float64
+    dw_rad::Float64
+    margin_1st_order::Float64
+    margin_2nd_order::Float64
+    continuous_upper_db::Float64
+    continuous_lower_db::Float64
+    continuous_stopband_atten_db::Float64
+    continuous_passband_ripple_db::Float64
+end
+
+# Higham (2002, Ch. 3-4) forward rounding factor γ_k = k*u / (1 - k*u), u = eps(Float64)/2,
+# rounded upward via nextfloat (Rump, 2010).
+@inline function _higham_gamma_up(k_ops::Int)::Float64
+    k = max(16.0, Float64(k_ops))
+    ku = k * (0.5 * eps(Float64))
+    ku < 0.25 || throw(ArgumentError("Filter length too large for IEEE-754 Float64 gamma bound"))
+    return nextfloat(ku / (1.0 - ku))
+end
+
+@inline function _round_decimal_safe(x::Float64, mode::RoundingMode, digits::Int)::Float64
+    !isfinite(x) && return x
+    r = round(x, mode; digits=digits)
+    return r == 0.0 ? 0.0 : r
+end
+
+"""
     fir_lipschitz_constants(h) -> NamedTuple
 
-Compute optimal phase-centering shifts `(c1, c2)` and exact 1st/2nd derivative magnitude bounds
-`L_1(h; c_1) = sum |n - c_1||h[n]|` and `L_2(h; c_2) = sum (n - c_2)^2|h[n]|` for real FIR `h`.
+Compute phase-centering shifts `(c1, c2)` and conservatively upper-bounded 1st/2nd derivative
+magnitude constants `L_1(h; c_1) = sum |n - c_1||h[n]|`, `L_2(h; c_2) = sum (n - c_2)^2|h[n]|`,
+and `||h||_1` for real FIR `h`.
+
+Note on IEEE Std 754-2019 rigor: any `c1, c2 ∈ ℝ` preserves mathematical validity of the
+phase-centered envelope (`|e^{jωc} H(ω)| = |H(ω)|`). The returned `l1_deriv`, `l2_second_deriv`,
+and `l1_norm` are inflated by Higham's `1 + γ_{4N}` factor and `nextfloat` (Higham, 2002, Ch. 4;
+Rump, 2010) so recursive Float64 summation cannot underestimate any bound constant.
 """
 function fir_lipschitz_constants(h::AbstractVector{<:Real})
     N = length(h)
@@ -95,7 +150,14 @@ function fir_lipschitz_constants(h::AbstractVector{<:Real})
         d2 = n0 - c2
         l2_d += d2 * d2 * a
     end
-    return (c1=c1, c2=c2, l1_deriv=l1_d, l2_second_deriv=l2_d, l1_norm=l1_norm)
+
+    # Rigorous IEEE-754 upward rounding of summation bounds (Higham, 2002; Rump, 2010)
+    gamma_up = _higham_gamma_up(4 * N)
+    scale_up = nextfloat(1.0 + gamma_up)
+    l1_norm_up = nextfloat(l1_norm * scale_up)
+    l1_d_up = l1_d > 0.0 ? nextfloat(l1_d * scale_up) : 0.0
+    l2_d_up = l2_d > 0.0 ? nextfloat(l2_d * scale_up) : 0.0
+    return (c1=c1, c2=c2, l1_deriv=l1_d_up, l2_second_deriv=l2_d_up, l1_norm=l1_norm_up)
 end
 
 @inline function _eval_fir_single_omega(h::Vector{Float64}, w::Float64)::ComplexF64
@@ -117,6 +179,12 @@ Compute mathematically guaranteed continuous-frequency upper and lower magnitude
 over every `ω ∈ [w_lo_rad, w_hi_rad] ⊆ [0, π]` for real causal FIR `h`.
 Evaluates exact band endpoints `[w_lo_rad, w_hi_rad]` plus all interior FFTL grid points so
 every subinterval has width `<= 2π / n_fft` with zero out-of-band transition spillover.
+
+Soundness applies to `Float64.(h)` (exact with 0 conversion error for fixed-point taps up to
+53 bits such as `Q1.15`, `Q1.23`, `Q1.31`; for `BigFloat`/`Int128` inputs the `<= 0.5*eps*||h||_1`
+conversion error is strictly absorbed by `fp_pad`). Internal arithmetic uses directed outward
+rounding (`nextfloat`/`prevfloat`; Rump, 2010); use `summarize_continuous_bound` for single-pass
+decimal reporting combining ABNT NBR 5891:2014 (nominal fields) with outward rounding (bounds).
 """
 function bound_fir_band_continuous(
     h::AbstractVector{<:Real},
@@ -154,13 +222,17 @@ function bound_fir_band_continuous(
             push!(nodes_H, H_grid[k0 + 1])
         end
     end
-    if w_hi > w_lo + 1e-14
+    if w_hi > w_lo
         push!(nodes_w, w_hi)
         push!(nodes_H, _eval_fir_single_omega(h64, w_hi))
     end
 
-    # Exact FFTL + trig rounding safety pad (>8x Knopp 2026 <= 7.3*eps bound)
-    fp_pad = max(64.0, 2.0 * Float64(N)) * eps(Float64) * lc.l1_norm
+    # Rigorous IEEE-754 floating-point error pad (Higham, 2002; Rump, 2010; Knopp, 2026):
+    # dominates FFTL forward error (<= 7.3*eps), direct endpoint trig argument + summation
+    # (~2.07*N*eps), cis(w*c2) phase rotation + chord projection, and <= 0.5*eps conversion
+    # error if h originates in BigFloat/Int128.
+    fp_pad = lc.l1_norm > 0.0 ?
+        nextfloat(max(64.0, 4.0 * Float64(N)) * eps(Float64) * lc.l1_norm) : 0.0
 
     grid_max = 0.0
     grid_min = Inf
@@ -170,18 +242,26 @@ function bound_fir_band_continuous(
         m < grid_min && (grid_min = m)
     end
 
-    # Maximum subinterval width (<= dw, and == 0 when w_lo == w_hi)
+    # Maximum subinterval width (<= dw, == 0 when w_lo == w_hi), rounded upward (Rump, 2010)
     max_step = 0.0
     @inbounds for j in 1:(length(nodes_w) - 1)
         step_j = nodes_w[j + 1] - nodes_w[j]
         step_j > max_step && (max_step = step_j)
     end
+    max_step_up = max_step > 0.0 ? nextfloat(nextfloat(max_step)) : 0.0
 
-    m1 = 0.5 * max_step * lc.l1_deriv + fp_pad
-    m2 = (max_step * max_step / 8.0) * lc.l2_second_deriv + fp_pad
+    m1_analytic = (max_step_up > 0.0 && lc.l1_deriv > 0.0) ?
+        nextfloat(0.5 * max_step_up * lc.l1_deriv) : 0.0
+    m2_analytic = (max_step_up > 0.0 && lc.l2_second_deriv > 0.0) ?
+        nextfloat(nextfloat(nextfloat(max_step_up * max_step_up) / 8.0) * lc.l2_second_deriv) : 0.0
+    m1 = (m1_analytic == 0.0 && fp_pad == 0.0) ? 0.0 : nextfloat(m1_analytic + fp_pad)
+    m2 = (m2_analytic == 0.0 && fp_pad == 0.0) ? 0.0 : nextfloat(m2_analytic + fp_pad)
 
-    # Exact continuous upper bound: |H(ω)| <= min(grid_max + m1, grid_max + m2)
-    upper_mag = min(grid_max + m1, grid_max + m2)
+    # Exact continuous upper bound (Davis, 1975, Ch. III; Rump, 2010):
+    # |H(ω)| <= min(grid_max + m1, grid_max + m2)
+    u1 = (grid_max == 0.0 && m1 == 0.0) ? 0.0 : nextfloat(grid_max + m1)
+    u2 = (grid_max == 0.0 && m2 == 0.0) ? 0.0 : nextfloat(grid_max + m2)
+    upper_mag = min(u1, u2)
 
     # Exact continuous lower bound: max of 1st-order Lipschitz and 2nd-order phase-centered chord bound
     chord_min = grid_min
@@ -197,12 +277,19 @@ function bound_fir_band_continuous(
             cm < chord_min && (chord_min = cm)
         end
     end
-    lower_mag = max(0.0, grid_min - m1, chord_min - m2)
+    l1_low = grid_min > m1 ? prevfloat(grid_min - m1) : 0.0
+    l2_low = chord_min > m2 ? prevfloat(chord_min - m2) : 0.0
+    lower_mag = max(0.0, l1_low, l2_low)
 
-    upper_db = 20.0 * log10(max(upper_mag, 1e-15))
-    lower_db = lower_mag > 1e-15 ? 20.0 * log10(lower_mag) : -300.0
+    upper_db = upper_mag > 1e-15 ? nextfloat(20.0 * log10(upper_mag)) : -300.0
+    lower_db = lower_mag > 1e-15 ? prevfloat(20.0 * log10(lower_mag)) : -300.0
     atten_db = -upper_db
-    ripple_db = lower_mag > 1e-15 ? 20.0 * log10(upper_mag / lower_mag) : Inf
+    ripple_db = if lower_mag > 1e-15
+        ratio_up = nextfloat(upper_mag / lower_mag)
+        max(0.0, nextfloat(20.0 * log10(ratio_up)))
+    else
+        Inf
+    end
 
     return ContinuousBandBound(
         w_lo, w_hi, M, dw, lc.c1, lc.c2, lc.l1_deriv, lc.l2_second_deriv,
@@ -230,10 +317,14 @@ function bound_fir_band_continuous_hz(
 end
 
 """
-    certify_fir_stopband_continuous(h, w_lo_rad, w_hi_rad, min_atten_db; n_fft=0) -> NamedTuple
+    certify_fir_stopband_continuous(h, w_lo_rad, w_hi_rad, min_atten_db; n_fft=0, max_n_fft=262_144) -> NamedTuple
 
 Verify rigorously that `20*log10(|H(e^{jω})|) <= -min_atten_db` for EVERY continuous
 `ω ∈ [w_lo_rad, w_hi_rad]` (not merely on discrete FFT bins).
+
+When `n_fft == 0`, sizes `M` adaptively from `L_2(h; c_2)` so the 2nd-order Peano margin
+satisfies `m2 <= 0.05 * 10^(-min_atten_db/20)` (capped at `max_n_fft`), preventing false
+rejections on deep stopbands where `L_2 = Θ(N^2)` cancels a fixed `O(N)` grid size.
 """
 function certify_fir_stopband_continuous(
     h::AbstractVector{<:Real},
@@ -241,10 +332,59 @@ function certify_fir_stopband_continuous(
     w_hi_rad::Real,
     min_atten_db::Real;
     n_fft::Int=0,
+    max_n_fft::Int=262_144,
 )
-    b = bound_fir_band_continuous(h, w_lo_rad, w_hi_rad; n_fft=n_fft)
     req = Float64(min_atten_db)
-    return (passed=(b.continuous_stopband_atten_db >= req), bound=b, margin_db=(b.continuous_stopband_atten_db - req))
+    isfinite(req) || throw(ArgumentError("min_atten_db must be finite"))
+    M_use = n_fft
+    if M_use <= 0
+        N = length(h)
+        lc = fir_lipschitz_constants(h)
+        if lc.l2_second_deriv > 0.0
+            a_req = 10.0^(-req / 20.0)
+            eps_tol = max(0.05 * a_req, 1e-12 * max(lc.l1_norm, 1.0))
+            m_needed_f = 2.0 * Float64(π) * sqrt(lc.l2_second_deriv / (8.0 * eps_tol))
+            m_cap = next_pow2(max(max_n_fft, 4096, 16 * N))
+            M_use = m_needed_f >= Float64(m_cap) ?
+                m_cap :
+                next_pow2(max(4096, 16 * N, ceil(Int, m_needed_f)))
+        end
+    end
+    b = bound_fir_band_continuous(h, w_lo_rad, w_hi_rad; n_fft=M_use)
+    return (
+        passed=(b.continuous_stopband_atten_db >= req),
+        bound=b,
+        margin_db=(b.continuous_stopband_atten_db - req),
+    )
+end
+
+"""
+    summarize_continuous_bound(b::ContinuousBandBound; digits::Int=4) -> ContinuousBoundSummary
+
+Produce a single-pass metrological decimal summary of `b`:
+- Nominal descriptors (`grid_max_mag`, `grid_min_mag`, `dw_rad`) use **ABNT NBR 5891:2014**
+  convergent round-half-to-even (`RoundNearest`).
+- Rigorous continuous bounds (`margin_*`, `continuous_upper_db`, `continuous_passband_ripple_db`)
+  round strictly upward (`RoundUp`), while lower bounds (`continuous_lower_db`,
+  `continuous_stopband_atten_db`) round strictly downward (`RoundDown`) per IEEE Std 754-2019
+  and Rump (2010), preventing decimal formatting from invalidating a verified guarantee.
+"""
+function summarize_continuous_bound(b::ContinuousBandBound; digits::Int=4)::ContinuousBoundSummary
+    digits >= 0 || throw(ArgumentError("digits must be non-negative"))
+    return ContinuousBoundSummary(
+        digits,
+        "ABNT NBR 5891:2014 (RoundNearest / half-to-even)",
+        "IEEE Std 754-2019 & Rump (2010) outward rounding (RoundUp/RoundDown)",
+        _round_decimal_safe(b.grid_max_mag, RoundNearest, digits),
+        _round_decimal_safe(b.grid_min_mag, RoundNearest, digits),
+        _round_decimal_safe(b.dw_rad, RoundNearest, digits),
+        _round_decimal_safe(b.margin_1st_order, RoundUp, digits),
+        _round_decimal_safe(b.margin_2nd_order, RoundUp, digits),
+        _round_decimal_safe(b.continuous_upper_db, RoundUp, digits),
+        _round_decimal_safe(b.continuous_lower_db, RoundDown, digits),
+        _round_decimal_safe(b.continuous_stopband_atten_db, RoundDown, digits),
+        _round_decimal_safe(b.continuous_passband_ripple_db, RoundUp, digits),
+    )
 end
 
 end # module ContinuousBounds
