@@ -2,6 +2,11 @@
 
 # PhaseCraft.jl
 
+[![CI](https://github.com/SalatielBM22/PhaseCraft.jl/actions/workflows/ci.yml/badge.svg)](https://github.com/SalatielBM22/PhaseCraft.jl/actions/workflows/ci.yml)
+![Julia 1.11+](https://img.shields.io/badge/Julia-1.11%2B-9558B2?logo=julia&logoColor=white)
+[![License: MPL-2.0 / Apache-2.0](https://img.shields.io/badge/License-MPL--2.0%20%2F%20Apache--2.0-blue.svg)](LICENSING.md)
+[![FFT: FFTL.jl (MIT)](https://img.shields.io/badge/FFT-FFTL.jl%20%28MIT%2C%20zero%20FFTW%29-2ea44f.svg)](https://github.com/JuliaMath/FFTL.jl)
+
 **Offline compilation and certification of digital filters, from specification or acoustic measurement to quantized code.**
 
 ## 1. Motivation
