@@ -10,7 +10,9 @@ abstract: >-
   measurements, re-certifies every quantized realization against BigFloat(256) oracles, and emits rePhase-compatible audio/FIR files,
   no_std Rust, SystemVerilog and Amaranth modules, and SHA-256-hashed coefficient manifests.
 authors:
-  - name: "SalatielBM22"
+  - family-names: Barbosa
+    given-names: Salatiel Mangabeira
+    alias: SalatielBM22
 version: 0.1.0
 license: MPL-2.0
 repository-code: "https://github.com/SalatielBM22/PhaseCraft.jl"

@@ -1,6 +1,6 @@
 name = "PhaseCraft"
 uuid = "6aae3cc3-965b-413d-98ce-800a08428c99"
-authors = ["SalatielBM22"]
+authors = ["Salatiel Mangabeira Barbosa"]
 version = "0.1.0"
 
 [deps]

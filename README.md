@@ -200,7 +200,7 @@ Full references: [`docs/references/bibliography.md`](docs/references/bibliograph
 ```bibtex
 @software{phasecraft_jl,
   title   = {{PhaseCraft.jl}: offline compilation and certification of digital filters},
-  author  = {{PhaseCraft.jl Contributors}},
+  author  = {Barbosa, Salatiel Mangabeira},
   version = {0.1.0},
   year    = {2026},
   url     = {https://github.com/SalatielBM22/PhaseCraft.jl},
@@ -212,7 +212,8 @@ Full references: [`docs/references/bibliography.md`](docs/references/bibliograph
   author  = {Knopp, Tobias and {FFTL.jl contributors}},
   version = {0.3.5},
   year    = {2026},
-  doi     = {10.5281/zenodo.24430374},
+  doi     = {10.5281/zenodo.24732026},
+  note    = {Concept DOI (all versions): 10.5281/zenodo.24430374},
   url     = {https://github.com/JuliaMath/FFTL.jl}
 }
 
@@ -221,7 +222,9 @@ Full references: [`docs/references/bibliography.md`](docs/references/bibliograph
   author        = {Knopp, Tobias},
   year          = {2026},
   eprint        = {2612.00427},
-  archivePrefix = {arXiv}
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.MS},
+  doi           = {10.48550/arXiv.2612.00427}
 }
 ```
 
