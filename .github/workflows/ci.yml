@@ -37,6 +37,8 @@ jobs:
           if grep -n -w -E "FFTW|FFTW_jll|MKL_jll" Project.toml Manifest.toml; then
             echo "::error::FFTW/FFTW_jll (GPL-2.0) or MKL_jll found; all FFTs must run on FFTL.jl"; exit 1
           fi
+      - name: Markdown, GFM MathJax & Mermaid lint
+        run: python3 scripts/lint_markdown_math.py
 
   julia-python-rust:
     name: Julia 1.11 Pkg.test, recipe manifests (Python) & rustc 2024

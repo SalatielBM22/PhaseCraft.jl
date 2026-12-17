@@ -17,14 +17,13 @@ A filter designed in `Float64` is not the filter that runs. Before it reaches an
 
 ## 2. Compilation Flow
 
-```text
-1. INPUT              2. SIZE & SYNTHESIZE             3. QUANTIZE & CERTIFY             4. EMIT
-
-TOML recipe           AutoPlanner (N, n_fft)           Qm.n / CSD on every bank          rePhase WAV / TXT / BIN
-REW measurement       Remez, WLS-QR, convex            BigFloat(256) on x_q, BMOA        Rust 2024 #![no_std]
-OpenSoundMeter    ──► CIC, half-band, Farrow       ──► Schur-Cohn / arg. principle   ──► SystemVerilog 1800-2017
-.frd file             IFIR / FRM, low-delay SOCP       0-LSB RTL simulation              Amaranth, .mem / .coe
-                      excess-phase EQ, DDSP            fail-closed ExportGate            SHA-256 manifest
+```mermaid
+flowchart LR
+  S1["1. Input<br/>TOML recipes · REW<br/>OSM · .frd · .wav"]
+  S2["2. Size & Synthesize<br/>AutoPlanner · Remez · WLS-QR<br/>Convex · Multirate · Farrow<br/>Excess-phase EQ · Direct DDSP"]
+  S3["3. Quantize & Certify<br/>Qm.n / CSD on every bank<br/>BigFloat(256) on x_q · BMOA<br/>Schur-Cohn · 0-LSB RTL<br/>Fail-closed ExportGate"]
+  S4["4. Emit<br/>rePhase WAV / TXT / BIN<br/>Rust 2024 no_std · SV 1800-2017<br/>Amaranth · .mem / .coe<br/>LaTeX · SHA-256 manifest"]
+  S1 --> S2 --> S3 --> S4
 ```
 
 1. **Input.** A TOML recipe names the workflow, sample rates, band edges and hard limits (stopband attenuation, ripple, group delay, pre-ringing, true peak). Measurements are imported with their coherence; OpenSoundMeter's linear coherence $|\gamma|$ is converted to magnitude-squared coherence $\gamma^2$ on import.
@@ -48,7 +47,7 @@ Every row is computed by the test suite on each push. "Measured" is the value th
 | Partial excess-phase EQ | 40 Hz HP + fourth-order all-pass + 4.25 ms delay + incoherent reflection, $\alpha = 0.75$ | 0.014 rad error in 0.5–10 kHz; correction exactly 0 in the reflection band | < 0.03 rad; = 0 | `test_phase_plant_export.jl` |
 | $2\pi$ leakage | Random $\pm\pi$ phase in 10–35 Hz floor bins | No change in the 50 Hz–10 kHz band | < 10⁻¹² rad | `test_phase_plant_export.jl` |
 | Standalone pure-phase EQ | `PHASE_BELL` −90° (1 kHz) + `GROUP_DELAY_BELL` +1.5 ms (500 Hz), `:windowed` / `:iterative_wls_irls` | 0.010 dB / 0.082 dB max magnitude deviation, < 0.025 rad phase error | < 0.15 dB, < 0.025 rad | `test_parametric_workbench.jl` |
-| `Float32` Cytomic TPT SVF vs. DF-I | 25 Hz peaking EQ @ 192 kHz ($r_p = 0.9998$), vs. `BigFloat(256)` on `Q1.23` input | 7.33·10⁻⁵ vs. 5.17·10⁻² relative $L_2$ error (~705× lower error) | < 10⁻³, > 100× lower than DF-I | `test_adversarial_edge_cases.jl` |
+| `Float32` Cytomic TPT SVF vs. DF-I | 25 Hz peaking EQ @ 192 kHz ($r_p = 0.9998$), vs. `BigFloat(256)` on `Q1.23` input | 7.33·10⁻⁵ vs. 5.17·10⁻² relative $L_2$ error ($\approx 705\times$ lower error) | < 10⁻³, > 100× lower than DF-I | `test_adversarial_edge_cases.jl` |
 | Multi-way LR-24 & Bark WFIR | 3-way LR-24 `:linear`/`:minimum` (`300 Hz`/`3 kHz`, `N=1025`) & 64-tap Bark WFIR (`λ ≈ 0.766`, `Q1.23`) | < 0.05 dB / < 0.10 dB quantized sum ripple; < 0.35 dB WFIR ERB error (< 10⁻¹³ vs `BigFloat(256)`) | < 0.15 dB / < 0.25 dB; < 0.5 dB, < 10⁻¹² | `test_wav_multiway_wfir.jl` |
 | RRC / Nyquist-$M$ & 16-ch PFB | RRC (`sps=8, α=0.25, span=16`, `Q1.23`), Nyquist-4 (`0` ISI), 16-ch PFB (`K=8`, `Q1.17`) | −46.1 dB peak ISI (`0.995` eye), exact `0.0` Nyquist-4 ISI; 75.7 dB PFB alias isolation | < −40 dB, > 0.99, `= 0.0`; > 60 dB | `test_sdr_pfb_and_iir_limit_cycles.jl` |
 | IIR limit cycles & Error Feedback | Resonant 100 Hz / 500 Hz biquad (`Q=8`), `Q1.15`/`Q1.23` `Int128` vs. `BigFloat(256)` | `0 LSB` recovery (saturation) vs. `30 764 LSB` (`:wrap_around`); +57.0 dB exact / +56.8 dB integer EF gain | `0 LSB` sat, > 10⁴ LSB wrap; > 15 dB EF gain | `test_sdr_pfb_and_iir_limit_cycles.jl` |
@@ -152,6 +151,14 @@ You can compile and download a verified filter bundle (manifests, WAV/TXT, Rust,
 
 ## 6. Known Limits and Scalability Ceilings
 
+### Scope and Non-Goals (1D-Only Boundary)
+
+* **In scope:** offline design, fixed-point quantization, independent `BigFloat(256)` certification, and bit-exact code generation strictly for **one-dimensional (1D)** digital filters and filter banks (audio/electroacoustics, SDR/multirate, control, embedded/FPGA).
+* **Out of scope (explicit non-goals):** multidimensional **2D and 3D** filters (image/video processing, spatio-temporal filters, 1D-to-2D mappings such as the **McClellan transformation**, and directional 2D/3D filter banks) are intentionally excluded from the core compiler to keep the mathematical scope, test surface, and certification contracts tightly bounded.
+* **Open to forks and external extensions:** no technical or licensing restriction (`MPL-2.0` / `Apache-2.0`) prevents forks or downstream packages from building 2D/3D extensions on top of `PhaseCraft.jl`. Certified 1D Type-I linear-phase prototypes emitted by `PhaseCraft.jl` can be consumed directly as 1D prototypes for McClellan-type 2D transformations in external projects.
+
+### Runtime, Algorithmic and Numerical Ceilings
+
 * **Offline only.** Julia's garbage collector and the conic solvers never run inside real-time audio or SDR callbacks; what ships is a pre-quantized, hashed coefficient set.
 * **Exact methods have ceilings, with automatic fallbacks.** `BigFloat(256)` Schur–Cohn certification up to 1024 taps, then the $O(N \log N)$ argument principle; full BMOA transient audits up to 512 taps; exact `HiGHS` FWL MILP up to 61 taps, then `Clarabel` minimax LP plus CSD local search; KYP-SDP convex design is practical only up to about 120–200 taps, and there the formulation must be chosen by hand. The full table is in Section 10 of [`docs/literature/literature-review.md`](docs/literature/literature-review.md).
 * **FRM savings are bounded** by roughly $\sqrt{\pi / (8\Delta\omega)}$ (2.5× at $\Delta\omega = 0.02\pi$); IFIR and FRM pay off only for narrow transitions.
@@ -224,5 +231,5 @@ Code (`src/`, `bin/`, `scripts/`, `test/`) is `MPL-2.0`. Documentation, schemas,
 * `examples/recipes/` — 18 ready-to-run recipes covering all 16 CLI workflows ([`examples/recipes/README.md`](examples/recipes/README.md)).
 * `examples/manifests/` — pre-generated, verified `v0.1.0` reference coefficient manifest.
 * `test/` — unit, oracle, cross-language and RTL simulation tests.
-* `scripts/` — Python manifest verifier and ABNT plot renderers.
+* `scripts/` — Python manifest verifier, Markdown/MathJax linter and ABNT plot renderers.
 * `docs/` — architecture, decision records, literature review, bibliography, and CI overview ([`docs/ci.md`](docs/ci.md)).

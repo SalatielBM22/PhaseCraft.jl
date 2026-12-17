@@ -6,65 +6,20 @@
 
 `PhaseCraft.jl` designs filter coefficients offline and checks every quantized result against `>128-bit` reference computations. Its output feeds audio and electroacoustic DSP, SDR and multirate chains, `no_std` Rust firmware and FPGA designs, always through one contract, `spec/dsp-coeff-manifest.schema.json`. The layers, from the command line down to the spectral primitives:
 
-```text
-┌────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ CLI & Declarative Recipes (bin/, src/cli/) · spec/compiler-recipe.schema.json v0.2.0           │
-│  bin/phasecraft.jl  --doctor · --recipe · --validate-recipe · --list-workflows · --latex       │
-│  Doctor.jl: offline runtime diagnostics (Julia, FFTL, zero-FFTW policy, optional toolchain)    │
-│  RecipeRunner.jl: EQ_MOO (optimizer.spectral_backend), SPARSE_FPGA_MOO, PARAMETRIC_REPHASE     │
-│   ├─ MultirateRecipeHandlers.jl: MULTIRATE_CIC_COMP, MULTIRATE_HALF_BAND, FARROW_ASRC          │
-│   ├─ AdvancedRecipeHandlers.jl: MULTIRATE_IFIR/FRM, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR/IIR      │
-│   └─ ExtendedRecipeHandlers.jl: MULTI_WAY_CROSSOVER, WARPED_FIR, PULSE_SHAPING_RRC, PFB        │
-└───────────────────────────────────────────────┬────────────────────────────────────────────────┘
-                                                ▼
-┌────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Layer 5: Direct DDSP (src/diff/) — gradient optimizers propose, Layers 3-4 certify             │
-│  AdjointFFTL.jl: exact rfft / group-delay / 4x true-peak VJPs (complex-step checked)           │
-│  DiffFIRMultiPoint.jl: multi-position FIR, L-BFGS + augmented Lagrangian, Kirkeby warm start   │
-│  DiffIIRBiquads.jl: polar/Cytomic SVF + eval_svf_time_domain, ForwardDiff + L-BFGS, Q2.30      │
-└───────────────────────────────────────────────┬────────────────────────────────────────────────┘
-                                                ▼
-┌────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Layer 4: Contract-Bound Exporters (src/export/)                                                │
-│  ManifestV0Exporter.jl (+ CanonicalJSON, FPGARomExporters .mem/.coe) ──► v0.1.0 manifest       │
-│    ├──► audio / electroacoustics: rePhase WAV/TXT, no_std Rust FIR, SOS / Cytomic SVF IIR      │
-│    └──► SDR / multirate on FPGA: SystemVerilog, Amaranth (CIC + comp, half-band, Farrow, FRM)  │
-│  Codegen{Common,Rust,SystemVerilog,Amaranth}.jl · ExportGate.jl (+ RePhaseWriters.jl)          │
-│  MetrologyExport.jl · PlotsABNT.jl · LatexExport.jl + LatexPgfplots.jl (:ieee_en / :abnt_ptbr) │
-│  RealizationAnalysis.jl (src/analysis/): canonical Bode/GD/ETC/4x TP, min/excess phase, PZ     │
-│  Compositions: ParametricWorkbench.jl (src/solvers/) · AutoPlanner.jl (src/core/, n_taps/n_fft)│
-└───────────────────────────────────────────────┬────────────────────────────────────────────────┘
-                                                ▼
-┌────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Layer 3: Independent Verification & Certification (src/verify/)                                │
-│  OracleBMOA.jl: BigFloat(256) over x_q, 5 BMOA stress families, @check_allocs kernels          │
-│  PlantValidation.jl: closed-loop plant x FIR on >= 8N bins, SHA-256 / CRC32 binding            │
-│  IIRFixedPointAudit.jl: Int128 DF-I limit cycles (granular/overflow/tone), 2nd-order EF        │
-└───────────────────────────────────────────────┬────────────────────────────────────────────────┘
-                                                ▼
-┌────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Layer 2: Optimize (src/optimize/)                                                              │
-│  OptimizationMOO.jl: HotMetrics · MOORunner · MultiSeed · MemeticPolish · MCDM.jl              │
-│  SparseConvexFIR.jl: SparseFISTA · SparseFPGAMOO · FPGASystemVerilog                           │
-└───────────────────────────────────────────────┬────────────────────────────────────────────────┘
-                                                ▼
-┌────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Layer 1: Synthesis, Phase, Multirate & Quantization                                            │
-│  src/solvers/: WindowCatalog (24 windows) · Synthesis (WindowingAndEQ, LinearWLS,              │
-│    PhaseSynthesis) · ParametricEQ · ParametricPhaseEQ · CrossoversAndPhase · MultiWayCrossover │
-│    WarpedFIR (Bark/ERB) · FilipRemez · ConvexAutocorr · SparseAndFWL · ComplexSOCP             │
-│  src/phase/PhaseEngine.jl: SchurCohn · OperatorC · SpectralFactorization · ArbitraryPhase      │
-│    OpenSoundMeterBridge.jl (OSM linear |gamma| -> MSC gamma^2 excess-phase bridge)             │
-│  src/multirate/: HalfBandAndCIC · FarrowAndSplines · IfirAndFrm · PulseShapingAndPFB           │
-│  src/quantize/: FixedPoint (Q_m.n) · CSDSearch (CSD / SPT, design_fwl_auto)                    │
-└───────────────────────────────────────────────┬────────────────────────────────────────────────┘
-                                                ▼
-┌────────────────────────────────────────────────────────────────────────────────────────────────┐
-│ Layer 0: Core Contracts, Spectral Primitives & Acoustic IO                                     │
-│  src/core/: Spec · Contracts · SpectralFFTL (FFTL, threads=1) · BatchedSpectral                │
-│  src/io/AcousticImporters.jl (+ ImpulseMeasurementIO.jl): REW / OSM / FRD / WAV quasi-anechoic │
-└────────────────────────────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+  CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.2.0 · 16 workflows · --doctor · --latex"]
+  L5["Layer 5: Direct DDSP (src/diff/)<br/>AdjointFFTL · DiffFIRMultiPoint · DiffIIRBiquads (propose only)"]
+  L4["Layer 4: Exporters & Analysis (src/export/, src/analysis/)<br/>ManifestV0Exporter · ExportGate · Rust / SV / Amaranth · rePhase · LatexExport · RealizationAnalysis<br/>Compositions: ParametricWorkbench · AutoPlanner"]
+  L3["Layer 3: Independent Verification & Certification (src/verify/)<br/>OracleBMOA BigFloat(256) · PlantValidation · IIRFixedPointAudit Int128"]
+  L2["Layer 2: Optimize (src/optimize/)<br/>OptimizationMOO (HotMetrics, MOORunner, MCDM) · SparseConvexFIR"]
+  L1["Layer 1: Synthesis, Phase, Multirate & Quantization<br/>solvers: WindowCatalog, Remez, WLS, ParametricEQ/PhaseEQ, MultiWayCrossover, WarpedFIR, Convex/SOCP<br/>phase: SchurCohn, OperatorC, SpectralFactorization, OSM bridge<br/>multirate: HalfBand, CIC, Farrow, IFIR/FRM, RRC/PFB · quantize: Qm.n, CSD"]
+  L0["Layer 0: Core Contracts, Spectral Primitives & Acoustic IO<br/>src/core/ (Spec, Contracts, SpectralFFTL threads=1, BatchedSpectral)<br/>src/io/ (AcousticImporters, ImpulseMeasurementIO: REW, OSM, FRD, WAV)"]
+
+  CLI --> L5 --> L4 --> L3 --> L2 --> L1 --> L0
 ```
+
+**Domain Boundary (1D-Only Core).** Every layer in `PhaseCraft.jl` targets strictly **one-dimensional (1D)** digital filters, filter banks, and multirate chains (audio/electroacoustics, SDR, control, embedded/FPGA). Multidimensional 2D/3D filters, spatio-temporal banks, and 1D-to-2D mappings (such as the McClellan transformation) are intentionally kept outside the core compiler to preserve bounded mathematical, testing, and certification surfaces; under `MPL-2.0` / `Apache-2.0`, external packages or forks remain completely free to build 2D/3D extensions on top of `PhaseCraft.jl` (for example consuming its certified 1D Type-I linear-phase prototypes directly).
 
 Layers are stacked: each one may use any layer below it and none uses a layer above. `ParametricWorkbench.jl` and `AutoPlanner.jl` live in `src/solvers/` and `src/core/` but compose Layers 1–4 (they call `PlantValidation`, `OracleBMOA` and `ManifestV0Exporter`), so they belong to Layer 4. Layer 5 calls Layers 0–4, so its proposals pass through `PlantValidation`, `OracleBMOA`, `certify_minphase_auto` and `ManifestV0Exporter` like any other realization. `src/analysis/RealizationAnalysis.jl` and `src/export/LatexExport.jl` (+ `LatexPgfplots.jl`) form a strictly read-only analysis and technical-presentation layer included after `DiffIIRBiquads.jl` so they can inspect both FIR manifests and certified IIR/SVF realizations without mutating or re-quantizing coefficients.
 

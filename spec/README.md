@@ -15,7 +15,7 @@ The JSON schemas here are the single definition of the data that enters and leav
   * a valid Parhi folding schedule (`minFoldedEdgeDelay >= 0`) and vendor resource budgets (`XC7A50T`, `LFE5U_25F`, `LFE5U_45F`, `GW5A_25`, `CYCLONE_V`);
   * two SHA-256 hashes (`payloadSha256` over canonical UTF-8 compact sorted-key JSON; `tapsBinarySha256` over the little-endian signed `int64` bytes of all `banks[*].tapsInt`).
 
-  `projectScope` keeps its three `v0.1.0` values (`OPENSTRATA`, `TESSERASYN`, `SHARED`) so existing manifests stay valid; the official recipes use `SHARED`.
+  `projectScope` keeps its frozen `v0.1.0` schema enum values (see `dsp-coeff-manifest.schema.json`) so existing manifests stay valid; all official recipes use `SHARED`.
 * [`compiler-recipe.schema.json`](compiler-recipe.schema.json) — **Declarative recipe schema (`v0.2.0`, JSON Schema 2020-12)** for the TOML / JSON recipes run by `bin/phasecraft.jl` (all sixteen workflows; see `--list-workflows`). Additive fields on `v0.2.0` cover standalone pure-phase parametric EQ (`parametric_phase`: `phase_bell`, `phase_shelf`, `group_delay_bell`, $|H(\omega)| \equiv 1$, decoupled from `parametric_eq`), `OperatorC` coherence and group-delay controls (`coherence_model`, `coherence_n_averages`, `max_phase_std_deg`, `max_induced_gd_ms`), OpenSoundMeter excess-phase bridge options (`excess_phase_*`), `.wav` quasi-anechoic gating keys (`ir_channel`, `ir_gate_left_ms`, `ir_gate_right_ms`), `[direct_ddsp.fixed_point_state_audit]`, and typed blocks `[multiway_crossover]`, `[warped_fir]`, `[pulse_shaping]`, and `[pfb_channelizer]`.
 
 ## Reference Manifest & Cross-Language Check
