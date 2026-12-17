@@ -3,21 +3,21 @@ using Test
 using JSON3
 using JSONSchema
 using TOML
-using ScientificFIRCompiler
-using ScientificFIRCompiler.Spec
-using ScientificFIRCompiler.SpectralFFTL: SpectralWorkspace, eval_freq_response!, group_delay_samples!, next_pow2
-using ScientificFIRCompiler.BatchedSpectral
-using ScientificFIRCompiler.AutoPlanner
-using ScientificFIRCompiler.ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0
-using ScientificFIRCompiler.ManifestV0Exporter: write_manifest_v0
-using ScientificFIRCompiler.Synthesis: synthesize_fir
-using ScientificFIRCompiler.PhaseEngine: certify_schur_cohn, certify_minphase_argument_principle
-using ScientificFIRCompiler.OracleBMOA
-using ScientificFIRCompiler.ParametricEQ: ParametricEQBand, BAND_PEAKING
-using ScientificFIRCompiler.CrossoversAndPhase: CrossoverSpec
-using ScientificFIRCompiler.OptimizationMOO
-using ScientificFIRCompiler.FixedPoint: quantize_taps, estimate_dsp_slices
-using ScientificFIRCompiler.RecipeRunner: run_recipe
+using PhaseCraft
+using PhaseCraft.Spec
+using PhaseCraft.SpectralFFTL: SpectralWorkspace, eval_freq_response!, group_delay_samples!, next_pow2
+using PhaseCraft.BatchedSpectral
+using PhaseCraft.AutoPlanner
+using PhaseCraft.ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0
+using PhaseCraft.ManifestV0Exporter: write_manifest_v0
+using PhaseCraft.Synthesis: synthesize_fir
+using PhaseCraft.PhaseEngine: certify_schur_cohn, certify_minphase_argument_principle
+using PhaseCraft.OracleBMOA
+using PhaseCraft.ParametricEQ: ParametricEQBand, BAND_PEAKING
+using PhaseCraft.CrossoversAndPhase: CrossoverSpec
+using PhaseCraft.OptimizationMOO
+using PhaseCraft.FixedPoint: quantize_taps, estimate_dsp_slices
+using PhaseCraft.RecipeRunner: run_recipe
 using Random: MersenneTwister
 
 const AP_ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -165,7 +165,7 @@ end
     @testset "recipes: auto_taps/auto_fft/f_res_hz/target_sample_rates_hz and memetic_polish" begin
         tmp = mktempdir()
         rschema = JSONSchema.Schema(JSON3.read(read(joinpath(AP_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any}))
-        r = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "rephase_loudspeaker_lr24_lt.toml"))
+        r = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "loudspeaker_lr24_linkwitz.toml"))
         delete!(r, "fpga_export")
         merge!(r, Dict("auto_taps" => true, "auto_fft" => true, "f_res_hz" => 200.0, "target_sample_rates_hz" => [44_100.0, 96_000.0]))
         @test JSONSchema.validate(rschema, r) === nothing
@@ -176,7 +176,7 @@ end
         @test res.result.spec.n_fft == res.auto_plan.recommended_n_fft
         @test [e.fs_hz for e in res.rate_set] == [44_100.0, 96_000.0]
         @test all(e -> isfile(e.manifest_path) && e.result.spec.fs_hz == e.fs_hz, res.rate_set)
-        @test isfile(joinpath(tmp, "auto", "rephase_loudspeaker_lr24_lt_96000hz.manifest.json"))
+        @test isfile(joinpath(tmp, "auto", "loudspeaker_lr24_linkwitz_96000hz.manifest.json"))
         q = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "demo_harman_eq.toml"))
         q["constraints"]["n_max"] = 127
         q["constraints"]["max_preringing_db"] = -1.0

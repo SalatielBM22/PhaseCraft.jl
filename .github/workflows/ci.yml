@@ -67,8 +67,8 @@ jobs:
           from jsonschema import Draft202012Validator
           v = Draft202012Validator(json.load(open("spec/compiler-recipe.schema.json")))
           bad = 0
-          for r in ("openstrata_cic_comp_fir", "tesserasyn_farrow_asrc_140db", "rephase_loudspeaker_lr24_lt",
-                    "openstrata_frm_narrowband", "openstrata_low_delay_socp", "tesserasyn_cytomic_svf_iir"):
+          for r in ("cic_compensation_ddc", "farrow_asrc_140db", "loudspeaker_lr24_linkwitz",
+                    "frm_narrowband_lowpass", "low_delay_socp_lowpass", "cytomic_svf_peq_iir"):
               errs = list(v.iter_errors(tomllib.load(open(f"examples/recipes/{r}.toml", "rb"))))
               for e in errs:
                   print(f"::error file=examples/recipes/{r}.toml::{e.message}")
@@ -77,9 +77,9 @@ jobs:
           EOF
       - name: Run official recipes through the CLI
         run: |
-          for r in openstrata_cic_comp_fir tesserasyn_farrow_asrc_140db rephase_loudspeaker_lr24_lt \
-                   openstrata_frm_narrowband openstrata_low_delay_socp tesserasyn_cytomic_svf_iir; do
-            julia --project=. --check-bounds=yes bin/fir_compiler.jl --recipe "examples/recipes/$r.toml" --out "out_ci/$r"
+          for r in cic_compensation_ddc farrow_asrc_140db loudspeaker_lr24_linkwitz \
+                   frm_narrowband_lowpass low_delay_socp_lowpass cytomic_svf_peq_iir; do
+            julia --project=. --check-bounds=yes bin/phasecraft.jl --recipe "examples/recipes/$r.toml" --out "out_ci/$r"
           done
       - name: Verify manifests (JSON Schema 2020-12 + payload/taps SHA-256 parity)
         run: |

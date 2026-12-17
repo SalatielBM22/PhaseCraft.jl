@@ -79,7 +79,7 @@ function emit_manifest_v0_bundle(
     budgets = [SiliconResourceBudget(f, estimate_dsp_slices(f, w_in_eff, q_coeff.total_bits, n_mult), 0) for f in families]
     parhi = ParhiScheduleSpec("UNFOLDED_PARALLEL", 1, 1, nothing, 2, fold, false, ParhiFoldedEdge[], budgets)
     prov = OracleProvenanceSpec(
-        "JULIA_BIGFLOAT", "ScientificFIRCompiler 0.2.0", 256, String(synthesis), String(quantization_method), 16,
+        "JULIA_BIGFLOAT", "PhaseCraft 0.2.0", 256, String(synthesis), String(quantization_method), 16,
         Int(get(recipe, "seed", 0)), ripple_db, atten_db, imaging_db, ulps, schur_ref,
     )
     mr = _mr(recipe)

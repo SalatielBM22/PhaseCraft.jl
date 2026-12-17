@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://salatielbm22.github.io/spec/v0/dsp-coeff-manifest.schema.json",
   "title": "Shared Pre-Quantized DSP Coefficient & VLSI Schedule Manifest",
-  "description": "Authoritative contract bridging >128-bit offline Python/Julia oracles (sim/oracles/) and vendor-neutral Amaranth HDL DSP generators across OpenStrata and TesseraSyn.",
+  "description": "Contract between offline filter design with >128-bit Python/Julia oracles and the code that consumes pre-quantized coefficients: audio and electroacoustic DSP, SDR / multirate chains, Rust #![no_std] firmware, and SystemVerilog / Amaranth FPGA generators.",
   "type": "object",
   "additionalProperties": false,
   "required": [

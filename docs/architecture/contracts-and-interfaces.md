@@ -2,21 +2,21 @@
 
 # Contracts and Interface Design Specification
 
-Every boundary between modules, and between this compiler and its consumers (`OpenStrata`, `TesseraSyn`), is a written contract with a test or validator behind it. Each entry below lists who produces the data, who consumes it, what the contract is, and how it is checked.
+Every boundary between modules, and between this compiler and the code that consumes its output (audio DSP, SDR firmware, Rust `no_std` modules, FPGA designs), is a written contract with a test or validator behind it. Each entry below lists who produces the data, who consumes it, what the contract is, and how it is checked.
 
 ## 1. Boundaries
 
 ### B1 — Coefficient and schedule manifest
 
-* **From → to:** `src/export/ManifestV0Exporter.jl` → `OpenStrata` (`rtl/core/`, `sim/cocotb/`) and `TesseraSyn` (`rtl/core/accel/`, `sim/cocotb/`).
+* **From → to:** `src/export/ManifestV0Exporter.jl` → the code generators (B6) and any external firmware, HDL generator or simulator that reads coefficients.
 * **Contract:** [`spec/dsp-coeff-manifest.schema.json`](../../spec/dsp-coeff-manifest.schema.json) (`v0.1.0`): pre-quantized integer taps, fixed-point formats, accumulator bounds and the VLSI schedule.
 * **Checked by:** `test/test_manifest_v0_contract.jl` and `scripts/verify_manifest_python.py` (JSON Schema 2020-12 plus byte-exact `payloadSha256` and `tapsBinarySha256`, Section 2).
 
 ### B2 — Declarative recipe
 
-* **From → to:** a TOML / JSON file (`examples/recipes/*.toml`) → `bin/fir_compiler.jl` and `src/cli/RecipeRunner.jl` (with `MultirateRecipeHandlers.jl` and `AdvancedRecipeHandlers.jl`).
+* **From → to:** a TOML / JSON file (`examples/recipes/*.toml`) → `bin/phasecraft.jl` and `src/cli/RecipeRunner.jl` (with `MultirateRecipeHandlers.jl` and `AdvancedRecipeHandlers.jl`).
 * **Contract:** [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`, extended only additively). It covers 12 workflows (`EQ_MOO`, `SPARSE_FPGA_MOO`, `PARAMETRIC_REPHASE`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `FARROW_ASRC`, `MULTIRATE_IFIR`, `MULTIRATE_FRM`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`), the typed `[multirate]`, `[advanced_fir]` and `[direct_ddsp]` blocks, and `optimizer.spectral_backend`.
-* **Checked by:** `validate_recipe` / `bin/fir_compiler.jl --validate-recipe` (JSON Schema 2020-12 with `additionalProperties: false`) before anything runs; `--list-workflows` prints the catalog. CI validates and runs every official recipe. Handlers stop with an error when a quantized metric misses its bound (`min_stopband_atten_db`, `max_imaging_db`, `max_erb_err_db`).
+* **Checked by:** `validate_recipe` / `bin/phasecraft.jl --validate-recipe` (JSON Schema 2020-12 with `additionalProperties: false`) before anything runs; `--list-workflows` prints the catalog. CI validates and runs every official recipe. Handlers stop with an error when a quantized metric misses its bound (`min_stopband_atten_db`, `max_imaging_db`, `max_erb_err_db`).
 
 ### B3 — Audio and codegen export
 
@@ -38,7 +38,7 @@ Every boundary between modules, and between this compiler and its consumers (`Op
 
 ### B6 — Drop-in codegen
 
-* **From → to:** `src/export/Codegen{Common,Rust,SystemVerilog,Amaranth}.jl` (called through `ExportGate`) → `OpenStrata`, `TesseraSyn` and standalone Rust / RTL builds.
+* **From → to:** `src/export/Codegen{Common,Rust,SystemVerilog,Amaranth}.jl` (called through `ExportGate`) → standalone Rust crates and SystemVerilog / Amaranth designs.
 * **Contract:** a verified v0.1.0 manifest (`CodegenManifestIR`) and an `spdx_license` from an explicit allowlist.
 * **Checked by:** `verify_manifest_v0` before generation; `0 LSB` convergent rounding (`K == 0 / 1 / >= 2`) and explicit saturation (`SYMMETRIC_SATURATE` or `TWOS_COMPLEMENT_SATURATE`) shared by all targets; `rustc --edition=2024 -D warnings`; `py_compile` + `verify_taps_hash()` for Amaranth; IEEE 1800-2017 audit and `verilator --lint-only -Wall` in CI.
 

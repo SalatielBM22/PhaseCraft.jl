@@ -1,17 +1,17 @@
 #!/usr/bin/env julia
 # SPDX-License-Identifier: MPL-2.0
-# Offline Constraint-Based Scientific FIR Compiler CLI
+# PhaseCraft.jl command-line interface (offline, constraint-based filter compiler)
 # Usage:
-#   julia --project=. bin/fir_compiler.jl --demo --out ./out_demo
-#   julia --project=. bin/fir_compiler.jl --recipe examples/recipes/kz_sparse_fpga.toml --out ./out_kz
-#   julia --project=. bin/fir_compiler.jl --spec path/to/spec.toml --algorithm NSGA2 --pop 40 --evals 320 --out ./out
-#   julia --project=. bin/fir_compiler.jl --list-workflows
-#   julia --project=. bin/fir_compiler.jl --validate-recipe examples/recipes/openstrata_frm_narrowband.toml
+#   julia --project=. bin/phasecraft.jl --demo --out ./out_demo
+#   julia --project=. bin/phasecraft.jl --recipe examples/recipes/kz_sparse_fpga.toml --out ./out_kz
+#   julia --project=. bin/phasecraft.jl --spec path/to/spec.toml --algorithm NSGA2 --pop 40 --evals 320 --out ./out
+#   julia --project=. bin/phasecraft.jl --list-workflows
+#   julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/frm_narrowband_lowpass.toml
 
-using ScientificFIRCompiler
-using ScientificFIRCompiler.Spec
-using ScientificFIRCompiler.MetrologyExport
-using ScientificFIRCompiler.RecipeRunner
+using PhaseCraft
+using PhaseCraft.Spec
+using PhaseCraft.MetrologyExport
+using PhaseCraft.RecipeRunner
 
 function parse_cli_args(args::Vector{String})
     opts = Dict{String, String}(
@@ -23,7 +23,7 @@ function parse_cli_args(args::Vector{String})
         "evals" => "320",
         "objectives" => "3",
         "seed" => "20260401",
-        "out" => "out_fir_compiler",
+        "out" => "out_phasecraft",
         "validate-recipe" => "",
     )
     i = 1
@@ -49,7 +49,7 @@ function parse_cli_args(args::Vector{String})
             i += 2
         elseif a in ("-h", "--help")
             println("""
-            ScientificFIRCompiler CLI v0.2.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Metaheuristics)
+            PhaseCraft CLI v0.2.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Metaheuristics)
             Options:
               --demo                     Run built-in synthetic transducer + Harman target demo
               --recipe <path.toml|json>  Execute declarative compiler recipe (spec/compiler-recipe.schema.json)
@@ -111,7 +111,7 @@ function main()
 
     if opts["mode"] == "recipe"
         res = run_recipe(opts["recipe"], out_dir)
-        println("=== ScientificFIRCompiler Recipe ($(res.workflow)) ===")
+        println("=== PhaseCraft Recipe ($(res.workflow)) ===")
         println("Output: $(abspath(out_dir))")
         hasproperty(res, :bigfloat_rel_err) && println("BigFloat 256-bit rel_err = $(res.bigfloat_rel_err)")
         hasproperty(res, :manifest_path) && res.manifest_path !== nothing && println("Manifest v0: $(res.manifest_path)")
@@ -131,7 +131,7 @@ function main()
         build_demo_spec(seed)
     end
 
-    println("=== ScientificFIRCompiler v0.2.0 ===")
+    println("=== PhaseCraft v0.2.0 ===")
     println("Spec: $(spec.name) | fs = $(fmt_ptbr(spec.constraints.fs_hz / 1000.0, 1)) kHz | Algoritmo = $alg | Seed = $seed")
     res = compile_fir_pipeline(
         spec,

@@ -60,7 +60,7 @@ function export_verilog_memh(
     cf = manifest["payload"]["fixedPoint"]["coeffFormat"]
     mkpath(dirname(abspath(path)))
     open(path, "w") do io
-        println(io, "// ScientificFIRCompiler Verilog \$readmemh ROM (derived strictly from verified manifest)")
+        println(io, "// PhaseCraft Verilog \$readmemh ROM (derived strictly from verified manifest)")
         println(io, "// manifestId: ", manifest["manifestId"], " | scope: ", manifest["projectScope"], " | ", scope_desc)
         println(io, "// coeffFormat: Q", cf["intBits"], ".", cf["fracBits"], " (", total_bits, "-bit signed two's complement)")
         println(io, "// tapsBinarySha256: ", manifest["integrity"]["tapsBinarySha256"])
@@ -91,7 +91,7 @@ function export_xilinx_coe(
     cf = manifest["payload"]["fixedPoint"]["coeffFormat"]
     mkpath(dirname(abspath(path)))
     open(path, "w") do io
-        println(io, "; ScientificFIRCompiler Xilinx Vivado COE ROM (derived strictly from verified manifest)")
+        println(io, "; PhaseCraft Xilinx Vivado COE ROM (derived strictly from verified manifest)")
         println(io, "; manifestId: ", manifest["manifestId"], " | scope: ", manifest["projectScope"], " | ", scope_desc)
         println(io, "; coeffFormat: Q", cf["intBits"], ".", cf["fracBits"], " (", total_bits, "-bit signed two's complement)")
         println(io, "; tapsBinarySha256: ", manifest["integrity"]["tapsBinarySha256"])

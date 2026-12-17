@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: MPL-2.0
 using Test
-using ScientificFIRCompiler
-using ScientificFIRCompiler.Spec
-using ScientificFIRCompiler.SpectralFFTL
-using ScientificFIRCompiler.Synthesis
-using ScientificFIRCompiler.MCDM
-using ScientificFIRCompiler.OptimizationMOO
+using PhaseCraft
+using PhaseCraft.Spec
+using PhaseCraft.SpectralFFTL
+using PhaseCraft.Synthesis
+using PhaseCraft.MCDM
+using PhaseCraft.OptimizationMOO
 using LinearAlgebra
 using Random
 using Statistics
@@ -260,8 +260,8 @@ end
     end
 end
 
-using ScientificFIRCompiler.MetrologyExport
-using ScientificFIRCompiler.PlotsABNT
+using PhaseCraft.MetrologyExport
+using PhaseCraft.PlotsABNT
 using JSON3
 using WAV
 

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MPL-2.0
-module ScientificFIRCompiler
+module PhaseCraft
 
 # Layer 0: Core Contracts, Spectral Primitives & Acoustic Importers
 include("core/Spec.jl")
@@ -21,7 +21,7 @@ include("solvers/SparseAndFWL.jl")
 include("solvers/ComplexSOCP.jl")
 include("quantize/CSDSearch.jl")
 
-# Layer 1b: Multirate & ASRC Synthesis (OpenStrata + TesseraSyn)
+# Layer 1b: Multirate & ASRC Synthesis
 include("multirate/HalfBandAndCIC.jl")
 include("multirate/FarrowAndSplines.jl")
 include("multirate/IfirAndFrm.jl")
@@ -188,4 +188,4 @@ function compile_fir_pipeline(
     )
 end
 
-end # module ScientificFIRCompiler
+end # module PhaseCraft

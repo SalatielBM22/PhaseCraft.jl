@@ -5,20 +5,20 @@ using JSONSchema
 using Statistics
 using TOML
 using WAV
-using ScientificFIRCompiler
-using ScientificFIRCompiler.Contracts
-using ScientificFIRCompiler.Spec: FrequencyResponse
-using ScientificFIRCompiler.SpectralFFTL
-using ScientificFIRCompiler.PhaseEngine
-using ScientificFIRCompiler.WindowCatalog
-using ScientificFIRCompiler.Synthesis
-using ScientificFIRCompiler.AcousticImporters
-using ScientificFIRCompiler.ParametricEQ
-using ScientificFIRCompiler.CrossoversAndPhase
-using ScientificFIRCompiler.ParametricWorkbench
-using ScientificFIRCompiler.ManifestV0Exporter
-using ScientificFIRCompiler.ExportGate
-using ScientificFIRCompiler.RecipeRunner
+using PhaseCraft
+using PhaseCraft.Contracts
+using PhaseCraft.Spec: FrequencyResponse
+using PhaseCraft.SpectralFFTL
+using PhaseCraft.PhaseEngine
+using PhaseCraft.WindowCatalog
+using PhaseCraft.Synthesis
+using PhaseCraft.AcousticImporters
+using PhaseCraft.ParametricEQ
+using PhaseCraft.CrossoversAndPhase
+using PhaseCraft.ParametricWorkbench
+using PhaseCraft.ManifestV0Exporter
+using PhaseCraft.ExportGate
+using PhaseCraft.RecipeRunner
 
 const WB_ROOT = normpath(joinpath(@__DIR__, ".."))
 const WB_MANIFEST_SCHEMA = joinpath(WB_ROOT, "spec", "dsp-coeff-manifest.schema.json")
@@ -56,7 +56,7 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
                 (100.0, 82.0, -20.0, 0.95),
                 (200.0, 70.0, -110.0, 0.30),
                 (300.0, 72.0, -140.0, 0.35),
-                (500.0, 83.0, -60.0, 0.75),
+                (500.0, 83.0, -60.0, 0.87), # linear |γ| -> γ² = 0.7569, inside the 0.70-0.80 ramp
                 (1000.0, 84.0, -90.0, 0.98),
                 (10000.0, 81.0, -150.0, 0.97),
             ]
@@ -93,10 +93,38 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
                 println(io, "$f $m $ph $c")
             end
         end
-        m_pct = load_opensoundmeter_measurement(osm_pct; coherence_scale=:percent)
+        m_pct = load_opensoundmeter_measurement(osm_pct; coherence_scale=:percent, coherence_quantity=:msc)
         @test m_pct.coherence ≈ [0.96, 0.98, 0.50]
+        @test load_opensoundmeter_measurement(osm_pct; coherence_scale=:percent).coherence ≈ [0.96, 0.98, 0.50] .^ 2
         @test m_pct.metadata["delay_ms"] == "3.45"
         @test_throws ArgumentError load_opensoundmeter_measurement(osm_pct) # 96 > 1 on the unit scale
+
+        # Stored::saveTXT / saveCSV layout from psmokotnin/osm: unprefixed "Created with Open Sound Meter" line,
+        # tab (or comma) separated, `*` placeholders for bins without magnitude / phase, linear coherence |γ|
+        osm_txt = joinpath(tmp, "osm_stored.txt")
+        write(osm_txt, "Created with Open Sound Meter\n\n20\t80.5\t10\t0.96\n25\t*\t*\t0.12\n" *
+                       "100\t82\t-20\t0.8\n1000\t84\t-90\t0.99\n")
+        osm_csv = joinpath(tmp, "osm_stored.csv")
+        write(osm_csv, "20,80.5,10,0.96\n25,*,*,0.12\n100,82,-20,0.8\n1000,84,-90,0.99\n")
+        for path in (osm_txt, osm_csv)
+            m = load_measurement_auto(path)
+            @test m.source_format == :opensoundmeter
+            @test m.response.freqs_hz == [20.0, 100.0, 1000.0] # placeholder row skipped
+            @test m.coherence[2] == 0.8^2 && m.metadata["coherence_source_quantity"] == "linear"
+        end
+        m_txt = load_measurement_auto(osm_txt)
+        @test m_txt.metadata["generator"] == "Open Sound Meter"
+        # Bendat & Piersol on γ² = 0.64: σφ = sqrt(1 - 0.64) / (0.80 sqrt(2 n_d)), here 7.60° inside the 5-10° ramp
+        nd, smax = 16, deg2rad(5.0)
+        sigma = sqrt(1 - 0.64) / (0.80 * sqrt(2 * nd))
+        s_bp = coherence_to_operator_c_support(m_txt, [100.0]; coherence_model=:bendat_piersol, n_averages=nd,
+            max_phase_std_deg=5.0)[1][1]
+        @test s_bp ≈ 0.5 * (1 + cos(π * (sigma - smax) / smax)) rtol = 1e-12
+        @test 0.0 < s_bp < 1.0
+        # A record holding |γ| gives the same support when declared :linear
+        m_lin = MeasurementRecord(m_txt.response, sqrt.(m_txt.coherence), :opensoundmeter, :deg, Dict{String, String}())
+        @test coherence_to_operator_c_support(m_lin, [100.0]; coherence_model=:bendat_piersol, n_averages=nd,
+            max_phase_std_deg=5.0, coherence_quantity=:linear)[1][1] ≈ s_bp rtol = 1e-12
 
         # 3. Classic .frd fixture
         frd_path = joinpath(tmp, "driver.frd")
@@ -403,7 +431,7 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         @test success(`python3 -m py_compile $(cg.paths[CODEGEN_AMARANTH_FIR])`)
 
         # 4. Run declarative example recipe end-to-end + validate against compiler-recipe.schema.json
-        recipe_path = joinpath(WB_ROOT, "examples", "recipes", "rephase_loudspeaker_lr24_lt.toml")
+        recipe_path = joinpath(WB_ROOT, "examples", "recipes", "loudspeaker_lr24_linkwitz.toml")
         recipe_dict = TOML.parsefile(recipe_path)
         rschema = JSONSchema.Schema(JSON3.read(read(WB_RECIPE_SCHEMA, String), Dict{String, Any}))
         @test JSONSchema.validate(rschema, recipe_dict) === nothing

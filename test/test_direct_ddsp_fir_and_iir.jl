@@ -3,14 +3,14 @@ using Test
 using LinearAlgebra
 using Random
 using JSON3
-using ScientificFIRCompiler
-using ScientificFIRCompiler.SpectralFFTL
-using ScientificFIRCompiler.AdjointFFTL
-using ScientificFIRCompiler.DiffFIRMultiPoint
-using ScientificFIRCompiler.DiffIIRBiquads
-using ScientificFIRCompiler.FixedPoint: QFormatSpec, compute_preringing_db
-using ScientificFIRCompiler.ManifestV0Exporter: verify_manifest_v0, write_manifest_v0
-using ScientificFIRCompiler.OracleBMOA: run_bmoa_audit
+using PhaseCraft
+using PhaseCraft.SpectralFFTL
+using PhaseCraft.AdjointFFTL
+using PhaseCraft.DiffFIRMultiPoint
+using PhaseCraft.DiffIIRBiquads
+using PhaseCraft.FixedPoint: QFormatSpec, compute_preringing_db
+using PhaseCraft.ManifestV0Exporter: verify_manifest_v0, write_manifest_v0
+using PhaseCraft.OracleBMOA: run_bmoa_audit
 
 const DDSP_ROOT = normpath(joinpath(@__DIR__, ".."))
 const DDSP_SCHEMA = joinpath(DDSP_ROOT, "spec", "dsp-coeff-manifest.schema.json")
@@ -198,7 +198,7 @@ end
         @test rl.opt.erb_multipoint_db < rl.warm.erb_multipoint_db
         @test rl.opt.true_peak_dbtp <= c.max_true_peak_dbtp && rl.opt.preringing_db <= c.max_preringing_db
         @test rl.opt.max_group_delay_ms <= c.max_group_delay_ms && rl.opt.max_gain_excess_db <= 0.0
-        DF = ScientificFIRCompiler.DiffFIRMultiPoint # internal warm start only locates the mixed-phase main peak
+        DF = PhaseCraft.DiffFIRMultiPoint # internal warm start only locates the mixed-phase main peak
         a_mix = argmax(abs.(DF._warm_start(c, DF._prepare(c), :mixed)))
         rmx = optimize_fir_multipoint_ddsp(contract(mk(coh3); anchor=a_mix); phase=:mixed)
         @test rmx.accepted && rmx.opt.feasible
@@ -248,8 +248,8 @@ end
         @test_throws ArgumentError quantize_sos_fixed(svf.sections, 1.0, QFormatSpec(1, 31)) # |a1| >= 1 never truncated
         # CodegenCommon governance (SPDX allowlist, sanitized identifiers) also guards the SOS export
         @test_throws ArgumentError export_sos_rust_const(svf, joinpath(mktempdir(), "bad.rs"); spdx_license="Proprietary")
-        rs_s = export_sos_rust_const(svf, joinpath(mktempdir(), "ok.rs"); module_name="TesseraSyn SVF-Bank")
-        @test occursin("`tesserasyn_svf_bank`", read(rs_s, String))
+        rs_s = export_sos_rust_const(svf, joinpath(mktempdir(), "ok.rs"); module_name="Synth SVF-Bank")
+        @test occursin("`synth_svf_bank`", read(rs_s, String))
     end
 
     @testset "Dependency hygiene (zero FFTW / MKL / Enzyme_jll / Zygote)" begin

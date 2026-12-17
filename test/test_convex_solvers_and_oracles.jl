@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: MPL-2.0
 using Test
 using LinearAlgebra
-using ScientificFIRCompiler
-using ScientificFIRCompiler.FixedPoint
-using ScientificFIRCompiler.FilipRemez
-using ScientificFIRCompiler.ConvexAutocorr
-using ScientificFIRCompiler.SparseAndFWL
-using ScientificFIRCompiler.PhaseEngine
-using ScientificFIRCompiler.OracleBMOA
+using PhaseCraft
+using PhaseCraft.FixedPoint
+using PhaseCraft.FilipRemez
+using PhaseCraft.ConvexAutocorr
+using PhaseCraft.SparseAndFWL
+using PhaseCraft.PhaseEngine
+using PhaseCraft.OracleBMOA
 
 @testset "Convex Solvers, Filip Remez, Sparse/FWL & >128-bit BMOA Oracles" begin
     @testset "Filip (2016) Improved Remez (Types I-IV + Auto BigFloat(256) Promotion)" begin

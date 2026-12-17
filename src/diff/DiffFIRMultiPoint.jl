@@ -360,7 +360,7 @@ function diff_fir_to_manifest_v0(res::DiffFIRResult; manifest_id::AbstractString
     fold = taps_int == reverse(taps_int)
     sc = pv.phase_audit.schur_cohn # pv: closed-loop worst |error| as ripple, on next_pow2(max(n_eval, 8N)) >= 8N bins
     grid_factor = next_pow2(max(ValidationLimits().n_eval, 8 * c.n_taps)) ÷ c.n_taps
-    prov = OracleProvenanceSpec("JULIA_BIGFLOAT", "ScientificFIRCompiler 0.2.0", bmoa.oracle_bits, "IRLS_PCLS",
+    prov = OracleProvenanceSpec("JULIA_BIGFLOAT", "PhaseCraft 0.2.0", bmoa.oracle_bits, "IRLS_PCLS",
         "ROUND_HALF_TO_EVEN", grid_factor, Int(c.seed), pv.worst_max_abs_mag_err_db, 0.0, nothing,
         max(bmoa.worst_direct_ulps, bmoa.worst_fma_ulps),
         sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing)

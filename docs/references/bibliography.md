@@ -69,9 +69,7 @@
 * Kuznetsov, B., Parker, J. D., & Esqueda, F. (2020). Differentiable IIR filters for machine learning applications. *Proc. 23rd Int. Conf. Digital Audio Effects (DAFx-20)*.
 * Liu, D. C., & Nocedal, J. (1989). On the limited memory BFGS method for large scale optimization. *Mathematical Programming*, 45(1–3), 503–528.
 * Martins, J. R. R. A., Sturdza, P., & Alonso, J. J. (2003). The complex-step derivative approximation. *ACM Trans. Math. Softw.*, 29(3), 245–262.
-* Mogensen, P. K., & Riseth, A. N. (2018). Optim: A mathematical optimization package for Julia. *Journal of Open Source Software*, 3(24), 615.
 * Nocedal, J., & Wright, S. J. (2006). *Numerical Optimization* (2nd ed.). Springer.
-* Revels, J., Lubin, M., & Papamarkou, T. (2016). Forward-mode automatic differentiation in Julia. arXiv:1607.07892.
 * Simper, A. (2013). *Linear trapezoidal integrated state variable filter* (`SvfLinearTrapOptimised2`), Cytomic technical note.
 * Squire, W., & Trapp, G. (1998). Using complex variables to estimate derivatives of real functions. *SIAM Review*, 40(1), 110–112.
 * Zavalishin, V. (2018). *The Art of VA Filter Design* (rev. 2.1.0). Native Instruments.
@@ -90,3 +88,15 @@
 * Lipshitz, S. P., Wannamaker, R. A., & Vanderkooy, J. (1992). Quantization and dither: A theoretical survey. *J. Audio Eng. Soc.*, 40(5), 355–375.
 * Muller, J.-M., et al. (2018). *Handbook of Floating-Point Arithmetic* (2nd ed.). Birkhäuser.
 * Trefethen, L. N., & Weideman, J. A. C. (2014). The exponentially convergent trapezoidal rule. *SIAM Review*, 56(3), 385–458. DOI `10.1137/130932132`.
+
+## Core Software & Scientific Dependencies
+
+* Goulart, P. J., & Chen, Y. (2024) [Preprint]. Clarabel: An interior-point solver for conic programs with quadratic objectives. arXiv:2405.12762. DOI `10.48550/arXiv.2405.12762`.
+* Huangfu, Q., & Hall, J. A. J. (2018). Parallelizing the dual revised simplex method. *Mathematical Programming Computation*, 10(1), 119–142. DOI `10.1007/s12532-017-0130-5`.
+* Knopp, T. (2026) [Preprint]. Faster than the West: agentic engineering of a portable fast Fourier transform. arXiv:2612.00427v1.
+* Knopp, T., & FFTL.jl contributors (2026). *FFTL.jl: Fastest Fourier Transform in Lübeck* (v0.3.5) [Software]. Zenodo. DOI `10.5281/zenodo.24430374`. `https://github.com/JuliaMath/FFTL.jl`.
+* Lubin, M., Dowson, O., Dias Garcia, J., Huchette, J., Legat, B., & Vielma, J. P. (2023). JuMP 1.0: recent improvements to a modeling language for mathematical optimization. *Mathematical Programming Computation*, 15(3), 581–589. DOI `10.1007/s12532-023-00239-3`.
+* Mejía-de-Dios, J.-A., & Mezura-Montes, E. (2022). Metaheuristics: A Julia package for single- and multi-objective optimization. *Journal of Open Source Software*, 7(78), 4723. DOI `10.21105/joss.04723`.
+* Mogensen, P. K., & Riseth, A. N. (2018). Optim: A mathematical optimization package for Julia. *Journal of Open Source Software*, 3(24), 615. DOI `10.21105/joss.00615`.
+* Revels, J., Lubin, M., & Papamarkou, T. (2016) [Preprint]. Forward-mode automatic differentiation in Julia. arXiv:1607.07892.
+* Smokotnin, P. *Open Sound Meter* (`psmokotnin/osm`, `GPL-3.0`) [Software]. `https://github.com/psmokotnin/osm`. Export format and coherence definition read from `src/source/stored.cpp`, `src/math/coherence.cpp` and `src/source/measurement.cpp`.

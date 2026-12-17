@@ -2,18 +2,18 @@
 using Test
 using JSON3
 using JSONSchema
-using ScientificFIRCompiler
-using ScientificFIRCompiler.Contracts
-using ScientificFIRCompiler.FixedPoint
-using ScientificFIRCompiler.HalfBandAndCIC
-using ScientificFIRCompiler.FarrowAndSplines
-using ScientificFIRCompiler.ManifestV0Exporter
-using ScientificFIRCompiler.CodegenCommon
-using ScientificFIRCompiler.CodegenRust
-using ScientificFIRCompiler.CodegenSystemVerilog
-using ScientificFIRCompiler.CodegenAmaranth
-using ScientificFIRCompiler.ExportGate
-using ScientificFIRCompiler.RecipeRunner
+using PhaseCraft
+using PhaseCraft.Contracts
+using PhaseCraft.FixedPoint
+using PhaseCraft.HalfBandAndCIC
+using PhaseCraft.FarrowAndSplines
+using PhaseCraft.ManifestV0Exporter
+using PhaseCraft.CodegenCommon
+using PhaseCraft.CodegenRust
+using PhaseCraft.CodegenSystemVerilog
+using PhaseCraft.CodegenAmaranth
+using PhaseCraft.ExportGate
+using PhaseCraft.RecipeRunner
 
 const CG_REPO_ROOT = normpath(joinpath(@__DIR__, ".."))
 const CG_SCHEMA_PATH = joinpath(CG_REPO_ROOT, "spec", "dsp-coeff-manifest.schema.json")
@@ -69,7 +69,7 @@ function _make_edge_manifest(
     )
 end
 
-function _make_openstrata_manifest()
+function _make_cic_comp_manifest()
     cic = CICSpec(5, 16, 1, 16)
     comp = design_cic_compensation_fir(cic, 31, 0.25 * π, 0.45 * π; method=:remez, pb_weight=4.0, sb_weight=1.0)
     q_in = QFormatSpec(1, 15)
@@ -87,8 +87,8 @@ function _make_openstrata_manifest()
         [ParhiFoldedEdge("e0", 0, 1, 1, 3)], [SiliconResourceBudget("LFE5U_25F", 2, 1)],
     )
     return build_manifest_v0(
-        manifest_id="openstrata_cic_comp31_codegen",
-        project_scope="OPENSTRATA",
+        manifest_id="cic_comp31_codegen",
+        project_scope="SHARED",
         provenance=prov,
         topology="FIR_SYMMETRIC_FOLDED",
         input_sample_rate_hz=768_000,
@@ -106,7 +106,7 @@ function _make_openstrata_manifest()
     )
 end
 
-function _make_tesserasyn_farrow_manifest()
+function _make_farrow_manifest()
     far = design_modified_farrow(10, 5, 0.22; n_images=4, pb_weight=1.0, sb_weight=1.0, n_phases_audit=64)
     q_in = QFormatSpec(1, 23)
     q_c = QFormatSpec(6, 18)
@@ -128,8 +128,8 @@ function _make_tesserasyn_farrow_manifest()
         [ParhiFoldedEdge("e_farrow", 0, 1, 1, 3)], [SiliconResourceBudget("XC7A50T", 6, 2)],
     )
     return build_manifest_v0(
-        manifest_id="tesserasyn_farrow_n10_p5_codegen",
-        project_scope="TESSERASYN",
+        manifest_id="farrow_n10_p5_codegen",
+        project_scope="SHARED",
         provenance=prov,
         topology="FARROW_MODIFIED",
         input_sample_rate_hz=48_000,
@@ -204,14 +204,14 @@ end
         @test_throws ErrorException export_rust_coeffs(m_tampered, joinpath(tmp, "bad.rs"); schema_path=CG_SCHEMA_PATH)
     end
 
-    m_os = _make_openstrata_manifest()
-    m_ts, far_ts = _make_tesserasyn_farrow_manifest()
+    m_os = _make_cic_comp_manifest()
+    m_ts, far_ts = _make_farrow_manifest()
 
     @testset "Real Rust Edition 2024 Compilation (-D warnings) & 0-LSB Execution Harness" begin
         tmp = mktempdir()
-        # 1. OpenStrata CIC comp FIR (31 taps) + TesseraSyn Farrow (6 banks)
+        # 1. CIC compensation FIR (31 taps) + Modified Farrow (6 banks)
         rs_os_c = export_rust_coeffs(m_os, joinpath(tmp, "os_coeffs.rs"); spdx_license="MPL-2.0", schema_path=CG_SCHEMA_PATH)
-        rs_os_f = export_rust_fir(m_os, joinpath(tmp, "os_fir.rs"); struct_name="OpenStrataCompFir", spdx_license="MPL-2.0", schema_path=CG_SCHEMA_PATH)
+        rs_os_f = export_rust_fir(m_os, joinpath(tmp, "os_fir.rs"); struct_name="CicCompFir", spdx_license="MPL-2.0", schema_path=CG_SCHEMA_PATH)
         rs_ts_c = export_rust_coeffs(m_ts, joinpath(tmp, "ts_coeffs.rs"); spdx_license="GPL-3.0-or-later", schema_path=CG_SCHEMA_PATH)
         rs_ts_f = export_rust_fir(m_ts, joinpath(tmp, "ts_fir.rs"); struct_name="TesseraFarrow", spdx_license="GPL-3.0-or-later", schema_path=CG_SCHEMA_PATH)
 
@@ -262,7 +262,7 @@ end
         y_k0t_ref = eval_fixed_point_fir_reference(x_k0, ir_k0t.banks[1].taps_int, ir_k0t)
         @test y_k0s_ref[1] == -32767 && y_k0t_ref[1] == -32768
 
-        # TesseraSyn Farrow 6-bank 0-LSB fixed-point reference
+        # Farrow 6-bank 0-LSB fixed-point reference
         x_ts = Int64[8388607, -4194304, 2097152, -1048576, 524288, 0, 0, 0, 0, 0]
         ir_ts = extract_codegen_ir(m_ts; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
         y_ts_banks_ref = [eval_fixed_point_fir_reference(x_ts, b.taps_int, ir_ts) for b in ir_ts.banks]
@@ -273,10 +273,10 @@ end
             println(io, "fn main() {")
             println(io, "    let x_os: [i32; $(length(x_os))] = [", join(x_os, ", "), "];")
             println(io, "    let ref_os: [i32; $(length(y_os_ref))] = [", join(y_os_ref, ", "), "];")
-            println(io, "    let mut f_os = os_fir::OpenStrataCompFir::new();")
+            println(io, "    let mut f_os = os_fir::CicCompFir::new();")
             println(io, "    let mut out_os = [0i32; $(length(x_os))];")
             println(io, "    f_os.process_block_fixed(&x_os, &mut out_os);")
-            println(io, "    assert_eq!(out_os, ref_os, \"OpenStrata 0-LSB mismatch\");")
+            println(io, "    assert_eq!(out_os, ref_os, \"CIC comp 0-LSB mismatch\");")
             println(io, "    f_os.reset();")
             println(io, "    assert_eq!(f_os.process_sample_fixed(x_os[0]), ref_os[0]);")
             println(io)
@@ -346,7 +346,7 @@ end
     @testset "Python / Amaranth Validation (py_compile, verify_taps_hash, AST & optional Simulator)" begin
         tmp = mktempdir()
         py_os_c = export_amaranth_coeffs(m_os, joinpath(tmp, "os_coeffs.py"); spdx_license="CERN-OHL-W-2.0", schema_path=CG_SCHEMA_PATH)
-        py_os_f = export_amaranth_fir(m_os, joinpath(tmp, "os_fir.py"); class_name="OpenStrataCompFir", spdx_license="CERN-OHL-W-2.0", schema_path=CG_SCHEMA_PATH)
+        py_os_f = export_amaranth_fir(m_os, joinpath(tmp, "os_fir.py"); class_name="CicCompFir", spdx_license="CERN-OHL-W-2.0", schema_path=CG_SCHEMA_PATH)
         py_ts_c = export_amaranth_coeffs(m_ts, joinpath(tmp, "ts_coeffs.py"); spdx_license="GPL-3.0-or-later", schema_path=CG_SCHEMA_PATH)
         py_ts_f = export_amaranth_fir(m_ts, joinpath(tmp, "ts_fir.py"); class_name="TesseraFarrow", spdx_license="GPL-3.0-or-later", schema_path=CG_SCHEMA_PATH)
 
@@ -377,7 +377,7 @@ print("AMARANTH_HASH_CHECK_PASS")
 
         # Structural audit of generated Amaranth HDL component
         fir_py = read(py_os_f, String)
-        @test occursin("class OpenStrataCompFir(wiring.Component):", fir_py)
+        @test occursin("class CicCompFir(wiring.Component):", fir_py)
         @test occursin("verify_taps_hash()", fir_py)
         @test occursin("m.d.sync", fir_py)
         @test occursin("EVEN_SYMMETRIC", fir_py)
@@ -415,7 +415,7 @@ print(json.dumps(rows))
             lcg(n, w, seed) = (st = UInt64(seed); Int64[(st = st * 0x5851f42d4c957f2d + 0x14057b7ef767814f; Int64(st >> (64 - w)) - (Int64(1) << (w - 1))) for _ in 1:n])
             ir_os = extract_codegen_ir(m_os; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
             x_os = vcat(Int64[32767, 0, -32768, -32768, -32768, 16384, -16384, 1, -1, 32767, -32767, 12345, -23456], lcg(96, ir_os.w_in, 7))
-            rows_os = amaranth_rows(py_os_f, "OpenStrataCompFir", ["out_sample"], x_os)
+            rows_os = amaranth_rows(py_os_f, "CicCompFir", ["out_sample"], x_os)
             @test [r[1] for r in rows_os] == eval_fixed_point_fir_reference(x_os, ir_os.banks[1].taps_int, ir_os)
 
             ir_ts = extract_codegen_ir(m_ts; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
@@ -459,7 +459,7 @@ print(json.dumps(rows))
         @test occursin("OUT_MIN_NEG = -23'sd32768;", read(sv_twos, String))
         @test occursin("SAT_MIN_OUT = 16'sh8000;", read(sv_twos, String))
 
-        # Verify every quantized tap of OpenStrata appears in SV package
+        # Verify every quantized tap of the CIC compensation FIR appears in the SV package
         pkg_txt = read(sv_pkg, String)
         for t in m_os["payload"]["banks"][1]["tapsInt"]
             lit = t >= 0 ? "18'sd$(t)" : "-18'sd$(abs(t))"
@@ -491,7 +491,7 @@ print(json.dumps(rows))
             "schemaVersion" => "0.2.0",
             "name" => "cg_recipe_check",
             "workflow" => "MULTIRATE_CIC_COMP",
-            "projectScope" => "OPENSTRATA",
+            "projectScope" => "SHARED",
             "fpga_export" => Dict{String,Any}(
                 "architecture" => "PARALLEL",
                 "emit_manifest_v0" => true,

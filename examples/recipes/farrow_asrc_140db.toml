@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-# TesseraSyn Vesma-Saramaki minimax Modified Farrow ASRC (N=10, P=5, alpha=0.22), 48 kHz -> 96 kHz.
+# Vesma-Saramaki minimax Modified Farrow ASRC (N=10, P=5, alpha=0.22), 48 kHz -> 96 kHz.
 # Imaging is re-measured on the quantized Q5.23 banks and must stay below -140 dB (fail-closed);
 # Q6.18 measures only ~-124 dB, so the coefficient format is part of the -140 dB contract.
-# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/tesserasyn_farrow_asrc_140db.toml --out ./out_farrow
+# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/farrow_asrc_140db.toml --out ./out_farrow
 
 schemaVersion = "0.2.0"
-name = "tesserasyn_farrow_asrc_140db"
+name = "farrow_asrc_140db"
 workflow = "FARROW_ASRC"
-projectScope = "TESSERASYN"
+projectScope = "SHARED"
 seed = 20260402
 n_taps = 10
 

@@ -1,15 +1,15 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# ScientificFIRCompiler Architecture Overview
+# PhaseCraft Architecture Overview
 
 ## 1. What It Does and Where It Fits
 
-`ScientificFIRCompiler` designs filter coefficients offline and checks every quantized result against `>128-bit` reference computations. Two downstream projects, `OpenStrata` and `TesseraSyn`, consume its output through one shared contract, `spec/dsp-coeff-manifest.schema.json`. The layers, from the command line down to the spectral primitives:
+`PhaseCraft.jl` designs filter coefficients offline and checks every quantized result against `>128-bit` reference computations. Its output feeds audio and electroacoustic DSP, SDR and multirate chains, `no_std` Rust firmware and FPGA designs, always through one contract, `spec/dsp-coeff-manifest.schema.json`. The layers, from the command line down to the spectral primitives:
 
 ```text
 ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ CLI & Declarative Recipes (bin/, src/cli/) · spec/compiler-recipe.schema.json v0.2.0           │
-│  bin/fir_compiler.jl  --recipe · --validate-recipe · --list-workflows · --demo                 │
+│  bin/phasecraft.jl  --recipe · --validate-recipe · --list-workflows · --demo                   │
 │  RecipeRunner.jl: EQ_MOO (optimizer.spectral_backend), SPARSE_FPGA_MOO, PARAMETRIC_REPHASE     │
 │   ├─ MultirateRecipeHandlers.jl: MULTIRATE_CIC_COMP, MULTIRATE_HALF_BAND, FARROW_ASRC          │
 │   └─ AdvancedRecipeHandlers.jl: MULTIRATE_IFIR/FRM, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR/IIR      │
@@ -25,8 +25,8 @@
 ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ Layer 4: Contract-Bound Exporters (src/export/)                                                │
 │  ManifestV0Exporter.jl (+ CanonicalJSON, FPGARomExporters .mem/.coe) ──► v0.1.0 manifest       │
-│    ├──► OpenStrata (Amaranth rtl/core/: CIC + comp FIR, half-band, FRM/IFIR, low-delay FIR)    │
-│    └──► TesseraSyn (Amaranth rtl/core/accel/: Farrow ASRC; SVF / SOS IIR via no_std Rust)      │
+│    ├──► audio / electroacoustics: rePhase WAV/TXT, no_std Rust FIR, SOS / Cytomic SVF IIR      │
+│    └──► SDR / multirate on FPGA: SystemVerilog, Amaranth (CIC + comp, half-band, Farrow, FRM)  │
 │  Codegen{Common,Rust,SystemVerilog,Amaranth}.jl · ExportGate.jl (+ RePhaseWriters.jl)          │
 │  MetrologyExport.jl · PlotsABNT.jl (ABNT NBR 14724 / IBGE)                                     │
 │  Compositions: ParametricWorkbench.jl (src/solvers/) · AutoPlanner.jl (src/core/, n_taps/n_fft)│

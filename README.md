@@ -1,47 +1,59 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# ScientificFIRCompiler
+# PhaseCraft.jl
 
-ScientificFIRCompiler is an offline compiler for digital filters (FIR, multirate, sample-rate conversion and stable IIR cascades), written in Julia on top of [`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl). You give it a specification or an acoustic measurement (REW, OpenSoundMeter, `.frd`, or a TOML recipe). It computes the coefficients, checks the *quantized* result against `BigFloat(256)` reference arithmetic, and writes files you can use directly: rePhase-compatible WAV/TXT, `#![no_std]` Rust crates, SystemVerilog and Amaranth modules, and SHA-256-hashed JSON manifests read by [`OpenStrata`](https://github.com/SalatielBM22/OpenStrata) and [`TesseraSyn`](https://github.com/SalatielBM22/TesseraSyn).
+**Offline compilation and certification of digital filters, from specification or acoustic measurement to quantized code.**
 
-## How it works
+## 1. Motivation
 
-1. **Describe the filter or import measurements.** A recipe names the workflow, the sample rate, the band edges and the hard limits (stopband attenuation, group delay, pre-ringing, true peak). Measurements come from REW, OpenSoundMeter or `.frd` files.
-2. **Size and synthesize.** Filter lengths follow from the contract (`AutoPlanner`). The design method fits the problem: Filip's Remez, Householder-QR WLS / IRLS, convex autocorrelation LP / SOCP / SDP, low-delay SOCP, half-band, CIC compensation, Farrow ASRC, IFIR / FRM, or Direct DDSP (gradient fitting with exact derivatives).
-3. **Quantize and re-check.** Quantizing coefficients creates a new filter, so every quantized realization is measured again on a dense grid, compared with `BigFloat(256)` oracles on quantized inputs, and rejected if it misses a limit.
-4. **Export.** Audio (rePhase WAV / TXT / BIN / C header, mono or stereo), Rust, SystemVerilog, Amaranth, `.mem` / `.coe` ROMs, and the `v0.1.0` coefficient manifest.
+A filter designed in `Float64` is not the filter that runs. Before it reaches an audio DSP, a `#![no_std]` Rust firmware or an FPGA, its coefficients are rounded to a fixed-point format, its accumulators get a finite width, and a resampler or a crossover may be split into banks or cascades. Each of these steps can break the stopband, the passband ripple or the stability that the design promised. Datasheets and design tools usually report the unquantized design; the deployed filter is rarely measured.
 
-## Quick start
+`PhaseCraft.jl` closes that gap. It designs FIR filters, multirate chains, sample-rate converters and stable IIR cascades in Julia on [`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl), then treats every quantized realization as a new filter: it measures it again on a dense grid, checks it against `BigFloat(256)` reference arithmetic evaluated on the *quantized* inputs, and refuses to export anything that misses a limit. The second problem it addresses is phase. Acoustic measurements (REW, OpenSoundMeter, `.frd`) contain excess phase from crossovers and drivers, mixed with room reflections and noise. `PhaseCraft.jl` corrects only the part of that excess phase that the measurement's coherence supports, with a ceiling on the group delay the correction may add.
 
-Requires Julia 1.11 or newer. Python 3 with `jsonschema` is only needed for the cross-language manifest check.
+## 2. Compilation Flow
 
-```bash
-julia --project=. -e 'using Pkg; Pkg.instantiate()'
+```text
+1. INPUT              2. SIZE & SYNTHESIZE             3. QUANTIZE & CERTIFY             4. EMIT
 
-# What can it build?
-julia --project=. bin/fir_compiler.jl --list-workflows
-
-# Check a recipe against the schema without running it
-julia --project=. bin/fir_compiler.jl --validate-recipe examples/recipes/openstrata_frm_narrowband.toml
-
-# Loudspeaker EQ + Linkwitz-Riley crossover, exported for rePhase
-julia --project=. bin/fir_compiler.jl --recipe examples/recipes/rephase_loudspeaker_lr24_lt.toml --out out/rephase
-
-# SDR / FPGA: sharp lowpass by frequency-response masking -> manifest, Rust, SystemVerilog
-julia --project=. bin/fir_compiler.jl --recipe examples/recipes/openstrata_frm_narrowband.toml --out out/frm
-
-# Stable IIR: a parametric EQ fitted with Cytomic SVF sections -> no_std Rust module
-julia --project=. bin/fir_compiler.jl --recipe examples/recipes/tesserasyn_cytomic_svf_iir.toml --out out/svf
-
-# Full test suite, as CI runs it
-julia --project=. -e 'using Pkg; Pkg.test(; julia_args=["--check-bounds=yes"])'
+TOML recipe           AutoPlanner (N, n_fft)           Qm.n / CSD on every bank          rePhase WAV / TXT / BIN
+REW measurement       Remez, WLS-QR, convex            BigFloat(256) on x_q, BMOA        Rust 2024 #![no_std]
+OpenSoundMeter    ──► CIC, half-band, Farrow       ──► Schur-Cohn / arg. principle   ──► SystemVerilog 1800-2017
+.frd file             IFIR / FRM, low-delay SOCP       0-LSB RTL simulation              Amaranth, .mem / .coe
+                      excess-phase EQ, DDSP            fail-closed ExportGate            SHA-256 manifest
 ```
 
-On memory-constrained machines (for example Termux on Android), set `JULIA_NUM_PRECOMPILE_TASKS=1` for the first precompilation.
+1. **Input.** A TOML recipe names the workflow, sample rates, band edges and hard limits (stopband attenuation, ripple, group delay, pre-ringing, true peak). Measurements are imported with their coherence; OpenSoundMeter's linear coherence $|\gamma|$ is converted to magnitude-squared coherence $\gamma^2$ on import.
+2. **Size and synthesize.** `AutoPlanner` derives filter lengths and FFT sizes from the contract. The method fits the problem: Filip's improved Remez, Householder-QR WLS / IRLS, convex autocorrelation LP / SOCP / SDP, low-delay SOCP, half-band, CIC compensation, Modified / Transposed Farrow, IFIR / FRM, coherence-guided partial excess-phase equalization, or Direct DDSP (gradient fitting with exact adjoints, no neural network).
+3. **Quantize and certify.** Coefficients are quantized (any signed `Qm.n`, or CSD), re-measured on a dense grid ($\ge 8N$ points), compared with `BigFloat(256)` oracles and BMOA stress families, and certified minimum phase by Schur–Cohn or the argument principle where required. Generated hardware is simulated bit-exact (`0 LSB`) against the Julia fixed-point reference. A fail-closed `ExportGate` blocks any output whose checks did not pass.
+4. **Emit.** rePhase WAV / TXT / BIN / C header (mono or stereo), Rust 2024 `#![no_std]`, IEEE 1800-2017 SystemVerilog, Amaranth, `.mem` / `.coe` ROM images, and the `v0.1.0` coefficient manifest with two SHA-256 hashes ([`spec/dsp-coeff-manifest.schema.json`](spec/dsp-coeff-manifest.schema.json)).
 
-## What it supports
+## 3. Results Verified in CI
 
-### Workflows (`bin/fir_compiler.jl --recipe`)
+Every row is computed by the test suite on each push. "Measured" is the value the current code produces in that test configuration; "Test requires" is the bound the test asserts, so a regression fails CI before it reaches a release.
+
+| Result | Configuration | Measured | Test requires | Test file |
+| :--- | :--- | :--- | :--- | :--- |
+| Farrow ASRC imaging | Modified Farrow $N = 10$, $P = 5$, $\alpha = 0.22$, 48 → 96 kHz, `Q5.23` banks (recipe) | −150.9 dB (unquantized design: −155.1 dB) | < −140 dB | `test_adversarial_metrology_and_cli.jl` |
+| CIC + compensation | CIC $N = 5$, $R = 16$; 31-tap compensation FIR (Remez) | 67.1 dB stopband, 0.008 dB ripple (WLS-QR: 57.9 dB) | > 55 dB, < 0.05 dB (WLS-QR: > 50 dB) | `test_multirate_cic_and_farrow.jl` |
+| FRM | Lowpass 0.40π → 0.42π and 0.40π → 0.41π, 60 dB | 1.9× and 2.8× fewer multipliers, ≥ 60.7 dB | ≥ 1.8× and ≥ 2.5×, ≥ 60 dB | `test_socp_csd_ifir_frm.jl` |
+| IFIR | Lowpass 0.04π → 0.06π, 60 dB | 3.3× fewer multipliers, 60.9 dB | ≥ 3.0×, ≥ 60 dB | `test_socp_csd_ifir_frm.jl` |
+| Low-delay SOCP | $N = 61$ at 15 samples of delay (linear phase: 30) | 0.032-sample group-delay error, 80.9 dB stopband | < 0.05 sample, > 45 dB | `test_socp_csd_ifir_frm.jl` |
+| Cytomic SVF IIR | 5 SVF sections fitted to four RBJ peaking EQs | 6.0·10⁻⁵ dB ERB error (`Q2.30`: 6.1·10⁻⁵ dB); `Float64` vs `BigFloat(256)`: 3.6·10⁻¹³ | < 0.5 dB; < 10⁻¹² | `test_direct_ddsp_fir_and_iir.jl` |
+| `AdjointFFTL` VJPs | `rfft`, group delay, 4× true peak vs complex-step derivatives | 1.6·10⁻¹⁵, 4.0·10⁻¹⁴, 2.1·10⁻¹⁵ relative error | < 10⁻¹¹ | `test_direct_ddsp_fir_and_iir.jl` |
+| Partial excess-phase EQ | 40 Hz HP + fourth-order all-pass + 4.25 ms delay + incoherent reflection, $\alpha = 0.75$ | 0.014 rad error in 0.5–10 kHz; correction exactly 0 in the reflection band | < 0.03 rad; = 0 | `test_phase_plant_export.jl` |
+| $2\pi$ leakage | Random $\pm\pi$ phase in 10–35 Hz floor bins | No change in the 50 Hz–10 kHz band | < 10⁻¹² rad | `test_phase_plant_export.jl` |
+| Generated code | Rust, SystemVerilog and Amaranth from one manifest | `0 LSB` vs the Julia fixed-point reference (Icarus Verilog, Amaranth simulator); clean under `rustc -D warnings` and `verilator --lint-only -Wall` | exact match, no warnings | `test_codegen_rust_sv_amaranth.jl`, CI |
+
+## 4. Capabilities
+
+### By domain
+
+* **Acoustic and loudspeaker EQ:** perceptual FIR EQ by constrained multi-objective search (NSGA-II and others, with an MCDM winner); a rePhase-style workbench with 24 windows, parametric EQ, Linkwitz–Riley, Bessel and Horbach–Keele crossovers, allpass sections and Linkwitz transforms; linear, minimum, mixed, apodizing and arbitrary phase; partial correction of measured excess phase (REW, OpenSoundMeter, `.frd`) guided by coherence, with an optional group-delay ceiling.
+* **Multirate and SDR:** half-band, CIC with compensation FIR, Modified / Transposed Farrow ASRC (below −140 dB imaging), IFIR and FRM for narrow transitions, low-delay almost-linear-phase FIR and complex I/Q FIR.
+* **Fixed point and FPGA codegen:** any signed `Qm.n` format, CSD multiplierless coefficients, sparse FIR and exact accumulator widths. Rust 2024 `no_std`, IEEE 1800-2017 SystemVerilog, Amaranth and `.mem` / `.coe` ROMs share one bit-exact rounding and saturation model.
+* **Direct differentiable fitting:** exact adjoints of FFT-based filter metrics (`AdjointFFTL.jl`), multi-position FIR correction with an augmented Lagrangian, and biquad / Cytomic SVF cascades that are stable for every parameter value. The optimizer only proposes coefficients; the deterministic checks above decide whether they are used.
+
+### Workflows (`bin/phasecraft.jl --recipe`)
 
 | Workflow | Builds | Main outputs |
 | :--- | :--- | :--- |
@@ -58,37 +70,122 @@ On memory-constrained machines (for example Termux on Android), set `JULIA_NUM_P
 | `DIFF_FIR_MULTIPOINT` | FIR correction fitted over several measurement positions | Manifest, rePhase WAV / TXT, codegen |
 | `DIFF_IIR_BIQUADS` | Stable biquad / Cytomic SVF cascade fitted to an EQ curve | `no_std` Rust module, certification report |
 
-### By problem
+Methods and references: [`docs/literature/literature-review.md`](docs/literature/literature-review.md). Layer diagram: [`docs/architecture/overview.md`](docs/architecture/overview.md).
 
-* **Acoustic and loudspeaker EQ:** perceptual FIR EQ by constrained multi-objective search (NSGA-II and others, with an MCDM winner); a rePhase-style workbench with 24 windows, parametric EQ, Linkwitz–Riley, Bessel and Horbach–Keele crossovers, allpass and Linkwitz transforms; linear, minimum, mixed, apodizing and arbitrary phase; multi-position room correction weighted by measurement coherence; partial correction of the measured excess phase (OpenSoundMeter / REW), limited to bins with enough coherence and to a group-delay ceiling.
-* **Multirate and SDR:** half-band, CIC with compensation FIR, Modified / Transposed Farrow ASRC (below −140 dB imaging), IFIR and FRM for narrow transitions, low-delay almost-linear-phase FIR and complex I/Q FIR.
-* **Fixed point and FPGA codegen:** any signed `Qm.n` format, CSD multiplierless coefficients, sparse FIR and exact accumulator widths. Rust 2024 `no_std`, IEEE 1800-2017 SystemVerilog, Amaranth and `.mem` / `.coe` ROMs share one bit-exact rounding and saturation model.
-* **Direct differentiable fitting:** exact adjoints of FFT-based filter metrics (`AdjointFFTL.jl`), multi-position FIR correction with an augmented Lagrangian, and biquad / Cytomic SVF cascades that are stable for every parameter value. The optimizer only proposes coefficients; the same deterministic checks decide whether they are used.
+## 5. Quick Start
 
-The layer diagram is in [`docs/architecture/overview.md`](docs/architecture/overview.md); methods and references are in [`docs/literature/literature-review.md`](docs/literature/literature-review.md).
+Requires Julia 1.11 or newer. Python 3 with `jsonschema` is only needed for the cross-language manifest check.
 
-## AI-assisted development
+```bash
+julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
-This project is developed with generative AI coding assistants, which speed up implementation, refactoring and test writing. `FFTL.jl`, the FFT library underneath it, is built the same way: its README says it was written by a coding agent under the guidance of a domain expert.
+# What can it build? Is a recipe valid?
+julia --project=. bin/phasecraft.jl --list-workflows
+julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/frm_narrowband_lowpass.toml
 
-The architecture, the choice of methods and literature, and the hardware contracts shared with OpenStrata and TesseraSyn are decided by hand. No coefficient or generated file depends on trusting the assistant. Everything passes checks that do not care how the code was written:
+# Loudspeaker: Linkwitz-Riley 24 dB/oct + Linkwitz transform + allpass, exported for rePhase and as code
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/loudspeaker_lr24_linkwitz.toml --out out/loudspeaker
 
-* independent `BigFloat(256)` oracles evaluated on quantized inputs;
-* complex-step derivative tests for the hand-written adjoints;
-* bit-exact simulation of the generated hardware (Icarus Verilog, Amaranth simulator);
+# SDR: CIC decimator + compensation FIR, and a sharp lowpass by frequency-response masking
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/cic_compensation_ddc.toml --out out/cic
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/frm_narrowband_lowpass.toml --out out/frm
+
+# Sample-rate conversion below -140 dB imaging, and a stable Cytomic SVF parametric EQ as no_std Rust
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/farrow_asrc_140db.toml --out out/farrow
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/cytomic_svf_peq_iir.toml --out out/svf
+
+# Check an emitted manifest independently in Python
+python3 scripts/verify_manifest_python.py out/cic/cic_compensation_ddc.manifest.json spec/dsp-coeff-manifest.schema.json
+
+# Full test suite, as CI runs it
+julia --project=. -e 'using Pkg; Pkg.test(; julia_args=["--check-bounds=yes"])'
+```
+
+Partial excess-phase correction from an OpenSoundMeter export (`saveTXT`, `saveCSV` or `saveFRD`):
+
+```julia
+using PhaseCraft.AcousticImporters, PhaseCraft.PhaseEngine
+fs = 48_000.0
+meas = load_measurement_auto("speaker_osm.txt")       # linear |γ| from OSM -> γ² on import
+freqs = [(k - 1) * fs / 8192 for k in 1:4097]
+item = osm_measurement_to_phase_evidence(meas, freqs, fs; bulk_delay_ms=4.25, alpha_policy=0.75)
+op = compute_operator_c(freqs, fs, [item]; max_induced_gd_ms=1.0) # |H_C| = 1, bounded induced group delay
+```
+
+On memory-constrained machines (for example Termux on Android), set `JULIA_NUM_PRECOMPILE_TASKS=1` for the first precompilation.
+
+## 6. Known Limits and Scalability Ceilings
+
+* **Offline only.** Julia's garbage collector and the conic solvers never run inside real-time audio or SDR callbacks; what ships is a pre-quantized, hashed coefficient set.
+* **Exact methods have ceilings, with automatic fallbacks.** `BigFloat(256)` Schur–Cohn certification up to 1024 taps, then the $O(N \log N)$ argument principle; full BMOA transient audits up to 512 taps; exact `HiGHS` FWL MILP up to 61 taps, then `Clarabel` minimax LP plus CSD local search; KYP-SDP convex design is practical only up to about 120–200 taps, and there the formulation must be chosen by hand. The full table is in Section 10 of [`docs/literature/literature-review.md`](docs/literature/literature-review.md).
+* **FRM savings are bounded** by roughly $\sqrt{\pi / (8\Delta\omega)}$ (2.5× at $\Delta\omega = 0.02\pi$); IFIR and FRM pay off only for narrow transitions.
+* **Excess-phase correction is local.** A correction derived from one position holds near that position (Neely & Allen, 1979; Mourjopoulos, 1994). Across a gap of invalid bins where the true phase moves by more than $\pi$, the data cannot resolve the phase. Near the lower band edge the minimum-phase reference depends on how the magnitude is continued below the measurement (0.12 rad error at 40–110 Hz in the synthetic test). OpenSoundMeter's coherence comes from at most 21 frames, so the Bendat & Piersol model should be given an honest `n_averages`.
+* **Numerical risks and their mitigations** (intersample negativity in discretized LPs, deep-stopband Remez, unit-circle zeros in cepstral methods, Farrow aliasing under decimation, precompilation memory on Android) are listed in [`docs/architecture/limitations-and-risks.md`](docs/architecture/limitations-and-risks.md).
+
+## 7. AI-Assisted Development
+
+`FFTL.jl`, the FFT library this package is built on, was written by a coding agent under the guidance of a domain expert; Knopp (2026) describes how. `PhaseCraft.jl` is developed the same way: generative AI coding assistants speed up implementation, refactoring and test writing.
+
+Decisions are made by hand: the architecture and its layer boundaries, the choice of methods and literature, the numerical contracts (formats, tolerances, ceilings), the manifest schema, and which results count as verified. No coefficient or generated file depends on trusting the assistant, because every result passes checks that do not care how the code was written:
+
+* independent `BigFloat(256)` oracles evaluated on quantized inputs, and BMOA stress families;
+* complex-step derivative tests for every hand-written adjoint;
+* bit-exact simulation of the generated hardware (Icarus Verilog, Amaranth simulator) against the Julia fixed-point reference;
 * `verilator --lint-only -Wall` and `rustc -D warnings` on the generated code;
-* a separate Python implementation of the manifest hashes, cross-checked in CI.
+* a separate Python implementation of the manifest hashes, cross-checked in CI;
+* new literature references checked against Crossref, DataCite or arXiv before they are cited.
 
-## Repository layout
+## 8. Acknowledgements, Dependencies and Citation
+
+`PhaseCraft.jl` stands on the work of others. In particular:
+
+* **[`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl)** (Knopp & FFTL.jl contributors, 2026; Zenodo DOI [`10.5281/zenodo.24430374`](https://doi.org/10.5281/zenodo.24430374); Knopp, 2026, [arXiv:2612.00427](https://arxiv.org/abs/2612.00427)): every FFT in this package runs on it (spectral metrics, Kolmogorov factorization, the adjoints), with no FFTW.
+* **[`JuMP`](https://github.com/jump-dev/JuMP.jl)** (Lubin et al., 2023), **[`Clarabel`](https://github.com/oxfordcontrol/Clarabel.jl)** (Goulart & Chen, 2024) and **[`HiGHS`](https://github.com/ERGO-Code/HiGHS)** (Huangfu & Hall, 2018): convex and mixed-integer filter design.
+* **[`Metaheuristics.jl`](https://github.com/jmejia8/Metaheuristics.jl)** (Mejía-de-Dios & Mezura-Montes, 2022): multi-objective search.
+* **[`Optim.jl`](https://github.com/JuliaNLSolvers/Optim.jl)** (Mogensen & Riseth, 2018) and **[`ForwardDiff.jl`](https://github.com/JuliaDiff/ForwardDiff.jl)** (Revels, Lubin & Papamarkou, 2016): Direct DDSP.
+* **[`DoubleFloats.jl`](https://github.com/JuliaMath/DoubleFloats.jl)** (extended precision) and **[`AllocCheck.jl`](https://github.com/JuliaLang/AllocCheck.jl)** (static allocation proofs).
+* **[Open Sound Meter](https://github.com/psmokotnin/osm)** (Pavel Smokotnin): the measurement tool whose exports `AcousticImporters.jl` reads; its source defines the coherence and file format handled here. It is not a dependency.
+
+Full references: [`docs/references/bibliography.md`](docs/references/bibliography.md).
+
+**How to cite.** [`CITATION.cff`](CITATION.cff) holds the citation metadata (GitHub shows it under "Cite this repository"). Please also cite `FFTL.jl` and the solvers your results depend on.
+
+```bibtex
+@software{phasecraft_jl,
+  title   = {{PhaseCraft.jl}: offline compilation and certification of digital filters},
+  author  = {{PhaseCraft.jl Contributors}},
+  version = {0.2.0},
+  year    = {2026},
+  url     = {https://github.com/SalatielBM22/PhaseCraft.jl},
+  license = {MPL-2.0}
+}
+
+@software{fftl_jl,
+  title   = {{FFTL.jl}: Fastest Fourier Transform in L{\"u}beck},
+  author  = {Knopp, Tobias and {FFTL.jl contributors}},
+  version = {0.3.5},
+  year    = {2026},
+  doi     = {10.5281/zenodo.24430374},
+  url     = {https://github.com/JuliaMath/FFTL.jl}
+}
+
+@misc{knopp2026faster,
+  title         = {Faster than the West: agentic engineering of a portable fast Fourier transform},
+  author        = {Knopp, Tobias},
+  year          = {2026},
+  eprint        = {2612.00427},
+  archivePrefix = {arXiv}
+}
+```
+
+## 9. Licensing and Repository Layout
+
+Code (`src/`, `bin/`, `scripts/`, `test/`) is `MPL-2.0`. Documentation, schemas, recipes and `CITATION.cff` are `Apache-2.0` (see [`LICENSING.md`](LICENSING.md) and `REUSE.toml`). There is no GPL code and no FFTW dependency.
 
 * `src/` — the compiler, in layers: `core/`, `io/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `diff/`, `cli/`.
-* `bin/fir_compiler.jl` — command-line entry point.
+* `bin/phasecraft.jl` — command-line entry point.
 * `spec/` — JSON schemas for the coefficient manifest and for recipes.
-* `examples/recipes/` — ready-to-run recipes for each kind of workflow.
+* `examples/recipes/` — ready-to-run recipes, named by domain.
 * `test/` — unit, oracle, cross-language and RTL simulation tests.
 * `scripts/` — Python manifest verifier and ABNT plot renderers.
 * `docs/` — architecture, decision records, literature review and bibliography.
-
-## License
-
-Code (`src/`, `bin/`, `scripts/`, `test/`) is `MPL-2.0`. Documentation, schemas and recipes are `Apache-2.0` (see [`LICENSING.md`](LICENSING.md) and `REUSE.toml`). There is no GPL code and no FFTW dependency: every FFT runs on `FFTL.jl`.

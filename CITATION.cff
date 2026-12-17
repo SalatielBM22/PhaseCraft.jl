@@ -1,0 +1,128 @@
+# SPDX-License-Identifier: Apache-2.0
+cff-version: 1.2.0
+message: "If you use PhaseCraft.jl, please cite it using the metadata below, together with the FFTL.jl and solver references that your work relies on."
+type: software
+title: "PhaseCraft.jl: offline compilation and certification of digital filters"
+abstract: >-
+  PhaseCraft.jl is an offline compiler for digital filters (FIR, multirate, sample-rate conversion and stable
+  IIR cascades) written in Julia on FFTL.jl. It sizes and synthesizes filters from specifications or acoustic
+  measurements, re-certifies every quantized realization against BigFloat(256) oracles, and emits rePhase files,
+  no_std Rust, SystemVerilog and Amaranth modules, and SHA-256-hashed coefficient manifests.
+authors:
+  - name: "PhaseCraft.jl Contributors"
+version: 0.2.0
+license: MPL-2.0
+repository-code: "https://github.com/SalatielBM22/PhaseCraft.jl"
+keywords:
+  - FIR filter design
+  - multirate signal processing
+  - fixed-point quantization
+  - excess-phase equalization
+  - differentiable DSP
+  - Julia
+references:
+  - type: software
+    title: "FFTL.jl: Fastest Fourier Transform in Lübeck"
+    authors:
+      - family-names: Knopp
+        given-names: Tobias
+      - name: "FFTL.jl contributors"
+    version: 0.3.5
+    year: 2026
+    doi: 10.5281/zenodo.24430374
+    repository-code: "https://github.com/JuliaMath/FFTL.jl"
+    license: MIT
+  - type: article
+    title: "Faster than the West: agentic engineering of a portable fast Fourier transform"
+    authors:
+      - family-names: Knopp
+        given-names: Tobias
+    year: 2026
+    journal: "arXiv preprint"
+    url: "https://arxiv.org/abs/2612.00427v1"
+    notes: "arXiv:2612.00427v1"
+  - type: article
+    title: "JuMP 1.0: recent improvements to a modeling language for mathematical optimization"
+    authors:
+      - family-names: Lubin
+        given-names: Miles
+      - family-names: Dowson
+        given-names: Oscar
+      - family-names: Dias Garcia
+        given-names: Joaquim
+      - family-names: Huchette
+        given-names: Joey
+      - family-names: Legat
+        given-names: Benoît
+      - family-names: Vielma
+        given-names: Juan Pablo
+    journal: "Mathematical Programming Computation"
+    volume: 15
+    issue: 3
+    start: 581
+    end: 589
+    year: 2023
+    doi: 10.1007/s12532-023-00239-3
+  - type: article
+    title: "Clarabel: An interior-point solver for conic programs with quadratic objectives"
+    authors:
+      - family-names: Goulart
+        given-names: Paul J.
+      - family-names: Chen
+        given-names: Yuwen
+    year: 2024
+    journal: "arXiv preprint"
+    doi: 10.48550/arXiv.2405.12762
+  - type: article
+    title: "Parallelizing the dual revised simplex method"
+    authors:
+      - family-names: Huangfu
+        given-names: Q.
+      - family-names: Hall
+        given-names: J. A. J.
+    journal: "Mathematical Programming Computation"
+    volume: 10
+    issue: 1
+    start: 119
+    end: 142
+    year: 2018
+    doi: 10.1007/s12532-017-0130-5
+  - type: article
+    title: "Metaheuristics: A Julia Package for Single- and Multi-Objective Optimization"
+    authors:
+      - family-names: Mejía-de-Dios
+        given-names: Jesús-Adolfo
+      - family-names: Mezura-Montes
+        given-names: Efrén
+    journal: "Journal of Open Source Software"
+    volume: 7
+    issue: 78
+    start: 4723
+    year: 2022
+    doi: 10.21105/joss.04723
+  - type: article
+    title: "Optim: A mathematical optimization package for Julia"
+    authors:
+      - family-names: Mogensen
+        given-names: Patrick K.
+      - family-names: Riseth
+        given-names: Asbjørn N.
+    journal: "Journal of Open Source Software"
+    volume: 3
+    issue: 24
+    start: 615
+    year: 2018
+    doi: 10.21105/joss.00615
+  - type: article
+    title: "Forward-mode automatic differentiation in Julia"
+    authors:
+      - family-names: Revels
+        given-names: Jarrett
+      - family-names: Lubin
+        given-names: Miles
+      - family-names: Papamarkou
+        given-names: Theodore
+    year: 2016
+    journal: "arXiv preprint"
+    url: "https://arxiv.org/abs/1607.07892"
+    notes: "arXiv:1607.07892"

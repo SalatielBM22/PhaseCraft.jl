@@ -2,7 +2,7 @@
 
 # Ubiquitous Engineering Glossary
 
-Shared canonical vocabulary across `ScientificFIRCompiler`, `OpenStrata`, and `TesseraSyn`:
+Terms used across the code, the schemas and the documentation:
 
 * **ASRC (Arbitrary Sample-Rate Conversion):** Continuous-ratio resampling ($f_{\text{out}} / f_{\text{in}} \in \mathbb{R}^+$) realized via Hybrid Polyphase + Modified Farrow (interpolation) or Transposed Farrow (decimation).
 * **AutoPlan:** Contract-driven sizing (`AutoPlanner.jl`): from the target's frequency resolution and `max_group_delay_ms` it recommends `n_taps`, the analysis FFT (bin $\le f_{\text{res}}/4$) and minimum-phase escalation, and recompiles one contract at several sample rates.

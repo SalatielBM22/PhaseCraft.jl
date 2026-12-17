@@ -15,6 +15,7 @@ export MeasurementRecord,
     coherence_to_operator_c_support,
     load_rew_filters
 
+"""Imported acoustic measurement; `coherence`, when present, is magnitude-squared coherence `γ²` in `[0, 1]`."""
 struct MeasurementRecord
     response::FrequencyResponse
     coherence::Union{Nothing, Vector{Float64}}
@@ -42,6 +43,8 @@ end
 active_filters(bank::REWFilterBank)::Vector{ImportedFilterBand} =
     ImportedFilterBand[f for f in bank.filters if f.enabled]
 
+const OSM_TXT_MARKER = "Created with Open Sound Meter"
+
 function _is_comment_line(s::AbstractString, prefixes::Tuple{Vararg{String}})::Bool
     for p in prefixes
         startswith(s, p) && return true
@@ -63,6 +66,10 @@ function _parse_measurement_table(
     for raw_line in eachline(path)
         s = strip(raw_line)
         isempty(s) && continue
+        if s == OSM_TXT_MARKER # first line of OpenSoundMeter's saveTXT, written without a comment prefix
+            meta["generator"] = "Open Sound Meter"
+            continue
+        end
         if _is_comment_line(s, comment_prefixes)
             cleaned = strip(lstrip(s, ['*', '#', ';', '/']))
             if !isempty(cleaned)
@@ -78,6 +85,8 @@ function _parse_measurement_table(
         end
         toks = split(replace(s, ',' => ' ', '\t' => ' '))
         length(toks) < min_cols && continue
+        # Rows with non-numeric fields are skipped, e.g. OSM's `freq\t*\t*\tcoh` / `freq,*,*,coh` for bins
+        # without a valid magnitude or phase
         ncols = min(length(toks), max_cols)
         parsed = Vector{Float64}(undef, ncols)
         ok = true
@@ -131,15 +140,37 @@ function load_rew_measurement(path::AbstractString)::MeasurementRecord
 end
 
 """
-    load_opensoundmeter_measurement(path; coherence_scale=:unit) -> MeasurementRecord
+    load_opensoundmeter_measurement(path; coherence_scale=:unit, coherence_quantity=:linear) -> MeasurementRecord
 
-Parse a 4-column OpenSoundMeter (OSM) export (`Freq(Hz) Magnitude(dB) Phase(deg) Coherence`), converting
-phase degrees to radians. `coherence_scale = :unit` expects coherence in `[0, 1]`, `:percent` in `[0, 100]`
-(divided by 100); any value outside the declared range is rejected. A header such as `Delay: 3.45 ms` is kept
-as `metadata["delay_ms"]` for information only: it is never applied without an explicit `bulk_delay_ms`.
+Parse a 4-column OpenSoundMeter (OSM) export (`Freq(Hz) Magnitude(dB) Phase(deg) Coherence`). All three text
+exports of a stored trace in `psmokotnin/osm` (`src/source/stored.cpp`) are read:
+
+* `saveTXT`: first line `Created with Open Sound Meter` (recorded as `metadata["generator"]`), tab-separated;
+  bins without a valid magnitude or phase are written as `freq\t*\t*\tcoh` and skipped here;
+* `saveCSV`: no header, comma-separated, invalid bins as `freq,*,*,coh` (skipped);
+* `saveFRD`: no header, space-separated, invalid bins omitted.
+
+**Coherence.** OSM writes *linear* coherence `|γ| = |Σ G_rm| / sqrt(Σ G_rr Σ G_mm)` (`src/math/coherence.cpp`),
+summed over a 21-frame buffer (`m_depth = 21`, `src/source/measurement.cpp`); a trace with "ignore coherence"
+set writes 1. With `coherence_quantity = :linear` (default) the values are squared here, so
+`MeasurementRecord.coherence` always holds magnitude-squared coherence `γ²` (MSC), the quantity used by
+`coherence_to_operator_c_support`, `DiffFIRMultiPoint` and `ParametricWorkbench`; `:msc` keeps values that are
+already `γ²`. `metadata["coherence_source_quantity"]` records which one the file held. `coherence_scale = :unit`
+expects `[0, 1]`, `:percent` expects `[0, 100]` (divided by 100); values outside the declared range are rejected.
+
+**Phase.** The exports write `m_ftdata[i].phase.arg()` in degrees, i.e. in `(-180°, 180°]`, as captured: the
+measurement's own reference delay (`Measurement::delay()`, set by hand or from its delay finder) is already in
+it, while the delay and polarity of a stored trace (`Stored::delay()`, `polarity()`) are not, as they exist only
+in the `.osm` JSON. A header such as `Delay: 3.45 ms` is kept as `metadata["delay_ms"]` for information only: it
+is never applied without an explicit `bulk_delay_ms`.
 """
-function load_opensoundmeter_measurement(path::AbstractString; coherence_scale::Symbol=:unit)::MeasurementRecord
+function load_opensoundmeter_measurement(
+    path::AbstractString;
+    coherence_scale::Symbol=:unit,
+    coherence_quantity::Symbol=:linear,
+)::MeasurementRecord
     coherence_scale in (:unit, :percent) || throw(ArgumentError("coherence_scale must be :unit or :percent"))
+    coherence_quantity in (:linear, :msc) || throw(ArgumentError("coherence_quantity must be :linear or :msc"))
     rows, meta = _parse_measurement_table(path; comment_prefixes=("#", "*", ";"), min_cols=4, max_cols=4)
     freqs = Float64[r[1] for r in rows]
     mags = Float64[r[2] for r in rows]
@@ -150,6 +181,8 @@ function load_opensoundmeter_measurement(path::AbstractString; coherence_scale::
         0.0 <= c <= hi || throw(ArgumentError("OpenSoundMeter coherence[$i]=$c outside [0, $hi] in '$path'"))
     end
     cohs ./= hi
+    coherence_quantity === :linear && (cohs .= cohs .^ 2) # |γ| -> γ²
+    meta["coherence_source_quantity"] = String(coherence_quantity)
     _record_delay_ms!(meta)
     return MeasurementRecord(
         FrequencyResponse(freqs, mags, phases),
@@ -201,6 +234,7 @@ Auto-detect acoustic measurement format (`:opensoundmeter`, `:rew`, `:frd`, or `
 function load_measurement_auto(path::AbstractString)::MeasurementRecord
     isfile(path) || throw(ArgumentError("Measurement file not found: $path"))
     has_rew_marker = false
+    has_osm_marker = false
     sample_4col = Float64[]
     n_numeric_checked = 0
     all_4col = true
@@ -208,6 +242,10 @@ function load_measurement_auto(path::AbstractString)::MeasurementRecord
     for raw_line in eachline(path)
         s = strip(raw_line)
         isempty(s) && continue
+        if s == OSM_TXT_MARKER
+            has_osm_marker = true
+            continue
+        end
         if startswith(s, "*") || occursin("REW", uppercase(s)) || occursin("ROOM EQ WIZARD", uppercase(s))
             has_rew_marker = true
             continue
@@ -232,7 +270,8 @@ function load_measurement_auto(path::AbstractString)::MeasurementRecord
         n_numeric_checked >= 12 && break
     end
 
-    if n_numeric_checked >= 2 && all_4col && !isempty(sample_4col) && all(c -> 0.0 <= c <= 1.0, sample_4col)
+    if has_osm_marker || (n_numeric_checked >= 2 && all_4col && !isempty(sample_4col) &&
+                          all(c -> 0.0 <= c <= 1.0, sample_4col))
         return load_opensoundmeter_measurement(path)
     elseif has_rew_marker
         return load_rew_measurement(path)
@@ -249,12 +288,14 @@ end
                                     coherence_model=:raised_cosine, n_averages=16, max_phase_std_deg=10.0)
         -> (support::Vector{Float64}, validity::Vector{NumericalValidity})
 
-Map measured (magnitude-squared) coherence onto `OperatorC` support. Outside the measured band
+Map measured coherence onto `OperatorC` support. `MeasurementRecord.coherence` is magnitude-squared coherence
+`γ²` (the importers convert OpenSoundMeter's linear `|γ|`), hence the default `coherence_quantity = :msc`; pass
+`:linear` for a record that holds `|γ|`, and it is squared before either model is applied. Outside the measured band
 `[fx[1], fx[end]]` there is no evidence: `support = 0` and `NUM_FLOOR` (no extrapolation towards DC or Nyquist).
 Inside, coherence is interpolated linearly and mapped by
 
 * `:raised_cosine`: 0 below `min_coherence - transition_width`, 1 above `min_coherence`, raised cosine between;
-* `:bendat_piersol`: the random phase error of `n_averages` averages (Bendat & Piersol, 2010),
+* `:bendat_piersol`: the random phase error of `n_averages` averages (Bendat & Piersol, 2010, with `γ²` = MSC),
   `σφ = sqrt(1 - γ²) / (|γ| sqrt(2 n_d))`; support 1 while `σφ <= max_phase_std_deg`, falling along a raised
   cosine to 0 at twice that limit.
 
@@ -268,6 +309,7 @@ function coherence_to_operator_c_support(
     coherence_model::Symbol=:raised_cosine,
     n_averages::Int=16,
     max_phase_std_deg::Float64=10.0,
+    coherence_quantity::Symbol=:msc,
 )::Tuple{Vector{Float64}, Vector{NumericalValidity}}
     0.0 < min_coherence <= 1.0 || throw(ArgumentError("min_coherence must lie in (0, 1]"))
     0.0 < transition_width <= min_coherence ||
@@ -276,6 +318,7 @@ function coherence_to_operator_c_support(
         throw(ArgumentError("coherence_model must be :raised_cosine or :bendat_piersol"))
     n_averages >= 1 && max_phase_std_deg > 0.0 ||
         throw(ArgumentError("n_averages must be >= 1 and max_phase_std_deg > 0"))
+    coherence_quantity in (:msc, :linear) || throw(ArgumentError("coherence_quantity must be :msc or :linear"))
 
     n = length(target_freqs_hz)
     fx = meas.response.freqs_hz
@@ -294,7 +337,8 @@ function coherence_to_operator_c_support(
         else
             k = clamp(searchsortedlast(fx, f), 1, m - 1)
             t = (f - fx[k]) / max(fx[k + 1] - fx[k], 1e-30)
-            clamp(cx[k] + t * (cx[k + 1] - cx[k]), 0.0, 1.0)
+            c = clamp(cx[k] + t * (cx[k + 1] - cx[k]), 0.0, 1.0)
+            coherence_quantity === :linear ? c^2 : c
         end
         s = if coherence_model === :bendat_piersol
             sigma = coh <= 0.0 ? Inf : sqrt(1.0 - coh) / (sqrt(coh) * sqrt(2.0 * n_averages))

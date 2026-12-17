@@ -2,15 +2,15 @@
 using Test
 using JSON3
 using TOML
-using ScientificFIRCompiler
-using ScientificFIRCompiler.RecipeRunner: run_recipe, list_workflows, validate_recipe
-using ScientificFIRCompiler.ManifestV0Exporter: verify_manifest_v0
+using PhaseCraft
+using PhaseCraft.RecipeRunner: run_recipe, list_workflows, validate_recipe
+using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
 
 const CLI_ROOT = normpath(joinpath(@__DIR__, ".."))
 const CLI_RECIPES = joinpath(CLI_ROOT, "examples", "recipes")
 const CLI_MSCHEMA = joinpath(CLI_ROOT, "spec", "dsp-coeff-manifest.schema.json")
 const CLI_PY = joinpath(CLI_ROOT, "scripts", "verify_manifest_python.py")
-const CLI_CLI = `$(Base.julia_cmd()) --project=$CLI_ROOT $(joinpath(CLI_ROOT, "bin", "fir_compiler.jl"))`
+const CLI_CLI = `$(Base.julia_cmd()) --project=$CLI_ROOT $(joinpath(CLI_ROOT, "bin", "phasecraft.jl"))`
 
 _cli_py(path) = JSON3.read(read(`python3 $CLI_PY $path $CLI_MSCHEMA`, String), Dict{String, Any})
 
@@ -53,29 +53,29 @@ end
 
         listing = read(`$CLI_CLI --list-workflows`, String)
         @test all(w -> occursin(w, listing), wfs)
-        good = joinpath(CLI_RECIPES, "openstrata_frm_narrowband.toml")
+        good = joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml")
         @test occursin("VALID", read(`$CLI_CLI --validate-recipe $good`, String)) # invalid path: @test_throws above
     end
 
-    @testset "Official recipes: MULTIRATE_FRM, LOW_DELAY_SOCP (OpenStrata), DIFF_IIR_BIQUADS (TesseraSyn)" begin
+    @testset "Official recipes: MULTIRATE_FRM, LOW_DELAY_SOCP, DIFF_IIR_BIQUADS" begin
         tmp = mktempdir()
-        frm = run_recipe(joinpath(CLI_RECIPES, "openstrata_frm_narrowband.toml"), joinpath(tmp, "frm"))
+        frm = run_recipe(joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml"), joinpath(tmp, "frm"))
         @test frm.workflow == "MULTIRATE_FRM"
-        @test frm.manifest["projectScope"] == "OPENSTRATA"
+        @test frm.manifest["projectScope"] == "SHARED"
         @test frm.realized.atten_db >= 50.0 && frm.design.multiplier_savings_ratio > 1.0
         @test isfile(frm.mem_path) && isfile(frm.coe_path)
         rep = JSON3.read(read(frm.report_path, String))
         @test rep["equivalent_taps"] == length(frm.manifest["payload"]["banks"][1]["tapsInt"])
         _cli_check_artifacts(frm, joinpath(tmp, "frm"))
 
-        ld = run_recipe(joinpath(CLI_RECIPES, "openstrata_low_delay_socp.toml"), joinpath(tmp, "ld"))
+        ld = run_recipe(joinpath(CLI_RECIPES, "low_delay_socp_lowpass.toml"), joinpath(tmp, "ld"))
         @test ld.workflow == "LOW_DELAY_SOCP"
         @test ld.manifest["oracleProvenance"]["synthesisMethod"] == "COMPLEX_SOCP_LOW_DELAY"
         @test ld.realized.atten_db >= 45.0
         @test JSON3.read(read(ld.report_path, String))["quantized_max_group_delay_err_samples"] < 1.0
         _cli_check_artifacts(ld, joinpath(tmp, "ld"))
 
-        iir = run_recipe(joinpath(CLI_RECIPES, "tesserasyn_cytomic_svf_iir.toml"), joinpath(tmp, "svf"))
+        iir = run_recipe(joinpath(CLI_RECIPES, "cytomic_svf_peq_iir.toml"), joinpath(tmp, "svf"))
         @test iir.workflow == "DIFF_IIR_BIQUADS"
         @test iir.certification.erb_err_q_db < 0.5 && iir.certification.max_pole_radius < 0.998
         @test iir.certification.rel_l2_f64 < 1e-12 && iir.certification.denormal_free_f32

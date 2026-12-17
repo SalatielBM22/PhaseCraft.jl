@@ -2,14 +2,14 @@
 
 # Languages, Toolchains, and Verified Package Ecosystem
 
-All dependencies of `ScientificFIRCompiler` are permissively licensed (`MIT`, `Apache-2.0`, `BSD-2/3-Clause`, `PSF`) with **zero `GPL`/`AGPL`** libraries.
+All dependencies of `PhaseCraft` are permissively licensed (`MIT`, `Apache-2.0`, `BSD-2/3-Clause`, `PSF`) with **zero `GPL`/`AGPL`** libraries.
 
 ## 1. Runtime & Verification Toolchains
 
 | Toolchain | Version / Profile | Role | Notes |
 | :--- | :--- | :--- | :--- |
 | **Julia** | `1.11.4+` (`aarch64-linux-gnu` / `x86_64-linux-gnu`) | Offline FIR compiler, conic/MILP solvers, `BigFloat(256)` golden oracles, MOO/MCDM, `ManifestV0Exporter` | On Termux/Android glibc hosts, run via `JULIA_NUM_PRECOMPILE_TASKS=1` (unset `LD_PRELOAD`) to avoid Android LMKD OOM kills during parallel precompilation. |
-| **Python 3** | `3.11+` (`jsonschema`, `numpy`, `matplotlib`, `amaranth`) | Cross-language `dsp-coeff-manifest.schema.json` verification (`scripts/verify_manifest_python.py`), recipe schema validation, Amaranth HDL codegen (`CodegenAmaranth.jl`), and ABNT NBR 14724 vector plotting (`scripts/render_abnt_*.py`) | Guarantees byte-for-byte SHA-256 parity (`ensure_ascii=True`) with `OpenStrata` and `TesseraSyn` Amaranth HDL consumers. **CI-enforced:** `amaranth` is installed in CI and the generated Amaranth FIR is simulated against the Julia `0 LSB` reference. |
+| **Python 3** | `3.11+` (`jsonschema`, `numpy`, `matplotlib`, `amaranth`) | Cross-language `dsp-coeff-manifest.schema.json` verification (`scripts/verify_manifest_python.py`), recipe schema validation, Amaranth HDL codegen (`CodegenAmaranth.jl`), and ABNT NBR 14724 vector plotting (`scripts/render_abnt_*.py`) | Guarantees byte-for-byte SHA-256 parity (`ensure_ascii=True`) between the Julia exporter and Python / Amaranth readers of the manifest. **CI-enforced:** `amaranth` is installed in CI and the generated Amaranth FIR is simulated against the Julia `0 LSB` reference. |
 | **Rust (`rustc`)** | Edition `2024` (MSRV $\ge$ `1.93`, `#![no_std]`, `#![forbid(unsafe_code)]`) | Drop-in fixed-point FIR/Farrow & coefficient crate generation (`CodegenRust.jl`) and Direct DDSP SOS / Cytomic SVF modules (`DiffIIRBiquads.export_sos_rust_const`) | Verified via `rustc --edition=2024 --crate-type=lib -D warnings` (tests and every CI recipe output) and `0 LSB` fixed-point harness parity against Julia `Int128`. |
 | **SystemVerilog** | IEEE Std `1800-2017` (vendor-neutral, strict sync reset) | Drop-in `package` & pipelined FIR/Farrow RTL (`CodegenSystemVerilog.jl`, `:valid_ready` and `:axi4_stream`) plus `.mem`/`.coe` ROMs (`FPGARomExporters.jl`) | Zero vendor primitives (`DSP48E1`/`MULT18X18D`/`EHXPLLL`). **CI-enforced:** `verilator --lint-only -Wall` on every generated module (warnings fail the build) and Icarus Verilog simulation of the FIR against the manifest. |
 
@@ -19,7 +19,7 @@ All dependencies of `ScientificFIRCompiler` are permissively licensed (`MIT`, `A
 
 **Zero reverse-mode AD binaries:** Direct DDSP gradients are hand-derived exact VJPs on `FFTL` (`AdjointFFTL.jl`, checked against complex-step derivatives) or `ForwardDiff` duals. `Enzyme_jll` and `Zygote` are not installed. `DifferentiationInterface` (pulled in by `Optim`) names `Enzyme`/`Zygote` only as weak-dependency extension triggers, and the dependency-hygiene test in `test/test_direct_ddsp_fir_and_iir.jl` asserts that neither is ever resolved into `Manifest.toml`.
 
-| Package | License | Role in `ScientificFIRCompiler` |
+| Package | License | Role in `PhaseCraft` |
 | :--- | :--- | :--- |
 | `FFTL.jl` | `MIT` | Zero-allocation `Float64` RFFT/IRFFT/FFT/DHT (`threads=1`) and generic `BigFloat` FFT oracle |
 | `DoubleFloats.jl` | `MIT` | 106-bit `Double64` intermediate precision for BMOA attribution and conditioning audits |
@@ -36,7 +36,8 @@ All dependencies of `ScientificFIRCompiler` are permissively licensed (`MIT`, `A
 | `WAV.jl` | `MIT` | IEEE `Float32`/`Float64` and TPDF-dithered `PCM16`/`PCM24`/`PCM32` WAV artifact emission, mono or stereo (rePhase `RePhaseWriters.jl`) |
 | `SHA`, `TOML`, `LinearAlgebra`, `Statistics`, `Random`, `Printf`, `Dates`, `Test` | `MIT` (Julia stdlib) | Cryptographic SHA-256, TOML recipes, Householder QR / Cholesky / Eigen, testing |
 
-## 3. Downstream Consumer Integration
+## 3. Where the Output Goes
 
-* **`SalatielBM22/OpenStrata`:** Consumes `spec/dsp-coeff-manifest.schema.json` manifests (Hogenauer CIC exact width, low-rate inverse-sinc compensation FIR, Half-Band cascades, VSB SAW equalizer) in `rtl/core/` Amaranth HDL generators (`ADR-0007`) and `sim/cocotb/` scoreboards.
-* **`SalatielBM22/TesseraSyn`:** Consumes `spec/dsp-coeff-manifest.schema.json` manifests (Vesma–Saramäki Modified & Transposed Farrow ASRC banks, polyphase resamplers, C-slowed filters) in `rtl/core/accel/` Amaranth HDL generators (`ADR-0011`) and `sim/cocotb/` scoreboards.
+* **Audio and electroacoustics:** rePhase WAV / TXT / BIN / C header files (`RePhaseWriters.jl`, mono or stereo) and `#![no_std]` Rust modules for FIR filters and SOS / Cytomic SVF IIR cascades.
+* **SDR and multirate chains:** Hogenauer CIC exact register widths, inverse-sinc compensation FIRs, half-band cascades, Modified / Transposed Farrow ASRC banks and IFIR / FRM filters, delivered as `spec/dsp-coeff-manifest.schema.json` manifests or `.mem` / `.coe` ROM images.
+* **FPGA:** IEEE 1800-2017 SystemVerilog and Amaranth modules generated from a verified manifest and simulated bit-exact (`0 LSB`) against the Julia fixed-point reference; any external HDL generator or simulator can read the same manifest.

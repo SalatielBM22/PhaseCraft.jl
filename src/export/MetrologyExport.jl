@@ -239,7 +239,7 @@ function export_metadata_json(
     ]
 
     payload = Dict(
-        "schema" => "ScientificFIRCompiler.MetrologyReport.v1",
+        "schema" => "PhaseCraft.MetrologyReport.v1",
         "rounding_standard" => "ABNT NBR 5891:2014 (half-to-even)",
         "audio_standards" => ["AES17-2020", "ITU-R BS.1770-5", "IEC 61260-1", "JCGM 100:2008 (GUM)"],
         "timestamp_utc" => string(Dates.now(Dates.UTC)),
@@ -348,7 +348,7 @@ function export_ibge_tables(
             )
         end
         println(io)
-        println(io, "Fonte: Elaborado pelo autor (ScientificFIRCompiler, FFTL.jl + Metaheuristics.jl, arredondamento ABNT NBR 5891:2014).")
+        println(io, "Fonte: Elaborado pelo autor (PhaseCraft, FFTL.jl + Metaheuristics.jl, arredondamento ABNT NBR 5891:2014).")
         println(io)
         println(io, "Tabela 2 — Auditoria de quantização em palavra finita (FWL) do filtro vencedor")
         println(io)
@@ -386,7 +386,7 @@ function export_ibge_tables(
         end
         println(io, "\\bottomrule")
         println(io, "\\end{tabular}")
-        println(io, "\\\\[4pt]{\\footnotesize Fonte: Elaborado pelo autor (ScientificFIRCompiler, FFTL.jl + Metaheuristics.jl, ABNT NBR 5891:2014). *Vencedor consenso MCDM.}")
+        println(io, "\\\\[4pt]{\\footnotesize Fonte: Elaborado pelo autor (PhaseCraft, FFTL.jl + Metaheuristics.jl, ABNT NBR 5891:2014). *Vencedor consenso MCDM.}")
         println(io, "\\end{table}")
     end
 

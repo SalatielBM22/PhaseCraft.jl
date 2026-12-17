@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Declarative recipe replacing bin/compile_kz_hires_sparse_fpga.jl
-# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/kz_hires_sparse_fpga.toml --out ./out_kz_hires
+# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/kz_hires_sparse_fpga.toml --out ./out_kz_hires
 
 schemaVersion = "0.2.0"
 name = "kz_edx_pro_hires_sparse"

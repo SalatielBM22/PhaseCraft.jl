@@ -332,7 +332,7 @@ function export_sos_rust_const(res::SOSFitResult, path::AbstractString; module_n
     io = IOBuffer()
     print(io, """
     // SPDX-License-Identifier: $spdx_license
-    //! `$module_name`: Direct DDSP SOS cascade (`$(res.parametrization)`, $K sections) from ScientificFIRCompiler.
+    //! `$module_name`: Direct DDSP SOS cascade (`$(res.parametrization)`, $K sections) from PhaseCraft.
     //! Per-section order `[b0, b1, b2, a1, a2]`, Direct Form I, `a0 = 1`, output = GAIN * cascade(x).
     //! Edition 2024, MSRV 1.93.
     #![no_std]

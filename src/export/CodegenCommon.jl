@@ -129,7 +129,7 @@ function sanitize_pascal_ident(raw::AbstractString; prefix::String="Fir")::Strin
     parts = split(String(raw), r"[^A-Za-z0-9]+"; keepempty=false)
     chunks = String[]
     for p in parts
-        # Preserve existing CamelCase (e.g. "OpenStrataCompFir"); normalize ALL_CAPS / snake_case
+        # Preserve existing CamelCase (e.g. "CicCompFir"); normalize ALL_CAPS / snake_case
         if any(islowercase, p) && any(isuppercase, p)
             push!(chunks, uppercase(p[1:1]) * p[2:end])
         else

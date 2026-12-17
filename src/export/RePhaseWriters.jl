@@ -91,7 +91,7 @@ function _write_c_header_lines(
     guard = uppercase(replace(array_name, r"[^A-Za-z0-9]" => "_")) * "_H"
     open(path, "w") do io
         println(io, "/*")
-        println(io, " * ScientificFIRCompiler - Gated FIR Coefficients Header")
+        println(io, " * PhaseCraft - Gated FIR Coefficients Header")
         println(io, " * Generated UTC: ", Dates.format(now(UTC), dateformat"yyyy-mm-ddTHH:MM:SSZ"))
         println(io, " * Sample Rate: ", fs_hz, " Hz")
         println(io, " * Taps: ", length(taps))

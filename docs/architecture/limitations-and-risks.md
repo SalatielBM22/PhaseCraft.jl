@@ -2,7 +2,7 @@
 
 # Limitations, Numerical Risks, and Mitigations
 
-| Risk / Limitation | Technical Mechanism | Mitigation Enforced in `ScientificFIRCompiler` |
+| Risk / Limitation | Technical Mechanism | Mitigation Enforced in `PhaseCraft` |
 | :--- | :--- | :--- |
 | **Intersample Negativity in Discretized Autocorrelation LP** | Enforcing $R(\omega_k) \ge 0$ only on a finite grid can allow $R(\omega) < 0$ between grid points, breaking Fejér–Riesz spectral factorization. | Enforce dense grid $N_{\text{grid}} \ge 15 n$ plus explicit positive safety margin $R(\omega_k) \ge \epsilon > 0$, or solve exact KYP-SDP (`D = r[0]/2`) via `Clarabel`. |
 | **Bare Semi-Definite Lifting in Herrmann–Schüssler** | Lifting by $\gamma = |\lambda_{\min}|$ leaves unit-circle double zeros ($\lambda_{\min} = 0$) that break Cholesky and stall Orchard–Willson above machine floor. | Apply Olivier–Barnard strict PD lift $\gamma = \tau + \epsilon$ at the waterfall point before Cholesky warm-start + Orchard–Willson LM refinement. |

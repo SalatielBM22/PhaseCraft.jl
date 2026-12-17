@@ -4,7 +4,7 @@
 # 2nd-order Allpass + Raised Cosine EQ + Albrecht-6 window -> WAV/TXT + Rust/SV/Amaranth.
 
 schemaVersion = "0.2.0"
-name = "rephase_loudspeaker_lr24_lt"
+name = "loudspeaker_lr24_linkwitz"
 workflow = "PARAMETRIC_REPHASE"
 projectScope = "SHARED"
 seed = 20260408

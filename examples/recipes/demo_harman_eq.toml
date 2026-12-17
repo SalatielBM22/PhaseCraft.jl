@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: Apache-2.0
 # Built-in synthetic transducer + Harman perceptual EQ recipe
-# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/demo_harman_eq.toml --out ./out_demo
+# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/demo_harman_eq.toml --out ./out_demo
 
 schemaVersion = "0.2.0"
 name = "headphone_harman_48k"

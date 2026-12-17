@@ -1,24 +1,26 @@
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# `spec/` — Authoritative Boundary Contracts
+# `spec/` — Machine-Checked Contracts
 
 * **License:** `Apache-2.0` (`SPDX-License-Identifier: Apache-2.0`; see `LICENSING.md` / `REUSE.toml`).
 
-All machine-checkable boundary contracts live exclusively under `spec/`. Never duplicate manifest structures or recipe schemas manually across Julia, Python, Amaranth HDL, or Rust consumers.
+The JSON schemas here are the single definition of the data that enters and leaves the compiler. Julia, Python, Rust and HDL code read them; nothing duplicates their structure by hand.
 
-## Authoritative Artifacts
+## Schemas
 
-* [`dsp-coeff-manifest.schema.json`](dsp-coeff-manifest.schema.json) — **Shared Pre-Quantized DSP Coefficient & VLSI Schedule Manifest (`v0.1.0`, JSON Schema 2020-12)**. Byte-for-byte identical across `ScientificFIRCompiler` (provider), `SalatielBM22/OpenStrata` (`ADR-0007` consumer), and `SalatielBM22/TesseraSyn` (`ADR-0011` consumer). Enforces:
-  * `>128-bit` oracle provenance (`oraclePrecisionBits >= 129`, e.g., `256`-bit Julia `BigFloat`);
-  * Realized quantized tap verification (`realizedDenseGridFactor >= 8`);
-  * Exact $Q_{m.n}$ fixed-point format, $L_1$-norm accumulator bounds (`minAccBitsL1Bound`), and Hogenauer CIC exact width (`cicExactWidthBits`);
-  * Parhi VLSI folding schedule validity (`minFoldedEdgeDelay >= 0`) and vendor resource budgets (`XC7A50T`, `LFE5U_25F`, `LFE5U_45F`, `GW5A_25`, `CYCLONE_V`);
-  * Dual cryptographic integrity (`payloadSha256` over canonical UTF-8 compact sorted-key JSON; `tapsBinarySha256` over concatenated little-endian signed `int64` bytes across `banks[*].tapsInt`).
-* [`compiler-recipe.schema.json`](compiler-recipe.schema.json) — **Declarative Compiler Recipe Schema (`v0.2.0`, JSON Schema 2020-12)** governing TOML/JSON recipes executed by `bin/fir_compiler.jl` (perceptual EQ MOO, sparse FPGA MOO, multirate CIC/Half-Band, and Modified/Transposed Farrow ASRC).
+* [`dsp-coeff-manifest.schema.json`](dsp-coeff-manifest.schema.json) — **Pre-quantized DSP coefficient and VLSI schedule manifest (`v0.1.0`, JSON Schema 2020-12)**: the input of every code generator and of any external firmware or HDL that consumes coefficients. It requires:
+  * `>128-bit` oracle provenance (`oraclePrecisionBits >= 129`, e.g. `256`-bit Julia `BigFloat`);
+  * verification of the realized quantized taps (`realizedDenseGridFactor >= 8`);
+  * the exact $Q_{m.n}$ fixed-point format, $L_1$-norm accumulator bounds (`minAccBitsL1Bound`) and the exact Hogenauer CIC width (`cicExactWidthBits`);
+  * a valid Parhi folding schedule (`minFoldedEdgeDelay >= 0`) and vendor resource budgets (`XC7A50T`, `LFE5U_25F`, `LFE5U_45F`, `GW5A_25`, `CYCLONE_V`);
+  * two SHA-256 hashes (`payloadSha256` over canonical UTF-8 compact sorted-key JSON; `tapsBinarySha256` over the little-endian signed `int64` bytes of all `banks[*].tapsInt`).
 
-## Contract Change Protocol
+  `projectScope` keeps its three `v0.1.0` values (`OPENSTRATA`, `TESSERASYN`, `SHARED`) so existing manifests stay valid; the official recipes use `SHARED`.
+* [`compiler-recipe.schema.json`](compiler-recipe.schema.json) — **Declarative recipe schema (`v0.2.0`, JSON Schema 2020-12)** for the TOML / JSON recipes run by `bin/phasecraft.jl` (all twelve workflows; see `--list-workflows`).
 
-1. Propose consumer/provider impact across `ScientificFIRCompiler`, `OpenStrata`, and `TesseraSyn`.
-2. Update the authoritative schema under `spec/` first (additive evolution only under the One-Version Rule).
-3. Re-run cross-language parity tests (`test/test_manifest_v0_contract.jl` + `scripts/verify_manifest_python.py`).
-4. Synchronize `spec/dsp-coeff-manifest.schema.json` across `OpenStrata` and `TesseraSyn` before merging any breaking change.
+## Changing a Schema
+
+1. Describe the effect on every producer and consumer: the Julia exporters, the codegen targets, `scripts/verify_manifest_python.py` and external readers of the manifest.
+2. Change the schema first. Within a version, only add optional fields.
+3. Re-run the cross-language parity tests (`test/test_manifest_v0_contract.jl` + `scripts/verify_manifest_python.py`).
+4. A change that existing manifests or recipes would fail is a new schema version with a new `$id`.

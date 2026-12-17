@@ -4,7 +4,7 @@
 
 * **Status:** Accepted
 * **Date:** 2026-12-15
-* **Deciders:** SalatielBM22 (`ScientificFIRCompiler`)
+* **Deciders:** SalatielBM22 (`PhaseCraft`)
 * **References:** Wu, Boyd & Vandenberghe (*IEEE CDC* 1996 / 1998); Filip (*ACM TOMS* 43(1), 2016); Olivier & Barnard (*IET Signal Process.*, 2022, DOI `10.1049/sil2.12166`); Orchard & Willson (*IEEE TCAS-I* 50(3), 2003); Baran, Wei & Oppenheim (*IEEE TSP* 58(3), 2010); Kodek (*IEEE TASSP*, 1980; *Digital Signal Process.* 144, 2024); Jiang et al. (2026, BMOA `<B, M, O>`).
 
 ## Context
@@ -22,7 +22,7 @@ Hand-written optimization loops (plain FISTA, grid-search Remez) cannot prove gl
 4. **`>128-Bit` Quantized-Input Oracles, BMOA `<B, M, O>` & Static `AllocCheck`:**
    * Evaluate every `BigFloat(256)` oracle on the exact quantized IEEE 754 input vectors $x_q$.
    * Provide all 5 deterministic BMOA stress families (catastrophic cancellation, wide dynamic range, mixed magnitudes, near-unit-circle / narrowband resonance, and sign-alternating impulse/ramp) separating Baseline deviation $D_s$ from Reference error $E_i$.
-   * Check hot evaluation kernels with `AllocCheck.@check_allocs ignore_throw=false` and confirm no `Any` in their inferred types (`@code_warntype`).
+   * Prove hot evaluation kernels allocation-free statically with `AllocCheck.@check_allocs` and confirm at runtime that they allocate 0 bytes (`@allocated`).
 
 ## Consequences
 

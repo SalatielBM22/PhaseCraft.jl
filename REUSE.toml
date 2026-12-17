@@ -6,6 +6,7 @@ path = [
   "README.md",
   "LICENSING.md",
   "CONTRIBUTING.md",
+  "CITATION.cff",
   "REUSE.toml",
   ".gitignore",
   ".github/**",
@@ -13,7 +14,7 @@ path = [
   "docs/**",
   "examples/**",
 ]
-SPDX-FileCopyrightText = "2026 ScientificFIRCompiler Contributors"
+SPDX-FileCopyrightText = "2026 PhaseCraft.jl Contributors"
 SPDX-License-Identifier = "Apache-2.0"
 
 [[annotations]]
@@ -24,5 +25,5 @@ path = [
   "scripts/**",
   "test/**",
 ]
-SPDX-FileCopyrightText = "2026 ScientificFIRCompiler Contributors"
+SPDX-FileCopyrightText = "2026 PhaseCraft.jl Contributors"
 SPDX-License-Identifier = "MPL-2.0"

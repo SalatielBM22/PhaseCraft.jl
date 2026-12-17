@@ -4,14 +4,14 @@ using LinearAlgebra
 using Random
 using JSON3
 using WAV
-using ScientificFIRCompiler
-using ScientificFIRCompiler.Spec
-using ScientificFIRCompiler.SpectralFFTL
-using ScientificFIRCompiler.Contracts
-using ScientificFIRCompiler.PhaseEngine
-using ScientificFIRCompiler.AcousticImporters: MeasurementRecord
-using ScientificFIRCompiler.PlantValidation
-using ScientificFIRCompiler.ExportGate
+using PhaseCraft
+using PhaseCraft.Spec
+using PhaseCraft.SpectralFFTL
+using PhaseCraft.Contracts
+using PhaseCraft.PhaseEngine
+using PhaseCraft.AcousticImporters: MeasurementRecord
+using PhaseCraft.PlantValidation
+using PhaseCraft.ExportGate
 
 @testset "PhaseEngine + Operator C + PlantValidation + ExportGate (rePhase)" begin
 

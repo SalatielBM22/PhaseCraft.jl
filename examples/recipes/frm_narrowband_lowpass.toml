@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
-# OpenStrata sharp lowpass via frequency-response masking (Lim 1986): 0.40 pi -> 0.42 pi, ~50 dB.
+# Sharp narrowband lowpass via frequency-response masking (Lim 1986): 0.40 pi -> 0.42 pi, ~50 dB.
 # The manifest bank is the equivalent single-stage response; prototype / masking taps and the multiplier
-# savings of the cascaded FRM structure are written to openstrata_frm_narrowband_report.json.
-# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/openstrata_frm_narrowband.toml --out ./out_frm
+# savings of the cascaded FRM structure are written to frm_narrowband_lowpass_report.json.
+# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/frm_narrowband_lowpass.toml --out ./out_frm
 
 schemaVersion = "0.2.0"
-name = "openstrata_frm_narrowband"
+name = "frm_narrowband_lowpass"
 workflow = "MULTIRATE_FRM"
-projectScope = "OPENSTRATA"
+projectScope = "SHARED"
 seed = 20260401
 
 [constraints]

@@ -3,18 +3,18 @@ using Test
 using JSON3
 using JSONSchema
 using TOML
-using ScientificFIRCompiler
-using ScientificFIRCompiler.Spec: FrequencyResponse, synthetic_transducer_fr
-using ScientificFIRCompiler.SpectralFFTL: SpectralWorkspace, eval_freq_response!, unwrap_phase!
-using ScientificFIRCompiler.Contracts
-using ScientificFIRCompiler.FixedPoint: QFormatSpec
-using ScientificFIRCompiler.AcousticImporters: MeasurementRecord
-using ScientificFIRCompiler.CrossoversAndPhase
-using ScientificFIRCompiler.ParametricWorkbench
-using ScientificFIRCompiler.OracleBMOA: run_bmoa_audit
-using ScientificFIRCompiler.ManifestV0Exporter: ManifestBankSpec
-using ScientificFIRCompiler.CodegenCommon: extract_codegen_ir, eval_fixed_point_fir_reference
-using ScientificFIRCompiler.RecipeRunner: run_recipe, emit_manifest_v0_bundle, estimate_dsp_slices
+using PhaseCraft
+using PhaseCraft.Spec: FrequencyResponse, synthetic_transducer_fr
+using PhaseCraft.SpectralFFTL: SpectralWorkspace, eval_freq_response!, unwrap_phase!
+using PhaseCraft.Contracts
+using PhaseCraft.FixedPoint: QFormatSpec
+using PhaseCraft.AcousticImporters: MeasurementRecord
+using PhaseCraft.CrossoversAndPhase
+using PhaseCraft.ParametricWorkbench
+using PhaseCraft.OracleBMOA: run_bmoa_audit
+using PhaseCraft.ManifestV0Exporter: ManifestBankSpec
+using PhaseCraft.CodegenCommon: extract_codegen_ir, eval_fixed_point_fir_reference
+using PhaseCraft.RecipeRunner: run_recipe, emit_manifest_v0_bundle, estimate_dsp_slices
 using Random: MersenneTwister
 
 const ADV_ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -260,14 +260,14 @@ end
             (:cosine, 128, 80.85277253997698, 63.50971516835725), (:cosine, 129, 81.48324020654616, 64.0),
             (:dpss, 128, 52.2862941391944, 37.80985095178495), (:dpss, 129, 52.680617628555005, 38.084954928937265)]
         for (kind, N, s1, s2) in golden
-            w = ScientificFIRCompiler.WindowCatalog.build_window(kind, N)
+            w = PhaseCraft.WindowCatalog.build_window(kind, N)
             @test isapprox(sum(w), s1; rtol=1e-13) && isapprox(sum(abs2, w), s2; rtol=1e-13)
         end
-        @test_throws ArgumentError ScientificFIRCompiler.WindowCatalog.dpss_window(16, 8.0)
+        @test_throws ArgumentError PhaseCraft.WindowCatalog.dpss_window(16, 8.0)
         # Butterfly-free DFT: unit impulse -> flat spectrum, and FFTL BigFloat parity on random taps
-        X = ScientificFIRCompiler.OracleBMOA.direct_bigfloat_dft([1.0, 0.0, 0.0], 8; bits=256)
+        X = PhaseCraft.OracleBMOA.direct_bigfloat_dft([1.0, 0.0, 0.0], 8; bits=256)
         @test all(x -> abs(x - 1) < big(1e-70), X)
-        par = ScientificFIRCompiler.OracleBMOA.verify_fftl_bigfloat_parity(collect(range(-0.5, 0.5; length=37)) .^ 3; bits=256)
+        par = PhaseCraft.OracleBMOA.verify_fftl_bigfloat_parity(collect(range(-0.5, 0.5; length=37)) .^ 3; bits=256)
         @test par.rel_err_fftl_bf_vs_direct_dft_bf < 1e-65 && par.rel_err_f64_vs_direct_dft_bf < 1e-14
     end
 
@@ -275,7 +275,7 @@ end
         tmp = mktempdir()
         rschema = JSONSchema.Schema(JSON3.read(read(ADV_RECIPE_SCHEMA, String), Dict{String, Any}))
         have_iverilog = Sys.which("iverilog") !== nothing
-        for (file, wf, n_banks) in (("openstrata_cic_comp_fir.toml", "MULTIRATE_CIC_COMP", 1), ("tesserasyn_farrow_asrc_140db.toml", "FARROW_ASRC", 6))
+        for (file, wf, n_banks) in (("cic_compensation_ddc.toml", "MULTIRATE_CIC_COMP", 1), ("farrow_asrc_140db.toml", "FARROW_ASRC", 6))
             path = joinpath(ADV_ROOT, "examples", "recipes", file)
             @test JSONSchema.validate(rschema, TOML.parsefile(path)) === nothing
             res = run_recipe(path, joinpath(tmp, wf))

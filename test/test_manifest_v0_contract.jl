@@ -2,14 +2,14 @@
 using Test
 using JSON3
 using WAV
-using ScientificFIRCompiler
-using ScientificFIRCompiler.Contracts
-using ScientificFIRCompiler.HalfBandAndCIC
-using ScientificFIRCompiler.FarrowAndSplines
-using ScientificFIRCompiler.OracleBMOA
-using ScientificFIRCompiler.ManifestV0Exporter
-using ScientificFIRCompiler.ExportGate
-using ScientificFIRCompiler.SparseConvexFIR
+using PhaseCraft
+using PhaseCraft.Contracts
+using PhaseCraft.HalfBandAndCIC
+using PhaseCraft.FarrowAndSplines
+using PhaseCraft.OracleBMOA
+using PhaseCraft.ManifestV0Exporter
+using PhaseCraft.ExportGate
+using PhaseCraft.SparseConvexFIR
 
 const REPO_ROOT = normpath(joinpath(@__DIR__, ".."))
 const SCHEMA_PATH = joinpath(REPO_ROOT, "spec", "dsp-coeff-manifest.schema.json")
@@ -37,7 +37,7 @@ end
         @test canonical_json_string(d) == "{\"a\":[true,false,null,\"hi\\n\\\"ok\\\"\"],\"b\":2}"
     end
 
-    @testset "Manifest 1 (OPENSTRATA): Hogenauer CIC + Inverse-Sinc Compensation FIR" begin
+    @testset "Manifest 1: Hogenauer CIC + Inverse-Sinc Compensation FIR" begin
         cic = CICSpec(5, 16, 1, 16)
         @test cic_exact_width(cic) == 36
 
@@ -82,7 +82,7 @@ end
 
         prov = OracleProvenanceSpec(
             "JULIA_BIGFLOAT",
-            "ScientificFIRCompiler 0.2.0",
+            "PhaseCraft 0.2.0",
             256,
             "FILIP_REMEZ",
             "ROUND_HALF_TO_EVEN",
@@ -96,8 +96,8 @@ end
         )
 
         manifest = build_manifest_v0(
-            manifest_id="openstrata_cic5_r16_comp_fir31_v0",
-            project_scope="OPENSTRATA",
+            manifest_id="cic5_r16_comp_fir31_v0",
+            project_scope="OPENSTRATA", # OPENSTRATA / TESSERASYN stay valid v0.1.0 projectScope values (compatibility)
             provenance=prov,
             topology="FIR_SYMMETRIC_FOLDED",
             input_sample_rate_hz=768_000,
@@ -117,12 +117,12 @@ end
         )
 
         tmp = mktempdir()
-        mpath = joinpath(tmp, "openstrata_cic_comp.manifest.json")
+        mpath = joinpath(tmp, "cic_comp.manifest.json")
         write_manifest_v0(mpath, manifest; schema_path=SCHEMA_PATH)
 
         py_res = _run_python_verifier(mpath)
         @test py_res["status"] == "PASS"
-        @test py_res["manifestId"] == "openstrata_cic5_r16_comp_fir31_v0"
+        @test py_res["manifestId"] == "cic5_r16_comp_fir31_v0"
         @test py_res["projectScope"] == "OPENSTRATA"
         @test py_res["payloadSha256"] == manifest["integrity"]["payloadSha256"]
         @test py_res["tapsBinarySha256"] == manifest["integrity"]["tapsBinarySha256"]
@@ -131,7 +131,7 @@ end
         @test py_res["banksCount"] == 1
     end
 
-    @testset "Manifest 2 (TESSERASYN): Vesma-Saramaki Modified Farrow ASRC (< -140 dB)" begin
+    @testset "Manifest 2: Vesma-Saramaki Modified Farrow ASRC (< -140 dB)" begin
         far = design_modified_farrow(10, 5, 0.22; n_images=4, pb_weight=1.0, sb_weight=1.0, n_phases_audit=128)
         @test far.worst_case_imaging_db < -140.0
 
@@ -188,7 +188,7 @@ end
 
         prov = OracleProvenanceSpec(
             "JULIA_BIGFLOAT",
-            "ScientificFIRCompiler 0.2.0",
+            "PhaseCraft 0.2.0",
             256,
             "VESMA_SARAMAKI_MODIFIED_FARROW",
             "ROUND_HALF_TO_EVEN",
@@ -202,7 +202,7 @@ end
         )
 
         manifest = build_manifest_v0(
-            manifest_id="tesserasyn_farrow_n10_p5_asrc_v0",
+            manifest_id="farrow_n10_p5_asrc_v0",
             project_scope="TESSERASYN",
             provenance=prov,
             topology="FARROW_MODIFIED",
@@ -223,12 +223,12 @@ end
         )
 
         tmp = mktempdir()
-        mpath = joinpath(tmp, "tesserasyn_farrow_asrc.manifest.json")
+        mpath = joinpath(tmp, "farrow_asrc.manifest.json")
         write_manifest_v0(mpath, manifest; schema_path=SCHEMA_PATH)
 
         py_res = _run_python_verifier(mpath)
         @test py_res["status"] == "PASS"
-        @test py_res["manifestId"] == "tesserasyn_farrow_n10_p5_asrc_v0"
+        @test py_res["manifestId"] == "farrow_n10_p5_asrc_v0"
         @test py_res["projectScope"] == "TESSERASYN"
         @test py_res["topology"] == "FARROW_MODIFIED"
         @test py_res["payloadSha256"] == manifest["integrity"]["payloadSha256"]
@@ -391,7 +391,7 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
         )
         manifest = build_manifest_v0(
             manifest_id="sdr_exportgate_rephase_v0",
-            project_scope="OPENSTRATA",
+            project_scope="SHARED",
             provenance=prov,
             topology="FIR_SYMMETRIC_FOLDED",
             input_sample_rate_hz=768_000,

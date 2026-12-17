@@ -1,11 +1,11 @@
 # SPDX-License-Identifier: Apache-2.0
-# OpenStrata Hogenauer CIC (N=5, R=16, M=1) + low-rate inverse-sinc compensation FIR (31 taps, Filip Remez).
-# Execute via: julia --project=. bin/fir_compiler.jl --recipe examples/recipes/openstrata_cic_comp_fir.toml --out ./out_cic
+# Digital down-converter: Hogenauer CIC (N=5, R=16, M=1) + low-rate inverse-sinc compensation FIR (31 taps, Filip Remez).
+# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/cic_compensation_ddc.toml --out ./out_cic
 
 schemaVersion = "0.2.0"
-name = "openstrata_cic_comp_fir"
+name = "cic_compensation_ddc"
 workflow = "MULTIRATE_CIC_COMP"
-projectScope = "OPENSTRATA"
+projectScope = "SHARED"
 seed = 20260401
 n_taps = 31
 

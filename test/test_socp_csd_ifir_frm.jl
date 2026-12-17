@@ -1,17 +1,17 @@
 # SPDX-License-Identifier: MPL-2.0
 using Test
-using ScientificFIRCompiler
-using ScientificFIRCompiler.Spec: FrequencyResponse
-using ScientificFIRCompiler.SpectralFFTL: kolmogorov_simpson_minphase_oracle, kolmogorov_trapezoidal_minphase_oracle
-using ScientificFIRCompiler.PhaseEngine: certify_minphase_auto
-using ScientificFIRCompiler.ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench
-using ScientificFIRCompiler.ParametricEQ: ParametricEQBand, BAND_PEAKING
-using ScientificFIRCompiler.PlantValidation: PlantObservation, ValidationLimits, validate_plant_closed_loop
-using ScientificFIRCompiler.ComplexSOCP
-using ScientificFIRCompiler.CSDSearch
-using ScientificFIRCompiler.IfirAndFrm
-using ScientificFIRCompiler.FixedPoint: QFormatSpec
-using ScientificFIRCompiler.SparseAndFWL: FWLMILPResult
+using PhaseCraft
+using PhaseCraft.Spec: FrequencyResponse
+using PhaseCraft.SpectralFFTL: kolmogorov_simpson_minphase_oracle, kolmogorov_trapezoidal_minphase_oracle
+using PhaseCraft.PhaseEngine: certify_minphase_auto
+using PhaseCraft.ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench
+using PhaseCraft.ParametricEQ: ParametricEQBand, BAND_PEAKING
+using PhaseCraft.PlantValidation: PlantObservation, ValidationLimits, validate_plant_closed_loop
+using PhaseCraft.ComplexSOCP
+using PhaseCraft.CSDSearch
+using PhaseCraft.IfirAndFrm
+using PhaseCraft.FixedPoint: QFormatSpec
+using PhaseCraft.SparseAndFWL: FWLMILPResult
 
 @testset "Order-Guarded Minimum Phase, Trapezoid Oracle, SOCP, CSD, IFIR/FRM" begin
     @testset "certify_minphase_auto + PlantValidation at N = 8193 (WLS weights: test 10.6)" begin

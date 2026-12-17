@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: MPL-2.0
 using Test
 using LinearAlgebra
-using ScientificFIRCompiler
-using ScientificFIRCompiler.HalfBandAndCIC
-using ScientificFIRCompiler.FarrowAndSplines
+using PhaseCraft
+using PhaseCraft.HalfBandAndCIC
+using PhaseCraft.FarrowAndSplines
 
 @testset "Multirate Half-Band, Hogenauer CIC + Compensation & Farrow/Spline ASRC" begin
     @testset "Vaidyanathan-Nguyen Half-Band FIR (Exact Zeros, 2K = (N+1)/2)" begin
@@ -27,7 +27,7 @@ using ScientificFIRCompiler.FarrowAndSplines
     end
 
     @testset "Hogenauer CIC Exact Width & Low-Rate Inverse-Sinc Compensation FIR" begin
-        # OpenStrata DDC example: 5-stage CIC, R = 16, M = 1, 16-bit input -> W_cic = 16 + 5*4 = 36 bits
+        # Digital down-converter example: 5-stage CIC, R = 16, M = 1, 16-bit input -> W_cic = 16 + 5*4 = 36 bits
         cic = CICSpec(5, 16, 1, 16)
         @test cic_exact_width(cic) == 36
         # M = 2 -> W_cic = 16 + ceil(5 * log2(32)) = 41 bits
@@ -50,7 +50,7 @@ using ScientificFIRCompiler.FarrowAndSplines
     end
 
     @testset "Vesma-Saramaki Modified & Transposed Farrow ASRC (< -140 dB Imaging)" begin
-        # TesseraSyn Mode A Hybrid Polyphase (4x) + Modified Farrow: alpha = 0.22, N = 10, P = 5
+        # Hybrid polyphase (4x) + Modified Farrow: alpha = 0.22, N = 10, P = 5
         far = design_modified_farrow(10, 5, 0.22; n_images=4, pb_weight=1.0, sb_weight=1.0, n_phases_audit=128)
         @test far.n_taps == 10
         @test far.degree_P == 5
