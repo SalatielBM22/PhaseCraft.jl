@@ -13,6 +13,7 @@ from PhaseCraft JSON plot bundle.
 import json
 import os
 import sys
+import textwrap
 import numpy as np
 import matplotlib
 matplotlib.use("Agg")
@@ -131,15 +132,22 @@ def render_bode(data, out_dir, prefix):
 
     # Panel 1: Magnitude
     ax = axes[0]
-    ax.semilogx(f, meas, color=OI["gray"], linestyle="--", linewidth=1.1, label="Medida original")
-    ax.semilogx(f, targ, color=OI["black"], linestyle=":", linewidth=1.25, label="Curva alvo")
-    ax.semilogx(f, filt, color=OI["orange"], linewidth=1.25, label="Filtro FIR (EQ)")
-    ax.semilogx(f, res, color=OI["blue"], linewidth=1.6, label="Resposta equalizada")
+    direct_eq = (np.max(np.abs(meas)) < 1e-9) and (np.max(np.abs(res - filt)) < 1e-9)
+    if direct_eq:
+        ax.semilogx(f, targ, color=OI["black"], linestyle=":", linewidth=1.35, label="Curva alvo")
+        ax.semilogx(f, filt, color=OI["blue"], linewidth=1.6, label="Filtro FIR realizado (EQ)")
+        n_leg_cols = 2
+    else:
+        ax.semilogx(f, meas, color=OI["gray"], linestyle="--", linewidth=1.1, label="Medida original")
+        ax.semilogx(f, targ, color=OI["black"], linestyle=":", linewidth=1.25, label="Curva alvo")
+        ax.semilogx(f, filt, color=OI["orange"], linewidth=1.25, label="Filtro FIR (EQ)")
+        ax.semilogx(f, res, color=OI["blue"], linewidth=1.6, label="Resposta equalizada")
+        n_leg_cols = 4
     ax.set_ylabel("Magnitude (dB)")
     ax.yaxis.set_major_formatter(ptbr_formatter(0))
     ax.grid(True, which="both", linestyle="-", alpha=0.28)
     despine(ax)
-    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=4, frameon=False, handlelength=2.0)
+    ax.legend(loc="lower center", bbox_to_anchor=(0.5, 1.02), ncol=n_leg_cols, frameon=False, handlelength=2.0)
 
     # Panel 2: Unwrapped Phase
     ax = axes[1]
@@ -152,6 +160,11 @@ def render_bode(data, out_dir, prefix):
     # Panel 3: Group Delay (ms + secondary samples axis)
     ax = axes[2]
     ax.semilogx(f, gd_ms, color=OI["vermilion"], linewidth=1.35)
+    gd_min, gd_max = float(np.nanmin(gd_ms)), float(np.nanmax(gd_ms))
+    if (gd_max - gd_min) < 0.05:
+        gd_mid = 0.5 * (gd_min + gd_max)
+        gd_pad = max(0.5, 0.25 * abs(gd_mid))
+        ax.set_ylim(max(0.0, gd_mid - gd_pad), gd_mid + gd_pad)
     ax.set_ylabel("Atraso de grupo (ms)")
     ax.set_xlabel("Frequência (Hz)")
     ax.yaxis.set_major_formatter(ptbr_formatter(2))
@@ -172,10 +185,14 @@ def render_bode(data, out_dir, prefix):
         f"Figura 1 \u2014 Diagrama de Bode: {phase_label_pt(w_info['phase_class'])} (N = {w_info['n_taps']} taps)",
         x=0.5, y=0.975, fontsize=8.8, fontweight="bold", ha="center",
     )
-    fig.text(
-        0.5, 0.015,
+    bode_src = data.get(
+        "bode_source",
         f"Fonte: Elaborado pelo autor (PhaseCraft, FFTL.jl + Metaheuristics.jl, fs = {fmt_ptbr(fs_hz/1000.0, 1)} kHz).",
-        ha="center", va="bottom", fontsize=7.5, color="#333333",
+    )
+    fig.text(
+        0.5, 0.012,
+        textwrap.fill(bode_src, width=96),
+        ha="center", va="bottom", fontsize=7.3, color="#333333",
     )
     return save_all(fig, out_dir, f"{prefix}_fig1_bode_abnt")
 
@@ -300,14 +317,22 @@ def render_pareto(data, out_dir, prefix):
     despine(ax)
     ax.legend(loc="upper right", frameon=True, facecolor="white", framealpha=0.92, edgecolor="#DDDDDD")
 
+    hv_suffix = f" (HV = {fmt_ptbr(hv, 2)})" if hv > 0.0 else ""
     fig.suptitle(
-        f"Figura 3 \u2014 Fronteira de Pareto multiobjetivo e sele\u00e7\u00e3o MCDM (HV = {fmt_ptbr(hv, 2)})",
+        f"Figura 3 \u2014 Fronteira de Pareto multiobjetivo e sele\u00e7\u00e3o MCDM{hv_suffix}",
         x=0.48, y=0.955, fontsize=8.8, fontweight="bold", ha="center",
     )
-    fig.text(
-        0.48, 0.015,
+    par_src = data.get(
+        "pareto_source",
         f"Fonte: Elaborado pelo autor (PhaseCraft, Metaheuristics.jl {data['algorithm']}, seed {data['seed']}).",
-        ha="center", va="bottom", fontsize=7.5, color="#333333",
+    )
+    par_src_wrapped = textwrap.fill(par_src, width=88)
+    if "\n" in par_src_wrapped:
+        fig.subplots_adjust(left=0.12, right=0.84, top=0.87, bottom=0.20)
+    fig.text(
+        0.48, 0.012,
+        par_src_wrapped,
+        ha="center", va="bottom", fontsize=7.3, color="#333333",
     )
     return save_all(fig, out_dir, f"{prefix}_fig3_pareto_abnt")
 
