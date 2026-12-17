@@ -285,7 +285,8 @@ end
 
 """
     coherence_to_operator_c_support(meas, target_freqs_hz; min_coherence=0.80, transition_width=0.10,
-                                    coherence_model=:raised_cosine, n_averages=16, max_phase_std_deg=10.0)
+                                    coherence_model=:raised_cosine, n_averages=16, max_phase_std_deg=10.0,
+                                    coherence_quantity=:msc)
         -> (support::Vector{Float64}, validity::Vector{NumericalValidity})
 
 Map measured coherence onto `OperatorC` support. `MeasurementRecord.coherence` is magnitude-squared coherence
