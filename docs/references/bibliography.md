@@ -10,7 +10,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Adams, J. W. (1991). FIR digital filters with least-squares stopbands subject to peak-gain constraints. *IEEE Trans. Circuits Syst.*, 38(4), 376–388. DOI `10.1109/31.75395`.
 * Akima, H. (1970). A new method of interpolation and smooth curve fitting based on local procedures. *J. ACM*, 17(4), 589–602. DOI `10.1145/321607.321609`.
 * Albrecht, H. H. (2001). A family of cosine-sum windows for high-resolution measurements. In *Proc. IEEE Int. Conf. Acoustics, Speech, and Signal Processing (ICASSP 2001)*, Vol. 5, pp. 3081–3084. DOI `10.1109/ICASSP.2001.940309`.
-* Baran, T., Wei, D., & Oppenheim, A. V. (2010). Linear programming algorithms for sparse filter design. *IEEE Trans. Signal Process.*, 58(3), 1605–1617. DOI `10.1109/TSP.2009.2036471`.
+* Baran, T. A., Wei, D., & Oppenheim, A. V. (2010). Linear programming algorithms for sparse filter design. *IEEE Trans. Signal Process.*, 58(3), 1605–1617. DOI `10.1109/TSP.2009.2036471`.
 * Burrus, C. S., Barreto, J. A., & Selesnick, I. W. (1994). Iterative reweighted least-squares design of FIR filters. *IEEE Trans. Signal Process.*, 42(11), 2926–2936. DOI `10.1109/78.330353`.
 * Candès, E. J., Wakin, M. B., & Boyd, S. P. (2008). Enhancing sparsity by reweighted $\ell_1$ minimization. *J. Fourier Anal. Appl.*, 14(5–6), 877–905. DOI `10.1007/s00041-008-9045-x`.
 * Filip, S.-I. (2016). A robust and scalable implementation of the Parks–McClellan algorithm for designing FIR filters. *ACM Trans. Math. Softw.*, 43(1), Article 7, pp. 1–24 (published online 2016; issue 2017). DOI `10.1145/2904902`.
@@ -43,7 +43,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Horbach, U., & Keele, D. B., Jr. (2007). Application of linear-phase digital crossover filters to pair-wise symmetric multi-way loudspeakers, Part 2: Control of beamwidth and polar shape. In *AES 32nd Int. Conf.: DSP for Loudspeakers*, Hillerød, Denmark, Sept. 21–23, 2007. AES E-Library ID `14208`.
 * Karjalainen, M., & Paatero, T. (2001). Frequency-dependent signal windowing. In *Proc. IEEE Workshop on Applications of Signal Processing to Audio and Acoustics (WASPAA)*, pp. 35–38. DOI `10.1109/ASPAA.2001.969536`.
 * Keele, D. B., Jr. (1974). Low-frequency loudspeaker assessment by nearfield sound-pressure measurement. *J. Audio Eng. Soc.*, 22(3), 154–162.
-* Kirkeby, O., Nelson, P. A., Hamada, H., & Orduna-Bustamante, F. (1998). Fast deconvolution of multichannel systems using regularization. *IEEE Trans. Speech Audio Process.*, 6(2), 189–194. DOI `10.1109/89.661479`.
+* Kirkeby, O., Nelson, P. A., Hamada, H., & Orduña-Bustamante, F. (1998). Fast deconvolution of multichannel systems using regularization. *IEEE Trans. Speech Audio Process.*, 6(2), 189–194. DOI `10.1109/89.661479`.
 * Kolmogorov, A. N. (1939, 1941). Stationary sequences in Hilbert space. *Bull. Moscow Univ.*, 2(6), 1–40.
 * Linkwitz, S. H. (1976). Active crossover networks for noncoincident drivers. *J. Audio Eng. Soc.*, 24(1), 2–8.
 * Linkwitz, S. H. (1978). Loudspeaker system design. *Wireless World*, December 1978, p. 80 (Linkwitz Transform; series also published in the May and June 1978 issues).
@@ -119,7 +119,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Goulart, P. J., & Chen, Y. (2026). Clarabel: An interior-point solver for conic programs with quadratic objectives. *Mathematical Programming Computation*, 18(4), 1279–1361 (published online May 2026; formerly preprint arXiv:2405.12762). DOI `10.1007/s12532-026-00320-7`.
 * Huangfu, Q., & Hall, J. A. J. (2018). Parallelizing the dual revised simplex method. *Mathematical Programming Computation*, 10(1), 119–142. DOI `10.1007/s12532-017-0130-5`.
 * Knopp, T. (2026) [Preprint]. Faster than the West: agentic engineering of a portable fast Fourier transform. arXiv:2612.00427v1. DOI `10.48550/arXiv.2612.00427`.
-* Knopp, T., & FFTL.jl contributors (2026). *FFTL.jl: Fastest Fourier Transform in Lübeck* (v0.3.5) [Software]. Zenodo. DOI `10.5281/zenodo.24430374`. `https://github.com/JuliaMath/FFTL.jl`.
+* Knopp, T., & FFTL.jl contributors (2026). *FFTL.jl: Fastest Fourier Transform in Lübeck* (v0.3.5) [Software]. Zenodo. Concept DOI `10.5281/zenodo.24430374` (all versions; `PhaseCraft.jl` pins `v0.3.5`, `zenodo.24732026`; `arXiv:2612.00427v1` benchmarks `v0.2.0`, `zenodo.24430375`). `https://github.com/JuliaMath/FFTL.jl`.
 * Lubin, M., Dowson, O., Dias Garcia, J., Huchette, J., Legat, B., & Vielma, J. P. (2023). JuMP 1.0: recent improvements to a modeling language for mathematical optimization. *Mathematical Programming Computation*, 15(3), 581–589. DOI `10.1007/s12532-023-00239-3`.
 * Mejía-de-Dios, J.-A., & Mezura-Montes, E. (2022). Metaheuristics: A Julia package for single- and multi-objective optimization. *Journal of Open Source Software*, 7(78), 4723. DOI `10.21105/joss.04723`.
 * Mogensen, P. K., & Riseth, A. N. (2018). Optim: A mathematical optimization package for Julia. *Journal of Open Source Software*, 3(24), 615. DOI `10.21105/joss.00615`.

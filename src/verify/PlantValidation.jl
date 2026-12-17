@@ -173,10 +173,11 @@ function _compute_4x_true_peak_dbtp(taps::AbstractVector{Float64})::Float64
     @inbounds for k in 1:(ws_base.n_rfft)
         ws_up.spec_buf[k] = H[k] * 4.0
     end
+    @inbounds ws_up.spec_buf[ws_base.n_rfft] *= 0.5
     y_up = irfft!(ws_up.real_buf2, ws_up, ws_up.spec_buf)
     peak_time = maximum(abs, y_up)
-    peak_spec = maximum(abs, H)
-    # Report peak impulse true-peak in dBTP (ITU-R BS.1770 4x oversampled impulse ceiling)
+    # Report peak impulse true-peak in dBTP via ideal 4x FFT bandlimited sinc oversampling
+    # (offline bandlimited counterpart to ITU-R BS.1770-5 Annex 2 4x oversampling, not the 48-tap Table 2 FIR)
     return 20.0 * log10(max(peak_time, 1e-12))
 end
 

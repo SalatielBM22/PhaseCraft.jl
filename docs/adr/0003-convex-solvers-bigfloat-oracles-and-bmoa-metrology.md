@@ -22,7 +22,7 @@ Hand-written optimization loops (plain FISTA, grid-search Remez) cannot prove gl
 3. **Separate Problems A/B/C, No DC Normalization:** Separate magnitude-to-phase (Problem A, cross-checked against zero-FFT composite Simpson 1/3), same-length conversion (Problem B: Pei–Lin / Mian–Nainer), and direct equiripple/convex minimum-phase design (Problem C: Herrmann–Schüssler / Convex Autocorrelation + Olivier–Barnard PD Cholesky + Orchard–Willson + `BigFloat(256)` Schur–Cohn).
 4. **`>128-Bit` Quantized-Input Oracles, BMOA `<B, M, O>` & Static `AllocCheck`:**
    * Evaluate every `BigFloat(256)` oracle on the exact quantized IEEE 754 input vectors $x_q$.
-   * Provide all 5 deterministic BMOA stress families (catastrophic cancellation, wide dynamic range, mixed magnitudes, near-unit-circle / narrowband resonance, and sign-alternating impulse/ramp) separating Baseline deviation $D_s$ from Reference error $E_i$.
+   * Provide 5 deterministic linear-FIR DSP stress families adapted from Jiang et al. (2026) BMOA (`catastrophic cancellation`, `wide dynamic range`, `mixed magnitudes`, `near-unit-circle / narrowband resonance`, and `sign-alternating ramp`), separating Baseline deviation $D_s$ from Reference error $E_i$ into a 4-state outcome (`:improvement`, `:degradation`, `:neutral`, `:unknown`), conservative mechanism attribution, repeated-run reproducibility, and exceptional-value mismatch flags (operational diagnostic interface, not a formal proof system).
    * Prove hot evaluation kernels allocation-free statically with `AllocCheck.@check_allocs` and confirm at runtime that they allocate 0 bytes (`@allocated`).
 
 ## Consequences

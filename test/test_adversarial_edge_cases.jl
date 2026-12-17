@@ -26,8 +26,7 @@ using PhaseCraft.RecipeRunner: run_recipe
 const EDGE_ROOT = normpath(joinpath(@__DIR__, ".."))
 const EDGE_RECIPE_SCHEMA = joinpath(EDGE_ROOT, "spec", "compiler-recipe.schema.json")
 
-function _hot_tp_4x(taps::Vector{Float64})::Float64
-    n_fft = next_pow2(max(length(taps), 128))
+function _hot_tp_4x(taps::Vector{Float64}; n_fft::Int=next_pow2(max(length(taps), 128)))::Float64
     buf = EvalWorkerBuffer(n_fft, 4 * n_fft)
     eval_freq_response!(buf.H_buf, buf.ws, taps)
     return compute_true_peak_4x_dbtp!(buf, taps, -Inf)
@@ -38,8 +37,11 @@ end
         # 1a. Alternating Nyquist impulse [+1, -1, +1, -1] / 4 (pure energy at Nyquist bin)
         h_alt = Float64[1.0, -1.0, 1.0, -1.0] ./ 4.0
         tp_wb_alt = ParametricWorkbench._compute_true_peak_4x_dbtp(h_alt)
+        tp_pv_alt = PhaseCraft.PlantValidation._compute_4x_true_peak_dbtp(h_alt)
         tp_hm_alt = _hot_tp_4x(h_alt)
+        tp_hm_alt_pv = _hot_tp_4x(h_alt; n_fft=next_pow2(max(256, 4 * length(h_alt))))
         @test abs(tp_wb_alt - tp_hm_alt) < 1e-12
+        @test abs(tp_pv_alt - tp_hm_alt_pv) < 1e-12
 
         # 1b. High-pass filter (~0 dB gain at Nyquist)
         wb_hp = WorkbenchSpec(
@@ -50,7 +52,10 @@ end
         res_hp = compile_parametric_workbench(wb_hp)
         @test abs(20.0 * log10(max(abs(res_hp.H_realized[end]), 1e-12))) < 0.25 # ~0 dB at Nyquist
         tp_hm_hp = _hot_tp_4x(res_hp.taps_f64)
+        tp_pv_hp = PhaseCraft.PlantValidation._compute_4x_true_peak_dbtp(res_hp.taps_f64)
+        tp_hm_hp_pv = _hot_tp_4x(res_hp.taps_f64; n_fft=next_pow2(max(256, 4 * length(res_hp.taps_f64))))
         @test abs(res_hp.true_peak_4x_dbtp - tp_hm_hp) < 1e-12
+        @test abs(tp_pv_hp - tp_hm_hp_pv) < 1e-12
     end
 
     @testset "Regression 2: Hybrid log+uniform IRLS grid beats linear subsampling in sub-bass" begin

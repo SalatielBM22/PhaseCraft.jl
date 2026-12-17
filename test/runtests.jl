@@ -11,14 +11,31 @@ using LinearAlgebra
 using Random
 using Statistics
 
-function _measure_spectral_allocs(ws::SpectralWorkspace, H::Vector{ComplexF64}, gd::Vector{Float64}, x::Vector{Float64}, h64::Vector{Float64})
-    eval_freq_response!(H, ws, x)
+function _measure_spectral_allocs(
+    ws::SpectralWorkspace,
+    H::Vector{ComplexF64},
+    yr::Vector{Float64},
+    xc::Vector{ComplexF64},
+    yc::Vector{ComplexF64},
+    gd::Vector{Float64},
+    x::Vector{Float64},
+    h64::Vector{Float64},
+)
+    rfft!(H, ws, x)
+    irfft!(yr, ws, H)
+    fft!(yc, ws, xc)
+    ifft!(yc, ws, xc)
     dht!(ws.dht_buf, ws, x)
+    eval_freq_response!(H, ws, x)
     group_delay_samples!(gd, ws, h64)
-    a_rfft = @allocated eval_freq_response!(H, ws, x)
+    a_rfft = @allocated rfft!(H, ws, x)
+    a_irfft = @allocated irfft!(yr, ws, H)
+    a_fft = @allocated fft!(yc, ws, xc)
+    a_ifft = @allocated ifft!(yc, ws, xc)
     a_dht = @allocated dht!(ws.dht_buf, ws, x)
+    a_eval = @allocated eval_freq_response!(H, ws, x)
     a_gd = @allocated group_delay_samples!(gd, ws, h64)
-    return (a_rfft, a_dht, a_gd)
+    return (a_rfft, a_irfft, a_fft, a_ifft, a_dht, a_eval, a_gd)
 end
 
 @testset "Core Spec, SpectralFFTL & Synthesis" begin
@@ -85,10 +102,17 @@ end
         x = randn(rng, 1024)
         h64 = copy(x[1:64])
         H = Vector{ComplexF64}(undef, ws.n_rfft)
+        yr = Vector{Float64}(undef, ws.n_fft)
+        xc = ComplexF64.(x)
+        yc = Vector{ComplexF64}(undef, ws.n_fft)
         gd = Vector{Float64}(undef, ws.n_rfft)
-        a_rfft, a_dht, a_gd = _measure_spectral_allocs(ws, H, gd, x, h64)
+        a_rfft, a_irfft, a_fft, a_ifft, a_dht, a_eval, a_gd = _measure_spectral_allocs(ws, H, yr, xc, yc, gd, x, h64)
         @test a_rfft == 0
+        @test a_irfft == 0
+        @test a_fft == 0
+        @test a_ifft == 0
         @test a_dht == 0
+        @test a_eval == 0
         @test a_gd == 0
 
         oracle_fft = bigfloat_fft_oracle(x; bits=256)
@@ -321,6 +345,7 @@ using WAV
 end
 
 include("test_convex_solvers_and_oracles.jl")
+include("test_oracle_bmoa.jl")
 include("test_multirate_cic_and_farrow.jl")
 include("test_manifest_v0_contract.jl")
 include("test_codegen_rust_sv_amaranth.jl")

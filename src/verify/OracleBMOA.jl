@@ -12,6 +12,7 @@ export BMOAFamilyReport,
     BMOAAuditSummary,
     BMOA_STRESS_FAMILIES,
     bmoa_stress_family,
+    classify_bmoa_attribution,
     fir_eval_direct_kernel!,
     fir_eval_fma_kernel!,
     fir_eval_direct_window_kernel!,
@@ -40,7 +41,8 @@ const BMOA_STRESS_FAMILIES = (
     bmoa_stress_family(family::Symbol, n_samples::Int; seed=UInt64(20260401)) -> Vector{Float64}
 
 Generate exact quantized IEEE 754 `Float64` input vector `x_q` for one of the 5 deterministic
-BMOA (`<B, M, O>`, Jiang et al. 2026) numerical stress families.
+linear-FIR DSP stress families adapted from Jiang et al. (2026, arXiv:2607.27270v1) BMOA
+(`<B, M, O>`). BMOA is an operational diagnostic attribution interface, not a formal proof system.
 """
 function bmoa_stress_family(
     family::Symbol,
@@ -122,9 +124,9 @@ end
 """
     fir_eval_direct_kernel!(y, x, h) -> Nothing
 
-Non-FMA (`mul` then `add`) causal FIR convolution kernel with explicit dominance guard and
-`GC.@preserve` + `unsafe_load`/`unsafe_store!` so LLVM emits zero `BoundsError` throw edges.
-Statically verified zero-allocation under `AllocCheck.@check_allocs ignore_throw=false` even under `--check-bounds=yes`.
+Strict non-contracted (`fmul` then `fadd`, verified zero `llvm.fmuladd`/`fmadd`/`fmla` contraction
+under Julia 1.11) causal FIR convolution kernel with explicit dominance guard and `GC.@preserve` +
+`unsafe_load`/`unsafe_store!`. Statically verified zero-allocation under `AllocCheck` (`ignore_throw=false`).
 """
 fir_eval_direct_kernel!(y::Vector{Float64}, x::Vector{Float64}, h::Vector{Float64})::Nothing =
     _fir_eval_core!(_mul_then_add, y, x, h, 1)
@@ -132,7 +134,7 @@ fir_eval_direct_kernel!(y::Vector{Float64}, x::Vector{Float64}, h::Vector{Float6
 """
     fir_eval_fma_kernel!(y, x, h) -> Nothing
 
-Explicit IEEE 754 `muladd` (FMA-contracted) causal FIR convolution kernel.
+Explicit IEEE 754 `fma` (FMA-contracted, emitting `@llvm.fma.f64`) causal FIR convolution kernel.
 Statically verified zero-allocation under `AllocCheck.@check_allocs ignore_throw=false` even under `--check-bounds=yes`.
 """
 fir_eval_fma_kernel!(y::Vector{Float64}, x::Vector{Float64}, h::Vector{Float64})::Nothing = _fir_eval_core!(fma, y, x, h, 1)
@@ -247,6 +249,7 @@ end
 Muller (2018) fractional ULP distance `|BigFloat(val) - ref| / ulp_f64(ref)`.
 """
 function fractional_ulp_error(val::Float64, ref::BigFloat)::Float64
+    (!isfinite(val) || !isfinite(ref)) && return NaN
     ref_f64 = Float64(ref)
     u = eps(abs(ref_f64) > 0.0 ? ref_f64 : 1.0)
     err = abs(BigFloat(val) - ref)
@@ -255,13 +258,55 @@ end
 
 struct BMOAFamilyReport
     family::Symbol
+    baseline::Symbol                  # B: :strict_ieee754_non_contracted
+    mechanism::Symbol                 # M: :fma_contraction | :no_deviation (Sec. 3.5)
+    outcome::Symbol                   # O: :improvement | :degradation | :neutral | :unknown
     baseline_dev_l2::Float64          # D_s = ||y_fma - y_direct||_2 / ||y_direct||_2
-    direct_ref_err_l2::Float64        # E_direct vs BigFloat(256)
-    fma_ref_err_l2::Float64           # E_fma vs BigFloat(256)
-    double64_ref_err_l2::Float64      # E_double64 vs BigFloat(256)
+    direct_ref_err_l2::Float64        # E_s vs BigFloat(bits)
+    fma_ref_err_l2::Float64           # E_c vs BigFloat(bits)
+    double64_ref_err_l2::Float64      # E_double64 vs BigFloat(bits)
     max_ulps_direct::Float64
     max_ulps_fma::Float64
-    fma_improved_accuracy::Bool
+    fma_improved_accuracy::Bool       # strictly outcome === :improvement (E_c < E_s, never <=)
+    exceptional_mismatch::Bool        # NaN / Inf / signed-zero (-0.0 vs +0.0) mismatch
+    reproducible::Bool                # bit-identical across repeated runs on same x_q
+end
+
+"""
+    classify_bmoa_attribution(y_dir, y_fma, y_dir2, y_fma2, d_s, e_dir, e_fma) -> NamedTuple
+
+Assign `<B, M, O>` attribution (Jiang et al., 2026, Sec. 2-3, Eq. 1-3, Table 1) from the controlled
+non-contracted vs FMA pair, repeated-run reproducibility buffers, and `BigFloat` reference errors.
+"""
+function classify_bmoa_attribution(
+    y_dir::AbstractVector{Float64}, y_fma::AbstractVector{Float64},
+    y_dir2::AbstractVector{Float64}, y_fma2::AbstractVector{Float64},
+    d_s::Float64, e_dir::Float64, e_fma::Float64,
+)
+    repro = true
+    bit_diff = false
+    exc_mismatch = false
+    any_nonfinite = !isfinite(e_dir) || !isfinite(e_fma)
+    @inbounds for i in eachindex(y_dir)
+        a, b = y_fma[i], y_dir[i]
+        if reinterpret(UInt64, b) != reinterpret(UInt64, y_dir2[i]) ||
+           reinterpret(UInt64, a) != reinterpret(UInt64, y_fma2[i])
+            repro = false
+        end
+        reinterpret(UInt64, a) != reinterpret(UInt64, b) && (bit_diff = true)
+        if !isfinite(a) || !isfinite(b)
+            any_nonfinite = true
+            if isnan(a) != isnan(b) || isinf(a) != isinf(b) || (isinf(a) && isinf(b) && signbit(a) != signbit(b))
+                exc_mismatch = true
+            end
+        elseif iszero(a) && iszero(b) && signbit(a) != signbit(b)
+            exc_mismatch = true
+        end
+    end
+    mech = ((isfinite(d_s) && d_s > 0.0) || bit_diff) ? :fma_contraction : :no_deviation
+    out = any_nonfinite ? :unknown : (e_fma < e_dir ? :improvement : (e_fma > e_dir ? :degradation : :neutral))
+    return (baseline=:strict_ieee754_non_contracted, mechanism=mech, outcome=out,
+        fma_improved_accuracy=(out === :improvement), exceptional_mismatch=exc_mismatch, reproducible=repro)
 end
 
 struct BMOAAuditSummary
@@ -301,6 +346,8 @@ end
     h_vec::Vector{Float64},
     y_dir::Vector{Float64},
     y_fma::Vector{Float64},
+    y_dir2::Vector{Float64},
+    y_fma2::Vector{Float64},
     n_x::Int,
     n0::Int,
     bits::Int,
@@ -308,11 +355,11 @@ end
 )::BMOAFamilyReport
     xq = bmoa_stress_family(fam, n_x; seed=seed)
     if n0 == 1
-        fir_eval_direct_kernel!(y_dir, xq, h_vec)
-        fir_eval_fma_kernel!(y_fma, xq, h_vec)
+        fir_eval_direct_kernel!(y_dir, xq, h_vec); fir_eval_fma_kernel!(y_fma, xq, h_vec)
+        fir_eval_direct_kernel!(y_dir2, xq, h_vec); fir_eval_fma_kernel!(y_fma2, xq, h_vec)
     else
-        fir_eval_direct_window_kernel!(y_dir, xq, h_vec)
-        fir_eval_fma_window_kernel!(y_fma, xq, h_vec)
+        fir_eval_direct_window_kernel!(y_dir, xq, h_vec); fir_eval_fma_window_kernel!(y_fma, xq, h_vec)
+        fir_eval_direct_window_kernel!(y_dir2, xq, h_vec); fir_eval_fma_window_kernel!(y_fma2, xq, h_vec)
     end
     y_d64 = double64_fir_eval(xq, h_vec; first_output=n0)
     y_ref = bigfloat_fir_oracle(xq, h_vec; bits=bits, first_output=n0)
@@ -329,15 +376,19 @@ end
         e_fma = _bigfloat_rel_l2(y_fma, y_ref, ref_norm)
         e_d64 = _bigfloat_rel_l2(y_d64, y_ref, ref_norm)
 
-        u_dir = 0.0
-        u_fma = 0.0
+        u_dir = 0.0; u_fma = 0.0
         for i in eachindex(y_ref)
             ud = fractional_ulp_error(y_dir[i], y_ref[i])
             uf = fractional_ulp_error(y_fma[i], y_ref[i])
-            ud > u_dir && (u_dir = ud)
-            uf > u_fma && (u_fma = uf)
+            (!isfinite(ud) || ud > u_dir) && (u_dir = ud)
+            (!isfinite(uf) || uf > u_fma) && (u_fma = uf)
         end
-        return BMOAFamilyReport(fam, d_s, e_dir, e_fma, e_d64, u_dir, u_fma, e_fma <= e_dir)
+        attr = classify_bmoa_attribution(y_dir, y_fma, y_dir2, y_fma2, d_s, e_dir, e_fma)
+        return BMOAFamilyReport(
+            fam, attr.baseline, attr.mechanism, attr.outcome,
+            d_s, e_dir, e_fma, e_d64, u_dir, u_fma,
+            attr.fma_improved_accuracy, attr.exceptional_mismatch, attr.reproducible,
+        )
     end
 end
 
@@ -355,8 +406,8 @@ function run_bmoa_audit(
     n0 = steady_state_only ? length(h_vec) : 1
     n_x = steady_state_only ? length(h_vec) + n_eval - 1 : n_samples
     n_out = n_x - n0 + 1
-    y_dir = Vector{Float64}(undef, n_out)
-    y_fma = Vector{Float64}(undef, n_out)
+    y_dir = Vector{Float64}(undef, n_out); y_fma = Vector{Float64}(undef, n_out)
+    y_dir2 = Vector{Float64}(undef, n_out); y_fma2 = Vector{Float64}(undef, n_out)
 
     # Static LLVM IR proof with ignore_throw=false on the evaluation kernels actually used
     x0 = bmoa_stress_family(BMOA_STRESS_FAMILIES[1], n_x; seed=seed)
@@ -369,28 +420,17 @@ function run_bmoa_audit(
     end
 
     reports = BMOAFamilyReport[]
-    worst_dir_u = 0.0
-    worst_fma_u = 0.0
-    worst_d64_e = 0.0
+    worst_dir_u = 0.0; worst_fma_u = 0.0; worst_d64_e = 0.0
 
     for (idx, fam) in enumerate(BMOA_STRESS_FAMILIES)
-        rep = _run_bmoa_single_family(fam, h_vec, y_dir, y_fma, n_x, n0, bits, seed + UInt64(idx - 1))
+        rep = _run_bmoa_single_family(fam, h_vec, y_dir, y_fma, y_dir2, y_fma2, n_x, n0, bits, seed + UInt64(idx - 1))
         worst_dir_u = max(worst_dir_u, rep.max_ulps_direct)
         worst_fma_u = max(worst_fma_u, rep.max_ulps_fma)
         worst_d64_e = max(worst_d64_e, rep.double64_ref_err_l2)
         push!(reports, rep)
     end
 
-    return BMOAAuditSummary(
-        bits,
-        length(h_vec),
-        n_out,
-        reports,
-        worst_dir_u,
-        worst_fma_u,
-        worst_d64_e,
-        true,
-    )
+    return BMOAAuditSummary(bits, length(h_vec), n_out, reports, worst_dir_u, worst_fma_u, worst_d64_e, true)
 end
 
 """

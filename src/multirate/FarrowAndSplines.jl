@@ -286,8 +286,9 @@ design_modified_farrow(n_taps::Int, degree_P::Int, alpha::Float64; kwargs...) =
 """
     design_transposed_farrow(n_taps, degree_P, alpha; kwargs...) -> ModifiedFarrowResult
 
-Vesma, Saramaki & Renfors (2002) minimax Transposed Farrow ASRC decimator (`f_out < f_in`) via
-`JuMP + Clarabel`, scaling its anti-aliasing stopband proportionally to the decimation ratio.
+Babić, Vesma, Saramäki & Renfors (2002) minimax Transposed Farrow ASRC subfilter synthesis (`f_out < f_in`)
+via `JuMP + Clarabel`. Optimizes the Type-II/Type-IV polynomial subfilters `C_p(z)` for the caller-specified
+decimated-domain normalized passband edge `alpha` and marks `is_transposed = true` (`FARROW_TRANSPOSED`).
 """
 design_transposed_farrow(n_taps::Int, degree_P::Int, alpha::Float64; kwargs...) =
     _synthesize_farrow_core(n_taps, degree_P, alpha; is_transposed=true, kwargs...)

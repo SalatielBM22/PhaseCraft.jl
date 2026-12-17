@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Zero-Allocation Hot-Loop Metric Kernel & 4x ITU-R BS.1770-5 True Peak Evaluator
+# Zero-Allocation Hot-Loop Metric Kernel & 4x Bandlimited Sinc True Peak Evaluator
 
 """
     EvalWorkerBuffer
@@ -184,8 +184,9 @@ end
 """
     compute_true_peak_4x_dbtp!(buf::EvalWorkerBuffer, h::AbstractVector{Float64}, max_gain_db::Float64) -> Float64
 
-Compute worst-case ITU-R BS.1770-5 True Peak (dBTP) via 4x bandlimited sinc oversampling
-using pre-allocated `FFTL` `threads=1` plans.
+Compute worst-case 4x oversampled impulse True Peak (dBTP) via ideal 4x FFT zero-padded bandlimited
+sinc oversampling using pre-allocated `FFTL` `threads=1` plans (offline bandlimited counterpart to the
+4x oversampling floor of ITU-R BS.1770-5 Annex 2; does not substitute the 48-tap Table 2 real-time FIR).
 """
 function compute_true_peak_4x_dbtp!(
     buf::EvalWorkerBuffer,

@@ -140,7 +140,8 @@ end
     design_wfir(freqs_hz, target_mag_db, fs_hz; n_taps=64, lambda=bark_warping_lambda(fs_hz),
                 phase_mode=:minimum, band_low_hz=20.0, band_high_hz=nothing, use_wls_qr=true) -> WFIRDesignResult
 
-Synthesize a Bark/ERB frequency-warped FIR filter on the uniform warped grid `ω̃ ∈ [0, π]`.
+Synthesize a Bark-warped (Smith & Abel, 1999) or custom-`lambda` frequency-warped FIR filter on the
+uniform warped grid `ω̃ ∈ [0, π]`, certified with Glasberg & Moore (1990) ERB-weighted RMS error.
 """
 function design_wfir(
     freqs_hz::AbstractVector{<:Real}, target_mag_db::AbstractVector{<:Real}, fs_hz::Real;
@@ -229,7 +230,7 @@ function export_wfir_rust_const(
     io = IOBuffer()
     print(io, """
     // SPDX-License-Identifier: $spdx
-    //! `$mod`: Bark/ERB Warped FIR ($Nw taps, lambda = $(@sprintf("%.6f", lam_q))) from PhaseCraft.
+    //! `$mod`: Bark/custom-lambda Warped FIR ($Nw taps, lambda = $(@sprintf("%.6f", lam_q))) from PhaseCraft.
     //! First-order all-pass delay line: A(z) = (z^-1 - lambda) / (1 - lambda * z^-1).
     //! Edition 2024, MSRV 1.93.
     #![no_std]

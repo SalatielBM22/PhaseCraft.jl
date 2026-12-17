@@ -239,8 +239,8 @@ end
     design_fwl_fir_milp(n_taps, wp, ws, qfmt::QFormatSpec; pb_weight=1.0, sb_weight=1.0,
                         time_limit_sec=10.0, n_grid=0) -> FWLMILPResult
 
-Exact Finite Word-Length (FWL) Type-I linear-phase FIR MILP (Kodek 1980; Kodek 2024, DSP 144:104275, DOI 10.1016/j.dsp.2023.104275)
-over `JuMP + HiGHS`. Optimizes signed two's-complement integer coefficients directly inside
+Exact Finite Word-Length (FWL) Type-I linear-phase FIR MILP (Kodek 1980; modern FWL context: Kodek 2024, DSP 144:104275, DOI 10.1016/j.dsp.2023.104275)
+formulated as a Type-I integer linear program over `JuMP + HiGHS`. Optimizes signed two's-complement integer coefficients directly inside
 `[-2^(W-1), 2^(W-1)-1]`. If MILP exceeds `time_limit_sec` without a feasible incumbent, falls back
 cleanly to `Clarabel` continuous minimax LP + convergent round-half-to-even + dense revalidation.
 """

@@ -33,6 +33,7 @@ references:
     doi: 10.5281/zenodo.24430374
     repository-code: "https://github.com/JuliaMath/FFTL.jl"
     license: MIT
+    notes: "Concept DOI (all versions); PhaseCraft.jl pins v0.3.5 (10.5281/zenodo.24732026); Knopp (2026, arXiv:2612.00427v1) benchmarks v0.2.0 (10.5281/zenodo.24430375)."
   - type: article
     title: "Faster than the West: agentic engineering of a portable fast Fourier transform"
     authors:

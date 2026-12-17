@@ -76,7 +76,7 @@ using PhaseCraft.OracleBMOA
         @test ac_socp.min_spectrum_grid > 0.0
     end
 
-    @testset "Baran (2010) Reweighted-L1 Sparse LP & Kodek/Karpinski FWL MILP (HiGHS + Clarabel)" begin
+    @testset "Baran (2010) Reweighted-L1 Sparse LP & Kodek (1980) FWL MILP (HiGHS + Clarabel)" begin
         sp = design_sparse_fir_reweighted_l1_lp(25, 0.25 * π, 0.50 * π; delta_p=0.05, delta_s=0.03, reweight_iters=3)
         @test length(sp.taps) == 25
         @test sp.n_active < sp.n_taps
