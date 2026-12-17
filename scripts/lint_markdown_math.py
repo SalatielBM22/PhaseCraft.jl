@@ -600,6 +600,35 @@ def lint_file(root: Path, file_path: Path) -> list[Violation]:
                         )
                     )
 
+            # Rule 5e: GitHub cmark-gfm rejects an opening '$' immediately after '-', '–', or '—'
+            # (e.g. 'high-$Q$', 'Nyquist-$M$', '$8N$–$16N$', 'Reweighted-$L_1$')
+            if start_d > 0 and masked[start_d - 1] in ("-", "\u2013", "\u2014"):
+                violations.append(
+                    Violation(
+                        rel_path,
+                        lineno,
+                        "GFM_DASH_BEFORE_DOLLAR",
+                        f"Opening '$' immediately after {masked[start_d - 1]!r} in '${math_body}$' fails on GitHub GFM; add a space or use '\\text{{--}}' inside one math span",
+                    )
+                )
+
+            # Rule 5f: GitHub cmark-gfm rejects '($...)$)' where inline math ending in ')' is wrapped directly in '(...)'
+            if (
+                start_d > 0
+                and masked[start_d - 1] == "("
+                and end_d + 1 < len(masked)
+                and masked[end_d + 1] == ")"
+                and math_body.endswith(")")
+            ):
+                violations.append(
+                    Violation(
+                        rel_path,
+                        lineno,
+                        "GFM_DOUBLE_CLOSE_PAREN_MATH",
+                        f"Inline math ending in ')' wrapped directly in '(${math_body}$)' fails on GitHub GFM; remove outer parentheses or use $`...`$",
+                    )
+                )
+
             # Rule 1: raw pipe inside `$...$` in a Markdown table row
             if is_table_row and re.search(r"(?<!\\)\|", math_body):
                 violations.append(
