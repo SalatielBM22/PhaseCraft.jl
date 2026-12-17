@@ -86,6 +86,10 @@ Requires Julia 1.11 or newer. Python 3 with `jsonschema` is only needed for the 
 ```bash
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
+# Check your local offline runtime environment (Julia, FFTL, zero-FFTW policy, optional tools)
+julia --project=. bin/phasecraft.jl --doctor
+julia --project=. bin/phasecraft.jl --doctor --json
+
 # What can it build? Is a recipe valid?
 julia --project=. bin/phasecraft.jl --list-workflows
 julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/frm_narrowband_lowpass.toml
@@ -93,11 +97,10 @@ julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/frm_narro
 # Loudspeaker: Linkwitz-Riley 24 dB/oct + Linkwitz transform + allpass, exported for rePhase and as code
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/loudspeaker_lr24_linkwitz.toml --out out/loudspeaker
 
-# Decoupled magnitude + standalone pure-phase parametric EQ (|H| == 1 phase/group-delay bells)
-julia --project=. bin/phasecraft.jl --recipe examples/recipes/pure_phase_and_magnitude_eq.toml --out out/phase_eq
-
-# SDR: CIC decimator + compensation FIR, and a sharp lowpass by frequency-response masking
-julia --project=. bin/phasecraft.jl --recipe examples/recipes/cic_compensation_ddc.toml --out out/cic
+# Decoupled magnitude + standalone pure-phase parametric EQ + LaTeX/PGFPlots report (ieee_en or abnt_ptbr)
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/pure_phase_and_magnitude_eq.toml --out out/phase_eq --latex --latex-style ieee_en
+julia --project=. bin/phasecraft.jl --recipe examples/recipes/cic_compensation_ddc.toml --out out/cic --latex --latex-style abnt_ptbr
+# Sharp lowpass by frequency-response masking
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/frm_narrowband_lowpass.toml --out out/frm
 
 # Sample-rate conversion below -140 dB imaging, and a stable Cytomic SVF parametric EQ as no_std Rust
@@ -125,6 +128,14 @@ op = compute_operator_c(freqs, fs, [item]; max_induced_gd_ms=1.0) # |H_C| = 1, b
 ```
 
 On memory-constrained machines (for example Termux on Android), set `JULIA_NUM_PRECOMPILE_TASKS=1` for the first precompilation.
+
+### Run in GitHub Actions without installing Julia
+
+You can compile and download a verified filter bundle (manifests, WAV/TXT, Rust, SystemVerilog, Amaranth, and LaTeX/PGFPlots reports — optionally compiled to PDF with Tectonic) directly from GitHub:
+
+1. Open the **Actions** tab and select the **`compile-filter`** workflow ([`.github/workflows/compile-filter.yml`](.github/workflows/compile-filter.yml)).
+2. Click **Run workflow**, choose any of the 14 official presets (or `custom_toml` and paste a valid TOML recipe), pick `emit_latex`, `latex_style` (`ieee_en` / `abnt_ptbr`) and `compile_latex_pdf`.
+3. Inspect the metrics and SHA-256 hashes in the **Job Summary** and download the `phasecraft-<name>-artifacts` ZIP bundle.
 
 ## 6. Known Limits and Scalability Ceilings
 
@@ -194,7 +205,7 @@ Full references: [`docs/references/bibliography.md`](docs/references/bibliograph
 
 Code (`src/`, `bin/`, `scripts/`, `test/`) is `MPL-2.0`. Documentation, schemas, recipes and `CITATION.cff` are `Apache-2.0` (see [`LICENSING.md`](LICENSING.md) and `REUSE.toml`). There is no GPL code and no FFTW dependency.
 
-* `src/` — the compiler, in layers: `core/`, `io/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `export/`, `diff/`, `cli/`.
+* `src/` — the compiler, in layers: `core/`, `io/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `analysis/`, `export/`, `diff/`, `cli/`.
 * `bin/phasecraft.jl` — command-line entry point.
 * `spec/` — JSON schemas for the coefficient manifest and for recipes.
 * `examples/recipes/` — 14 ready-to-run recipes covering all 12 CLI workflows ([`examples/recipes/README.md`](examples/recipes/README.md)).

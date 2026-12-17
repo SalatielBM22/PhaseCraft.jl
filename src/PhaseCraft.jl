@@ -53,7 +53,12 @@ include("diff/AdjointFFTL.jl")
 include("diff/DiffFIRMultiPoint.jl")
 include("diff/DiffIIRBiquads.jl")
 
-# CLI: declarative recipes over every layer (RecipeRunner + Multirate/Advanced handlers)
+# Canonical Realization Analysis & Publication LaTeX/PGFPlots Presentation
+include("analysis/RealizationAnalysis.jl")
+include("export/LatexExport.jl")
+
+# CLI: offline environment doctor & declarative recipes over every layer
+include("cli/Doctor.jl")
 include("cli/RecipeRunner.jl")
 
 using LinearAlgebra
@@ -92,10 +97,13 @@ using .ParametricWorkbench
 using .AutoPlanner
 using .ExportGate
 using .PlotsABNT
-using .RecipeRunner
 using .AdjointFFTL
 using .DiffFIRMultiPoint
 using .DiffIIRBiquads
+using .RealizationAnalysis
+using .LatexExport
+using .Doctor
+using .RecipeRunner
 
 export Spec,
     SpectralFFTL,
@@ -132,10 +140,13 @@ export Spec,
     AutoPlanner,
     ExportGate,
     PlotsABNT,
-    RecipeRunner,
     AdjointFFTL,
     DiffFIRMultiPoint,
     DiffIIRBiquads,
+    RealizationAnalysis,
+    LatexExport,
+    Doctor,
+    RecipeRunner,
     compile_fir_pipeline,
     kolmogorov_trapezoidal_minphase_oracle
 

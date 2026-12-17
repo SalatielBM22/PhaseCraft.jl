@@ -9,7 +9,8 @@
 ```text
 ┌────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ CLI & Declarative Recipes (bin/, src/cli/) · spec/compiler-recipe.schema.json v0.2.0           │
-│  bin/phasecraft.jl  --recipe · --validate-recipe · --list-workflows · --demo                   │
+│  bin/phasecraft.jl  --doctor · --recipe · --validate-recipe · --list-workflows · --latex       │
+│  Doctor.jl: offline runtime diagnostics (Julia, FFTL, zero-FFTW policy, optional toolchain)    │
 │  RecipeRunner.jl: EQ_MOO (optimizer.spectral_backend), SPARSE_FPGA_MOO, PARAMETRIC_REPHASE     │
 │   ├─ MultirateRecipeHandlers.jl: MULTIRATE_CIC_COMP, MULTIRATE_HALF_BAND, FARROW_ASRC          │
 │   └─ AdvancedRecipeHandlers.jl: MULTIRATE_IFIR/FRM, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR/IIR      │
@@ -28,7 +29,8 @@
 │    ├──► audio / electroacoustics: rePhase WAV/TXT, no_std Rust FIR, SOS / Cytomic SVF IIR      │
 │    └──► SDR / multirate on FPGA: SystemVerilog, Amaranth (CIC + comp, half-band, Farrow, FRM)  │
 │  Codegen{Common,Rust,SystemVerilog,Amaranth}.jl · ExportGate.jl (+ RePhaseWriters.jl)          │
-│  MetrologyExport.jl · PlotsABNT.jl (ABNT NBR 14724 / IBGE)                                     │
+│  MetrologyExport.jl · PlotsABNT.jl · LatexExport.jl + LatexPgfplots.jl (:ieee_en / :abnt_ptbr) │
+│  RealizationAnalysis.jl (src/analysis/): canonical Bode/GD/ETC/4x TP, min/excess phase, PZ     │
 │  Compositions: ParametricWorkbench.jl (src/solvers/) · AutoPlanner.jl (src/core/, n_taps/n_fft)│
 └───────────────────────────────────────────────┬────────────────────────────────────────────────┘
                                                 ▼
@@ -62,7 +64,7 @@
 └────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-Layers are stacked: each one may use any layer below it and none uses a layer above. `ParametricWorkbench.jl` and `AutoPlanner.jl` live in `src/solvers/` and `src/core/` but compose Layers 1–4 (they call `PlantValidation`, `OracleBMOA` and `ManifestV0Exporter`), so they belong to Layer 4. Layer 5 calls Layers 0–4, so its proposals pass through `PlantValidation`, `OracleBMOA`, `certify_minphase_auto` and `ManifestV0Exporter` like any other realization.
+Layers are stacked: each one may use any layer below it and none uses a layer above. `ParametricWorkbench.jl` and `AutoPlanner.jl` live in `src/solvers/` and `src/core/` but compose Layers 1–4 (they call `PlantValidation`, `OracleBMOA` and `ManifestV0Exporter`), so they belong to Layer 4. Layer 5 calls Layers 0–4, so its proposals pass through `PlantValidation`, `OracleBMOA`, `certify_minphase_auto` and `ManifestV0Exporter` like any other realization. `src/analysis/RealizationAnalysis.jl` and `src/export/LatexExport.jl` (+ `LatexPgfplots.jl`) form a strictly read-only analysis and technical-presentation layer included after `DiffIIRBiquads.jl` so they can inspect both FIR manifests and certified IIR/SVF realizations without mutating or re-quantizing coefficients.
 
 ## 2. Design Rules
 

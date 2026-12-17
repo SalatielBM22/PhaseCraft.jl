@@ -2,15 +2,19 @@
 # SPDX-License-Identifier: MPL-2.0
 # PhaseCraft.jl command-line interface (offline, constraint-based filter compiler)
 # Usage:
-#   julia --project=. bin/phasecraft.jl --demo --out ./out_demo
-#   julia --project=. bin/phasecraft.jl --recipe examples/recipes/kz_sparse_fpga.toml --out ./out_kz
+#   julia --project=. bin/phasecraft.jl --doctor [--json]
+#   julia --project=. bin/phasecraft.jl --demo --out ./out_demo [--latex --latex-style ieee_en]
+#   julia --project=. bin/phasecraft.jl --recipe examples/recipes/kz_sparse_fpga.toml --out ./out_kz [--latex]
 #   julia --project=. bin/phasecraft.jl --spec path/to/spec.toml --algorithm NSGA2 --pop 40 --evals 320 --out ./out
 #   julia --project=. bin/phasecraft.jl --list-workflows
 #   julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/frm_narrowband_lowpass.toml
 
+using JSON3
 using PhaseCraft
 using PhaseCraft.Spec
 using PhaseCraft.MetrologyExport
+using PhaseCraft.LatexExport
+using PhaseCraft.Doctor
 using PhaseCraft.RecipeRunner
 
 function parse_cli_args(args::Vector{String})
@@ -25,6 +29,10 @@ function parse_cli_args(args::Vector{String})
         "seed" => "20260401",
         "out" => "out_phasecraft",
         "validate-recipe" => "",
+        "json" => "false",
+        "latex" => "false",
+        "latex-style" => "ieee_en",
+        "no-plots" => "false",
     )
     i = 1
     while i <= length(args)
@@ -32,10 +40,22 @@ function parse_cli_args(args::Vector{String})
         if a == "--demo"
             opts["mode"] = "demo"
             i += 1
+        elseif a == "--doctor"
+            opts["mode"] = "doctor"
+            i += 1
+        elseif a == "--json"
+            opts["json"] = "true"
+            i += 1
+        elseif a == "--latex"
+            opts["latex"] = "true"
+            i += 1
+        elseif a == "--no-plots"
+            opts["no-plots"] = "true"
+            i += 1
         elseif a == "--list-workflows"
             opts["mode"] = "list-workflows"
             i += 1
-        elseif a in ("--spec", "--recipe", "--validate-recipe", "--algorithm", "--pop", "--evals", "--objectives", "--seed", "--out")
+        elseif a in ("--spec", "--recipe", "--validate-recipe", "--algorithm", "--pop", "--evals", "--objectives", "--seed", "--out", "--latex-style")
             i + 1 <= length(args) || error("Missing value after $a")
             key = replace(a, "--" => "")
             opts[key] = args[i + 1]
@@ -51,17 +71,22 @@ function parse_cli_args(args::Vector{String})
             println("""
             PhaseCraft CLI v0.3.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Metaheuristics)
             Options:
+              --doctor                   Check offline runtime environment (Julia, FFTL, zero-FFTW policy, optional tools)
+              --json                     Emit machine-readable JSON output (with --doctor)
               --demo                     Run built-in synthetic transducer + Harman target demo
               --recipe <path.toml|json>  Execute declarative compiler recipe (spec/compiler-recipe.schema.json)
               --validate-recipe <path>   Validate a recipe against spec/compiler-recipe.schema.json without running it
               --list-workflows           Print the 12 supported recipe workflows
+              --latex                    Also emit LaTeX + PGFPlots technical documentation bundle under <out>/latex/
+              --latex-style <style>      LaTeX style: ieee_en | abnt_ptbr (default: ieee_en)
+              --no-plots                 Skip Matplotlib ABNT plot rendering for EQ_MOO recipes
               --spec <path.toml|json>    Load FIRDesignSpec from TOML or JSON file
               --algorithm <name>         NSGA2 | SMS_EMOA | NSGA3 | CCMO | ECA | SHADE (default: NSGA2)
               --pop <int>                Population size (default: 40)
               --evals <int>              Max objective evaluations (default: 320)
               --objectives <3|4>         Number of objectives (default: 3)
               --seed <uint>              Deterministic PRNG seed (default: 20260401)
-              --out <dir>                Output directory for WAV, JSON, CSV, SV, manifests, and ABNT plots
+              --out <dir>                Output directory for WAV, JSON, CSV, SV, manifests, LaTeX, and ABNT plots
             """)
             exit(0)
         else
@@ -91,7 +116,17 @@ function main()
     opts = parse_cli_args(ARGS)
     out_dir = opts["out"]
 
-    if opts["mode"] == "list-workflows"
+    if opts["mode"] == "doctor"
+        rep = run_doctor()
+        if opts["json"] == "true"
+            JSON3.pretty(stdout, rep)
+            println()
+        else
+            print(format_doctor_report(rep))
+        end
+        rep["status"] == "pass" || exit(1)
+        return
+    elseif opts["mode"] == "list-workflows"
         for (wf, desc) in list_workflows()
             println(rpad(wf, 22), desc)
         end
@@ -109,12 +144,29 @@ function main()
         return
     end
 
+    emit_latex = opts["latex"] == "true"
+    latex_style = Symbol(lowercase(opts["latex-style"]))
+    if emit_latex && !(latex_style in (:ieee_en, :abnt_ptbr))
+        error("Unsupported --latex-style '$(opts["latex-style"])' (expected ieee_en or abnt_ptbr)")
+    end
+
     if opts["mode"] == "recipe"
-        res = run_recipe(opts["recipe"], out_dir)
+        rec_dict = load_recipe_dict(opts["recipe"])
+        stem = String(get(rec_dict, "name", splitext(basename(opts["recipe"]))[1]))
+        res = run_recipe(opts["recipe"], out_dir; render_plots=(opts["no-plots"] != "true"))
         println("=== PhaseCraft Recipe ($(res.workflow)) ===")
         println("Output: $(abspath(out_dir))")
         hasproperty(res, :bigfloat_rel_err) && println("BigFloat 256-bit rel_err = $(res.bigfloat_rel_err)")
         hasproperty(res, :manifest_path) && res.manifest_path !== nothing && println("Manifest v0: $(res.manifest_path)")
+        if emit_latex
+            lb = export_latex_bundle_from_recipe_result(res, joinpath(out_dir, "latex"), stem; style=latex_style)
+            println("LaTeX bundle ($(lb.style)):")
+            println("  metrics:    ", lb.metrics_tex_path)
+            println("  datasheet:  ", lb.datasheet_tex_path)
+            println("  model_eq:   ", lb.model_eq_tex_path)
+            println("  pgfplots:   ", lb.pgfplots_fragment_path)
+            println("  standalone: ", lb.pgfplots_standalone_path)
+        end
         return
     end
 
@@ -151,6 +203,10 @@ function main()
     println("  Atraso de grupo max.: $(fmt_ptbr(w.max_gd_ms, 2)) ms | Pre-ringing: $(fmt_ptbr(w.preringing_db, 1)) dB")
     println("  True Peak (4x ITU-R BS.1770-5): $(fmt_ptbr(w.true_peak_dbtp, 2)) dBTP")
     println("  Restricoes rigidas satisfeitas: $(w.feasible ? "100% APROVADO" : "REPROVADO")")
+    if emit_latex
+        lb = export_latex_bundle_from_recipe_result(res, joinpath(out_dir, "latex"), spec.name; style=latex_style)
+        println("LaTeX bundle ($(lb.style)): $(lb.pgfplots_standalone_path)")
+    end
     println("Artefatos exportados em: $(abspath(out_dir))")
 end
 

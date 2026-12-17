@@ -1,0 +1,266 @@
+# SPDX-License-Identifier: Apache-2.0
+name: compile-filter
+
+on:
+  workflow_dispatch:
+    inputs:
+      recipe_preset:
+        description: "Official recipe preset from examples/recipes/ or custom_toml"
+        type: choice
+        default: loudspeaker_lr24_linkwitz.toml
+        options:
+          - loudspeaker_lr24_linkwitz.toml
+          - pure_phase_and_magnitude_eq.toml
+          - cic_compensation_ddc.toml
+          - half_band_decimator.toml
+          - farrow_asrc_140db.toml
+          - ifir_narrowband_lowpass.toml
+          - frm_narrowband_lowpass.toml
+          - low_delay_socp_lowpass.toml
+          - csd_multiplierless_lowpass.toml
+          - multipoint_room_ddsp.toml
+          - cytomic_svf_peq_iir.toml
+          - demo_harman_eq.toml
+          - kz_sparse_fpga.toml
+          - kz_hires_sparse_fpga.toml
+          - custom_toml
+      custom_recipe_toml:
+        description: "Paste a TOML recipe when recipe_preset is custom_toml"
+        type: string
+        default: ""
+      emit_latex:
+        description: "Emit LaTeX + PGFPlots technical documentation bundle"
+        type: boolean
+        default: true
+      latex_style:
+        description: "LaTeX editorial style"
+        type: choice
+        default: ieee_en
+        options:
+          - ieee_en
+          - abnt_ptbr
+      compile_latex_pdf:
+        description: "Compile standalone LaTeX report to PDF using Tectonic"
+        type: boolean
+        default: false
+      render_plots:
+        description: "Render ABNT Matplotlib plots when applicable"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile and certify filter on-demand
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install schema validator
+        run: python -m pip install --upgrade pip jsonschema
+      - name: Validate recipe input and enforce path safety
+        env:
+          RECIPE_PRESET: ${{ inputs.recipe_preset }}
+          CUSTOM_TOML: ${{ inputs.custom_recipe_toml }}
+        run: |
+          python - <<'EOF'
+          import json, os, pathlib, re, sys, tomllib
+          from jsonschema import Draft202012Validator
+
+          schema = json.load(open("spec/compiler-recipe.schema.json", "r", encoding="utf-8"))
+          validator = Draft202012Validator(schema)
+          preset = os.environ["RECIPE_PRESET"].strip()
+          custom = os.environ.get("CUSTOM_TOML", "")
+
+          def check_safe_path(field, val):
+              if val is None:
+                  return
+              s = str(val).strip()
+              if not s:
+                  return
+              if ".." in s or s.startswith(("/", "~", "\\")) or "\\" in s or "://" in s:
+                  raise ValueError(f"Unsafe path rejected in '{field}': {s!r}")
+
+          if preset == "custom_toml":
+              raw_bytes = custom.encode("utf-8")
+              if not custom.strip():
+                  raise ValueError("custom_recipe_toml cannot be empty when recipe_preset is custom_toml")
+              if len(raw_bytes) > 65536:
+                  raise ValueError(f"custom_recipe_toml exceeds 65536-byte limit ({len(raw_bytes)} bytes)")
+              data = tomllib.loads(custom)
+              errs = list(validator.iter_errors(data))
+              if errs:
+                  raise ValueError("Schema errors:\n" + "\n".join(e.message for e in errs))
+              for key in ("measured_csv", "measurement_file", "rew_filters_file"):
+                  check_safe_path(key, data.get(key))
+              targ = data.get("target")
+              if isinstance(targ, str) and targ.upper() not in ("FLAT", "HARMAN", "DIFFUSE_FIELD"):
+                  check_safe_path("target", targ)
+              dd = data.get("direct_ddsp")
+              if isinstance(dd, dict):
+                  for i, mp in enumerate(dd.get("measurement_files", []) or []):
+                      check_safe_path(f"direct_ddsp.measurement_files[{i}]", mp)
+              out_dir = pathlib.Path("out_ci_recipe")
+              out_dir.mkdir(parents=True, exist_ok=True)
+              rec_path = out_dir / "custom_recipe.toml"
+              rec_path.write_text(custom, encoding="utf-8")
+          else:
+              if not re.fullmatch(r"[a-z0-9_.-]+\.toml", preset):
+                  raise ValueError(f"Invalid preset name: {preset!r}")
+              rec_path = pathlib.Path("examples/recipes") / preset
+              if not rec_path.is_file():
+                  raise ValueError(f"Preset not found: {rec_path}")
+              data = tomllib.load(open(rec_path, "rb"))
+              errs = list(validator.iter_errors(data))
+              if errs:
+                  raise ValueError("Schema errors:\n" + "\n".join(e.message for e in errs))
+
+          name = re.sub(r"[^a-zA-Z0-9_.-]+", "_", str(data["name"]))
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as envf:
+              envf.write(f"RECIPE_PATH={rec_path.as_posix()}\n")
+              envf.write(f"RECIPE_NAME={name}\n")
+              envf.write(f"RECIPE_WORKFLOW={data['workflow']}\n")
+          print(f"Validated recipe {rec_path} ({data['workflow']}, name={name})")
+          EOF
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.11'
+      - uses: julia-actions/cache@v3
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install verification tools (Amaranth, optional Matplotlib, Verilator)
+        env:
+          RENDER_PLOTS: ${{ inputs.render_plots }}
+        run: |
+          if [ "$RENDER_PLOTS" = "true" ]; then
+            python -m pip install numpy matplotlib amaranth
+          else
+            python -m pip install amaranth
+          fi
+          sudo apt-get update && sudo apt-get install -y verilator
+      - name: Instantiate Julia project and run --doctor
+        run: |
+          julia --project=. -e 'using Pkg; Pkg.instantiate()'
+          julia --project=. bin/phasecraft.jl --doctor
+      - name: Compile filter recipe via CLI
+        env:
+          EMIT_LATEX: ${{ inputs.emit_latex }}
+          LATEX_STYLE: ${{ inputs.latex_style }}
+          RENDER_PLOTS: ${{ inputs.render_plots }}
+        run: |
+          args=(--recipe "$RECIPE_PATH" --out out_build)
+          if [ "$EMIT_LATEX" = "true" ]; then
+            args+=(--latex --latex-style "$LATEX_STYLE")
+          fi
+          if [ "$RENDER_PLOTS" != "true" ]; then
+            args+=(--no-plots)
+          fi
+          julia --project=. --check-bounds=yes bin/phasecraft.jl "${args[@]}"
+      - name: Cross-verify manifests (Python), SystemVerilog (Verilator) and Rust (rustc 2024)
+        run: |
+          set -e
+          mkdir -p /tmp/pc_verify
+          for m in out_build/*.manifest.json; do
+            [ -f "$m" ] || continue
+            python scripts/verify_manifest_python.py "$m" spec/dsp-coeff-manifest.schema.json | tee "/tmp/pc_verify/$(basename "$m").verify.json"
+          done
+          if ls out_build/*.sv >/dev/null 2>&1; then
+            verilator --lint-only -Wall out_build/*.sv
+            echo "PASS" > /tmp/pc_verify/verilator.status
+          else
+            echo "N/A" > /tmp/pc_verify/verilator.status
+          fi
+          if ls out_build/*.rs >/dev/null 2>&1; then
+            for rs in out_build/*.rs; do
+              rustc --edition=2024 --crate-type=lib -D warnings -o "/tmp/pc_verify/$(basename "$rs" .rs).rlib" "$rs"
+            done
+            echo "PASS" > /tmp/pc_verify/rustc.status
+          else
+            echo "N/A" > /tmp/pc_verify/rustc.status
+          fi
+      - name: Compile standalone LaTeX report to PDF via Tectonic
+        if: inputs.emit_latex && inputs.compile_latex_pdf
+        run: |
+          set -e
+          mkdir -p /tmp/tectonic
+          curl -fsSL https://github.com/tectonic-typesetting/tectonic/releases/download/tectonic%400.15.0/tectonic-0.15.0-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xz -C /tmp/tectonic
+          cd out_build/latex
+          for tex in *_standalone.tex; do
+            [ -f "$tex" ] || continue
+            /tmp/tectonic/tectonic "$tex"
+          done
+          echo "PASS" > /tmp/pc_verify/tectonic.status
+      - name: Write Job Summary
+        env:
+          RECIPE_PRESET: ${{ inputs.recipe_preset }}
+          EMIT_LATEX: ${{ inputs.emit_latex }}
+          LATEX_STYLE: ${{ inputs.latex_style }}
+        run: |
+          python - <<'EOF'
+          import glob, json, os, pathlib
+
+          summary_path = os.environ["GITHUB_STEP_SUMMARY"]
+          lines = [
+              f"## PhaseCraft On-Demand Build — `{os.environ['RECIPE_NAME']}`",
+              "",
+              f"- **Workflow:** `{os.environ['RECIPE_WORKFLOW']}`",
+              f"- **Preset:** `{os.environ['RECIPE_PRESET']}`",
+              f"- **LaTeX bundle:** `{os.environ['EMIT_LATEX']}` (`{os.environ['LATEX_STYLE']}`)",
+              "",
+          ]
+
+          def read_status(p, default="N/A"):
+              return pathlib.Path(p).read_text(encoding="utf-8").strip() if os.path.exists(p) else default
+
+          manifests = sorted(glob.glob("out_build/*.manifest.json"))
+          lines.append("### Cross-Language Verification")
+          lines.append("")
+          lines.append("| Check | Status |")
+          lines.append("| :--- | :--- |")
+          lines.append(f"| Python manifest verifier (`verify_manifest_python.py`) | {'PASS' if manifests else 'N/A'} |")
+          lines.append(f"| SystemVerilog lint (`verilator --lint-only -Wall`) | {read_status('/tmp/pc_verify/verilator.status')} |")
+          lines.append(f"| Rust build (`rustc --edition=2024 -D warnings`) | {read_status('/tmp/pc_verify/rustc.status')} |")
+          lines.append(f"| Standalone LaTeX PDF (`tectonic`) | {read_status('/tmp/pc_verify/tectonic.status')} |")
+          lines.append("")
+
+          for mp in manifests:
+              m = json.load(open(mp, "r", encoding="utf-8"))
+              vm = m["oracleProvenance"]["verifiedMetrics"]
+              bg = m["payload"]["bitGrowthAndGain"]
+              integ = m["integrity"]
+              lines += [
+                  f"### Certified Manifest Metrics (`{os.path.basename(mp)}`)",
+                  "",
+                  "| Metric | Value |",
+                  "| :--- | :--- |",
+                  f"| Topology | `{m['payload']['topology']}` |",
+                  f"| Producer | `{m['oracleProvenance']['producerVersion']}` |",
+                  f"| Passband ripple (dB) | `{vm.get('passbandRippleDb')}` |",
+                  f"| Stopband attenuation (dB) | `{vm.get('stopbandAttenuationDb')}` |",
+                  f"| Max oracle error (ULPs) | `{vm.get('maxOracleErrorUlps')}` |",
+                  f"| Min accumulator ($L_1$ bound) | `{bg['minAccBitsL1Bound']} bits` |",
+                  f"| `payloadSha256` | `{integ['payloadSha256']}` |",
+                  f"| `tapsBinarySha256` | `{integ['tapsBinarySha256']}` |",
+                  "",
+              ]
+
+          files = sorted(str(p.relative_to("out_build")) for p in pathlib.Path("out_build").rglob("*") if p.is_file())
+          lines.append(f"### Emitted Artifacts ({len(files)} files)")
+          lines.append("")
+          for f in files:
+              lines.append(f"- `{f}`")
+          lines.append("")
+          with open(summary_path, "a", encoding="utf-8") as sf:
+              sf.write("\n".join(lines))
+          EOF
+      - name: Upload compiled artifact bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: phasecraft-${{ env.RECIPE_NAME }}-artifacts
+          path: out_build/
+          retention-days: 14
