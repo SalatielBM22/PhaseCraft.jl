@@ -45,6 +45,8 @@ include("export/ManifestV0Exporter.jl")
 include("export/CodegenCommon.jl")
 include("export/CodegenRust.jl")
 include("export/CodegenRustDoubleSingle.jl")
+include("multirate/MultistageCascade.jl")
+include("quantize/PsychoacousticNoiseShaper.jl")
 include("export/CodegenSystemVerilog.jl")
 include("export/CodegenAmaranth.jl")
 include("solvers/ParametricWorkbench.jl")
@@ -102,6 +104,8 @@ using .ManifestV0Exporter
 using .CodegenCommon
 using .CodegenRust
 using .CodegenRustDoubleSingle
+using .MultistageCascade
+using .PsychoacousticNoiseShaper
 using .CodegenSystemVerilog
 using .CodegenAmaranth
 using .ParametricWorkbench
@@ -152,6 +156,8 @@ export Spec,
     CodegenCommon,
     CodegenRust,
     CodegenRustDoubleSingle,
+    MultistageCascade,
+    PsychoacousticNoiseShaper,
     CodegenSystemVerilog,
     CodegenAmaranth,
     ParametricWorkbench,
