@@ -102,7 +102,9 @@ All 6 canonical workflows run via `bin/phasecraft.jl --recipe <file.toml> --out 
 
 Extrema search and safeguarded parabolic/golden-section peak refinement operate directly in angular $\omega$ using cancellation-free half-angle cosine differences (`_cos_diff`) with deterministic 2-cycle detection and single-point Remez exchange fallback; staged precision escalation runs `Float64` → `BigFloat(128)` (`min_transition_rad < 2e-3` or `target_stopband_db > 140.0` or stall) → `BigFloat(256)` (`target_stopband_db > 180.0` or `target_stopband_delta < 1e-9` or `BigFloat(128)` stall); minimum 2 reference nodes per band guaranteed.
 
-**Recalibrated 3-Band Solver Order Budgets (`AutoPlanner.plan_solver_budget`):**
+**Deterministic Budget-Guided Solver Routing (`AutoPlanner.plan_solver_budget`):**
+
+`AutoPlanner` routes requests deterministically from order, error, and multiplicative-complexity budgets (with *a posteriori* certification on quantized taps); it does not claim global optimality over method selection.
 
 | Solver | `auto` Ceiling | Explicit Ceiling (warn above) | Physical Guard (`allow_large_order=true`) | Routing / Fallback |
 | :--- | ---: | ---: | ---: | :--- |

@@ -23,3 +23,6 @@ __pycache__/
 experiments/esp32p4_hil/generated/
 experiments/esp32p4_hil/firmware/target/
 experiments/esp32p4_hil/protocol/target/
+
+# External baseline generated JSON outputs
+experiments/baselines/results/

@@ -24,7 +24,16 @@ flowchart TB
 
 Layers are stacked: each one may use any layer below it and none uses a layer above. `ParametricWorkbench.jl` and `AutoPlanner.jl` live in `src/solvers/` and `src/core/` but compose Layers 1–4 (they call `PlantValidation`, `OracleBMOA` and `ManifestV0Exporter`), so they belong to Layer 4. Layer 5 calls Layers 0–4, so its proposals pass through `PlantValidation`, `OracleBMOA`, `certify_minphase_auto` and `ManifestV0Exporter` like any other realization. `src/analysis/RealizationAnalysis.jl` and `src/export/LatexExport.jl` (+ `LatexPgfplots.jl`) form a strictly read-only analysis and technical-presentation layer included after `DiffIIRBiquads.jl` so they can inspect both FIR manifests and certified IIR/SVF realizations without mutating or re-quantizing coefficients.
 
-## 2. Design Rules
+## 2. Certified Core vs. Architectural Extensions
+
+| Tier | Modules / Workflows | Boundary |
+| :--- | :--- | :--- |
+| **Certified Core** | `FIR_SYNTHESIS`, `MULTIRATE_FIR`, `FRACTIONAL_DELAY` (Farrow), `ACOUSTIC_WORKBENCH` (FIR banks) | Full pipeline: Contract $\to$ Deterministic Synthesis $\to$ Continuous $h_Q$ stopband bounds (`ContinuousBounds.jl` via `ExportGate.jl`) + $L_1$ accumulator sizing + `BigFloat(256)` oracle $\to$ multi-target lowering (`Rust` / `SystemVerilog` / `Amaranth`) |
+| **Architectural Extensions** | `IIR_SYNTHESIS` (Cytomic SVF + `IIRFixedPointAudit`), `WARPED_FIR` (all-pass warping $A_\lambda(z)$), analytical/spline interpolators (`Thiran`, `WLS all-pass`, `O-MOMS5`), `PsychoacousticNoiseShaper` | Same contract front-end with dedicated verification outside the default FIR-RTL pipeline (`PsychoacousticNoiseShaper`: PCM error-feedback only; 1-bit $\Sigma\Delta$/DSD out of scope) |
+
+`AutoPlanner.jl` is a **deterministic budget-guided selector** (not a globally optimal planner): it selects filter lengths, FFT sizes, and solver routing from error, order, and multiplicative-complexity budgets, leaving certification to the *a posteriori* verification layer.
+
+## 3. Design Rules
 
 * **Dependencies point downward.** A layer uses only the layers below it. `verify/` measures realized taps without looking at optimizer internals, and `export/` writes only realizations that pass its checks. Two files sit in a different layer than their directory suggests: `ParametricWorkbench.jl` (`src/solvers/`) and `AutoPlanner.jl` (`src/core/`) belong to Layer 4.
 * **Small files.** `.jl` files under `src/` aim for 150–400 lines, and CI rejects any file over 500. CLI workflow handlers are split by mathematical domain (`FirIirHandlers.jl`, `MultirateHandlers.jl`, `FractionalDelayHandlers.jl`, `AcousticWarpedHandlers.jl`, `PhasePolicyHandler.jl`).

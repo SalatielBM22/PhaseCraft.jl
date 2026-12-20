@@ -19,6 +19,7 @@ path = [
   "experiments/**/recipes/**",
   "experiments/**/measurements/**",
   "experiments/**/synthesis_reports/**",
+  "experiments/baselines/results/**",
 ]
 SPDX-FileCopyrightText = "Copyright © 2026 SalatielBM22"
 SPDX-License-Identifier = "Apache-2.0"
@@ -36,6 +37,8 @@ path = [
   "experiments/**/protocol/**",
   "experiments/**/firmware/**",
   "experiments/**/host/**",
+  "experiments/baselines/*.jl",
+  "experiments/baselines/*.py",
 ]
 SPDX-FileCopyrightText = "Copyright © 2026 SalatielBM22"
 SPDX-License-Identifier = "MPL-2.0"
