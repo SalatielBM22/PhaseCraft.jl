@@ -188,12 +188,15 @@ function _write_model_eq_tex(path::AbstractString, meta::NamedTuple, ds::Realiza
             println(io, "\\begin{equation}\n  H(z, \\tilde{\\mu}) = \\sum_{p=0}^{$(max(meta.n_banks - 1, 1))} C_p(z)\\,\\tilde{\\mu}^p, \\quad \\tilde{\\mu} = \\mu - \\frac{1}{2} \\in [-0.5, 0.5)\n\\end{equation}")
         elseif wf == "MULTIRATE_CIC_COMP"
             println(io, "\\begin{equation}\n  H_{\\mathrm{total}}(z) = H_{\\mathrm{CIC}}(z)\\,H_{\\mathrm{comp}}(z^R), \\quad H_{\\mathrm{CIC}}(z) = \\left(\\frac{1 - z^{-RM}}{1 - z^{-1}}\\right)^{N_{\\mathrm{cic}}}, \\quad H_{\\mathrm{comp}}(z) = \\sum_{n=0}^{$(ds.n_taps_or_sections - 1)} h_q[n]\\,z^{-n}\n\\end{equation}")
-        elseif wf == "MULTIRATE_IFIR"
-            L = (report isa AbstractDict && haskey(report, "L")) ? string(report["L"]) : "L"
-            println(io, "\\begin{equation}\n  H(z) = F(z^{$(L)})\\,G(z) = \\sum_{n=0}^{$(ds.n_taps_or_sections - 1)} h_{\\mathrm{eq},q}[n]\\,z^{-n}\n\\end{equation}")
-        elseif wf == "MULTIRATE_FRM"
-            M = (report isa AbstractDict && haskey(report, "M")) ? string(report["M"]) : "M"
-            println(io, "\\begin{equation}\n  H(z) = H_a(z^{$(M)})\\,H_{Ma}(z) + H_c(z^{$(M)})\\,H_{Mc}(z), \\quad H_c(z) = z^{-D_a} - H_a(z)\n\\end{equation}")
+        elseif wf == "MULTIRATE_NARROWBAND"
+            nb_topo = (report isa AbstractDict) ? lowercase(String(get(report, "topology", ""))) : ""
+            if nb_topo == "ifir" || (report isa AbstractDict && haskey(report, "L"))
+                L = (report isa AbstractDict && haskey(report, "L")) ? string(report["L"]) : "L"
+                println(io, "\\begin{equation}\n  H(z) = F(z^{$(L)})\\,G(z) = \\sum_{n=0}^{$(ds.n_taps_or_sections - 1)} h_{\\mathrm{eq},q}[n]\\,z^{-n}\n\\end{equation}")
+            else
+                M = (report isa AbstractDict && haskey(report, "M")) ? string(report["M"]) : "M"
+                println(io, "\\begin{equation}\n  H(z) = H_a(z^{$(M)})\\,H_{Ma}(z) + H_c(z^{$(M)})\\,H_{Mc}(z), \\quad H_c(z) = z^{-D_a} - H_a(z)\n\\end{equation}")
+            end
         elseif startswith(topo, "IIR_") || wf == "DIFF_IIR_BIQUADS"
             println(io, "\\begin{equation}\n  H(z) = G \\prod_{s=1}^{$(ds.n_taps_or_sections)} \\frac{b_{0,s} + b_{1,s} z^{-1} + b_{2,s} z^{-2}}{1 + a_{1,s} z^{-1} + a_{2,s} z^{-2}}\n\\end{equation}")
             topo == "IIR_CYTOMIC_SVF" && println(io, "\\noindent ", pt ?
@@ -391,7 +394,7 @@ end
 """
     export_latex_bundle_from_recipe_result(res, out_dir, stem; style=:ieee_en) -> LatexBundle
 
-Unified entrypoint covering all 16 CLI workflows returned by `run_recipe(...)` as well as `compile_fir_pipeline(...)`.
+Unified entrypoint covering all 13 CLI workflows returned by `run_recipe(...)` as well as `compile_fir_pipeline(...)`.
 """
 function export_latex_bundle_from_recipe_result(res, out_dir::AbstractString, stem::AbstractString; style::Symbol=:ieee_en)::LatexBundle
     _validate_style(style)

@@ -4,8 +4,6 @@ module OptimizationMOO
 
 using AllocCheck
 using LinearAlgebra
-using Metaheuristics
-using Random
 using Sobol
 using Statistics
 using ..Spec
@@ -19,21 +17,23 @@ using ..PhaseEngine: factor_minimum_phase_orchard_willson
 export EvalWorkerBuffer,
     CandidateEval,
     MOOResult,
-    MultiSeedStats,
+    BudgetSweepStats,
+    SUPPORTED_MOO_ALGORITHMS,
     compute_metrics_hot!,
     verify_compute_metrics_hot!,
     compute_true_peak_4x_dbtp!,
     decode_decision_vector,
     evaluate_candidate,
     run_moo_compiler,
-    run_moo_multiseed,
+    run_moo_budget_sweep,
     score_quantized_taps,
     PolishResult,
     polish_pareto_winner
 
 include("HotMetrics.jl")
+include("DeterministicSearch.jl")
 include("MOORunner.jl")
-include("MultiSeed.jl")
+include("BudgetSweep.jl")
 include("MemeticPolish.jl")
 
 end # module OptimizationMOO

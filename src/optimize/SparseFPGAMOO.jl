@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Sparse FPGA 4-Objective Multi-Objective Optimizer (NSGA-II + Sobol QMC + BLAS=1)
+# Sparse FPGA 4-Objective Deterministic Optimizer (Sobol QMC + Pattern Search + BLAS=1)
 
 struct SparseFPGACandidate
     x::Vector{Float64}
@@ -36,19 +36,23 @@ struct SparseFPGAMOOResult
 end
 
 """
-    run_sparse_fpga_moo(spec; pop_size=36, f_calls_limit=360, seed=spec.seed, mcdm_weights=[0.30, 0.30, 0.25, 0.15])
+    run_sparse_fpga_moo(spec; algorithm=:SOBOL_QMC, pop_size=36, f_calls_limit=360, seed=spec.seed, mcdm_weights=[0.30, 0.30, 0.25, 0.15])
 
-Constrained 4-objective metaheuristic optimization coupling Reweighted-L1 Convex Sparse FIR
+100% deterministic constrained 4-objective optimization coupling Reweighted-L1 Convex Sparse FIR
 synthesis with FPGA MAC/s minimization, minimum group delay, and minimum effective tap count.
+Uses low-discrepancy Sobol QMC (`:SOBOL_QMC`) and optional coordinate pattern search (`:SOBOL_REFINE`).
+`seed` is retained solely as metadata and does not affect optimization.
 """
 function run_sparse_fpga_moo(
     spec::FIRDesignSpec;
+    algorithm::Symbol=:SOBOL_QMC,
     pop_size::Int=36,
     f_calls_limit::Int=360,
     seed::UInt64=spec.seed,
     mcdm_weights::Vector{Float64}=[0.30, 0.30, 0.25, 0.15],
 )::SparseFPGAMOOResult
     validate_spec(spec)
+    _validate_moo_algorithm(algorithm)
     t0 = time()
     c = spec.constraints
     n_fft = max(8192, next_pow2(8 * c.n_max))
@@ -72,7 +76,6 @@ function run_sparse_fpga_moo(
 
     lb = Float64[0.0, -6.0, 0.00015, -2.0, -4.0]
     ub = Float64[1.0, -1.5, 0.060, 1.2, 0.0]
-    bounds = BoxConstrainedSpace(lb=lb, ub=ub)
 
     function eval_one(x_vec::AbstractVector{Float64}, buf::EvalWorkerBuffer)::SparseFPGACandidate
         n_lo = max(13, c.n_min)
@@ -160,61 +163,40 @@ function run_sparse_fpga_moo(
     blas_obs = Ref{Int}(0)
     prev_blas = BLAS.get_num_threads()
 
-    function f_batch(X::AbstractMatrix)
+    function eval_batch(X::AbstractMatrix)::Vector{SparseFPGACandidate}
         n = size(X, 1)
-        F = Matrix{Float64}(undef, n, 4)
-        G = Matrix{Float64}(undef, n, 5)
-        H = zeros(Float64, n, 0)
+        evs = Vector{SparseFPGACandidate}(undef, n)
         blas_obs[] = BLAS.get_num_threads()
         Threads.@threads for i in 1:n
             tid = clamp(Threads.threadid(), 1, length(workers))
-            ev = eval_one(@view(X[i, :]), workers[tid])
-            @inbounds for j in 1:4
-                F[i, j] = ev.objectives[j]
-            end
-            @inbounds for j in 1:5
-                G[i, j] = ev.constraints[j]
-            end
+            evs[i] = eval_one(@view(X[i, :]), workers[tid])
         end
-        return F, G, H
+        return evs
     end
 
-    opts = Options(
-        f_calls_limit=f_calls_limit,
-        parallel_evaluation=true,
-        seed=Int(seed % UInt64(typemax(Int32))),
-        store_convergence=false,
-        debug=false,
-    )
-    alg = NSGA2(; N=pop_size, options=opts)
-
-    seq = SobolSeq(lb, ub)
-    Sobol.next!(seq)
-    X_sobol = Matrix{Float64}(undef, min(pop_size, 24), length(lb))
-    for i in 1:size(X_sobol, 1)
-        pt = Sobol.next!(seq)
-        X_sobol[i, :] .= pt
-    end
-
-    res = try
+    cands = try
         BLAS.set_num_threads(1)
-        Metaheuristics.set_user_solutions!(alg, X_sobol, x -> begin
-            ev = eval_one(x, workers[1])
-            return (ev.objectives, ev.constraints, Float64[])
-        end)
-        optimize(f_batch, bounds, alg)
+        _deterministic_qmc_search(
+            eval_batch,
+            lb,
+            ub,
+            SparseFPGACandidate;
+            algorithm=algorithm,
+            pop_size=pop_size,
+            f_calls_limit=f_calls_limit,
+            mcdm_weights=mcdm_weights,
+            n_objectives=4,
+            n_constraints=5,
+        )
     finally
         BLAS.set_num_threads(prev_blas)
     end
 
-    pop = res.population
-    n_pop = length(pop)
+    n_pop = length(cands)
     all_F = Matrix{Float64}(undef, n_pop, 4)
-    cands = Vector{SparseFPGACandidate}(undef, n_pop)
     feas_mask = BitVector(undef, n_pop)
-    for i in 1:n_pop
-        ev = eval_one(Float64.(pop[i].x), workers[1])
-        cands[i] = ev
+    @inbounds for i in 1:n_pop
+        ev = cands[i]
         all_F[i, :] .= ev.objectives
         feas_mask[i] = ev.feasible
     end
@@ -233,13 +215,13 @@ function run_sparse_fpga_moo(
         Float64(c.n_max) * 1.1 + 5.0,
     ]
     valid_hv = [all(pareto_F[i, j] < ref_pt[j] for j in 1:4) for i in 1:size(pareto_F, 1)]
-    hv_val = (!isempty(feas_idx) && any(valid_hv)) ? Metaheuristics.PerformanceIndicators.hypervolume(pareto_F[valid_hv, :], ref_pt) : 0.0
+    hv_val = (!isempty(feas_idx) && any(valid_hv)) ? hypervolume(pareto_F[valid_hv, :], ref_pt) : 0.0
 
     mcdm = run_mcdm_selection(pareto_F, mcdm_weights; obj_uncertainties=[0.02, 0.01, 0.048, 1.0])
     winner = pareto_cands[mcdm.consensus_idx]
 
     return SparseFPGAMOOResult(
-        :NSGA2,
+        algorithm,
         seed,
         blas_obs[],
         1,

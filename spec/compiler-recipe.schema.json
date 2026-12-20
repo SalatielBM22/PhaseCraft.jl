@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://salatielbm22.github.io/spec/v0/compiler-recipe.schema.json",
   "title": "PhaseCraft Declarative Recipe Schema",
-  "description": "Declarative TOML/JSON recipe schema driving PhaseCraft CLI pipelines across all 16 workflows (perceptual EQ MOO, sparse FPGA FIR, parametric acoustic workbench, multirate Half-Band/CIC+comp/IFIR/FRM, Modified/Transposed Farrow ASRC, low-delay SOCP, CSD FWL, Direct DDSP multi-point FIR / stable IIR biquads, multi-way crossovers, frequency-warped FIR, RRC/Nyquist pulse shaping, and PFB channelizers).",
+  "description": "Declarative TOML/JSON recipe schema driving PhaseCraft CLI pipelines across all 13 deterministic workflows (perceptual EQ QMC, sparse FPGA FIR, parametric acoustic workbench, multirate Half-Band/CIC+comp/narrowband IFIR-FRM, Modified/Transposed Farrow ASRC, low-delay SOCP, CSD FWL, Direct DDSP multi-point FIR / stable IIR biquads, multi-way crossovers, and frequency-warped FIR).",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "name", "workflow"],
@@ -19,8 +19,8 @@
       "type": "string",
       "enum": [
         "EQ_MOO", "SPARSE_FPGA_MOO", "MULTIRATE_CIC_COMP", "MULTIRATE_HALF_BAND", "FARROW_ASRC", "PARAMETRIC_WORKBENCH",
-        "MULTIRATE_IFIR", "MULTIRATE_FRM", "LOW_DELAY_SOCP", "FWL_CSD", "DIFF_FIR_MULTIPOINT", "DIFF_IIR_BIQUADS",
-        "MULTI_WAY_CROSSOVER", "WARPED_FIR", "PULSE_SHAPING_RRC", "PFB_CHANNELIZER"
+        "MULTIRATE_NARROWBAND", "LOW_DELAY_SOCP", "FWL_CSD", "DIFF_FIR_MULTIPOINT", "DIFF_IIR_BIQUADS",
+        "MULTI_WAY_CROSSOVER", "WARPED_FIR"
       ]
     },
     "projectScope": {
@@ -105,7 +105,8 @@
       "properties": {
         "algorithm": {
           "type": "string",
-          "enum": ["NSGA2", "SMS_EMOA", "NSGA3", "CCMO", "ECA", "SHADE"]
+          "enum": ["SOBOL_QMC", "SOBOL_REFINE"],
+          "description": "100% deterministic multi-objective search backend: SOBOL_QMC (Sobol low-discrepancy global sweep) or SOBOL_REFINE (Sobol QMC + deterministic coordinate pattern search around Pareto frontier anchors)."
         },
         "pop_size": { "type": "integer", "minimum": 4 },
         "f_calls_limit": { "type": "integer", "minimum": 8 },
@@ -318,8 +319,13 @@
     "advanced_fir": {
       "type": "object",
       "additionalProperties": false,
-      "description": "MULTIRATE_IFIR / MULTIRATE_FRM / LOW_DELAY_SOCP / FWL_CSD lowpass parameters. Sample rate = constraints.fs_hz; length = n_taps (LOW_DELAY_SOCP, FWL_CSD); constraints.min_stopband_atten_db is enforced on the quantized taps.",
+      "description": "MULTIRATE_NARROWBAND / LOW_DELAY_SOCP / FWL_CSD lowpass parameters. Sample rate = constraints.fs_hz; length = n_taps (LOW_DELAY_SOCP, FWL_CSD); constraints.min_stopband_atten_db is enforced on the quantized taps.",
       "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["auto", "ifir", "frm"],
+          "description": "MULTIRATE_NARROWBAND topology selector: auto (IFIR when ws <= 0.25 pi and L_max >= 2, else FRM), ifir (Neuvo-Dong-Mitra 1984), or frm (Lim 1986)."
+        },
         "passband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "Passband edge in units of pi rad/sample." },
         "stopband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "Stopband edge in units of pi rad/sample." },
         "delta_p": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "IFIR / FRM: linear passband deviation." },
@@ -428,43 +434,6 @@
         "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
         "lambda_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
         "max_erb_err_db": { "type": "number", "exclusiveMinimum": 0.0 }
-      }
-    },
-    "pulse_shaping": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "PULSE_SHAPING_RRC: Root-Raised Cosine or Nyquist M-th band pulse-shaping FIR with explicit ISI metrology.",
-      "properties": {
-        "kind": { "type": "string", "enum": ["rrc", "nyquist_m"] },
-        "sps": { "type": "integer", "minimum": 2 },
-        "rolloff": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
-        "span_symbols": { "type": "integer", "minimum": 2 },
-        "window_kind": { "type": "string" },
-        "window_beta": { "type": "number", "minimum": 0.0 },
-        "max_peak_isi_db": { "type": "number", "maximum": 0.0 },
-        "min_eye_opening": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
-        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "silicon_families": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"] } }
-      }
-    },
-    "pfb_channelizer": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "PFB_CHANNELIZER: M-channel DFT-polyphase channelizer (Harris, Dick & Rice 2003; Vaidyanathan 1993).",
-      "properties": {
-        "n_channels": { "type": "integer", "minimum": 2 },
-        "taps_per_channel": { "type": "integer", "minimum": 2 },
-        "passband_frac": { "type": "number", "minimum": 0.1, "maximum": 0.98 },
-        "stopband_atten_db": { "type": "number", "minimum": 20.0 },
-        "oversample_factor": { "type": "integer", "enum": [1, 2] },
-        "min_alias_isolation_db": { "type": "number", "minimum": 0.0 },
-        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "fabric_clock_hz": { "type": "integer", "exclusiveMinimum": 0 },
-        "silicon_families": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"] } }
       }
     }
   }

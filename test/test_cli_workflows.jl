@@ -44,33 +44,40 @@ end
         schema = JSON3.read(read(joinpath(CLI_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any})
         enum = Set(String.(schema["properties"]["workflow"]["enum"]))
         wfs = first.(list_workflows())
-        @test length(wfs) == 16 && Set(wfs) == enum
+        @test length(wfs) == 13 && Set(wfs) == enum
         covered_wfs = Set{String}()
         for f in filter(endswith(".toml"), readdir(CLI_RECIPES; join=true))
             wf = String(validate_recipe(f)["workflow"])
             @test wf in enum
             push!(covered_wfs, wf)
         end
-        @test covered_wfs == enum # all 16 CLI workflows must have at least one valid example recipe
+        @test covered_wfs == enum # all 13 deterministic CLI workflows must have at least one valid example recipe
         tmp = mktempdir()
-        bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_FRM\"\n[advanced_fir]\npassband_edge = 0.4\nunknown_key = 1\n")
+        bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_NARROWBAND\"\n[advanced_fir]\npassband_edge = 0.4\nunknown_key = 1\n")
         @test_throws ArgumentError validate_recipe(bad)
+        bad_alg = _cli_write_recipe(tmp, "bad_alg", "workflow = \"EQ_MOO\"\n[optimizer]\nalgorithm = \"NSGA2\"\n")
+        @test_throws ArgumentError validate_recipe(bad_alg)
+        bad_wf = _cli_write_recipe(tmp, "bad_wf", "workflow = \"PFB_CHANNELIZER\"\n")
+        @test_throws ArgumentError validate_recipe(bad_wf)
 
         listing = read(`$CLI_CLI --list-workflows`, String)
         @test all(w -> occursin(w, listing), wfs)
+        @test !occursin("MULTIRATE_IFIR", listing) && !occursin("MULTIRATE_FRM", listing)
+        @test !occursin("PULSE_SHAPING_RRC", listing) && !occursin("PFB_CHANNELIZER", listing)
         good = joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml")
         @test occursin("VALID", read(`$CLI_CLI --validate-recipe $good`, String)) # invalid path: @test_throws above
     end
 
-    @testset "Official recipes: MULTIRATE_FRM, LOW_DELAY_SOCP, DIFF_IIR_BIQUADS" begin
+    @testset "Official recipes: MULTIRATE_NARROWBAND (FRM & IFIR), LOW_DELAY_SOCP, DIFF_IIR_BIQUADS" begin
         tmp = mktempdir()
         frm = run_recipe(joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml"), joinpath(tmp, "frm"))
-        @test frm.workflow == "MULTIRATE_FRM"
+        @test frm.workflow == "MULTIRATE_NARROWBAND" && frm.topology == :frm
         @test frm.manifest["projectScope"] == "SHARED"
         @test frm.realized.atten_db >= 50.0 && frm.design.multiplier_savings_ratio > 1.0
         @test isfile(frm.mem_path) && isfile(frm.coe_path)
         rep = JSON3.read(read(frm.report_path, String))
         @test rep["equivalent_taps"] == length(frm.manifest["payload"]["banks"][1]["tapsInt"])
+        @test rep["mode"] == "frm" && rep["topology"] == "frm"
         _cli_check_artifacts(frm, joinpath(tmp, "frm"))
 
         ld = run_recipe(joinpath(CLI_RECIPES, "low_delay_socp_lowpass.toml"), joinpath(tmp, "ld"))
@@ -88,14 +95,15 @@ end
         _cli_check_artifacts(iir, joinpath(tmp, "svf"))
     end
 
-    @testset "MULTIRATE_IFIR, FWL_CSD, DIFF_FIR_MULTIPOINT and EQ_MOO (batched spectra)" begin
+    @testset "MULTIRATE_NARROWBAND (auto->IFIR, explicit/invalid mode), FWL_CSD, DIFF_FIR_MULTIPOINT and EQ_MOO (batched spectra)" begin
         tmp = mktempdir()
         p = _cli_write_recipe(tmp, "cli_ifir", """
-            workflow = "MULTIRATE_IFIR"
+            workflow = "MULTIRATE_NARROWBAND"
             [constraints]
             fs_hz = 48000.0
             min_stopband_atten_db = 60.0
             [advanced_fir]
+            mode = "auto"
             passband_edge = 0.04
             stopband_edge = 0.06
             delta_p = 0.01
@@ -106,9 +114,15 @@ end
             """)
         validate_recipe(p)
         ifir = run_recipe(p, joinpath(tmp, "ifir"))
+        @test ifir.workflow == "MULTIRATE_NARROWBAND" && ifir.topology == :ifir
         @test ifir.realized.atten_db >= 60.0 && ifir.design.multiplier_savings_ratio > 2.0
         @test ifir.manifest["payload"]["banks"][1]["symmetry"] == "EVEN_SYMMETRIC"
         _cli_check_artifacts(ifir, joinpath(tmp, "ifir"))
+        @test PhaseCraft.IfirAndFrm.select_narrowband_topology(0.04π, 0.06π; mode=:auto) == :ifir
+        @test PhaseCraft.IfirAndFrm.select_narrowband_topology(0.40π, 0.42π; mode=:auto) == :frm
+        @test PhaseCraft.IfirAndFrm.select_narrowband_topology(0.04π, 0.06π; mode=:frm) == :frm
+        @test_throws ArgumentError PhaseCraft.IfirAndFrm.select_narrowband_topology(0.35π, 0.40π; mode=:ifir)
+        @test_throws ArgumentError PhaseCraft.IfirAndFrm.select_narrowband_topology(0.04π, 0.06π; mode=:bogus)
 
         p = _cli_write_recipe(tmp, "cli_csd", """
             workflow = "FWL_CSD"
@@ -166,7 +180,7 @@ end
         _cli_check_artifacts(dfir, joinpath(tmp, "dfir"))
 
         eq = TOML.parsefile(joinpath(CLI_RECIPES, "demo_harman_eq.toml"))
-        eq["optimizer"] = Dict{String, Any}("algorithm" => "NSGA2", "pop_size" => 12, "f_calls_limit" => 36, "spectral_backend" => "batched")
+        eq["optimizer"] = Dict{String, Any}("algorithm" => "SOBOL_REFINE", "pop_size" => 12, "f_calls_limit" => 36, "spectral_backend" => "batched")
         p = joinpath(tmp, "eq_batched.toml")
         open(io -> TOML.print(io, eq), p, "w")
         validate_recipe(p)

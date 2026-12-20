@@ -13,7 +13,9 @@ export MCDMReport,
     select_vikor,
     select_chebyshev_asf,
     gum_uncertainty_propagation,
-    run_mcdm_selection
+    run_mcdm_selection,
+    hypervolume,
+    igd_plus
 
 struct MCDMReport
     n_candidates::Int
@@ -403,5 +405,7 @@ function run_mcdm_selection(
         U_k2,
     )
 end
+
+include("QualityIndicators.jl")
 
 end # module MCDM

@@ -1,13 +1,11 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Included by RecipeRunner: MULTI_WAY_CROSSOVER, WARPED_FIR, PULSE_SHAPING_RRC, PFB_CHANNELIZER,
+# Included by RecipeRunner: MULTI_WAY_CROSSOVER, WARPED_FIR,
 # plus the optional fixed-point IIR limit-cycle audit helper invoked by DIFF_IIR_BIQUADS.
 
 using ..MultiWayCrossover: CrossoverWaySpec, MultiWayCrossoverSpec, compile_multiway_crossover,
     multiway_to_manifest_v0, export_multiway_rephase
 using ..WarpedFIR: bark_warping_lambda, design_wfir, certify_wfir, export_wfir_rust_const
-using ..PulseShapingAndPFB: design_rrc_filter, design_nyquist_m_filter,
-    design_pfb_channelizer, pfb_to_manifest_v0
 using ..IIRFixedPointAudit: IIRFixedPointAuditResult, audit_iir_fixed_point
 
 function _parse_linkwitz_list(raw)::Vector{LinkwitzTransformSpec}
@@ -172,90 +170,7 @@ function _run_wfir_recipe(recipe, base_dir, out_dir, targets, spdx)
     return (workflow="WARPED_FIR", result=res, certification=cert, rust_path=rs, report_path=rpath, manifest_path=nothing)
 end
 
-function _run_pulse_shaping_recipe(recipe, base_dir, out_dir, targets, spdx)
-    mkpath(out_dir)
-    ps = _block(recipe, "pulse_shaping")
-    name = String(recipe["name"])
-    kind = Symbol(lowercase(String(get(ps, "kind", "rrc"))))
-    sps = Int(_req(ps, "sps", "pulse_shaping"))
-    rolloff = Float64(_req(ps, "rolloff", "pulse_shaping"))
-    span = Int(_req(ps, "span_symbols", "pulse_shaping"))
-    q_c = _parse_qformat(String(get(ps, "coeff_format", "Q1.23")))
-    res = kind === :nyquist_m ?
-        design_nyquist_m_filter(sps, rolloff, span; coeff_format=q_c) :
-        design_rrc_filter(sps, rolloff, span;
-            window_kind=Symbol(lowercase(String(get(ps, "window_kind", "rectangular")))),
-            window_beta=Float64(get(ps, "window_beta", 0.0)), coeff_format=q_c)
-    mq = res.metrics_q
-    max_isi = Float64(get(ps, "max_peak_isi_db", 0.0))
-    mq.peak_isi_db <= max_isi || throw(ArgumentError("Quantized peak ISI $(round(mq.peak_isi_db; digits=2)) dB > $max_isi dB"))
-    min_eye = Float64(get(ps, "min_eye_opening", 0.0))
-    mq.eye_opening_ratio >= min_eye || throw(ArgumentError("Quantized eye opening $(mq.eye_opening_ratio) < $min_eye"))
-    _check_min_atten(recipe, mq.stopband_atten_db)
-    fs = _fs_in(recipe)
-    out = emit_manifest_v0_bundle(
-        recipe, out_dir, name; topology="FIR_SYMMETRIC_FOLDED", synthesis="HOUSEHOLDER_QR_WLS",
-        fs_in=fs, fs_out=fs,
-        q_in=_parse_qformat(String(get(ps, "input_format", "Q1.15"))), q_coeff=q_c,
-        q_out=_parse_qformat(String(get(ps, "output_format", "Q1.23"))),
-        banks=[ManifestBankSpec("pulse_shaping_main", "EVEN_SYMMETRIC", res.taps_int)],
-        ripple_db=mq.passband_ripple_db, atten_db=mq.stopband_atten_db,
-        targets=targets, spdx=spdx, families=_families(ps),
-    )
-    m2d(m) = Dict{String, Any}("peak_isi_linear" => m.peak_isi_linear, "peak_isi_db" => m.peak_isi_db,
-        "rms_isi_db" => m.rms_isi_db, "eye_opening_ratio" => m.eye_opening_ratio,
-        "stopband_atten_db" => m.stopband_atten_db, "aclr_db" => m.aclr_db, "passband_ripple_db" => m.passband_ripple_db)
-    rep = Dict{String, Any}("workflow" => "PULSE_SHAPING_RRC", "kind" => String(res.kind),
-        "sps" => res.sps, "rolloff" => res.rolloff, "span_symbols" => res.span_symbols,
-        "n_taps" => length(res.taps_int), "coeff_format" => "Q$(q_c.int_bits).$(q_c.frac_bits)",
-        "metrics_f64" => m2d(res.metrics_f64), "metrics_q" => m2d(mq))
-    rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    return merge((workflow="PULSE_SHAPING_RRC", result=res, report_path=rpath), out)
-end
-
-function _run_pfb_recipe(recipe, base_dir, out_dir, targets, spdx)
-    mkpath(out_dir)
-    pc = _block(recipe, "pfb_channelizer")
-    name = String(recipe["name"])
-    M = Int(_req(pc, "n_channels", "pfb_channelizer"))
-    K = Int(_req(pc, "taps_per_channel", "pfb_channelizer"))
-    q_c = _parse_qformat(String(get(pc, "coeff_format", "Q1.17")))
-    res = design_pfb_channelizer(M, K;
-        passband_frac=Float64(get(pc, "passband_frac", 0.80)),
-        stopband_atten_db=Float64(get(pc, "stopband_atten_db", 70.0)),
-        oversample_factor=Int(get(pc, "oversample_factor", 1)), coeff_format=q_c)
-    min_iso = Float64(get(pc, "min_alias_isolation_db", 0.0))
-    res.alias_isolation_db >= min_iso || throw(ArgumentError(
-        "Quantized PFB alias isolation $(round(res.alias_isolation_db; digits=2)) dB < $min_iso dB"))
-    _check_min_atten(recipe, res.adjacent_channel_rejection_db)
-    m = pfb_to_manifest_v0(res;
-        fs_hz=Float64(_fs_in(recipe)), manifest_id="$(name)_v0",
-        project_scope=uppercase(String(get(recipe, "projectScope", "SHARED"))),
-        input_format=_parse_qformat(String(get(pc, "input_format", "Q1.15"))),
-        output_format=_parse_qformat(String(get(pc, "output_format", "Q1.23"))),
-        fabric_clock_hz=Int(get(pc, "fabric_clock_hz", 98_304_000)),
-        silicon_families=_families(pc), seed=Int(get(recipe, "seed", 20260401)))
-    mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
-    mem = export_verilog_memh(m, joinpath(out_dir, "$(name).mem"))
-    coe = export_xilinx_coe(m, joinpath(out_dir, "$(name).coe"))
-    cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
-    rep = Dict{String, Any}(
-        "workflow" => "PFB_CHANNELIZER", "n_channels" => res.n_channels,
-        "taps_per_channel" => res.taps_per_channel, "oversample_factor" => res.oversample_factor,
-        "coeff_format" => "Q$(q_c.int_bits).$(q_c.frac_bits)",
-        "channel_ripple_db" => res.channel_ripple_db,
-        "adjacent_channel_rejection_db" => res.adjacent_channel_rejection_db,
-        "alias_isolation_db" => res.alias_isolation_db,
-        "analysis_sum_ripple_db" => res.analysis_sum_ripple_db,
-    )
-    rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    return (workflow="PFB_CHANNELIZER", result=res, manifest=m, manifest_path=mpath,
-        mem_path=mem, coe_path=coe, codegen=cg, report_path=rpath)
-end
-
 const _EXTENDED_HANDLERS = Dict(
     "MULTI_WAY_CROSSOVER" => _run_multiway_recipe,
     "WARPED_FIR" => _run_wfir_recipe,
-    "PULSE_SHAPING_RRC" => _run_pulse_shaping_recipe,
-    "PFB_CHANNELIZER" => _run_pfb_recipe,
 )

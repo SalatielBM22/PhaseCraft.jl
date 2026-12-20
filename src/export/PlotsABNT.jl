@@ -220,7 +220,7 @@ end
     generate_abnt_plots_from_recipe_result(res, out_dir, stem) -> NamedTuple
 
 Universal ABNT plot emitter (Bode, Impulse & ETC, Unit Step, Pole-Zero, and Pareto when applicable)
-for any of the 16 `PhaseCraft.jl` CLI workflows.
+for any of the 13 deterministic `PhaseCraft.jl` CLI workflows.
 """
 function generate_abnt_plots_from_recipe_result(res, out_dir::AbstractString, stem::AbstractString)
     wf = hasproperty(res, :workflow) ? String(res.workflow) : "EQ_MOO"
@@ -261,7 +261,7 @@ function generate_abnt_plots_from_recipe_result(res, out_dir::AbstractString, st
         return generate_abnt_plots_from_dataset(ds, out_dir, stem; phase_class="SPARSE_FIR_Q17", pareto=par, algorithm=wf)
     end
 
-    # Generic manifest-backed FIR workflow (PARAMETRIC_WORKBENCH, MULTIRATE_*, FARROW_ASRC, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR_MULTIPOINT, MULTI_WAY_CROSSOVER, PULSE_SHAPING_RRC, PFB_CHANNELIZER)
+    # Generic manifest-backed FIR workflow (PARAMETRIC_WORKBENCH, MULTIRATE_*, FARROW_ASRC, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR_MULTIPOINT, MULTI_WAY_CROSSOVER)
     manifest = if hasproperty(res, :manifest) && res.manifest !== nothing
         res.manifest
     elseif hasproperty(res, :manifest_path) && res.manifest_path !== nothing && isfile(String(res.manifest_path))

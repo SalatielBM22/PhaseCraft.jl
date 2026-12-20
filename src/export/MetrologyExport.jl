@@ -349,7 +349,7 @@ function export_ibge_tables(
             )
         end
         println(io)
-        println(io, "Fonte: Elaborado pelo autor (PhaseCraft, FFTL.jl + Metaheuristics.jl, arredondamento ABNT NBR 5891:2014).")
+        println(io, "Fonte: Elaborado pelo autor (PhaseCraft, FFTL.jl + Sobol QMC determinístico, arredondamento ABNT NBR 5891:2014).")
         println(io)
         println(io, "Tabela 2 — Auditoria de quantização em palavra finita (FWL) do filtro vencedor")
         println(io)
@@ -387,7 +387,7 @@ function export_ibge_tables(
         end
         println(io, "\\bottomrule")
         println(io, "\\end{tabular}")
-        println(io, "\\\\[4pt]{\\footnotesize Fonte: Elaborado pelo autor (PhaseCraft, FFTL.jl + Metaheuristics.jl, ABNT NBR 5891:2014). *Vencedor consenso MCDM.}")
+        println(io, "\\\\[4pt]{\\footnotesize Fonte: Elaborado pelo autor (PhaseCraft, FFTL.jl + Sobol QMC determinístico, ABNT NBR 5891:2014). *Vencedor consenso MCDM.}")
         println(io, "\\end{table}")
     end
 

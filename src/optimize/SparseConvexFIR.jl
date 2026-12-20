@@ -3,10 +3,7 @@
 module SparseConvexFIR
 
 using LinearAlgebra
-using Metaheuristics
 using Printf
-using Random
-using Sobol
 using Statistics
 using ..Spec
 using ..SpectralFFTL
@@ -14,6 +11,7 @@ using ..FixedPoint: quantize_q1_17
 using ..Synthesis
 using ..MCDM
 using ..OptimizationMOO
+using ..OptimizationMOO: _deterministic_qmc_search, _validate_moo_algorithm
 
 export SparseConvexResult,
     SparseFPGACandidate,

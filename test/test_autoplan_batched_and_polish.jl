@@ -182,7 +182,7 @@ end
         q["constraints"]["n_max"] = 127
         q["constraints"]["max_preringing_db"] = -1.0
         q["phase_classes"] = ["LINEAR"]
-        q["optimizer"] = Dict("algorithm" => "NSGA2", "pop_size" => 8, "f_calls_limit" => 16, "n_objectives" => 3)
+        q["optimizer"] = Dict("algorithm" => "SOBOL_QMC", "pop_size" => 8, "f_calls_limit" => 16, "n_objectives" => 3)
         q["memetic_polish"] = true
         @test JSONSchema.validate(rschema, q) === nothing
         qpath = joinpath(tmp, "polish.toml")
@@ -259,7 +259,7 @@ end
             bat = evaluate_candidate(x, spec, buf, pg; spectra_ready=true)
             @test maximum(abs, bat.objectives .- ref.objectives) < 1e-12 && maximum(abs, bat.constraints .- ref.constraints) < 1e-12
         end
-        for alg in (:NSGA2, :ECA)
+        for alg in (:SOBOL_QMC, :SOBOL_REFINE)
             a = run_moo_compiler(spec; algorithm=alg, pop_size=12, f_calls_limit=48, spectral_backend=:threads)
             b = run_moo_compiler(spec; algorithm=alg, pop_size=12, f_calls_limit=48, spectral_backend=:batched)
             @test a.spectral_backend == :threads && b.spectral_backend == :batched

@@ -30,8 +30,7 @@ All dependencies of `PhaseCraft` are permissively licensed (`MIT`, `Apache-2.0`,
 | `AllocCheck.jl` | `MIT` | Static LLVM IR zero-allocation proof (`@check_allocs ignore_throw=false`) on hot kernels |
 | `Optim.jl` | `MIT` | L-BFGS (`m = 15`) for the Direct DDSP proposals (`DiffFIRMultiPoint`, `DiffIIRBiquads`); `Fminbox` available for box constraints |
 | `ForwardDiff.jl` | `MIT` | Pure-Julia forward-mode dual numbers for the exact SOS-cascade gradients in `DiffIIRBiquads` |
-| `Metaheuristics.jl` | `MIT` | Constrained MOO (`NSGA2`, `SMS_EMOA`, `NSGA3`, `CCMO`, `ECA`, `SHADE`) + Hypervolume / IGD+ |
-| `Sobol.jl` | `MIT` | Low-discrepancy Sobol QMC initialization |
+| `Sobol.jl` | `MIT` | Deterministic low-discrepancy Sobol QMC search (`EQ_MOO`, `SPARSE_FPGA_MOO`, paired with in-tree HSO hypervolume / IGD+) |
 | `JSON3.jl` | `MIT` | Fast JSON parsing and emission |
 | `JSONSchema.jl` | `MIT` | Draft 2020-12 JSON Schema validation directly inside Julia tests and exporters |
 | `WAV.jl` | `MIT` | IEEE `Float32`/`Float64` and TPDF-dithered `PCM16`/`PCM24`/`PCM32` WAV artifact emission, mono or stereo (rePhase-compatible `RePhaseWriters.jl`) |

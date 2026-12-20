@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Constrained Multi-Objective FIR Optimization Runner (Metaheuristics.jl + Sobol QMC + BLAS=1 Guard)
+# 100% Deterministic Multi-Objective FIR Optimization Runner (Sobol QMC + Pattern Search + BLAS=1 Guard)
 
 struct CandidateEval
     x::Vector{Float64}
@@ -213,34 +213,22 @@ function evaluate_candidate(
     )
 end
 
-function _sobol_initial_matrix(lb::Vector{Float64}, ub::Vector{Float64}, n_pts::Int)::Matrix{Float64}
-    d = length(lb)
-    seq = SobolSeq(lb, ub)
-    Sobol.next!(seq)
-    X = Matrix{Float64}(undef, n_pts, d)
-    for i in 1:n_pts
-        pt = Sobol.next!(seq)
-        for j in 1:d
-            X[i, j] = pt[j]
-        end
-    end
-    return X
-end
-
 """
-    run_moo_compiler(spec; algorithm=:NSGA2, pop_size=40, f_calls_limit=320, n_objectives=3,
+    run_moo_compiler(spec; algorithm=:SOBOL_QMC, pop_size=40, f_calls_limit=320, n_objectives=3,
                      mcdm_weights=nothing, seed=spec.seed, hv_ref_point=nothing, ref_front=nothing,
                      spectral_backend=:threads, array_type=Matrix) -> MOOResult
 
-Execute constrained multi-objective FIR compilation using `Metaheuristics.jl` (`NSGA2`, `SMS_EMOA`,
-`NSGA3`, `CCMO`, `ECA`, `SHADE`) with Sobol QMC initialization and `BLAS.set_num_threads(1)` isolation.
-`spectral_backend = :batched` (or `:auto` once `pop_size * n_fft >= 2^18`) evaluates each generation's
+Execute 100% deterministic constrained multi-objective FIR compilation using Sobol low-discrepancy
+QMC sampling (`:SOBOL_QMC`) and optional deterministic coordinate pattern search around Pareto
+frontier anchors (`:SOBOL_REFINE`), with `BLAS.set_num_threads(1)` isolation. `seed` is retained
+solely as metadata for downstream TPDF WAV dither and does not affect optimization.
+`spectral_backend = :batched` (or `:auto` once `pop_size * n_fft >= 2^18`) evaluates each batch's
 spectra and group delays with one `BatchedSpectralPlan` (`array_type` storage) instead of per-candidate FFTs;
 the metrics still come from the same `compute_metrics_hot!`.
 """
 function run_moo_compiler(
     spec::FIRDesignSpec;
-    algorithm::Symbol=:NSGA2,
+    algorithm::Symbol=:SOBOL_QMC,
     pop_size::Int=40,
     f_calls_limit::Int=320,
     n_objectives::Int=3,
@@ -252,6 +240,7 @@ function run_moo_compiler(
     array_type::Type=Matrix,
 )::MOOResult
     validate_spec(spec)
+    _validate_moo_algorithm(algorithm)
     spectral_backend in (:threads, :batched, :auto) ||
         throw(ArgumentError("spectral_backend must be :threads, :batched or :auto (got :$spectral_backend)"))
     t0 = time()
@@ -303,7 +292,6 @@ function run_moo_compiler(
     hf_hi = max(54.0, c.min_stopband_atten_db * 3.0)
     lb = Float64[0.0, 0.0, 0.0, 2.0, -1.5, hf_lo, -6.0]
     ub = Float64[1.0, 1.0, 1.0, 11.0, 1.5, hf_hi, 0.0]
-    bounds = BoxConstrainedSpace(lb=lb, ub=ub)
 
     weights = if mcdm_weights === nothing
         n_objectives == 4 ? [0.45, 0.25, 0.15, 0.15] : [0.55, 0.25, 0.20]
@@ -331,96 +319,38 @@ function run_moo_compiler(
     blas_observed = Ref{Int}(0)
     prev_blas = BLAS.get_num_threads()
 
-    function f_batch_moo(X::AbstractMatrix)
-        n = size(X, 1)
-        F = Matrix{Float64}(undef, n, n_objectives)
-        G = Matrix{Float64}(undef, n, 5)
-        H = zeros(Float64, n, 0)
+    function eval_batch_guarded(X::AbstractMatrix)
         blas_observed[] = BLAS.get_num_threads()
-        for (i, ev) in enumerate(eval_population(X))
-            @inbounds for j in 1:n_objectives
-                F[i, j] = ev.objectives[j]
-            end
-            @inbounds for j in 1:5
-                G[i, j] = ev.constraints[j]
-            end
-        end
-        return F, G, H
+        return eval_population(X)
     end
 
-    function f_batch_so(X::AbstractMatrix)
-        n = size(X, 1)
-        F = Vector{Float64}(undef, n)
-        G = Matrix{Float64}(undef, n, 5)
-        H = zeros(Float64, n, 0)
-        blas_observed[] = BLAS.get_num_threads()
-        for (i, ev) in enumerate(eval_population(X))
-            sc = 0.0
-            for j in 1:n_objectives
-                sc += weights[j] * (ev.objectives[j] / max(ref_pt[j], 1e-6))
-            end
-            F[i] = sc
-            @inbounds for j in 1:5
-                G[i, j] = ev.constraints[j]
-            end
-        end
-        return F, G, H
-    end
-
-    is_so = algorithm in (:ECA, :SHADE)
-    opts = Options(
-        f_calls_limit=f_calls_limit,
-        parallel_evaluation=true,
-        seed=Int(seed % UInt64(typemax(Int32))),
-        store_convergence=false,
-        debug=false,
-    )
-
-    alg = if algorithm == :NSGA2
-        NSGA2(; N=pop_size, options=opts)
-    elseif algorithm == :SMS_EMOA
-        SMS_EMOA(; N=pop_size, options=opts)
-    elseif algorithm == :NSGA3
-        NSGA3(; N=pop_size, options=opts)
-    elseif algorithm == :CCMO
-        CCMO(NSGA2(; N=pop_size, options=opts); options=opts)
-    elseif algorithm == :ECA
-        ECA(; N=pop_size, options=opts)
-    elseif algorithm == :SHADE
-        SHADE(; N=pop_size, options=opts)
-    else
-        throw(ArgumentError("Unsupported algorithm: $algorithm. Use :NSGA2, :SMS_EMOA, :NSGA3, :CCMO, :ECA, or :SHADE."))
-    end
-
-    X_sobol = _sobol_initial_matrix(lb, ub, min(pop_size, 32))
-
-    res = try
+    cands = try
         BLAS.set_num_threads(1)
-        if !is_so && algorithm != :CCMO
-            f_single_moo = (x_vec::AbstractVector) -> begin
-                ev = evaluate_candidate(x_vec, spec, workers[1], pgrid; n_objectives=n_objectives)
-                return (ev.objectives, ev.constraints, Float64[])
-            end
-            Metaheuristics.set_user_solutions!(alg, X_sobol, f_single_moo)
-        end
-        optimize(is_so ? f_batch_so : f_batch_moo, bounds, alg)
+        _deterministic_qmc_search(
+            eval_batch_guarded,
+            lb,
+            ub,
+            CandidateEval;
+            algorithm=algorithm,
+            pop_size=pop_size,
+            f_calls_limit=f_calls_limit,
+            mcdm_weights=weights,
+            n_objectives=n_objectives,
+            n_constraints=5,
+        )
     finally
         BLAS.set_num_threads(prev_blas)
     end
 
-    pop = res.population
-    n_pop = length(pop)
+    n_pop = length(cands)
     all_X = Matrix{Float64}(undef, n_pop, length(lb))
     all_F = Matrix{Float64}(undef, n_pop, n_objectives)
     all_G = Matrix{Float64}(undef, n_pop, 5)
-    cands = Vector{CandidateEval}(undef, n_pop)
     feas_mask = BitVector(undef, n_pop)
 
-    for i in 1:n_pop
-        xi = Float64.(pop[i].x)
-        ev = evaluate_candidate(xi, spec, workers[1], pgrid; n_objectives=n_objectives)
-        cands[i] = ev
-        all_X[i, :] .= xi
+    @inbounds for i in 1:n_pop
+        ev = cands[i]
+        all_X[i, :] .= ev.x
         all_F[i, :] .= ev.objectives
         all_G[i, :] .= ev.constraints
         feas_mask[i] = ev.feasible
@@ -442,7 +372,7 @@ function run_moo_compiler(
     hv_val = if !isempty(feas_idx) && size(pareto_F, 1) >= 1
         valid_hv = [all(pareto_F[i, j] < ref_pt[j] for j in 1:n_objectives) for i in 1:size(pareto_F, 1)]
         if any(valid_hv)
-            Metaheuristics.PerformanceIndicators.hypervolume(pareto_F[valid_hv, :], ref_pt)
+            hypervolume(pareto_F[valid_hv, :], ref_pt)
         else
             0.0
         end
@@ -451,7 +381,7 @@ function run_moo_compiler(
     end
 
     igd_val = if ref_front !== nothing && size(pareto_F, 1) >= 1
-        Metaheuristics.PerformanceIndicators.igd_plus(pareto_F, ref_front)
+        igd_plus(pareto_F, ref_front)
     else
         0.0
     end

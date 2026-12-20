@@ -6,7 +6,7 @@
 #   julia --project=. bin/phasecraft.jl --doctor [--json]
 #   julia --project=. bin/phasecraft.jl --demo --out ./out_demo [--latex --latex-style ieee_en]
 #   julia --project=. bin/phasecraft.jl --recipe examples/recipes/kz_sparse_fpga.toml --out ./out_kz [--latex]
-#   julia --project=. bin/phasecraft.jl --spec path/to/spec.toml --algorithm NSGA2 --pop 40 --evals 320 --out ./out
+#   julia --project=. bin/phasecraft.jl --spec path/to/spec.toml --algorithm SOBOL_QMC --pop 40 --evals 320 --out ./out
 #   julia --project=. bin/phasecraft.jl --list-workflows
 #   julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/frm_narrowband_lowpass.toml
 
@@ -24,7 +24,7 @@ function parse_cli_args(args::Vector{String})
         "mode" => "demo",
         "spec" => "",
         "recipe" => "",
-        "algorithm" => "NSGA2",
+        "algorithm" => "SOBOL_QMC",
         "pop" => "40",
         "evals" => "320",
         "objectives" => "3",
@@ -71,23 +71,23 @@ function parse_cli_args(args::Vector{String})
             i += 2
         elseif a in ("-h", "--help")
             println("""
-            PhaseCraft CLI v0.1.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Metaheuristics)
+            PhaseCraft CLI v0.1.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Sobol QMC)
             Options:
               --doctor                   Check offline runtime environment (Julia, FFTL, zero-FFTW policy, optional tools)
               --json                     Emit machine-readable JSON output (with --doctor)
               --demo                     Run built-in synthetic transducer + Harman target demo
               --recipe <path.toml|json>  Execute declarative compiler recipe (spec/compiler-recipe.schema.json)
               --validate-recipe <path>   Validate a recipe against spec/compiler-recipe.schema.json without running it
-              --list-workflows           Print the 16 supported recipe workflows
+              --list-workflows           Print the 13 supported deterministic recipe workflows
               --latex                    Also emit LaTeX + PGFPlots technical documentation bundle under <out>/latex/
               --latex-style <style>      LaTeX style: ieee_en | abnt_ptbr (default: ieee_en)
               --no-plots                 Skip Matplotlib ABNT plot rendering (Bode, Impulse/ETC, Step, Pole-Zero, Pareto)
               --spec <path.toml|json>    Load FIRDesignSpec from TOML or JSON file
-              --algorithm <name>         NSGA2 | SMS_EMOA | NSGA3 | CCMO | ECA | SHADE (default: NSGA2)
+              --algorithm <name>         SOBOL_QMC | SOBOL_REFINE (default: SOBOL_QMC)
               --pop <int>                Population size (default: 40)
               --evals <int>              Max objective evaluations (default: 320)
               --objectives <3|4>         Number of objectives (default: 3)
-              --seed <uint>              Deterministic PRNG seed (default: 20260401)
+              --seed <uint>              Seed for TPDF WAV dither & metadata (optimization is RNG-independent; default: 20260401)
               --out <dir>                Output directory for WAV, JSON, CSV, SV, manifests, LaTeX, and ABNT plots
             """)
             exit(0)

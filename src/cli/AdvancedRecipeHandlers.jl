@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Included by RecipeRunner: MULTIRATE_IFIR, MULTIRATE_FRM, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR_MULTIPOINT
+# Included by RecipeRunner: MULTIRATE_NARROWBAND, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR_MULTIPOINT
 # and DIFF_IIR_BIQUADS, plus the workflow catalog and recipe schema validation used by bin/phasecraft.jl.
 # Every handler only parses the recipe and calls the existing solver / certification / export modules.
 
 using JSONSchema
-using ..IfirAndFrm: design_ifir, design_frm
+using ..IfirAndFrm: select_narrowband_topology, design_ifir, design_frm
 using ..ComplexSOCP: design_low_delay_fir_socp
 using ..CSDSearch: CSDFWLResult, design_fwl_auto
 using ..DiffFIRMultiPoint: SpatialObservation, DiffFIRContract, optimize_fir_multipoint_ddsp, diff_fir_to_manifest_v0
@@ -15,22 +15,19 @@ using ..ParametricEQ: from_rew_filter_bank, eval_eq_bank_response
 const RECIPE_SCHEMA_PATH = normpath(joinpath(@__DIR__, "..", "..", "spec", "compiler-recipe.schema.json"))
 
 const RECIPE_WORKFLOWS = [
-    "EQ_MOO" => "Perceptual FIR EQ: constrained MOO (NSGA2/SMS_EMOA/NSGA3/CCMO/ECA/SHADE) + MCDM winner, WAV/CSV/JSON, ABNT plots",
-    "SPARSE_FPGA_MOO" => "Sparse Q1.17 FIR for FPGA (reweighted-L1 MOO), SV PARALLEL/TDM, optional manifest v0 + codegen",
+    "EQ_MOO" => "Perceptual FIR EQ: deterministic QMC (SOBOL_QMC/SOBOL_REFINE) + MCDM winner, WAV/CSV/JSON, ABNT plots",
+    "SPARSE_FPGA_MOO" => "Sparse Q1.17 FIR for FPGA (reweighted-L1 deterministic QMC), SV PARALLEL/TDM, optional manifest v0 + codegen",
     "PARAMETRIC_WORKBENCH" => "Parametric acoustic workbench (PEQ, pure-phase EQ, crossovers, allpass, Linkwitz transform) -> manifest v0 + rePhase-compatible WAV/TXT",
     "MULTIRATE_CIC_COMP" => "Hogenauer CIC + inverse-sinc compensation FIR (Filip Remez) -> manifest v0 + .mem/.coe + codegen",
     "MULTIRATE_HALF_BAND" => "Vaidyanathan-Nguyen half-band FIR with exact zero taps -> manifest v0 + .mem/.coe + codegen",
     "FARROW_ASRC" => "Vesma-Saramaki Modified / Transposed Farrow ASRC banks, quantized imaging audit -> manifest v0",
-    "MULTIRATE_IFIR" => "Interpolated FIR F(z^L)G(z) narrow lowpass: equivalent-taps manifest v0 + multiplier-savings report",
-    "MULTIRATE_FRM" => "Frequency-response masking (Lim 1986) sharp lowpass: equivalent-taps manifest v0 + savings report",
+    "MULTIRATE_NARROWBAND" => "Narrow-transition lowpass: auto/explicit IFIR F(z^L)G(z) or FRM (Lim 1986) -> equivalent-taps manifest v0 + savings report",
     "LOW_DELAY_SOCP" => "Low-delay almost-linear-phase FIR (Wu-Gao-Teo SOCP, Clarabel) -> quantized manifest v0 + codegen",
     "FWL_CSD" => "Multiplierless CSD finite-word-length lowpass (minimax LP + CSD local search) -> manifest v0 + SPT/adder report",
     "DIFF_FIR_MULTIPOINT" => "Direct DDSP multi-position FIR correction (L-BFGS + augmented Lagrangian, certified) -> manifest v0 + rePhase",
     "DIFF_IIR_BIQUADS" => "Direct DDSP stable SOS / Cytomic SVF fit, BigFloat(256) + Q2.30 + optional FP limit-cycle audit -> JSON + Rust",
     "MULTI_WAY_CROSSOVER" => "Coordinated 2/3/4-way crossover (LR/Hermite/Horbach-Keele, all-pass sum audit) -> multi-bank manifest v0 + rePhase",
     "WARPED_FIR" => "Bark/ERB frequency-warped FIR (Smith-Abel/Harma), BigFloat(256) + quantized lambda -> JSON + no_std Rust",
-    "PULSE_SHAPING_RRC" => "RRC / Nyquist M-th band pulse shaping with explicit ISI/eye/ACLR metrology -> manifest v0 + codegen",
-    "PFB_CHANNELIZER" => "M-channel DFT-polyphase channelizer (Harris-Dick-Rice/Vaidyanathan) -> FIR_POLYPHASE manifest v0 + report",
 ]
 
 """`list_workflows() -> Vector{Pair{String,String}}`: every recipe `workflow` with a one-line description."""
@@ -79,12 +76,15 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
     return merge((workflow=wf, realized=m, report_path=_write_json(joinpath(out_dir, "$(name)_report.json"), rep)), out)
 end
 
-# IFIR / FRM: the manifest bank is the equivalent single-stage response (what Codegen realizes); the stage taps and the
-# multiplier accounting of the cascaded structure go to the JSON report
-function _run_masked_recipe(recipe, base_dir, out_dir, targets, spdx; frm::Bool)
+# MULTIRATE_NARROWBAND (IFIR / FRM): the manifest bank is the equivalent single-stage response (what Codegen realizes);
+# the stage taps and multiplier accounting of the cascaded structure go to the JSON report
+function _run_narrowband_recipe(recipe, base_dir, out_dir, targets, spdx)
     a = _block(recipe, "advanced_fir")
     wp, ws = _edges(a)
     dp, ds = Float64(_req(a, "delta_p", "advanced_fir")), Float64(_req(a, "delta_s", "advanced_fir"))
+    mode = lowercase(String(get(a, "mode", "auto")))
+    topo = select_narrowband_topology(wp, ws; mode=mode)
+    frm = topo === :frm
     k = get(a, "interpolation_factor", nothing)
     r = frm ? design_frm(wp, ws, dp, ds; M=k) : design_ifir(wp, ws, dp, ds; L=k)
     q = _parse_qformat(get(a, "coeff_format", "Q1.23"))
@@ -93,13 +93,15 @@ function _run_masked_recipe(recipe, base_dir, out_dir, targets, spdx; frm::Bool)
         "mask_a_taps" => r.mask_a_taps, "mask_c_taps" => r.mask_c_taps, "n_multipliers_frm" => r.n_multipliers_frm) :
         Dict{String, Any}("L" => r.L, "model_taps" => r.model_taps, "mask_taps" => r.mask_taps,
         "n_multipliers_ifir" => r.n_multipliers_ifir)
-    rep = merge(st, Dict{String, Any}("equivalent_taps" => r.equivalent_taps,
+    rep = merge(st, Dict{String, Any}("mode" => mode, "topology" => String(topo),
+        "equivalent_taps" => r.equivalent_taps,
         "n_multipliers_single_stage_est" => r.n_multipliers_single_stage_est,
         "multiplier_savings_ratio" => r.multiplier_savings_ratio, "design_passband_ripple_db" => r.realized_pb_ripple_db,
         "design_stopband_atten_db" => r.realized_sb_atten_db,
         "realization_note" => "manifest bank = equivalent single-stage taps; stage taps above realize the cascaded structure"))
-    wf = frm ? "MULTIRATE_FRM" : "MULTIRATE_IFIR"
-    return merge(_emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q, wp, ws; synthesis="FILIP_REMEZ", report=rep), (design=r,))
+    wf = "MULTIRATE_NARROWBAND"
+    return merge(_emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q, wp, ws; synthesis="FILIP_REMEZ", report=rep),
+        (design=r, topology=topo))
 end
 
 function _run_low_delay_recipe(recipe, base_dir, out_dir, targets, spdx)
@@ -251,8 +253,7 @@ function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
 end
 
 const _ADVANCED_HANDLERS = Dict(
-    "MULTIRATE_IFIR" => (r, b, o, t, s) -> _run_masked_recipe(r, b, o, t, s; frm=false),
-    "MULTIRATE_FRM" => (r, b, o, t, s) -> _run_masked_recipe(r, b, o, t, s; frm=true),
+    "MULTIRATE_NARROWBAND" => _run_narrowband_recipe,
     "LOW_DELAY_SOCP" => _run_low_delay_recipe,
     "FWL_CSD" => _run_fwl_csd_recipe,
     "DIFF_FIR_MULTIPOINT" => _run_diff_fir_recipe,

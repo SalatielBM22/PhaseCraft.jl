@@ -25,7 +25,7 @@ Every authored file declares an SPDX header that matches `REUSE.toml`:
 
 ## 3. Dependencies
 
-* **No strong-copyleft dependencies:** the Julia packages in `Project.toml` (`FFTL`, `JuMP`, `Clarabel`, `HiGHS`, `DoubleFloats`, `JSON3`, `JSONSchema`, `AllocCheck`, `Metaheuristics`, `Optim`, `ForwardDiff`, `Sobol`, `WAV`) and the Python verification packages (`jsonschema`, `numpy`, `matplotlib`, `amaranth`) are `MIT`, `Apache-2.0`, `BSD-2/3-Clause` or `PSF` licensed.
+* **No strong-copyleft dependencies:** the Julia packages in `Project.toml` (`FFTL`, `JuMP`, `Clarabel`, `HiGHS`, `DoubleFloats`, `JSON3`, `JSONSchema`, `AllocCheck`, `Optim`, `ForwardDiff`, `Sobol`, `WAV`) and the Python verification packages (`jsonschema`, `numpy`, `matplotlib`, `amaranth`) are `MIT`, `Apache-2.0`, `BSD-2/3-Clause` or `PSF` licensed.
 * **No FFTW:** `FFTW`, `FFTW_jll` (GPL-2.0) and `MKL_jll` are banned from `Project.toml` and `Manifest.toml`, and CI checks it. `DSP.jl` and `GenericFFT.jl` are not used because they pull GPL-licensed `FFTW_jll`.
 * **OpenSoundMeter (`GPL-3.0`) is not a dependency:** `AcousticImporters.jl` only reads the text files it exports. Its docstrings describe the file format and cite the OpenSoundMeter source files that define it; no OpenSoundMeter code is copied or linked.
 * **Copyright and Contributor License Agreement (CLA):** Copyright © 2026 `SalatielBM22` (declared in `REUSE.toml` and per-file `SPDX-FileCopyrightText` headers). External Pull Requests require acceptance of the Contributor License Agreement in [`CLA.md`](CLA.md).

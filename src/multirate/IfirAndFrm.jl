@@ -7,9 +7,43 @@ using ..FilipRemez: RemezBand, design_filip_remez
 
 export IFIRResult,
     FRMResult,
+    select_narrowband_topology,
     design_ifir,
     design_frm,
     kaiser_fir_length
+
+"""
+    select_narrowband_topology(wp, ws; mode=:auto) -> Symbol
+
+Deterministic topology selector for `MULTIRATE_NARROWBAND` lowpass synthesis (edges in rad/sample):
+- `mode = :ifir` forces Neuvo, Dong & Mitra (1984) Interpolated FIR (`design_ifir`), failing closed if
+  `floor(pi/ws) - 1 < 2`;
+- `mode = :frm` forces Lim (1986) Frequency-Response Masking (`design_frm`);
+- `mode = :auto` selects `:ifir` when the passband is narrow near DC (`ws <= 0.25*pi` and `L_max >= 2`)
+  and `:frm` for general sharp transitions anywhere in `(0, pi)`.
+"""
+function select_narrowband_topology(
+    wp::Real,
+    ws::Real;
+    mode::Union{Symbol, AbstractString}=:auto,
+)::Symbol
+    wp_f, ws_f = Float64(wp), Float64(ws)
+    all(isfinite, (wp_f, ws_f)) && 0.0 < wp_f < ws_f < π ||
+        throw(ArgumentError("Require finite 0 < wp < ws < pi (got wp=$wp_f, ws=$ws_f)"))
+    m = mode isa Symbol ? Symbol(lowercase(String(mode))) : Symbol(lowercase(strip(mode)))
+    L_max = floor(Int, π / ws_f) - 1
+    if m === :ifir
+        L_max >= 2 && (π - ws_f > wp_f) ||
+            throw(ArgumentError("ws = $ws_f rad/sample is too wide for IFIR (requires L_max >= 2)"))
+        return :ifir
+    elseif m === :frm
+        return :frm
+    elseif m === :auto
+        return (ws_f <= 0.25π && L_max >= 2 && (π - ws_f > wp_f)) ? :ifir : :frm
+    else
+        throw(ArgumentError("Unsupported narrowband mode '$mode'. Use :auto, :ifir, or :frm."))
+    end
+end
 
 """
     kaiser_fir_length(dp, ds, transition_rad) -> Int

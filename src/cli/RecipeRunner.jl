@@ -146,6 +146,7 @@ function _run_sparse_fpga_recipe(
 )
     mkpath(out_dir)
     opt = get(recipe, "optimizer", Dict{String, Any}())
+    alg = Symbol(uppercase(String(get(opt, "algorithm", "SOBOL_QMC"))))
     pop_size = Int(get(opt, "pop_size", 36))
     f_calls_limit = Int(get(opt, "f_calls_limit", 360))
     w_raw = get(opt, "mcdm_weights", [0.30, 0.30, 0.25, 0.15])
@@ -153,6 +154,7 @@ function _run_sparse_fpga_recipe(
 
     moo = run_sparse_fpga_moo(
         spec;
+        algorithm=alg,
         pop_size=pop_size,
         f_calls_limit=f_calls_limit,
         seed=spec.seed,
@@ -385,7 +387,7 @@ end
 """
     run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
 
-Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`) for any of the 16 workflows in
+Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`) for any of the 13 workflows in
 `list_workflows()`.
 """
 function run_recipe(
@@ -413,7 +415,7 @@ function run_recipe(
         return _run_sparse_fpga_recipe(recipe, spec, out_dir; render_plots=render_plots)
     elseif workflow == "EQ_MOO"
         opt = get(recipe, "optimizer", Dict{String, Any}())
-        alg = Symbol(uppercase(String(get(opt, "algorithm", "NSGA2"))))
+        alg = Symbol(uppercase(String(get(opt, "algorithm", "SOBOL_QMC"))))
         pop = Int(get(opt, "pop_size", 40))
         evals = Int(get(opt, "f_calls_limit", 320))
         n_obj = Int(get(opt, "n_objectives", 3))

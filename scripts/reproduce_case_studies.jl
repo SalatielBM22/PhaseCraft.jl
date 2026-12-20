@@ -26,8 +26,6 @@ const FULL_CASES = [
     ("EC2", "cic_compensation_ddc.toml"),
     ("EC2", "farrow_asrc_140db.toml"),
     ("EC2", "frm_narrowband_lowpass.toml"),
-    ("EC2", "rrc_pulse_shaping_sdr.toml"),
-    ("EC2", "pfb_channelizer_16ch.toml"),
     ("EC3", "cytomic_svf_peq_iir.toml"),
 ]
 const SMOKE_CASES = [
@@ -107,7 +105,7 @@ function _extract_case_row(study::String, stem::String, res, fp_exact, fp_int, s
             "Isol. $(_fmt_num(rep["alias_isolation_db"], 2, style))~dB"
         elseif wf == "MULTI_WAY_CROSSOVER" && haskey(rep, "acoustic_sum")
             "Soma $(_fmt_num(rep["acoustic_sum"]["max_sum_ripple_db"], 3, style))~dB"
-        elseif wf == "MULTIRATE_FRM" && haskey(rep, "multiplier_savings_ratio")
+        elseif wf == "MULTIRATE_NARROWBAND" && haskey(rep, "multiplier_savings_ratio")
             "$(_fmt_num(rep["multiplier_savings_ratio"], 2, style))\$\\times\$ mult."
         elseif haskey(vm, "stopbandAttenuationDb") && vm["stopbandAttenuationDb"] isa Real
             "Rej. $(_fmt_num(vm["stopbandAttenuationDb"], 2, style))~dB"

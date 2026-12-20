@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Memetic polish (Metaheuristics global search + local convex/IRLS refinement) of a Pareto winner.
+# Memetic polish (deterministic Sobol QMC global search + local convex/IRLS refinement) of a Pareto winner.
 # Included by OptimizationMOO: shares CandidateEval, _PrecomputedGrid and score_quantized_taps.
 
 """

@@ -80,8 +80,8 @@ Measured by `scripts/audit_yosys_xc7.py` (`Yosys 0.52`, `synth_xilinx -flatten -
 
 ### By domain
 
-* **Acoustic and loudspeaker EQ:** `.wav` impulse-response import with asymmetric quasi-anechoic time gating and Keele (1974) near-field/far-field splicing (`ImpulseMeasurementIO.jl`); perceptual FIR EQ by constrained multi-objective search (NSGA-II and others, with an MCDM winner); a parametric acoustic workbench with 24 windows, parametric magnitude EQ, standalone pure-phase parametric EQ (`ParametricPhaseEQ`: phase bells, phase shelves, and group-delay bells with $|H(\omega)| \equiv 1$, strictly decoupled from magnitude EQ), coordinated 2/3/4-way crossovers with exact Linkwitz (1976) all-pass trees (`MultiWayCrossover.jl`), Bark-warped (or custom $\lambda$) frequency-warped FIR with ERB-weighted certification (`WarpedFIR.jl`), Linkwitz–Riley, Bessel and Horbach–Keele crossovers, allpass sections and Linkwitz transforms; linear, minimum, mixed, apodizing and arbitrary phase; partial correction of measured excess phase (REW, OpenSoundMeter, `.frd`, `.wav`) guided by coherence, with an optional group-delay ceiling.
-* **Multirate and SDR:** half-band, power-of-two (`×2..×32`) ultra-rejection multistage upsampling cascades (`MultistageCascade.jl`, `> 210 dB` all-image certification in `BigFloat(256)` + chained `#![no_std]` Rust Double-Single emitter), CIC with compensation FIR, Modified / Transposed Farrow ASRC (below −140 dB imaging), IFIR and FRM for narrow transitions, low-delay almost-linear-phase FIR, complex I/Q FIR, Root-Raised Cosine (RRC) & Nyquist $M$-th band pulse shaping with explicit ISI/eye/ACLR metrology, and $M$-channel DFT-Polyphase Filter Bank (PFB) channelizers (`PulseShapingAndPFB.jl`).
+* **Acoustic and loudspeaker EQ:** `.wav` impulse-response import with asymmetric quasi-anechoic time gating and Keele (1974) near-field/far-field splicing (`ImpulseMeasurementIO.jl`); perceptual FIR EQ by 100% deterministic constrained multi-objective search (Sobol QMC + coordinate pattern search, with an MCDM consensus winner); a parametric acoustic workbench with 24 windows, parametric magnitude EQ, standalone pure-phase parametric EQ (`ParametricPhaseEQ`: phase bells, phase shelves, and group-delay bells with $|H(\omega)| \equiv 1$, strictly decoupled from magnitude EQ), coordinated 2/3/4-way crossovers with exact Linkwitz (1976) all-pass trees (`MultiWayCrossover.jl`), Bark-warped (or custom $\lambda$) frequency-warped FIR with ERB-weighted certification (`WarpedFIR.jl`), Linkwitz–Riley, Bessel and Horbach–Keele crossovers, allpass sections and Linkwitz transforms; linear, minimum, mixed, apodizing and arbitrary phase; partial correction of measured excess phase (REW, OpenSoundMeter, `.frd`, `.wav`) guided by coherence, with an optional group-delay ceiling.
+* **Multirate and SDR:** half-band, power-of-two (`×2..×32`) ultra-rejection multistage upsampling cascades (`MultistageCascade.jl`, `> 210 dB` all-image certification in `BigFloat(256)` + chained `#![no_std]` Rust Double-Single emitter), CIC with compensation FIR, Modified / Transposed Farrow ASRC (below −140 dB imaging), unified narrow-transition IFIR / FRM (`MULTIRATE_NARROWBAND`), low-delay almost-linear-phase FIR, and programmatic Julia APIs for complex I/Q FIR, Root-Raised Cosine (RRC) & Nyquist $M$-th band pulse shaping with explicit ISI/eye/ACLR metrology, and $M$-channel DFT-Polyphase Filter Bank (PFB) channelizers (`PulseShapingAndPFB.jl`, [`examples/sdr/`](examples/sdr/)).
 * **Fixed point, Double-Single, noise shaping, IIR limit cycles and FPGA codegen:** any signed `Qm.n` format, CSD multiplierless coefficients, sparse FIR, exact accumulator widths, convex SOCP psychoacoustic PCM error-feedback noise shapers with 2-LSB TPDF dither (`PsychoacousticNoiseShaper.jl`, certified via `ContinuousBounds` + `BigFloat(256)` Schur–Cohn; PCM only, 1-bit SDM/DSD out of scope), and exact `Int128` DF-I fixed-point IIR limit-cycle & 1st/2nd-order error-feedback audits (`IIRFixedPointAudit.jl`). Rust 2024 `no_std` (fixed-point `RUST_FIR`, ~48-bit `f32+f32` Double-Single `RUST_FIR_DS32`, multistage upsamplers, and `0 LSB` PCM noise shapers), IEEE 1800-2017 SystemVerilog, Amaranth and `.mem` / `.coe` ROMs share verified contracts.
 * **Direct differentiable fitting:** exact adjoints of FFT-based filter metrics (`AdjointFFTL.jl`), multi-position FIR correction with an augmented Lagrangian, and biquad / Cytomic SVF cascades that are stable for every parameter value. The optimizer only proposes coefficients; the deterministic checks above decide whether they are used.
 
@@ -89,26 +89,23 @@ Measured by `scripts/audit_yosys_xc7.py` (`Yosys 0.52`, `synth_xilinx -flatten -
 
 | Workflow | Builds | Main outputs |
 | :--- | :--- | :--- |
-| `EQ_MOO` | Perceptual FIR EQ by constrained multi-objective search | WAV, CSV, JSON metrology, ABNT plots |
-| `SPARSE_FPGA_MOO` | Sparse `Q1.17` FIR for FPGA (`PARALLEL` / `TDM`) | SystemVerilog, WAV, optional manifest + codegen |
+| `EQ_MOO` | Perceptual FIR EQ by deterministic Sobol QMC (+ optional coordinate refinement) | WAV, CSV, JSON metrology, ABNT plots |
+| `SPARSE_FPGA_MOO` | Sparse `Q1.17` FIR for FPGA (`PARALLEL` / `TDM`, deterministic QMC) | SystemVerilog, WAV, optional manifest + codegen |
 | `PARAMETRIC_WORKBENCH` | Parametric acoustic workbench: PEQ, standalone pure-phase EQ, crossovers, allpass, Linkwitz transform | Manifest, rePhase-compatible WAV / TXT, codegen |
 | `MULTIRATE_CIC_COMP` | Hogenauer CIC + inverse-sinc compensation FIR | Manifest, `.mem` / `.coe`, codegen |
 | `MULTIRATE_HALF_BAND` | Vaidyanathan–Nguyen half-band with exact zero taps | Manifest, `.mem` / `.coe`, codegen |
 | `FARROW_ASRC` | Modified / Transposed Farrow sample-rate converter | Manifest, `.mem` / `.coe`, codegen |
-| `MULTIRATE_IFIR` | Interpolated FIR for narrow lowpass filters | Manifest, multiplier-savings report |
-| `MULTIRATE_FRM` | Frequency-response masking for sharp transitions | Manifest, multiplier-savings report |
+| `MULTIRATE_NARROWBAND` | Unified narrow-transition lowpass (`mode = "auto" \| "ifir" \| "frm"`): IFIR near DC or FRM anywhere | Manifest, topology & multiplier-savings report |
 | `LOW_DELAY_SOCP` | Low-delay, almost-linear-phase FIR | Manifest, codegen, group-delay report |
 | `FWL_CSD` | Multiplierless lowpass with canonic signed digits | Manifest, CSD / adder report, codegen |
 | `DIFF_FIR_MULTIPOINT` | FIR correction fitted over several measurement positions | Manifest, rePhase-compatible WAV / TXT, codegen |
 | `DIFF_IIR_BIQUADS` | Stable biquad / Cytomic SVF cascade fitted to an EQ curve (+ optional FP limit-cycle audit) | `no_std` Rust module, certification report |
 | `MULTI_WAY_CROSSOVER` | Coordinated 2-, 3-, or 4-way crossover with quantized acoustic sum certification | Multi-bank manifest, per-way rePhase-compatible WAV / TXT, codegen |
 | `WARPED_FIR` | Bark-warped (or custom $\lambda$) frequency-warped FIR with ERB-weighted certification (dual quantization of weights and $\lambda$) | `no_std` Rust WFIR module, certification report |
-| `PULSE_SHAPING_RRC` | Root-Raised Cosine or Nyquist $M$-th band pulse shaper with ISI/eye/ACLR metrology | Manifest, ISI report, `.mem` / `.coe`, codegen |
-| `PFB_CHANNELIZER` | $M$-channel DFT-polyphase filter bank channelizer (critical or $2\times$ oversampled) | `FIR_POLYPHASE` manifest, isolation report, `.mem` / `.coe` |
 
 Methods and references: [`docs/literature/literature-review.md`](docs/literature/literature-review.md). Layer diagram: [`docs/architecture/overview.md`](docs/architecture/overview.md).
 
-In addition to the 16 declarative CLI workflows above, `PhaseCraft.jl` exports composable Julia API primitives (complex I/Q SOCP, Unser B-splines / O-MOMS3, Keele near-field/far-field splicing, `ArbitraryPhaseCurve`/`ArbitraryPhaseBlend`, `TfsAndApodizing`, `CodegenRustDoubleSingle`, `MultistageCascade`, `PsychoacousticNoiseShaper`, `decompose_minimum_excess_phase`, `compile_multirate_set`, and `design_nyquist_m_filter`); see the full **Declarative CLI vs. Julia Programmatic API** matrix in [`docs/architecture/contracts-and-interfaces.md`](docs/architecture/contracts-and-interfaces.md#3-declarative-cli-vs-julia-programmatic-api).
+In addition to the 13 deterministic CLI workflows above, `PhaseCraft.jl` exports composable Julia API primitives (complex I/Q SOCP, Unser B-splines / O-MOMS3, Keele near-field/far-field splicing, `ArbitraryPhaseCurve`/`ArbitraryPhaseBlend`, `TfsAndApodizing`, `CodegenRustDoubleSingle`, `MultistageCascade`, `PsychoacousticNoiseShaper`, `decompose_minimum_excess_phase`, `compile_multirate_set`, and `PulseShapingAndPFB`: RRC, Nyquist $M$-th band, and DFT-PFB channelizers, see [`examples/sdr/`](examples/sdr/)); see the full **Declarative CLI vs. Julia Programmatic API** matrix in [`docs/architecture/contracts-and-interfaces.md`](docs/architecture/contracts-and-interfaces.md#3-declarative-cli-vs-julia-programmatic-api).
 
 ## 5. Quick Start
 
@@ -138,11 +135,11 @@ julia --project=. bin/phasecraft.jl --recipe examples/recipes/frm_narrowband_low
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/farrow_asrc_140db.toml --out out/farrow
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/cytomic_svf_peq_iir.toml --out out/svf
 
-# Coordinated 3-way crossover, Bark WFIR room EQ, SDR RRC pulse shaper & 16-channel PFB channelizer
+# Coordinated 3-way crossover & Bark WFIR room EQ (and programmatic SDR API scripts in examples/sdr/)
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/three_way_lr24_crossover.toml --out out/xo3 --latex --latex-style abnt_ptbr
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/bark_wfir_room_eq.toml --out out/wfir --latex
-julia --project=. bin/phasecraft.jl --recipe examples/recipes/rrc_pulse_shaping_sdr.toml --out out/rrc --latex
-julia --project=. bin/phasecraft.jl --recipe examples/recipes/pfb_channelizer_16ch.toml --out out/pfb16 --latex
+julia --project=. examples/sdr/rrc_pulse_shaping_sdr.jl
+julia --project=. examples/sdr/pfb_channelizer_16ch.jl out/pfb16
 
 # Check an emitted manifest (or the committed reference manifest in examples/manifests/) in Python
 python3 scripts/verify_manifest_python.py examples/manifests/cic_compensation_ddc.manifest.json spec/dsp-coeff-manifest.schema.json
@@ -151,7 +148,7 @@ python3 scripts/verify_manifest_python.py examples/manifests/cic_compensation_dd
 julia --project=. -e 'using Pkg; Pkg.test(; julia_args=["--check-bounds=yes"])'
 ```
 
-See [`examples/recipes/README.md`](examples/recipes/README.md) for all 18 ready-to-run recipes covering all 16 CLI workflows, and [`examples/manifests/`](examples/manifests/) for a pre-generated verified `v0.1.0` reference manifest.
+See [`examples/recipes/README.md`](examples/recipes/README.md) for all 16 ready-to-run recipes covering all 13 deterministic CLI workflows, [`examples/sdr/`](examples/sdr/) for programmatic RRC/Nyquist/PFB scripts, and [`examples/manifests/`](examples/manifests/) for a pre-generated verified `v0.1.0` reference manifest.
 
 Partial excess-phase correction from an OpenSoundMeter export (`saveTXT`, `saveCSV` or `saveFRD`):
 
@@ -171,7 +168,7 @@ On memory-constrained machines (for example Termux on Android), set `JULIA_NUM_P
 You can compile and download a verified filter bundle (manifests, WAV/TXT, Rust, SystemVerilog, Amaranth, and LaTeX/PGFPlots reports — optionally compiled to PDF with Tectonic) directly from GitHub:
 
 1. Open the **Actions** tab and select the **`compile-filter`** workflow ([`.github/workflows/compile-filter.yml`](.github/workflows/compile-filter.yml)).
-2. Click **Run workflow**, choose any of the 18 official presets (or `custom_toml` and paste a valid TOML recipe), pick `emit_latex`, `latex_style` (`ieee_en` / `abnt_ptbr`) and `compile_latex_pdf`.
+2. Click **Run workflow**, choose any of the 16 official presets (or `custom_toml` and paste a valid TOML recipe), pick `emit_latex`, `latex_style` (`ieee_en` / `abnt_ptbr`) and `compile_latex_pdf`.
 3. Inspect the metrics and SHA-256 hashes in the **Job Summary** and download the `phasecraft-<name>-artifacts` ZIP bundle.
 
 ## 6. Known Limits and Scalability Ceilings
@@ -188,7 +185,7 @@ You can compile and download a verified filter bundle (manifests, WAV/TXT, Rust,
 * **Exact methods have ceilings, with automatic fallbacks.** `BigFloat(256)` Schur–Cohn certification up to 1024 taps, then the $O(N \log N)$ argument principle; full BMOA transient audits up to 512 taps; exact `HiGHS` FWL MILP up to 61 taps, then `Clarabel` minimax LP plus CSD local search; KYP-SDP convex design is practical only up to about 120–200 taps, and there the formulation must be chosen by hand. The full table is in Section 10 of [`docs/literature/literature-review.md`](docs/literature/literature-review.md).
 * **FRM savings are bounded** by roughly $\sqrt{\pi / (8\Delta\omega)}$ (2.5× at $\Delta\omega = 0.02\pi$); IFIR and FRM pay off only for narrow transitions.
 * **Functional `0 LSB` simulation is not silicon timing closure.** `iverilog`, Amaranth simulation, `verilator --lint-only -Wall`, and Yosys `synth_xilinx -family xc7` verify functional bit-exactness and real Artix-7 cell inference (`DSP48E1`, `LUT`, `FF`), not place-and-route timing closure ($F_{\max}$, WNS/WHS, or routing congestion). The parallel `acc_comb` sum tree in `CodegenSystemVerilog.jl` is single-cycle combinational after `prod_reg`; it suits audio clock rates (`12.288 MHz` on `XC7A50T` in `experiments/fpga_bench/rtl/`), whereas high tap counts or `> 100 MHz` targets require pipelined adder trees or TDM folding (`export_fpga_sv_sparse_fir_tdm`) plus Vivado / `openXC7` STA sign-off.
-* **Discrete-grid checks vs. continuous bounds.** Measuring a filter on a finite FFT grid ($\ge 8N$ points) is sampling, not a formal proof. For continuous guarantees over all $\omega \in [\omega_a, \omega_b]$, use `ContinuousBounds.bound_fir_band_continuous` / `certify_fir_stopband_continuous` (1st-order phase-centered Lipschitz + 2nd-order Peano-kernel / Green's-function envelopes with Higham $\gamma_{4N}$ summation inflation, $\max(64, 4N)\varepsilon\lVert h\rVert_1$ pad, IEEE Std 754-2019 outward rounding, and adaptive `n_fft`; Davis, 1975; Higham, 2002; Rump, 2010; ABNT NBR 5891:2014 nominal reporting + outward-rounded decimal bounds via `summarize_continuous_bound`) or exact grid-free KYP-SDP (`ConvexAutocorr.jl`; Dumitrescu, 2017). BMOA (`OracleBMOA.jl`) is an operational diagnostic interface, not a formal proof system.
+* **Discrete-grid checks vs. continuous bounds vs. grid-free KYP-SDP synthesis.** Measuring a filter on a finite FFT grid ($\ge 8N$ points) is sampling, not a formal proof. The two continuous tools solve complementary tasks: **KYP-SDP** (`ConvexAutocorr.jl`; Dumitrescu, 2017; via `Clarabel + JuMP`, zero extra dependency) performs **grid-free semi-infinite *synthesis*** at moderate orders ($N \approx 120\text{--}200$), whereas **`ContinuousBounds.jl`** (`bound_fir_band_continuous`, adaptive `certify_fir_stopband_continuous`) performs ***a posteriori* analytic verification** over every continuous $\omega \in [\omega_a, \omega_b]$ for **any** already-synthesized or quantized FIR of **any** order $N$ (1st-order phase-centered Lipschitz + 2nd-order Peano-kernel / Green's-function envelopes with Higham $\gamma_{4N}$ summation inflation, $\max(64, 4N)\varepsilon\lVert h\rVert_1$ pad, IEEE Std 754-2019 outward rounding, and adaptive `n_fft`; Davis, 1975; Higham, 2002; Rump, 2010; ABNT NBR 5891:2014 nominal reporting + outward-rounded decimal bounds via `summarize_continuous_bound`). BMOA (`OracleBMOA.jl`) is an operational diagnostic interface, not a formal proof system.
 * **Real acoustics vs. synthetic CI fixtures.** Excess-phase correction derived from one position holds only locally (Neely & Allen, 1979; Mourjopoulos, 1994), cannot unwrap across invalid gaps exceeding $\pi$, depends on low-frequency magnitude continuation (`0.12 rad` edge sensitivity in the synthetic fixture), and inherits OpenSoundMeter's 21-frame coherence ceiling. Real rooms add correlated early reflections, nonlinear driver distortion (which depresses coherence $\gamma^2$ where linear phase is still valid), off-axis pre-ringing, and gating truncation bias that synthetic CI fixtures do not model; physical validation on real transducers and hardware is tracked under [`experiments/fpga_bench/`](experiments/fpga_bench/).
 * **Toolchain weight (Julia/TTFX) and `FFTL.jl` maturity trade-off.** Compiling filters locally requires Julia 1.11+ plus `JuMP`/`Clarabel`/`HiGHS`, with noticeable first-run precompilation latency (TTFX). Deployed runtime artifacts (`WAV`, `#![no_std]` Rust, SystemVerilog, C headers) have zero Julia dependency, and `.github/workflows/compile-filter.yml` builds bundles remotely without local installation. Replacing GPL `FFTW` with `FFTL.jl` (`v0.3.5`, 2026) trades a licensing constraint for a younger dependency; every `FFTL.jl` verification path is cross-checked in CI against the structurally independent butterfly-free `OracleBMOA.direct_bigfloat_dft` in `BigFloat(256)` (`< 1e-65` relative error for `BigFloat` FFTL, `< 1e-14` for `Float64`).
 * **Full risk register:** [`docs/architecture/limitations-and-risks.md`](docs/architecture/limitations-and-risks.md).
@@ -213,13 +210,13 @@ Automated checks catch **arithmetic, stability, and cross-target translation def
 
 * **[`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl)** (Knopp & FFTL.jl contributors, 2026; concept DOI [`10.5281/zenodo.24430374`](https://doi.org/10.5281/zenodo.24430374), pinned `v0.3.5` [`10.5281/zenodo.24732026`](https://doi.org/10.5281/zenodo.24732026); Knopp, 2026, [arXiv:2612.00427](https://arxiv.org/abs/2612.00427) benchmarking `v0.2.0` [`10.5281/zenodo.24430375`](https://doi.org/10.5281/zenodo.24430375)): every FFT in this package runs on it (spectral metrics, Kolmogorov factorization, the adjoints), with no FFTW.
 * **[`JuMP`](https://github.com/jump-dev/JuMP.jl)** (Lubin et al., 2023), **[`Clarabel`](https://github.com/oxfordcontrol/Clarabel.jl)** (Goulart & Chen, 2026) and **[`HiGHS`](https://github.com/ERGO-Code/HiGHS)** (Huangfu & Hall, 2018): convex and mixed-integer filter design.
-* **[`Metaheuristics.jl`](https://github.com/jmejia8/Metaheuristics.jl)** (Mejía-de-Dios & Mezura-Montes, 2022): multi-objective search.
+* **[`Sobol.jl`](https://github.com/JuliaMath/Sobol.jl):** deterministic low-discrepancy QMC sampling for `EQ_MOO` and `SPARSE_FPGA_MOO` (paired with in-tree HSO hypervolume, IGD+, and MCDM consensus selection).
 * **[`Optim.jl`](https://github.com/JuliaNLSolvers/Optim.jl)** (Mogensen & Riseth, 2018) and **[`ForwardDiff.jl`](https://github.com/JuliaDiff/ForwardDiff.jl)** (Revels, Lubin & Papamarkou, 2016): Direct DDSP.
 * **[`DoubleFloats.jl`](https://github.com/JuliaMath/DoubleFloats.jl)** (extended precision) and **[`AllocCheck.jl`](https://github.com/JuliaLang/AllocCheck.jl)** (static allocation proofs).
 * **[Open Sound Meter](https://github.com/psmokotnin/osm)** (Pavel Smokotnin): the measurement tool whose exports `AcousticImporters.jl` reads; its source defines the coherence and file format handled here. It is not a dependency.
 * **rePhase** (third-party FIR phase/EQ tool): `PhaseCraft.jl` is an independent project with no affiliation with or endorsement from the author of rePhase. References to rePhase denote export file-format interoperability (WAV, ASCII TXT, raw BIN, and C header layouts) only; it is not a dependency.
 
-Full references: [`docs/references/bibliography.md`](docs/references/bibliography.md) (109 verified entries) and the synchronized BibTeX database [`docs/references/phasecraft.bib`](docs/references/phasecraft.bib) ready for `abntex2` and `biblatex-abnt`.
+Full references: [`docs/references/bibliography.md`](docs/references/bibliography.md) (108 verified entries) and the synchronized BibTeX database [`docs/references/phasecraft.bib`](docs/references/phasecraft.bib) ready for `abntex2` and `biblatex-abnt`.
 
 **How to cite.** [`CITATION.cff`](CITATION.cff) holds the citation metadata (GitHub shows it under "Cite this repository"). Please also cite `FFTL.jl` and the solvers your results depend on.
 
@@ -261,7 +258,8 @@ Code (`src/`, `bin/`, `scripts/`, `test/`) is `MPL-2.0`. Documentation, schemas,
 * `src/` — the compiler, in layers: `core/`, `io/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `analysis/`, `export/`, `diff/`, `cli/`.
 * `bin/phasecraft.jl` — command-line entry point.
 * `spec/` — JSON schemas for the coefficient manifest and for recipes.
-* `examples/recipes/` — 18 ready-to-run recipes covering all 16 CLI workflows ([`examples/recipes/README.md`](examples/recipes/README.md)).
+* `examples/recipes/` — 16 ready-to-run recipes covering all 13 deterministic CLI workflows ([`examples/recipes/README.md`](examples/recipes/README.md)).
+* `examples/sdr/` — programmatic Julia scripts for RRC/Nyquist pulse shaping and 16-channel DFT-PFB channelizers ([`examples/sdr/README.md`](examples/sdr/README.md)).
 * `examples/manifests/` — pre-generated, verified `v0.1.0` reference coefficient manifest.
 * `test/` — unit, oracle, cross-language and RTL simulation tests.
 * `scripts/` — Python manifest verifier, Markdown/MathJax linter, BibTeX sync checker, ABNT plot renderers, and reproducible reference case-study bundle (`reproduce_case_studies.sh`).

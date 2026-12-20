@@ -36,7 +36,7 @@ ref_level_dbfs = -18.0
 headroom_db = 1.5
 
 [optimizer]
-algorithm = "NSGA2"
+algorithm = "SOBOL_QMC"
 pop_size = 40
 f_calls_limit = 320
 n_objectives = 3

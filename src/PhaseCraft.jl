@@ -179,7 +179,7 @@ export Spec,
     kolmogorov_trapezoidal_minphase_oracle
 
 """
-    compile_fir_pipeline(spec, out_dir; algorithm=:NSGA2, pop_size=40, f_calls_limit=320,
+    compile_fir_pipeline(spec, out_dir; algorithm=:SOBOL_QMC, pop_size=40, f_calls_limit=320,
                          n_objectives=3, seed=spec.seed, run_bigfloat_oracle=true) -> NamedTuple
 
 End-to-end offline constraint-based FIR compiler pipeline.
@@ -187,7 +187,7 @@ End-to-end offline constraint-based FIR compiler pipeline.
 function compile_fir_pipeline(
     spec::FIRDesignSpec,
     out_dir::AbstractString;
-    algorithm::Symbol=:NSGA2,
+    algorithm::Symbol=:SOBOL_QMC,
     pop_size::Int=40,
     f_calls_limit::Int=320,
     n_objectives::Int=3,

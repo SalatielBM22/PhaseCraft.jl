@@ -133,7 +133,7 @@ def plot_fig1_mag_phase(data, out_dir, prefix):
         f"(N = {m['n_eff']}, K = {m['n_active']} taps ativos, Q1.17)"
     )
     source = (
-        f"Fonte: Elaborado pelo autor via PhaseCraft (FFTL.jl + Reweighted-L1 FISTA + NSGA-II; "
+        f"Fonte: Elaborado pelo autor via PhaseCraft (FFTL.jl + Reweighted-L1 FISTA + Sobol QMC; "
         f"fs = 48 kHz; ERB RMS = {fmt_pt(m['erb_rms_db'], 2)} dB)."
     )
     add_abnt_header_footer(fig, title, source)
@@ -388,7 +388,7 @@ def plot_fig6_pareto_fpga(data, out_dir, prefix):
 
     title = "Figura 6 — Fronteira de Pareto multiobjetivo: erro perceptual × atraso de grupo × MAC/s FPGA"
     source = (
-        f"Fonte: Elaborado pelo autor via Metaheuristics.jl (NSGA-II + Sobol QMC; "
+        f"Fonte: Elaborado pelo autor via PhaseCraft (Sobol QMC determinístico + busca por coordenadas; "
         f"HV = {fmt_pt(m['hypervolume'], 2)}; consenso MCDM: Knee/TOPSIS/VIKOR/ASF)."
     )
     add_abnt_header_footer(fig, title, source)

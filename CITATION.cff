@@ -97,19 +97,6 @@ references:
     year: 2018
     doi: 10.1007/s12532-017-0130-5
   - type: article
-    title: "Metaheuristics: A Julia Package for Single- and Multi-Objective Optimization"
-    authors:
-      - family-names: Mejía-de-Dios
-        given-names: Jesús-Adolfo
-      - family-names: Mezura-Montes
-        given-names: Efrén
-    journal: "Journal of Open Source Software"
-    volume: 7
-    issue: 78
-    start: 4723
-    year: 2022
-    doi: 10.21105/joss.04723
-  - type: article
     title: "Optim: A mathematical optimization package for Julia"
     authors:
       - family-names: Mogensen

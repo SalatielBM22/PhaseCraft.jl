@@ -23,8 +23,6 @@ on:
           - csd_multiplierless_lowpass.toml
           - multipoint_room_ddsp.toml
           - cytomic_svf_peq_iir.toml
-          - rrc_pulse_shaping_sdr.toml
-          - pfb_channelizer_16ch.toml
           - demo_harman_eq.toml
           - kz_sparse_fpga.toml
           - kz_hires_sparse_fpga.toml

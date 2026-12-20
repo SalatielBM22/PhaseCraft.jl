@@ -145,9 +145,9 @@ end
         @test aud_ef_exact.oracle_bits == 256
     end
 
-    @testset "4 New Official Recipes + LaTeX (:abnt_ptbr) + Cross-Language Checks" begin
+    @testset "2 Official Recipes (Multi-Way, Bark WFIR) + LaTeX (:abnt_ptbr) + Cross-Language Checks" begin
         tmp = mktempdir()
-        for rname in ("three_way_lr24_crossover", "bark_wfir_room_eq", "rrc_pulse_shaping_sdr", "pfb_channelizer_16ch")
+        for rname in ("three_way_lr24_crossover", "bark_wfir_room_eq")
             rpath = joinpath(SDR_RECIPES, "$(rname).toml")
             validate_recipe(rpath)
             out = joinpath(tmp, rname)
@@ -174,10 +174,6 @@ end
                 @test occursin("Soma acústica", ds_tex)
             elseif rname == "bark_wfir_room_eq"
                 @test occursin("A(z)^k", eq_tex) && occursin("f_{\\mathrm{tp}}", eq_tex)
-            elseif rname == "rrc_pulse_shaping_sdr"
-                @test occursin("\\PhaseCraftPeakIsiDb", met_tex) && occursin("\\PhaseCraftEyeOpening", met_tex)
-            elseif rname == "pfb_channelizer_16ch"
-                @test occursin("E_m(z^{16})", eq_tex) && occursin("Isolamento de alias", ds_tex)
             end
             if res.manifest_path !== nothing
                 @test verify_manifest_v0(JSON3.read(read(res.manifest_path, String), Dict{String, Any}); schema_path=SDR_MSCHEMA)
