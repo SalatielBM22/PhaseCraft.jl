@@ -182,13 +182,13 @@ function _write_model_eq_tex(path::AbstractString, meta::NamedTuple, ds::Realiza
             println(io, "\\begin{equation}\n  H(z) = \\sum_{m=0}^{$(M - 1)} z^{-m}\\,E_m(z^{$(M)}), \\quad E_m(z) = \\sum_{r=0}^{$(K - 1)} p_q[r\\,$(M) + m]\\,z^{-r}\n\\end{equation}")
             println(io, "\\noindent ", pt ? "Canalizador DFT-polifásico de $(M) canais (Harris, Dick \\& Rice, 2003)." :
                 "$(M)-channel DFT-polyphase filter bank channelizer (Harris, Dick \\& Rice, 2003).")
-        elseif wf == "MULTI_WAY_CROSSOVER"
+        elseif wf in ("MULTI_WAY_CROSSOVER", "ACOUSTIC_WORKBENCH") && meta.n_banks > 1
             println(io, "\\begin{equation}\n  H_{\\mathrm{sum}}(z) = \\sum_{w=1}^{$(max(meta.n_banks, 2))} H_w(z), \\quad H_w(z) = \\sum_{n=0}^{$(ds.n_taps_or_sections - 1)} h_{w,q}[n]\\,z^{-n}\n\\end{equation}")
-        elseif startswith(topo, "FARROW") || wf == "FARROW_ASRC"
+        elseif startswith(topo, "FARROW") || wf in ("FARROW_ASRC", "FRACTIONAL_DELAY")
             println(io, "\\begin{equation}\n  H(z, \\tilde{\\mu}) = \\sum_{p=0}^{$(max(meta.n_banks - 1, 1))} C_p(z)\\,\\tilde{\\mu}^p, \\quad \\tilde{\\mu} = \\mu - \\frac{1}{2} \\in [-0.5, 0.5)\n\\end{equation}")
-        elseif wf == "MULTIRATE_CIC_COMP"
+        elseif wf == "MULTIRATE_CIC_COMP" || (wf == "MULTIRATE_FIR" && report === nothing && startswith(topo, "FIR_SYMMETRIC"))
             println(io, "\\begin{equation}\n  H_{\\mathrm{total}}(z) = H_{\\mathrm{CIC}}(z)\\,H_{\\mathrm{comp}}(z^R), \\quad H_{\\mathrm{CIC}}(z) = \\left(\\frac{1 - z^{-RM}}{1 - z^{-1}}\\right)^{N_{\\mathrm{cic}}}, \\quad H_{\\mathrm{comp}}(z) = \\sum_{n=0}^{$(ds.n_taps_or_sections - 1)} h_q[n]\\,z^{-n}\n\\end{equation}")
-        elseif wf == "MULTIRATE_NARROWBAND"
+        elseif wf == "MULTIRATE_NARROWBAND" || (wf == "MULTIRATE_FIR" && report isa AbstractDict && lowercase(String(get(report, "topology", ""))) in ("ifir", "frm"))
             nb_topo = (report isa AbstractDict) ? lowercase(String(get(report, "topology", ""))) : ""
             if nb_topo == "ifir" || (report isa AbstractDict && haskey(report, "L"))
                 L = (report isa AbstractDict && haskey(report, "L")) ? string(report["L"]) : "L"
@@ -197,7 +197,7 @@ function _write_model_eq_tex(path::AbstractString, meta::NamedTuple, ds::Realiza
                 M = (report isa AbstractDict && haskey(report, "M")) ? string(report["M"]) : "M"
                 println(io, "\\begin{equation}\n  H(z) = H_a(z^{$(M)})\\,H_{Ma}(z) + H_c(z^{$(M)})\\,H_{Mc}(z), \\quad H_c(z) = z^{-D_a} - H_a(z)\n\\end{equation}")
             end
-        elseif startswith(topo, "IIR_") || wf == "DIFF_IIR_BIQUADS"
+        elseif startswith(topo, "IIR_") || startswith(topo, "SVF_") || wf in ("DIFF_IIR_BIQUADS", "IIR_SYNTHESIS")
             println(io, "\\begin{equation}\n  H(z) = G \\prod_{s=1}^{$(ds.n_taps_or_sections)} \\frac{b_{0,s} + b_{1,s} z^{-1} + b_{2,s} z^{-2}}{1 + a_{1,s} z^{-1} + a_{2,s} z^{-2}}\n\\end{equation}")
             topo == "IIR_CYTOMIC_SVF" && println(io, "\\noindent ", pt ?
                 "Cada seção é realizada na topologia trapezoidal Cytomic/Simper TPT SVF (\$g = \\tan(\\pi f_c / f_s)\$, \$k = 1/Q\$, saída \$m_0 v_0 + m_1 v_1 + m_2 v_2\$)." :
@@ -401,14 +401,14 @@ function export_latex_bundle_from_recipe_result(res, out_dir::AbstractString, st
     wf = hasproperty(res, :workflow) ? String(res.workflow) : "EQ_MOO"
     rep = (hasproperty(res, :report_path) && res.report_path !== nothing && isfile(String(res.report_path))) ?
         JSON3.read(read(String(res.report_path), String), Dict{String, Any}) : nothing
-    if wf == "DIFF_IIR_BIQUADS"
+    if wf in ("DIFF_IIR_BIQUADS", "IIR_SYNTHESIS")
         fp_aud = hasproperty(res, :fixed_point_audit) ? res.fixed_point_audit : nothing
         return export_latex_bundle(res.result, res.certification, out_dir, stem; style=style, fp_audit=fp_aud)
     elseif wf == "WARPED_FIR"
         return export_latex_bundle(res.result, res.certification, out_dir, stem; style=style, report=rep)
     elseif hasproperty(res, :manifest) && res.manifest !== nothing
         tH = (hasproperty(res, :result) && hasproperty(res.result, :H_target)) ? res.result.H_target : nothing
-        mw = (wf == "MULTI_WAY_CROSSOVER" && hasproperty(res, :result) && res.result isa MultiWayCrossoverResult) ? res.result : nothing
+        mw = (wf in ("MULTI_WAY_CROSSOVER", "ACOUSTIC_WORKBENCH") && hasproperty(res, :result) && res.result isa MultiWayCrossoverResult) ? res.result : nothing
         return export_latex_bundle(res.manifest, out_dir, stem; style=style, workflow=wf, report=rep, target_H=tH, mw_res=mw)
     elseif hasproperty(res, :manifest_path) && res.manifest_path !== nothing && isfile(String(res.manifest_path))
         return export_latex_bundle(JSON3.read(read(String(res.manifest_path), String), Dict{String, Any}),

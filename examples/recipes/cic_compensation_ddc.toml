@@ -5,7 +5,7 @@
 
 schemaVersion = "0.2.0"
 name = "cic_compensation_ddc"
-workflow = "MULTIRATE_CIC_COMP"
+workflow = "MULTIRATE_FIR"
 projectScope = "SHARED"
 seed = 20260401
 n_taps = 31
@@ -15,6 +15,7 @@ fs_hz = 768000.0
 min_stopband_atten_db = 40.0
 
 [multirate]
+topology = "cic_comp"
 cic_stages = 5
 cic_rate_change = 16
 cic_diff_delay = 1

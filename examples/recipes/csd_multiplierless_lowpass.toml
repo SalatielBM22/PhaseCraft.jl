@@ -6,10 +6,21 @@
 
 schemaVersion = "0.2.0"
 name = "csd_multiplierless_lowpass"
-workflow = "FWL_CSD"
+workflow = "FIR_SYNTHESIS"
 projectScope = "SHARED"
 seed = 20260401
 n_taps = 81
+
+[spec]
+target_mode = "single"
+
+[solver]
+method = "csd_local_search"
+
+[representation]
+format = "CSD"
+input_format = "Q1.15"
+output_format = "Q1.23"
 
 [constraints]
 fs_hz = 48000.0

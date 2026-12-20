@@ -3,10 +3,13 @@
 # Coordinated 3-way Linkwitz-Riley 4th-order (24 dB/oct) linear-phase loudspeaker crossover
 schemaVersion = "0.2.0"
 name = "three_way_lr24_crossover"
-workflow = "MULTI_WAY_CROSSOVER"
+workflow = "ACOUSTIC_WORKBENCH"
 projectScope = "SHARED"
 seed = 20260401
 n_taps = 1025
+
+[spec]
+ways = 3
 
 [constraints]
 fs_hz = 48000.0

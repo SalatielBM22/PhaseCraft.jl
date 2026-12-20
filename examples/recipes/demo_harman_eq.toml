@@ -5,11 +5,23 @@
 
 schemaVersion = "0.2.0"
 name = "headphone_harman_48k"
-workflow = "EQ_MOO"
+workflow = "FIR_SYNTHESIS"
 projectScope = "SHARED"
 seed = 20260401
 target = "harman"
 phase_classes = ["MINIMUM_DHCT", "MINIMUM_KOLMOGOROV", "APODIZING", "MIXED_KIRKEBY", "LINEAR"]
+
+[spec]
+target_mode = "single"
+
+[solver]
+method = "sobol_qmc"
+algorithm = "SOBOL_QMC"
+pop_size = 40
+f_calls_limit = 320
+
+[representation]
+format = "Q1.23"
 
 [constraints]
 fs_hz = 48000.0

@@ -88,25 +88,20 @@ Measured by `scripts/audit_yosys_xc7.py` (`Yosys 0.52`, `synth_xilinx -flatten -
 
 ### Workflows (`bin/phasecraft.jl --recipe`)
 
-| Workflow | Builds | Main outputs |
+`PhaseCraft.jl` organizes compilation along **3 orthogonal axes**: **Contract (`workflow`) × Method (`[solver]`) × Representation (`[representation]`: quantization + sparsity)**, followed by a centralized **Global Exporter (`[export].targets` via `GlobalExporter.jl`)**. All **13 legacy workflow names** (`EQ_MOO`, `SPARSE_FPGA_MOO`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `MULTIRATE_NARROWBAND`, `FARROW_ASRC`, `PARAMETRIC_WORKBENCH`, `MULTI_WAY_CROSSOVER`, `WARPED_FIR`) stay 100% supported via deterministic normalization in `RecipeNormalizer.jl`:
+
+| Canonical Workflow | Contract & Selectors | Main Outputs (`EXPORT_CAPABILITY_MATRIX`) |
 | :--- | :--- | :--- |
-| `EQ_MOO` | Perceptual FIR EQ by deterministic Sobol QMC (+ optional coordinate refinement) | WAV, CSV, JSON metrology, ABNT plots |
-| `SPARSE_FPGA_MOO` | Sparse `Q1.17` FIR for FPGA (`PARALLEL` / `TDM`, deterministic QMC) | SystemVerilog, WAV, optional manifest + codegen |
-| `PARAMETRIC_WORKBENCH` | Parametric acoustic workbench: PEQ, standalone pure-phase EQ, crossovers, allpass, Linkwitz transform | Manifest, rePhase-compatible WAV / TXT, codegen |
-| `MULTIRATE_CIC_COMP` | Hogenauer CIC + inverse-sinc compensation FIR | Manifest, `.mem` / `.coe`, codegen |
-| `MULTIRATE_HALF_BAND` | Vaidyanathan–Nguyen half-band with exact zero taps | Manifest, `.mem` / `.coe`, codegen |
-| `FARROW_ASRC` | Modified / Transposed Farrow sample-rate converter | Manifest, `.mem` / `.coe`, codegen |
-| `MULTIRATE_NARROWBAND` | Unified narrow-transition lowpass (`mode = "auto" \| "ifir" \| "frm"`): IFIR near DC or FRM anywhere | Manifest, topology & multiplier-savings report |
-| `LOW_DELAY_SOCP` | Low-delay, almost-linear-phase FIR | Manifest, codegen, group-delay report |
-| `FWL_CSD` | Multiplierless lowpass with canonic signed digits | Manifest, CSD / adder report, codegen |
-| `DIFF_FIR_MULTIPOINT` | FIR correction fitted over several measurement positions | Manifest, rePhase-compatible WAV / TXT, codegen |
-| `DIFF_IIR_BIQUADS` | Stable biquad / Cytomic SVF cascade fitted to an EQ curve (+ optional FP limit-cycle audit) | `no_std` Rust module, certification report |
-| `MULTI_WAY_CROSSOVER` | Coordinated 2-, 3-, or 4-way crossover with quantized acoustic sum certification | Multi-bank manifest, per-way rePhase-compatible WAV / TXT, codegen |
-| `WARPED_FIR` | Bark-warped (or custom $\lambda$) frequency-warped FIR with ERB-weighted certification (dual quantization of weights and $\lambda$) | `no_std` Rust WFIR module, certification report |
+| `FIR_SYNTHESIS` | 1D FIR (`sobol_qmc`, `sobol_refine`, `convex_socp`, `milp`, `csd_local_search`, `kyp_sdp`, `adjoint_grad` multipoint) + target-agnostic `[representation.sparsity]` | All 11 targets (`manifest`, `wav`, `txt_rephase`, `rust_no_std` `:auto/:dense/:sparse_unrolled/:sparse_indexed`, `rust_ds32`, `systemverilog`, `amaranth`, `coe`, `mem`, `plots`, `latex`) |
+| `IIR_SYNTHESIS` | Stable recursive IIR / Cytomic TPT SVF + `BigFloat(256)` / `Q2.30` / optional FP limit-cycle audit | `manifest` (`SVF_CYTOMIC_CSLOW`/`IIR_SOS_CSLOW`), `wav`, `txt_rephase`, `rust_no_std`, `plots`, `latex` (fails closed on FIR RTL) |
+| `MULTIRATE_FIR` | `topology = "auto" \| "cic_comp" \| "half_band" \| "ifir" \| "frm" \| "rational_sinc" \| "multistage"` | All 11 targets (per-bank iteration for multi-stage) |
+| `FRACTIONAL_DELAY` | `method = "modified_farrow" \| "transposed_farrow" \| "lagrange_farrow" \| "thiran_allpass" \| "wls_allpass" \| "omoms5"` | All 11 targets (Farrow); sampled IR + structural `rust_no_std` / `manifest` (all-pass); sampled IR + `plots`/`latex` (O-MOMS5) |
+| `WARPED_FIR` | Bark/ERB frequency-warped FIR with dual quantization of weights and $\lambda$ | `manifest`, `wav`, `txt_rephase`, `rust_no_std`, `plots`, `latex` |
+| `ACOUSTIC_WORKBENCH` | Single- or multi-way (`ways = 1..4`) electroacoustic workbench (PEQ, pure-phase EQ, crossovers, Linkwitz transform, Operator C) | All 11 targets (per-way iteration for multi-way SV/Amaranth) |
 
 Methods and references: [`docs/literature/literature-review.md`](docs/literature/literature-review.md). Layer diagram: [`docs/architecture/overview.md`](docs/architecture/overview.md).
 
-In addition to the 13 deterministic CLI workflows above, `PhaseCraft.jl` exports composable Julia API primitives (complex I/Q SOCP, Unser B-splines / O-MOMS3 / O-MOMS5, Thiran & WLS all-pass fractional delay, analytical Lagrange Farrow & arbitrary `L/M` polyphase windowed-sinc SRC, Keele near-field/far-field splicing, `ArbitraryPhaseCurve`/`ArbitraryPhaseBlend`, `TfsAndApodizing`, `CodegenRustDoubleSingle`, `MultistageCascade`, `PsychoacousticNoiseShaper`, `decompose_minimum_excess_phase`, `compile_multirate_set`, and `PulseShapingAndPFB`: RRC, Nyquist $M$-th band, and DFT-PFB channelizers, see [`examples/sdr/`](examples/sdr/)); see the full **Declarative CLI vs. Julia Programmatic API** matrix in [`docs/architecture/contracts-and-interfaces.md`](docs/architecture/contracts-and-interfaces.md#3-declarative-cli-vs-julia-programmatic-api).
+In addition to the 6 canonical CLI workflows above (covering 17 official recipes in [`examples/recipes/`](examples/recipes/)), `PhaseCraft.jl` exports composable Julia API primitives (complex I/Q SOCP, Unser B-splines / O-MOMS3 / O-MOMS5, Thiran & WLS all-pass fractional delay, analytical Lagrange Farrow & arbitrary `L/M` polyphase windowed-sinc SRC, Keele near-field/far-field splicing, `ArbitraryPhaseCurve`/`ArbitraryPhaseBlend`, `TfsAndApodizing`, `CodegenRustDoubleSingle`, `MultistageCascade`, `PsychoacousticNoiseShaper`, `decompose_minimum_excess_phase`, `compile_multirate_set`, and `PulseShapingAndPFB`: RRC, Nyquist $M$-th band, and DFT-PFB channelizers, see [`examples/sdr/`](examples/sdr/)); see the full **Declarative CLI vs. Julia Programmatic API** matrix in [`docs/architecture/contracts-and-interfaces.md`](docs/architecture/contracts-and-interfaces.md#3-declarative-cli-vs-julia-programmatic-api).
 
 ## 5. Quick Start
 
@@ -149,7 +144,7 @@ python3 scripts/verify_manifest_python.py examples/manifests/cic_compensation_dd
 julia --project=. -e 'using Pkg; Pkg.test(; julia_args=["--check-bounds=yes"])'
 ```
 
-See [`examples/recipes/README.md`](examples/recipes/README.md) for all 16 ready-to-run recipes covering all 13 deterministic CLI workflows, [`examples/sdr/`](examples/sdr/) for programmatic RRC/Nyquist/PFB scripts, and [`examples/manifests/`](examples/manifests/) for a pre-generated verified `v0.1.0` reference manifest.
+See [`examples/recipes/README.md`](examples/recipes/README.md) for all 17 ready-to-run recipes covering all 6 canonical workflows (plus target-agnostic sparse FIR → `#![no_std]` Rust), [`examples/sdr/`](examples/sdr/) for programmatic RRC/Nyquist/PFB scripts, and [`examples/manifests/`](examples/manifests/) for a pre-generated verified `v0.1.0` reference manifest.
 
 Partial excess-phase correction from an OpenSoundMeter export (`saveTXT`, `saveCSV` or `saveFRD`):
 

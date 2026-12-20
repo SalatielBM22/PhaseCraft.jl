@@ -78,7 +78,7 @@ function parse_cli_args(args::Vector{String})
               --demo                     Run built-in synthetic transducer + Harman target demo
               --recipe <path.toml|json>  Execute declarative compiler recipe (spec/compiler-recipe.schema.json)
               --validate-recipe <path>   Validate a recipe against spec/compiler-recipe.schema.json without running it
-              --list-workflows           Print the 13 supported deterministic recipe workflows
+              --list-workflows           Print the 6 canonical domain-contract recipe workflows (13 legacy aliases supported)
               --latex                    Also emit LaTeX + PGFPlots technical documentation bundle under <out>/latex/
               --latex-style <style>      LaTeX style: ieee_en | abnt_ptbr (default: ieee_en)
               --no-plots                 Skip Matplotlib ABNT plot rendering (Bode, Impulse/ETC, Step, Pole-Zero, Pareto)
@@ -137,7 +137,9 @@ function main()
         p = opts["validate-recipe"]
         try
             r = validate_recipe(p)
-            println("VALID: $p ($(r["workflow"]), spec/compiler-recipe.schema.json)")
+            norm_r = normalize_recipe(r)
+            alias_s = norm_r["legacy_alias"] === nothing ? "" : " -> $(norm_r["canonical_workflow"])"
+            println("VALID: $p ($(r["workflow"])$(alias_s), spec/compiler-recipe.schema.json)")
         catch e
             e isa ArgumentError || rethrow()
             println(stderr, "INVALID: ", e.msg)

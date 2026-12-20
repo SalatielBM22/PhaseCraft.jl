@@ -276,10 +276,10 @@ end
         tmp = mktempdir()
         rschema = JSONSchema.Schema(JSON3.read(read(ADV_RECIPE_SCHEMA, String), Dict{String, Any}))
         have_iverilog = Sys.which("iverilog") !== nothing
-        for (file, wf, n_banks) in (("cic_compensation_ddc.toml", "MULTIRATE_CIC_COMP", 1), ("farrow_asrc_140db.toml", "FARROW_ASRC", 6))
+        for (file, wf, n_banks) in (("cic_compensation_ddc.toml", "MULTIRATE_FIR", 1), ("farrow_asrc_140db.toml", "FRACTIONAL_DELAY", 6))
             path = joinpath(ADV_ROOT, "examples", "recipes", file)
             @test JSONSchema.validate(rschema, TOML.parsefile(path)) === nothing
-            res = run_recipe(path, joinpath(tmp, wf))
+            res = run_recipe(path, joinpath(tmp, file))
             @test res.workflow == wf
             py = _adv_py_verify(res.manifest_path)
             @test py["status"] == "PASS" && py["banksCount"] == n_banks
@@ -292,7 +292,7 @@ end
             have_iverilog && @test _adv_sim_sv(res.codegen.paths[CODEGEN_SV_FIR], res.manifest, _adv_stimulus(res.manifest["payload"]["fixedPoint"]["inputFormat"]["totalBits"], 160), tmp)
             vm = res.manifest["oracleProvenance"]["verifiedMetrics"]
             budgets = Dict(b["siliconFamily"] => b["maxDspSlices"] for b in res.manifest["payload"]["parhiSchedule"]["targetResourceBudgets"])
-            if wf == "FARROW_ASRC"
+            if wf == "FRACTIONAL_DELAY"
                 @test budgets == Dict("XC7A50T" => 60, "LFE5U_45F" => 120)
                 @test res.manifest["payload"]["topology"] == "FARROW_MODIFIED"
                 @test vm["worstCaseImagingDb"] < -140.0 && vm["worstCaseImagingDb"] == res.realized.worst_case_imaging_db

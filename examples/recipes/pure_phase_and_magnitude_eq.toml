@@ -6,13 +6,16 @@
 
 schemaVersion = "0.2.0"
 name = "pure_phase_and_magnitude_eq"
-workflow = "PARAMETRIC_WORKBENCH"
+workflow = "ACOUSTIC_WORKBENCH"
 projectScope = "SHARED"
 seed = 20260408
 n_taps = 1025
 synthesis_method = "windowed"
 preamp_db = -3.0
 max_induced_gd_ms = 2.0
+
+[spec]
+ways = 1
 
 [constraints]
 fs_hz = 48000.0

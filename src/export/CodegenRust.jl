@@ -9,6 +9,8 @@ using ..CodegenCommon
 export export_rust_coeffs,
     export_rust_fir
 
+include("CodegenRustSparse.jl")
+
 function _rust_coeff_ty(bits::Int)::String
     bits <= 16 && return "i16"
     bits <= 32 && return "i32"
@@ -130,20 +132,29 @@ function _emit_rust_round_and_sat(io::IO, ir::CodegenManifestIR, ind::String)
     println(io)
 end
 
-function _emit_rust_fir_struct(io::IO, ir::CodegenManifestIR, sname::String, ind::String)
+function _emit_rust_fir_struct(
+    io::IO,
+    ir::CodegenManifestIR,
+    sname::String,
+    ind::String;
+    rust_layout::Symbol=:auto,
+)
     sample_ty = _rust_sample_ty(ir.w_in, ir.w_out)
     acc_ty = _rust_acc_ty(ir.w_acc)
+    coeff_ty = _rust_coeff_ty(ir.w_coeff)
     is_farrow = ir.topology in ("FARROW_MODIFIED", "FARROW_TRANSPOSED") && length(ir.banks) > 1
     n_taps = length(ir.banks[1].taps_int)
     n_banks = length(ir.banks)
     b0_up = uppercase(sanitize_snake_ident(ir.banks[1].bank_id; prefix="b_"))
     b0_const = "BANK_0_$(b0_up)_Q"
+    resolved_layout = _resolve_rust_layout(ir.banks[1].taps_int, rust_layout)
 
     if is_farrow
         all(length(b.taps_int) == n_taps for b in ir.banks) ||
             throw(ArgumentError("Farrow banks must all have equal tap length"))
     end
 
+    _emit_rust_sparse_consts(io, ir.banks[1].taps_int, coeff_ty, resolved_layout, ind)
     _emit_rust_round_and_sat(io, ir, ind)
 
     println(io, ind, "#[derive(Clone, Debug)]")
@@ -183,10 +194,7 @@ function _emit_rust_fir_struct(io::IO, ir::CodegenManifestIR, sname::String, ind
     println(io)
     println(io, ind, "    pub fn process_sample_fixed(&mut self, x: ", sample_ty, ") -> ", sample_ty, " {")
     println(io, ind, "        self.push_delay(x);")
-    println(io, ind, "        let mut acc: ", acc_ty, " = 0;")
-    println(io, ind, "        for (&d, &c) in self.delay.iter().zip(", b0_const, ".iter()) {")
-    println(io, ind, "            acc += (d as ", acc_ty, ") * (c as ", acc_ty, ");")
-    println(io, ind, "        }")
+    _emit_rust_mac_body(io, ir.banks[1].taps_int, b0_const, acc_ty, resolved_layout, ind)
     println(io, ind, "        round_and_saturate(acc)")
     println(io, ind, "    }")
     println(io)
@@ -280,10 +288,12 @@ end
 
 """
     export_rust_fir(manifest, out_path; module_name=nothing, struct_name=nothing,
-                    spdx_license="MPL-2.0", schema_path=DEFAULT_MANIFEST_SCHEMA_PATH) -> String
+                    spdx_license="MPL-2.0", rust_layout=:auto,
+                    schema_path=DEFAULT_MANIFEST_SCHEMA_PATH) -> String
 
 Emit a complete drop-in `#![no_std]`, `#![forbid(unsafe_code)]`, zero-allocation Rust Edition 2024
 FIR / Farrow processor with exact 0-LSB convergent rounding and explicit saturation.
+`rust_layout` selects `:auto`, `:dense`, `:sparse_unrolled`, or `:sparse_indexed`.
 """
 function export_rust_fir(
     manifest::AbstractDict,
@@ -291,8 +301,12 @@ function export_rust_fir(
     module_name::Union{Nothing,AbstractString}=nothing,
     struct_name::Union{Nothing,AbstractString}=nothing,
     spdx_license::AbstractString="MPL-2.0",
+    rust_layout::Symbol=:auto,
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
 )::String
+    rust_layout in _VALID_RUST_LAYOUTS || throw(ArgumentError(
+        "Unsupported rust_layout ':$rust_layout' (expected one of $(_VALID_RUST_LAYOUTS))"
+    ))
     spdx = validate_spdx_license(spdx_license)
     ir = extract_codegen_ir(manifest; schema_path=schema_path, require_fir_policy=true)
     sname = struct_name === nothing ? sanitize_pascal_ident(ir.manifest_id) : sanitize_pascal_ident(struct_name)
@@ -303,12 +317,12 @@ function export_rust_fir(
             mname = sanitize_snake_ident(module_name)
             println(io, "pub mod ", mname, " {")
             _emit_rust_consts(io, ir, "    ")
-            _emit_rust_fir_struct(io, ir, sname, "    ")
+            _emit_rust_fir_struct(io, ir, sname, "    "; rust_layout=rust_layout)
             println(io, "}")
             println(io, "pub use ", mname, "::*;")
         else
             _emit_rust_consts(io, ir, "")
-            _emit_rust_fir_struct(io, ir, sname, "")
+            _emit_rust_fir_struct(io, ir, sname, ""; rust_layout=rust_layout)
         end
     end
     return String(out_path)

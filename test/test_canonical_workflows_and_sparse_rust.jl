@@ -1,0 +1,269 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: MPL-2.0
+using Test
+using JSON3
+using TOML
+using PhaseCraft
+using PhaseCraft.CodegenRust: export_rust_fir
+using PhaseCraft.GlobalExporter: EXPORT_CAPABILITY_MATRIX, export_global_targets
+using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
+using PhaseCraft.RecipeRunner: CANONICAL_WORKFLOWS, LEGACY_WORKFLOW_ALIASES, list_workflows, normalize_recipe, run_recipe, validate_recipe, validate_solver_feasibility
+
+const CW_ROOT = normpath(joinpath(@__DIR__, ".."))
+const CW_RECIPES = joinpath(CW_ROOT, "examples", "recipes")
+const CW_MSCHEMA = joinpath(CW_ROOT, "spec", "dsp-coeff-manifest.schema.json")
+const CW_PY = joinpath(CW_ROOT, "scripts", "verify_manifest_python.py")
+
+function _round_half_to_even_i128(acc::Int128, k::Int)::Int128
+    k == 0 && return acc
+    shifted = acc >> k
+    guard = shifted & Int128(1)
+    round_bit = (acc >> (k - 1)) & Int128(1)
+    sticky_mask = (Int128(1) << (k - 1)) - Int128(1)
+    sticky = (acc & sticky_mask) != Int128(0) ? Int128(1) : Int128(0)
+    return shifted + (round_bit & (sticky | guard))
+end
+
+function _eval_manifest_fir_exact(manifest::AbstractDict, x_i32::Vector{Int32})::Vector{Int32}
+    p = manifest["payload"]
+    taps = Int64.(p["banks"][1]["tapsInt"])
+    k = Int(p["bitGrowthAndGain"]["outputRightShiftBits"])
+    w_out = Int(p["fixedPoint"]["outputFormat"]["totalBits"])
+    qmax = Int128((Int64(1) << (w_out - 1)) - 1)
+    qmin = Int128(-qmax)
+    y = Vector{Int32}(undef, length(x_i32))
+    for i in eachindex(x_i32)
+        acc = Int128(0)
+        for j in 1:min(i, length(taps))
+            acc += Int128(x_i32[i - j + 1]) * Int128(taps[j])
+        end
+        y[i] = Int32(clamp(_round_half_to_even_i128(acc, k), qmin, qmax))
+    end
+    return y
+end
+
+@testset "Canonical 6 Workflows, Legacy Aliases, Sparse Rust & Global Exporter" begin
+    @testset "6 Canonical Workflows & All 13 Legacy Aliases" begin
+        wfs = first.(list_workflows())
+        @test wfs == ["FIR_SYNTHESIS", "IIR_SYNTHESIS", "MULTIRATE_FIR", "FRACTIONAL_DELAY", "WARPED_FIR", "ACOUSTIC_WORKBENCH"]
+        @test length(LEGACY_WORKFLOW_ALIASES) == 13
+
+        expected = Dict(
+            "EQ_MOO" => ("FIR_SYNTHESIS", "sobol_qmc"),
+            "SPARSE_FPGA_MOO" => ("FIR_SYNTHESIS", "sobol_qmc"),
+            "LOW_DELAY_SOCP" => ("FIR_SYNTHESIS", "convex_socp"),
+            "FWL_CSD" => ("FIR_SYNTHESIS", "milp"),
+            "DIFF_FIR_MULTIPOINT" => ("FIR_SYNTHESIS", "adjoint_grad"),
+            "DIFF_IIR_BIQUADS" => ("IIR_SYNTHESIS", "adjoint_grad"),
+            "MULTIRATE_CIC_COMP" => ("MULTIRATE_FIR", "auto"),
+            "MULTIRATE_HALF_BAND" => ("MULTIRATE_FIR", "auto"),
+            "MULTIRATE_NARROWBAND" => ("MULTIRATE_FIR", "auto"),
+            "FARROW_ASRC" => ("FRACTIONAL_DELAY", "lp_minimax"),
+            "PARAMETRIC_WORKBENCH" => ("ACOUSTIC_WORKBENCH", "auto"),
+            "MULTI_WAY_CROSSOVER" => ("ACOUSTIC_WORKBENCH", "auto"),
+            "WARPED_FIR" => ("WARPED_FIR", "wls_qr"),
+        )
+        for (old_wf, (canon_wf, exp_solver)) in expected
+            norm = normalize_recipe(Dict{String, Any}("schemaVersion" => "0.2.0", "name" => "alias_probe", "workflow" => old_wf))
+            @test norm["canonical_workflow"] == canon_wf
+            @test norm["legacy_alias"] == (old_wf == canon_wf ? nothing : old_wf)
+            @test norm["solver"]["resolved_method"] == exp_solver
+        end
+
+        # Specific alias property preservation
+        sp = normalize_recipe(Dict{String, Any}(
+            "schemaVersion" => "0.2.0", "name" => "sp_probe", "workflow" => "SPARSE_FPGA_MOO",
+            "fpga_export" => Dict{String, Any}("architecture" => "TDM"),
+        ))
+        @test sp["representation"]["format"] == "Q1.17"
+        @test sp["representation"]["sparsity"]["mode"] == "threshold_reopt"
+        @test sp["export"]["fpga_arch"] == "TDM"
+
+        df = normalize_recipe(Dict{String, Any}("schemaVersion" => "0.2.0", "name" => "df_probe", "workflow" => "DIFF_FIR_MULTIPOINT"))
+        @test df["canonical_workflow"] == "FIR_SYNTHESIS"
+        @test df["solver"]["resolved_method"] == "adjoint_grad"
+        @test df["spec"]["target_mode"] == "multipoint"
+
+        # Fail-closed solver order ceilings
+        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "kyp_sdp", 201)
+        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "milp", 62)
+        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "convex_socp", 513)
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "kyp_sdp", 128) == "kyp_sdp"
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "milp", 61) == "milp"
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "auto", 81, "CSD") == "csd_local_search"
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "auto", 41, "CSD") == "milp"
+    end
+
+    @testset "Target-Agnostic Sparse FIR -> Rust no_std (0 LSB parity: dense / unrolled / indexed)" begin
+        tmp = mktempdir()
+        rec = joinpath(CW_RECIPES, "sparse_fir_rust_nostd.toml")
+        @test validate_recipe(rec)["workflow"] == "FIR_SYNTHESIS"
+        res = run_recipe(rec, joinpath(tmp, "sp_rust"))
+        @test res.workflow == "FIR_SYNTHESIS"
+        @test isempty(res.sv_path) # zero FPGA output emitted when not requested!
+        @test res.manifest_path !== nothing && verify_manifest_v0(res.manifest; schema_path=CW_MSCHEMA)
+        @test isfile(res.global_exports[:rust_no_std][1])
+        @test isfile(res.global_exports[:wav][1])
+
+        if Sys.which("rustc") !== nothing
+            rs_dense = export_rust_fir(res.manifest, joinpath(tmp, "fir_dense.rs"); module_name="fir_dense", struct_name="TestFir", rust_layout=:dense)
+            rs_unroll = export_rust_fir(res.manifest, joinpath(tmp, "fir_unroll.rs"); module_name="fir_unroll", struct_name="TestFir", rust_layout=:sparse_unrolled)
+            rs_index = export_rust_fir(res.manifest, joinpath(tmp, "fir_index.rs"); module_name="fir_index", struct_name="TestFir", rust_layout=:sparse_indexed)
+            for (nm, rs) in (("fir_dense", rs_dense), ("fir_unroll", rs_unroll), ("fir_index", rs_index))
+                @test success(`rustc --edition=2024 --crate-name $nm --crate-type=lib -D warnings -o $(joinpath(tmp, "lib$(nm).rlib")) $rs`)
+            end
+            @test occursin("pub const RUST_LAYOUT: &str = \"sparse_unrolled\";", read(rs_unroll, String))
+            @test occursin("pub const NONZERO_TAPS: &[(u16,", read(rs_index, String))
+
+            # Execute compiled Rust binary comparing all 3 layouts against Julia Int128 exact oracle (0 LSB!)
+            xs = Int32[round(Int32, 0.7 * exp2(23) * sin(0.37 * n) + 0.1 * exp2(23) * cos(1.13 * n)) for n in 1:96]
+            ys_ref = _eval_manifest_fir_exact(res.manifest, xs)
+            driver = joinpath(tmp, "parity_main.rs")
+            write(driver, """
+                fn main() {
+                    let xs: [i32; $(length(xs))] = [$(join(xs, ", "))];
+                    let ys_ref: [i32; $(length(ys_ref))] = [$(join(ys_ref, ", "))];
+                    let mut fd = fir_dense::TestFir::new();
+                    let mut fu = fir_unroll::TestFir::new();
+                    let mut fi = fir_index::TestFir::new();
+                    for i in 0..xs.len() {
+                        let yd = fd.process_sample_fixed(xs[i]);
+                        let yu = fu.process_sample_fixed(xs[i]);
+                        let yi = fi.process_sample_fixed(xs[i]);
+                        assert_eq!(yd, ys_ref[i], "dense != julia at {i}");
+                        assert_eq!(yu, yd, "unrolled != dense at {i}");
+                        assert_eq!(yi, yd, "indexed != dense at {i}");
+                    }
+                    println!("RUST_0LSB_PARITY_OK");
+                }
+            """)
+            bin = joinpath(tmp, "parity_bin")
+            @test success(`rustc --edition=2024 -L $tmp --extern fir_dense=$(joinpath(tmp, "libfir_dense.rlib")) --extern fir_unroll=$(joinpath(tmp, "libfir_unroll.rlib")) --extern fir_index=$(joinpath(tmp, "libfir_index.rlib")) -o $bin $driver`)
+            @test occursin("RUST_0LSB_PARITY_OK", read(`$bin`, String))
+        end
+    end
+
+    @testset "New Interpolator Selectors: MULTIRATE_FIR rational_sinc & FRACTIONAL_DELAY thiran/omoms5" begin
+        tmp = mktempdir()
+        rs_rec = joinpath(tmp, "rat_sinc.toml")
+        write(rs_rec, """
+        schemaVersion = "0.2.0"
+        name = "cli_rational_160_147"
+        workflow = "MULTIRATE_FIR"
+        [constraints]
+        fs_hz = 44100.0
+        min_stopband_atten_db = 90.0
+        [multirate]
+        topology = "rational_sinc"
+        output_sample_rate_hz = 48000
+        window = "kaiser"
+        transition_ratio = 0.25
+        coeff_format = "Q1.23"
+        [export]
+        targets = ["manifest", "wav"]
+        """)
+        @test validate_recipe(rs_rec)["workflow"] == "MULTIRATE_FIR"
+        rr = run_recipe(rs_rec, joinpath(tmp, "rat"))
+        @test rr.workflow == "MULTIRATE_FIR" && rr.topology == :rational_sinc
+        @test rr.design.spec.L == 160 && rr.design.spec.M == 147
+        @test rr.global_exports !== nothing && isfile(rr.global_exports[:manifest][1])
+
+        th_rec = joinpath(tmp, "thiran_fd.toml")
+        write(th_rec, """
+        schemaVersion = "0.2.0"
+        name = "cli_thiran_ap"
+        workflow = "FRACTIONAL_DELAY"
+        [constraints]
+        fs_hz = 48000.0
+        [multirate]
+        method = "thiran_allpass"
+        order = 4
+        target_delay = 4.35
+        passband_edge = 0.75
+        [export]
+        targets = ["manifest", "wav", "rust_no_std"]
+        """)
+        @test validate_recipe(th_rec)["workflow"] == "FRACTIONAL_DELAY"
+        tr = run_recipe(th_rec, joinpath(tmp, "th"))
+        @test tr.workflow == "FRACTIONAL_DELAY" && tr.method == :thiran_allpass
+        @test tr.design.schur_cohn.status == :strictly_minimum_phase
+        @test isfile(tr.global_exports[:wav][1]) && isfile(tr.global_exports[:rust_no_std][1])
+        @test verify_manifest_v0(JSON3.read(read(tr.manifest_path, String), Dict{String, Any}); schema_path=CW_MSCHEMA)
+
+        om_rec = joinpath(tmp, "omoms5_fd.toml")
+        write(om_rec, """
+        schemaVersion = "0.2.0"
+        name = "cli_omoms5"
+        workflow = "FRACTIONAL_DELAY"
+        [constraints]
+        fs_hz = 48000.0
+        [multirate]
+        method = "omoms5"
+        [export]
+        targets = ["wav"]
+        """)
+        @test validate_recipe(om_rec)["workflow"] == "FRACTIONAL_DELAY"
+        omr = run_recipe(om_rec, joinpath(tmp, "om"))
+        @test omr.workflow == "FRACTIONAL_DELAY" && omr.method == :omoms5
+        @test isfile(omr.global_exports[:wav][1])
+    end
+
+    @testset "GlobalExporter Capability Matrix & Simultaneous Multi-Target Emission" begin
+        tmp = mktempdir()
+        # 1. ACOUSTIC_WORKBENCH (3-way) simultaneously emitting manifest + wav + rust_no_std + rust_ds32 + systemverilog
+        wb_rec = joinpath(tmp, "wb_global.toml")
+        write(wb_rec, read(joinpath(CW_RECIPES, "three_way_lr24_crossover.toml"), String) * "\n[export]\ntargets = [\"manifest\", \"wav\", \"rust_no_std\", \"rust_ds32\", \"systemverilog\"]\n")
+        wb_res = run_recipe(wb_rec, joinpath(tmp, "wb_out"))
+        @test wb_res.workflow == "ACOUSTIC_WORKBENCH"
+        for k in (:manifest, :wav, :rust_no_std, :rust_ds32, :systemverilog)
+            @test haskey(wb_res.global_exports, k) && all(isfile, wb_res.global_exports[k])
+        end
+        @test length(wb_res.global_exports[:systemverilog]) == 6 # 3 ways * (pkg.sv + fir.sv)
+
+        # 2. FIR_SYNTHESIS via DIFF_FIR_MULTIPOINT alias exporting rust_no_std + rust_ds32 + systemverilog + wav
+        df_rec = joinpath(tmp, "df_global.toml")
+        write(df_rec, """
+        schemaVersion = "0.2.0"
+        name = "df_global_test"
+        workflow = "DIFF_FIR_MULTIPOINT"
+        target = "FLAT"
+        n_taps = 63
+        [constraints]
+        fs_hz = 48000.0
+        band_low_hz = 40.0
+        band_high_hz = 16000.0
+        max_group_delay_ms = 12.0
+        max_preringing_db = -20.0
+        max_true_peak_dbtp = -1.0
+        quantization = "Q1.23"
+        [direct_ddsp]
+        synthetic_positions = 2
+        phase = "minimum"
+        n_fft = 2048
+        n_outer = 1
+        iterations = 30
+        [export]
+        targets = ["rust_no_std", "rust_ds32", "systemverilog", "wav"]
+        """)
+        df_res = run_recipe(df_rec, joinpath(tmp, "df_out"))
+        @test df_res.workflow == "FIR_SYNTHESIS" && df_res.legacy_alias == "DIFF_FIR_MULTIPOINT"
+        for k in (:rust_no_std, :rust_ds32, :systemverilog, :wav)
+            @test haskey(df_res.global_exports, k) && all(isfile, df_res.global_exports[k])
+        end
+
+        # 3. IIR_SYNTHESIS fails closed on incompatible systemverilog, passes on manifest + wav
+        iir_bad = joinpath(tmp, "iir_bad.toml")
+        write(iir_bad, read(joinpath(CW_RECIPES, "cytomic_svf_peq_iir.toml"), String) * "\n[export]\ntargets = [\"systemverilog\"]\n")
+        bad_dir = joinpath(tmp, "iir_bad_out")
+        @test_throws ArgumentError run_recipe(iir_bad, bad_dir)
+        @test !isdir(bad_dir) || isempty(readdir(bad_dir))
+
+        iir_ok = joinpath(tmp, "iir_ok.toml")
+        write(iir_ok, read(joinpath(CW_RECIPES, "cytomic_svf_peq_iir.toml"), String) * "\n[export]\ntargets = [\"manifest\", \"wav\"]\n")
+        ok_res = run_recipe(iir_ok, joinpath(tmp, "iir_ok_out"))
+        @test ok_res.workflow == "IIR_SYNTHESIS"
+        @test ok_res.manifest_path !== nothing && verify_manifest_v0(JSON3.read(read(ok_res.manifest_path, String), Dict{String, Any}); schema_path=CW_MSCHEMA)
+        @test JSON3.read(read(`python3 $CW_PY $(ok_res.manifest_path) $CW_MSCHEMA`, String))["status"] == "PASS"
+        @test haskey(ok_res.global_exports, :wav) && all(isfile, ok_res.global_exports[:wav])
+    end
+end

@@ -102,7 +102,9 @@ function _run_multiway_recipe(recipe, base_dir, out_dir, targets, spdx)
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
     sa = res.sum_audit
     rep = Dict{String, Any}(
-        "workflow" => "MULTI_WAY_CROSSOVER", "family" => String(spec.family), "order" => spec.order,
+        "workflow" => "ACOUSTIC_WORKBENCH", "canonical_workflow" => "ACOUSTIC_WORKBENCH",
+        "legacy_alias" => get(recipe, "legacy_alias", nothing),
+        "family" => String(spec.family), "order" => spec.order,
         "phase_mode" => String(spec.phase_mode), "crossover_freqs_hz" => xfs,
         "ways" => [Dict{String, Any}("name" => w.spec.name, "polarity_applied" => w.auto_polarity_sign,
             "delay_comp_ms" => w.applied_delay_ms, "true_peak_4x_dbtp" => w.analysis.time.true_peak_4x_dbtp,
@@ -116,8 +118,12 @@ function _run_multiway_recipe(recipe, base_dir, out_dir, targets, spdx)
             "passband_null_detected" => sa.passband_null_detected),
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    return (workflow="MULTI_WAY_CROSSOVER", result=res, manifest=m, manifest_path=mpath,
-        rephase=rp, codegen=cg, report_path=rpath)
+    ret = (workflow="ACOUSTIC_WORKBENCH", canonical_workflow="ACOUSTIC_WORKBENCH",
+        legacy_alias=get(recipe, "legacy_alias", nothing), ways=length(res.ways),
+        result=res, manifest=m, manifest_path=mpath, rephase=rp, codegen=cg, report_path=rpath)
+    gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_multibank, spdx=spdx,
+        fs_hz=fs, manifest=m, recipe_result=ret)
+    return merge(ret, (global_exports=gx,))
 end
 
 function _wfir_target_db(recipe, base_dir, f)
@@ -159,7 +165,8 @@ function _run_wfir_recipe(recipe, base_dir, out_dir, targets, spdx)
     rs = export_wfir_rust_const(res, joinpath(out_dir, sanitize_snake_ident(name; prefix="wfir_") * ".rs");
         module_name=name, coeff_format=q_c, spdx_license=spdx)
     rep = Dict{String, Any}(
-        "workflow" => "WARPED_FIR", "fs_hz" => fs, "n_taps" => length(res.weights),
+        "workflow" => "WARPED_FIR", "canonical_workflow" => "WARPED_FIR",
+        "legacy_alias" => get(recipe, "legacy_alias", nothing), "fs_hz" => fs, "n_taps" => length(res.weights),
         "lambda" => res.lambda, "lambda_q" => cert.lambda_q, "turning_point_hz" => res.turning_point_hz,
         "phase_mode" => String(res.phase_mode), "coeff_format" => "Q$(q_c.int_bits).$(q_c.frac_bits)",
         "erb_err_f64_db" => cert.erb_err_f64_db, "erb_err_q_db" => cert.erb_err_q_db,
@@ -167,10 +174,15 @@ function _run_wfir_recipe(recipe, base_dir, out_dir, targets, spdx)
         "denormal_free_f32" => cert.denormal_free_f32, "oracle_bits" => cert.oracle_bits,
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    return (workflow="WARPED_FIR", result=res, certification=cert, rust_path=rs, report_path=rpath, manifest_path=nothing)
+    ret = (workflow="WARPED_FIR", canonical_workflow="WARPED_FIR",
+        legacy_alias=get(recipe, "legacy_alias", nothing), result=res, certification=cert,
+        rust_path=rs, report_path=rpath, manifest_path=nothing)
+    gx = _apply_global_export(recipe, (res, cert), out_dir; stem=name, ir_class=:warped_fir, spdx=spdx,
+        fs_hz=fs, recipe_result=ret)
+    mpath = (gx !== nothing && haskey(gx, :manifest)) ? gx[:manifest][1] : nothing
+    return merge(ret, (manifest_path=mpath, global_exports=gx))
 end
 
 const _EXTENDED_HANDLERS = Dict(
-    "MULTI_WAY_CROSSOVER" => _run_multiway_recipe,
     "WARPED_FIR" => _run_wfir_recipe,
 )

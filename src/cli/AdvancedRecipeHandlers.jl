@@ -14,24 +14,8 @@ using ..ParametricEQ: from_rew_filter_bank, eval_eq_bank_response
 
 const RECIPE_SCHEMA_PATH = normpath(joinpath(@__DIR__, "..", "..", "spec", "compiler-recipe.schema.json"))
 
-const RECIPE_WORKFLOWS = [
-    "EQ_MOO" => "Perceptual FIR EQ: deterministic QMC (SOBOL_QMC/SOBOL_REFINE) + MCDM winner, WAV/CSV/JSON, ABNT plots",
-    "SPARSE_FPGA_MOO" => "Sparse Q1.17 FIR for FPGA (reweighted-L1 deterministic QMC), SV PARALLEL/TDM, optional manifest v0 + codegen",
-    "PARAMETRIC_WORKBENCH" => "Parametric acoustic workbench (PEQ, pure-phase EQ, crossovers, allpass, Linkwitz transform) -> manifest v0 + rePhase-compatible WAV/TXT",
-    "MULTIRATE_CIC_COMP" => "Hogenauer CIC + inverse-sinc compensation FIR (Filip Remez) -> manifest v0 + .mem/.coe + codegen",
-    "MULTIRATE_HALF_BAND" => "Vaidyanathan-Nguyen half-band FIR with exact zero taps -> manifest v0 + .mem/.coe + codegen",
-    "FARROW_ASRC" => "Vesma-Saramaki Modified / Transposed Farrow ASRC banks, quantized imaging audit -> manifest v0",
-    "MULTIRATE_NARROWBAND" => "Narrow-transition lowpass: auto/explicit IFIR F(z^L)G(z) or FRM (Lim 1986) -> equivalent-taps manifest v0 + savings report",
-    "LOW_DELAY_SOCP" => "Low-delay almost-linear-phase FIR (Wu-Gao-Teo SOCP, Clarabel) -> quantized manifest v0 + codegen",
-    "FWL_CSD" => "Multiplierless CSD finite-word-length lowpass (minimax LP + CSD local search) -> manifest v0 + SPT/adder report",
-    "DIFF_FIR_MULTIPOINT" => "Direct DDSP multi-position FIR correction (L-BFGS + augmented Lagrangian, certified) -> manifest v0 + rePhase",
-    "DIFF_IIR_BIQUADS" => "Direct DDSP stable SOS / Cytomic SVF fit, BigFloat(256) + Q2.30 + optional FP limit-cycle audit -> JSON + Rust",
-    "MULTI_WAY_CROSSOVER" => "Coordinated 2/3/4-way crossover (LR/Hermite/Horbach-Keele, all-pass sum audit) -> multi-bank manifest v0 + rePhase",
-    "WARPED_FIR" => "Bark/ERB frequency-warped FIR (Smith-Abel/Harma), BigFloat(256) + quantized lambda -> JSON + no_std Rust",
-]
-
-"""`list_workflows() -> Vector{Pair{String,String}}`: every recipe `workflow` with a one-line description."""
-list_workflows() = copy(RECIPE_WORKFLOWS)
+"""`list_workflows() -> Vector{Pair{String,String}}`: the 6 canonical domain-contract recipe workflows."""
+list_workflows() = copy(CANONICAL_WORKFLOWS)
 
 """
     validate_recipe(path; schema_path=RECIPE_SCHEMA_PATH) -> Dict{String,Any}
@@ -71,18 +55,25 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
         q_in=_parse_qformat(get(a, "input_format", "Q1.23")), q_coeff=q_coeff,
         q_out=_parse_qformat(get(a, "output_format", "Q1.23")), banks=[ManifestBankSpec("$(lowercase(wf))_main", sym, taps_int)],
         ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(a))
-    rep = merge(Dict{String, Any}("workflow" => wf, "n_taps" => length(taps_int), "coeff_format" => get(a, "coeff_format", "Q1.23"),
+    rep = merge(Dict{String, Any}(
+        "workflow" => wf, "canonical_workflow" => wf,
+        "legacy_alias" => get(recipe, "legacy_alias", nothing),
+        "n_taps" => length(taps_int), "coeff_format" => get(a, "coeff_format", "Q1.23"),
         "quantized_passband_ripple_db" => m.ripple_db, "quantized_stopband_atten_db" => m.atten_db), report)
-    return merge((workflow=wf, realized=m, report_path=_write_json(joinpath(out_dir, "$(name)_report.json"), rep)), out)
+    ret = merge((workflow=wf, canonical_workflow=wf, legacy_alias=get(recipe, "legacy_alias", nothing),
+        realized=m, report_path=_write_json(joinpath(out_dir, "$(name)_report.json"), rep)), out)
+    gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
+        fs_hz=Float64(fs), manifest=out.manifest, recipe_result=ret)
+    return merge(ret, (global_exports=gx,))
 end
 
-# MULTIRATE_NARROWBAND (IFIR / FRM): the manifest bank is the equivalent single-stage response (what Codegen realizes);
+# MULTIRATE_FIR (IFIR / FRM): the manifest bank is the equivalent single-stage response (what Codegen realizes);
 # the stage taps and multiplier accounting of the cascaded structure go to the JSON report
 function _run_narrowband_recipe(recipe, base_dir, out_dir, targets, spdx)
     a = _block(recipe, "advanced_fir")
     wp, ws = _edges(a)
     dp, ds = Float64(_req(a, "delta_p", "advanced_fir")), Float64(_req(a, "delta_s", "advanced_fir"))
-    mode = lowercase(String(get(a, "mode", "auto")))
+    mode = lowercase(String(get(a, "mode", get(_mr(recipe), "topology", "auto"))))
     topo = select_narrowband_topology(wp, ws; mode=mode)
     frm = topo === :frm
     k = get(a, "interpolation_factor", nothing)
@@ -99,7 +90,7 @@ function _run_narrowband_recipe(recipe, base_dir, out_dir, targets, spdx)
         "multiplier_savings_ratio" => r.multiplier_savings_ratio, "design_passband_ripple_db" => r.realized_pb_ripple_db,
         "design_stopband_atten_db" => r.realized_sb_atten_db,
         "realization_note" => "manifest bank = equivalent single-stage taps; stage taps above realize the cascaded structure"))
-    wf = "MULTIRATE_NARROWBAND"
+    wf = "MULTIRATE_FIR"
     return merge(_emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q, wp, ws; synthesis="FILIP_REMEZ", report=rep),
         (design=r, topology=topo))
 end
@@ -115,11 +106,12 @@ function _run_low_delay_recipe(recipe, base_dir, out_dir, targets, spdx)
     h = _dequantize(taps_int, q)
     H(w, g) = sum(g(n) * h[n] * cis(-w * (n - 1)) for n in eachindex(h))
     gd_err = maximum(w -> abs(real(H(w, n -> n - 1) / H(w, _ -> 1)) - d), range(0.0, wp; length=256)) # Re{FFT(n h)/FFT(h)}
-    rep = Dict{String, Any}("target_delay_samples" => d, "linear_phase_delay_samples" => (N - 1) / 2,
+    rep = Dict{String, Any}("solver_method" => "convex_socp", "target_delay_samples" => d,
+        "linear_phase_delay_samples" => (N - 1) / 2,
         "quantized_max_group_delay_err_samples" => gd_err, "design_max_group_delay_err_samples" => r.max_gd_err_samples,
         "design_max_phase_err_rad" => r.max_phase_err_rad, "socp_delta" => r.delta, "solver_status" => r.solver_status)
-    return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "LOW_DELAY_SOCP", taps_int, q, wp, ws;
-        synthesis="COMPLEX_SOCP_LOW_DELAY", report=rep), (design=r,))
+    return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FIR_SYNTHESIS", taps_int, q, wp, ws;
+        synthesis="COMPLEX_SOCP_LOW_DELAY", report=rep), (design=r, solver_method="convex_socp"))
 end
 
 function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
@@ -128,13 +120,15 @@ function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
     q = _parse_qformat(get(a, "coeff_format", "Q1.15"))
     r = design_fwl_auto(Int(_req(recipe, "n_taps", "recipe")), wp, ws, q; max_spt=Int(get(a, "max_spt", 3)),
         pb_weight=Float64(get(a, "pb_weight", 1.0)), sb_weight=Float64(get(a, "sb_weight", 1.0)))
-    r isa CSDFWLResult || throw(ArgumentError("FWL_CSD expected a CSD local-search result"))
-    rep = Dict{String, Any}("max_spt" => r.max_spt, "total_spt_terms" => r.total_spt_terms, "adders_estimate" => r.adders_estimate,
-        "scale_alpha" => r.scale_alpha, "csd_stopband_atten_db_rel_alpha" => r.stopband_atten_db,
+    r isa CSDFWLResult || throw(ArgumentError("FIR_SYNTHESIS (CSD/FWL) expected a CSD local-search result"))
+    sm = get(get(recipe, "solver", Dict{String, Any}()), "resolved_method", "csd_local_search")
+    rep = Dict{String, Any}("solver_method" => sm, "max_spt" => r.max_spt, "total_spt_terms" => r.total_spt_terms,
+        "adders_estimate" => r.adders_estimate, "scale_alpha" => r.scale_alpha,
+        "csd_stopband_atten_db_rel_alpha" => r.stopband_atten_db,
         "direct_rounding_stopband_atten_db" => r.direct_stopband_atten_db, "gain_db_vs_direct" => r.gain_db_vs_direct,
         "csd_digits_lsb_first" => [Int.(d) for d in r.csd_digits])
-    return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FWL_CSD", r.taps_int, q, wp, ws; synthesis="FWL_MILP",
-        quantization_method="CSD_MCM_EXACT", report=rep), (design=r,))
+    return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FIR_SYNTHESIS", r.taps_int, q, wp, ws; synthesis="FWL_MILP",
+        quantization_method="CSD_MCM_EXACT", report=rep), (design=r, solver_method=sm))
 end
 
 function _target_db(recipe, base_dir, f)
@@ -193,12 +187,19 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
     rp = export_rephase_bundle(m, out_dir, name; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
     cert(x) = Dict{String, Any}(String(f) => getfield(x, f) for f in fieldnames(typeof(x)) if f != :taps_q)
-    rep = Dict{String, Any}("workflow" => "DIFF_FIR_MULTIPOINT", "phase" => String(res.phase), "accepted" => res.accepted,
+    rep = Dict{String, Any}("workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
+        "legacy_alias" => get(recipe, "legacy_alias", nothing), "solver_method" => "adjoint_grad",
+        "target_mode" => "multipoint", "phase" => String(res.phase), "accepted" => res.accepted,
         "warm_start" => cert(res.warm), "proposal" => cert(res.opt), "diagnostics" => res.diagnostics,
         "lambdas" => res.lambdas, "plant_validation_status" => string(res.plant.status),
         "observations" => [o.id for o in contract.observations])
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    return (workflow="DIFF_FIR_MULTIPOINT", result=res, manifest=m, manifest_path=mpath, rephase=rp, codegen=cg, report_path=rpath)
+    ret = (workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
+        legacy_alias=get(recipe, "legacy_alias", nothing), solver_method="adjoint_grad",
+        result=res, manifest=m, manifest_path=mpath, rephase=rp, codegen=cg, report_path=rpath)
+    gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
+        fs_hz=fs, manifest=m, recipe_result=ret)
+    return merge(ret, (global_exports=gx,))
 end
 
 # DIFF_IIR_BIQUADS target: a REW filter bank, the recipe's parametric_eq bands, or a level-aligned correction curve
@@ -219,6 +220,11 @@ function _iir_target(recipe, base_dir, f)
 end
 
 function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
+    # Fail-closed check BEFORE creating files if caller requested incompatible RTL targets
+    exp_raw = get(get(recipe, "export", Dict{String, Any}()), "targets", String[])
+    if !isempty(exp_raw)
+        check_export_capabilities(:iir_sos, canonicalize_export_targets(exp_raw))
+    end
     mkpath(out_dir)
     dd, c = _block(recipe, "direct_ddsp"), _block(recipe, "constraints")
     name = String(recipe["name"])
@@ -239,7 +245,8 @@ function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
     rs = export_sos_rust_const(res, joinpath(out_dir, sanitize_snake_ident(name; prefix="sos_") * ".rs");
         module_name=name, spdx_license=spdx)
     secs(v) = [Dict{String, Any}(String(k) => getfield(s, k) for k in fieldnames(typeof(s))) for s in v]
-    rep = Dict{String, Any}("workflow" => "DIFF_IIR_BIQUADS", "parametrization" => String(res.parametrization),
+    rep = Dict{String, Any}("workflow" => "IIR_SYNTHESIS", "canonical_workflow" => "IIR_SYNTHESIS",
+        "legacy_alias" => get(recipe, "legacy_alias", nothing), "parametrization" => String(res.parametrization),
         "fs_hz" => fs, "gain" => res.gain, "sections" => secs(res.sections), "cytomic_svf" => secs(res.svf),
         "fit_err_db" => res.fit_err_db, "erb_err_db" => cert.erb_err_db, "erb_err_q2_30_db" => cert.erb_err_q_db,
         "max_pole_radius" => cert.max_pole_radius, "max_pole_radius_q" => cert.max_pole_radius_q, "r_max" => res.r_max,
@@ -248,14 +255,15 @@ function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
     fp_aud = _maybe_run_iir_fp_audit(dd, res, fs)
     fp_aud !== nothing && (rep["fixed_point_state_audit"] = _iir_fp_audit_dict(fp_aud))
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    return (workflow="DIFF_IIR_BIQUADS", result=res, certification=cert, fixed_point_audit=fp_aud,
-        rust_path=rs, report_path=rpath, manifest_path=nothing)
+    ret = (workflow="IIR_SYNTHESIS", canonical_workflow="IIR_SYNTHESIS",
+        legacy_alias=get(recipe, "legacy_alias", nothing), result=res, certification=cert,
+        fixed_point_audit=fp_aud, rust_path=rs, report_path=rpath, manifest_path=nothing)
+    gx = _apply_global_export(recipe, (res, cert), out_dir; stem=name, ir_class=:iir_sos, spdx=spdx,
+        fs_hz=fs, recipe_result=ret)
+    mpath = (gx !== nothing && haskey(gx, :manifest)) ? gx[:manifest][1] : nothing
+    return merge(ret, (manifest_path=mpath, global_exports=gx))
 end
 
 const _ADVANCED_HANDLERS = Dict(
-    "MULTIRATE_NARROWBAND" => _run_narrowband_recipe,
-    "LOW_DELAY_SOCP" => _run_low_delay_recipe,
-    "FWL_CSD" => _run_fwl_csd_recipe,
-    "DIFF_FIR_MULTIPOINT" => _run_diff_fir_recipe,
-    "DIFF_IIR_BIQUADS" => _run_diff_iir_recipe,
+    "IIR_SYNTHESIS" => _run_diff_iir_recipe,
 )

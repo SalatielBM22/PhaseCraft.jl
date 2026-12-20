@@ -44,14 +44,16 @@ end
         schema = JSON3.read(read(joinpath(CLI_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any})
         enum = Set(String.(schema["properties"]["workflow"]["enum"]))
         wfs = first.(list_workflows())
-        @test length(wfs) == 13 && Set(wfs) == enum
+        canon = Set(wfs)
+        @test length(wfs) == 6 && canon == Set(["FIR_SYNTHESIS", "IIR_SYNTHESIS", "MULTIRATE_FIR", "FRACTIONAL_DELAY", "WARPED_FIR", "ACOUSTIC_WORKBENCH"])
+        @test issubset(canon, enum)
         covered_wfs = Set{String}()
         for f in filter(endswith(".toml"), readdir(CLI_RECIPES; join=true))
             wf = String(validate_recipe(f)["workflow"])
-            @test wf in enum
+            @test wf in canon
             push!(covered_wfs, wf)
         end
-        @test covered_wfs == enum # all 13 deterministic CLI workflows must have at least one valid example recipe
+        @test covered_wfs == canon # all 6 canonical workflows must have at least one valid example recipe
         tmp = mktempdir()
         bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_NARROWBAND\"\n[advanced_fir]\npassband_edge = 0.4\nunknown_key = 1\n")
         @test_throws ArgumentError validate_recipe(bad)
@@ -64,14 +66,15 @@ end
         @test all(w -> occursin(w, listing), wfs)
         @test !occursin("MULTIRATE_IFIR", listing) && !occursin("MULTIRATE_FRM", listing)
         @test !occursin("PULSE_SHAPING_RRC", listing) && !occursin("PFB_CHANNELIZER", listing)
+        @test !occursin("EQ_MOO", listing) && !occursin("FARROW_ASRC", listing)
         good = joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml")
         @test occursin("VALID", read(`$CLI_CLI --validate-recipe $good`, String)) # invalid path: @test_throws above
     end
 
-    @testset "Official recipes: MULTIRATE_NARROWBAND (FRM & IFIR), LOW_DELAY_SOCP, DIFF_IIR_BIQUADS" begin
+    @testset "Official recipes: MULTIRATE_FIR (FRM & IFIR), FIR_SYNTHESIS (SOCP), IIR_SYNTHESIS" begin
         tmp = mktempdir()
         frm = run_recipe(joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml"), joinpath(tmp, "frm"))
-        @test frm.workflow == "MULTIRATE_NARROWBAND" && frm.topology == :frm
+        @test frm.workflow == "MULTIRATE_FIR" && frm.topology == :frm
         @test frm.manifest["projectScope"] == "SHARED"
         @test frm.realized.atten_db >= 50.0 && frm.design.multiplier_savings_ratio > 1.0
         @test isfile(frm.mem_path) && isfile(frm.coe_path)
@@ -81,14 +84,14 @@ end
         _cli_check_artifacts(frm, joinpath(tmp, "frm"))
 
         ld = run_recipe(joinpath(CLI_RECIPES, "low_delay_socp_lowpass.toml"), joinpath(tmp, "ld"))
-        @test ld.workflow == "LOW_DELAY_SOCP"
+        @test ld.workflow == "FIR_SYNTHESIS" && ld.solver_method == "convex_socp"
         @test ld.manifest["oracleProvenance"]["synthesisMethod"] == "COMPLEX_SOCP_LOW_DELAY"
         @test ld.realized.atten_db >= 45.0
         @test JSON3.read(read(ld.report_path, String))["quantized_max_group_delay_err_samples"] < 1.0
         _cli_check_artifacts(ld, joinpath(tmp, "ld"))
 
         iir = run_recipe(joinpath(CLI_RECIPES, "cytomic_svf_peq_iir.toml"), joinpath(tmp, "svf"))
-        @test iir.workflow == "DIFF_IIR_BIQUADS"
+        @test iir.workflow == "IIR_SYNTHESIS"
         @test iir.certification.erb_err_q_db < 0.5 && iir.certification.max_pole_radius < 0.998
         @test iir.certification.rel_l2_f64 < 1e-12 && iir.certification.denormal_free_f32
         @test length(iir.result.svf) == 5 && occursin("pub const SVF", read(iir.rust_path, String))
@@ -114,7 +117,7 @@ end
             """)
         validate_recipe(p)
         ifir = run_recipe(p, joinpath(tmp, "ifir"))
-        @test ifir.workflow == "MULTIRATE_NARROWBAND" && ifir.topology == :ifir
+        @test ifir.workflow == "MULTIRATE_FIR" && ifir.legacy_alias == "MULTIRATE_NARROWBAND" && ifir.topology == :ifir
         @test ifir.realized.atten_db >= 60.0 && ifir.design.multiplier_savings_ratio > 2.0
         @test ifir.manifest["payload"]["banks"][1]["symmetry"] == "EVEN_SYMMETRIC"
         _cli_check_artifacts(ifir, joinpath(tmp, "ifir"))
@@ -170,7 +173,7 @@ end
             """)
         validate_recipe(p)
         dfir = run_recipe(p, joinpath(tmp, "dfir"))
-        @test dfir.workflow == "DIFF_FIR_MULTIPOINT"
+        @test dfir.workflow == "FIR_SYNTHESIS" && dfir.legacy_alias == "DIFF_FIR_MULTIPOINT" && dfir.solver_method == "adjoint_grad"
         @test length(dfir.manifest["payload"]["banks"][1]["tapsInt"]) == 255
         @test all(isfile, values(dfir.rephase.paths))
         rep = JSON3.read(read(dfir.report_path, String))
@@ -185,7 +188,7 @@ end
         open(io -> TOML.print(io, eq), p, "w")
         validate_recipe(p)
         moo = run_recipe(p, joinpath(tmp, "eq"); render_plots=false)
-        @test moo.workflow == "EQ_MOO" && moo.moo.spectral_backend == :batched
+        @test moo.workflow == "FIR_SYNTHESIS" && moo.moo.spectral_backend == :batched
         @test moo.bigfloat_rel_err < 1e-12
     end
 end

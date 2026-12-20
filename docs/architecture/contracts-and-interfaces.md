@@ -15,9 +15,9 @@ Every boundary between modules, and between this compiler and the code that cons
 
 ### B2 — Declarative recipe
 
-* **From → to:** a TOML / JSON file (`examples/recipes/*.toml`) → `bin/phasecraft.jl` and `src/cli/RecipeRunner.jl` (with `MultirateRecipeHandlers.jl`, `AdvancedRecipeHandlers.jl`, and `ExtendedRecipeHandlers.jl`).
-* **Contract:** [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`, extended only additively). It covers all 13 deterministic workflows (`EQ_MOO`, `SPARSE_FPGA_MOO`, `PARAMETRIC_WORKBENCH`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `FARROW_ASRC`, `MULTIRATE_NARROWBAND`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`, `MULTI_WAY_CROSSOVER`, `WARPED_FIR`) — every workflow has at least one official recipe under `examples/recipes/` — typed solver blocks (`[multirate]`, `[advanced_fir]` including `mode = "auto"|"ifir"|"frm"`, `[direct_ddsp]`, `[multiway_crossover]`, `[warped_fir]`), `ir_gate_*` WAV gating keys, `fixed_point_state_audit`, `optimizer.spectral_backend`, standalone `parametric_phase` bands, and opt-in `OperatorC` / OSM excess-phase options.
-* **Checked by:** `validate_recipe` / `bin/phasecraft.jl --validate-recipe` (JSON Schema 2020-12 with `additionalProperties: false`) before anything runs; `--list-workflows` prints the 13-workflow catalog; `--doctor [--json]` verifies the offline runtime environment and zero-FFTW policy; `--latex --latex-style <ieee_en|abnt_ptbr>` emits read-only LaTeX/PGFPlots bundles; `test/test_cli_workflows.jl` asserts 13/13 workflow coverage across `examples/recipes/*.toml`. CI validates all 16 recipes and runs all 13 fast deterministic recipes. Handlers stop with an error when a quantized metric misses its bound (`min_stopband_atten_db`, `max_imaging_db`, `max_erb_err_db`, `max_sum_ripple_db`).
+* **From → to:** a TOML / JSON file (`examples/recipes/*.toml`) → `bin/phasecraft.jl` → `src/cli/RecipeNormalizer.jl` → `src/cli/RecipeRunner.jl` (with `MultirateRecipeHandlers.jl`, `InterpolatorRecipeHandlers.jl`, `AdvancedRecipeHandlers.jl`, and `ExtendedRecipeHandlers.jl`).
+* **Contract:** [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`). Organizes compilation along **3 orthogonal axes**: **Contract (`6` canonical workflows: `FIR_SYNTHESIS`, `IIR_SYNTHESIS`, `MULTIRATE_FIR`, `FRACTIONAL_DELAY`, `WARPED_FIR`, `ACOUSTIC_WORKBENCH`) × Method (`[solver]`, with fail-closed order ceilings `kyp_sdp <= 200`, `milp <= 61`, `convex_socp <= 512`) × Representation (`[representation]`, including target-agnostic `[representation.sparsity]` and `rust_layout = "auto" | "dense" | "sparse_unrolled" | "sparse_indexed"`)**, followed by centralized **Global Export (`[export].targets` via `src/export/GlobalExporter.jl`)**. All **13 legacy workflow names** remain 100% supported via deterministic aliases in `LEGACY_WORKFLOW_ALIASES`, propagating `canonical_workflow` and `legacy_alias` into normalized dicts, `run_recipe` results, and companion JSON reports (leaving frozen `v0.1.0` `manifest.json` untouched).
+* **Checked by:** `validate_recipe` / `bin/phasecraft.jl --validate-recipe` (JSON Schema 2020-12 with `additionalProperties: false`); `--list-workflows` prints the 6 canonical workflows; `--doctor [--json]` verifies the offline runtime environment and zero-FFTW policy; `test/test_cli_workflows.jl` and `test/test_canonical_workflows_and_sparse_rust.jl` assert 6/6 canonical coverage across 17 official recipes, all 13 legacy aliases, fail-closed solver ceilings, `0 LSB` Rust sparse layouts, and `EXPORT_CAPABILITY_MATRIX` enforcement.
 
 ### B3 — Audio and codegen export
 
@@ -37,11 +37,11 @@ Every boundary between modules, and between this compiler and the code that cons
 * **Contract:** `EvalWorkerBuffer` + `compute_metrics_hot!`, writing six metrics into a preallocated buffer.
 * **Checked by:** a static `AllocCheck.@check_allocs` proof (`verify_compute_metrics_hot!`) and a runtime `@allocated == 0` test.
 
-### B6 — Drop-in codegen
+### B6 — Drop-in codegen & Global Exporter
 
-* **From → to:** `src/export/Codegen{Common,Rust,RustDoubleSingle,SystemVerilog,Amaranth}.jl` (called through `ExportGate`) → standalone Rust crates (fixed-point `Q` and `f32+f32` Double-Single `RUST_FIR_DS32`) and SystemVerilog / Amaranth designs.
-* **Contract:** a verified v0.1.0 manifest (`CodegenManifestIR`) and an `spdx_license` from an explicit allowlist; `export_rust_fir_double_single_taps` also emits `#![no_std]` `#![forbid(unsafe_code)]` Double-Single (`f32+f32`, ~48-bit significand) crates directly from deep-stopband `Float64` taps.
-* **Checked by:** `verify_manifest_v0` before generation; `0 LSB` convergent rounding (`K == 0 / 1 / >= 2`) and explicit saturation (`SYMMETRIC_SATURATE` or `TWOS_COMPLEMENT_SATURATE`) shared by fixed-point targets; `BigFloat(256)` oracle parity (`< -240 dB` RMS error on BMOA stress stimulus) for `CodegenRustDoubleSingle`; `rustc --edition=2024 -D warnings`; `py_compile` + `verify_taps_hash()` for Amaranth; IEEE 1800-2017 audit, `verilator --lint-only -Wall`, and Yosys `XC7` post-synthesis resource audits in CI.
+* **From → to:** `src/export/Codegen{Common,Rust,RustSparse,RustDoubleSingle,SystemVerilog,Amaranth}.jl` + centralized `src/export/GlobalExporter.jl` (called through `ExportGate` and all 6 canonical CLI workflows) → standalone Rust crates (fixed-point `Q` with `:auto | :dense | :sparse_unrolled | :sparse_indexed` layouts and `f32+f32` Double-Single `RUST_FIR_DS32`) and SystemVerilog / Amaranth designs.
+* **Contract:** a verified v0.1.0 manifest (`CodegenManifestIR`) and an `spdx_license` from an explicit allowlist; `GlobalExporter.export_global_targets` validates every requested target against `EXPORT_CAPABILITY_MATRIX` fail-closed before writing any byte (`:fir_single`, `:fir_multibank`, `:farrow_bank` → all 11 targets iterating per bank/way on multi-bank RTL; `:iir_sos`, `:allpass_iir`, `:warped_fir` → `manifest`, `wav`, `txt_rephase`, `rust_no_std`, `plots`, `latex`; `:omoms_spline` → `wav`, `txt_rephase`, `plots`, `latex`).
+* **Checked by:** `verify_manifest_v0` before generation; `0 LSB` parity across `:dense`, `:sparse_unrolled`, and `:sparse_indexed` Rust layouts against the Julia `Int128` oracle (`test/test_canonical_workflows_and_sparse_rust.jl`); `BigFloat(256)` oracle parity (`< -240 dB` RMS error on BMOA stress stimulus) for `CodegenRustDoubleSingle`; `rustc --edition=2024 -D warnings`; `py_compile` + `verify_taps_hash()` for Amaranth; IEEE 1800-2017 audit, `verilator --lint-only -Wall`, and Yosys `XC7` post-synthesis resource audits in CI.
 
 ### B7 — Contract-driven sizing and batched spectra
 
@@ -78,15 +78,26 @@ Julia (`SHA.jl`) and Python (`hashlib.sha256`) must produce the same hashes, byt
 
 `PhaseCraft.jl` separates reproducible, schema-checked batch compilation (**CLI workflows**) from lower-level building blocks exposed directly in the **Julia API** for custom pipelines, research scripts, and downstream packages.
 
-### Table 1 — Declarative CLI Workflows (13/13 Schema-Validated, 100% Deterministic)
+### Table 1 — Canonical CLI Workflows (6/6 Schema-Validated, 13 Legacy Aliases)
 
-All 13 workflows run via `bin/phasecraft.jl --recipe <file.toml> --out <dir>` under [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`), with 16 ready-to-run official recipes catalogued in [`examples/recipes/README.md`](../../examples/recipes/README.md):
+All 6 canonical workflows run via `bin/phasecraft.jl --recipe <file.toml> --out <dir>` under [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`), with 17 official recipes catalogued in [`examples/recipes/README.md`](../../examples/recipes/README.md):
 
-| Domain | Declarative CLI Workflows | Official Recipes |
-| :--- | :--- | :--- |
-| **Electroacoustics & Phase** | `EQ_MOO`, `PARAMETRIC_WORKBENCH`, `DIFF_FIR_MULTIPOINT`, `MULTI_WAY_CROSSOVER`, `WARPED_FIR` | `demo_harman_eq`, `loudspeaker_lr24_linkwitz`, `pure_phase_and_magnitude_eq`, `multipoint_room_ddsp`, `three_way_lr24_crossover`, `bark_wfir_room_eq` |
-| **Multirate, ASRC & Narrow-Transition** | `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `FARROW_ASRC`, `MULTIRATE_NARROWBAND` (`mode = "auto" \| "ifir" \| "frm"`), `LOW_DELAY_SOCP` | `cic_compensation_ddc`, `half_band_decimator`, `farrow_asrc_140db`, `ifir_narrowband_lowpass`, `frm_narrowband_lowpass`, `low_delay_socp_lowpass` |
-| **Fixed-Point IIR, Sparse & FPGA** | `DIFF_IIR_BIQUADS` (optional `[direct_ddsp.fixed_point_state_audit]`), `SPARSE_FPGA_MOO`, `FWL_CSD` | `cytomic_svf_peq_iir`, `kz_sparse_fpga`, `kz_hires_sparse_fpga`, `csd_multiplierless_lowpass` |
+| Canonical Workflow | Legacy Aliases (13 → 6) | Key Selectors & Orthogonal Axes | Official Recipes |
+| :--- | :--- | :--- | :--- |
+| **`FIR_SYNTHESIS`** | `EQ_MOO`, `SPARSE_FPGA_MOO`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT` | `[spec].target_mode = "single" \| "multipoint"`; `[solver].method = "auto" \| "sobol_qmc" \| "sobol_refine" \| "convex_socp" \| "milp" \| "csd_local_search" \| "kyp_sdp" \| "adjoint_grad"`; `[representation].sparsity` (target-agnostic!) | `demo_harman_eq`, `kz_sparse_fpga`, `kz_hires_sparse_fpga`, `sparse_fir_rust_nostd`, `low_delay_socp_lowpass`, `csd_multiplierless_lowpass`, `multipoint_room_ddsp` |
+| **`IIR_SYNTHESIS`** | `DIFF_IIR_BIQUADS` | Cytomic TPT SVF / polar SOS + optional `fixed_point_state_audit` | `cytomic_svf_peq_iir` |
+| **`MULTIRATE_FIR`** | `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `MULTIRATE_NARROWBAND` | `[multirate].topology = "auto" \| "cic_comp" \| "half_band" \| "ifir" \| "frm" \| "rational_sinc" \| "multistage"` | `cic_compensation_ddc`, `half_band_decimator`, `ifir_narrowband_lowpass`, `frm_narrowband_lowpass` |
+| **`FRACTIONAL_DELAY`** | `FARROW_ASRC` | `[multirate].method = "modified_farrow" \| "transposed_farrow" \| "lagrange_farrow" \| "thiran_allpass" \| "wls_allpass" \| "omoms5"` | `farrow_asrc_140db` |
+| **`WARPED_FIR`** | `WARPED_FIR` | Bark bilinear or custom $\lambda$ with dual quantization | `bark_wfir_room_eq` |
+| **`ACOUSTIC_WORKBENCH`** | `PARAMETRIC_WORKBENCH`, `MULTI_WAY_CROSSOVER` | `[spec].ways = 1..4` (PEQ, pure-phase EQ, crossovers, Linkwitz transform, Operator C) | `loudspeaker_lr24_linkwitz`, `pure_phase_and_magnitude_eq`, `three_way_lr24_crossover` |
+
+**Global Export Capability Matrix (`EXPORT_CAPABILITY_MATRIX`, fail-closed in `GlobalExporter.jl`):**
+
+| IR Class | `manifest` | `wav` / `txt_rephase` | `rust_no_std` | `rust_ds32` | `systemverilog` / `amaranth` / `coe` / `mem` | `plots` / `latex` |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| `:fir_single`, `:fir_multibank`, `:farrow_bank` | ✅ | ✅ | ✅ (`:auto/:dense/:sparse_*`) | ✅ | ✅ (per-bank/way for multibank) | ✅ |
+| `:iir_sos`, `:allpass_iir`, `:warped_fir` | ✅ (`v0.1.0`) | ✅ (sampled IR) | ✅ (structural const) | ❌ fail-closed | ❌ fail-closed | ✅ |
+| `:omoms_spline` | ❌ fail-closed | ✅ (sampled kernel) | ❌ fail-closed | ❌ fail-closed | ❌ fail-closed | ✅ |
 
 ### Table 2 — Advanced Julia API Primitives Without a Dedicated Standalone CLI Workflow
 

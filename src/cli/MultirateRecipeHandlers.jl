@@ -139,7 +139,11 @@ function _run_cic_comp_recipe(recipe::AbstractDict, out_dir::AbstractString, tar
         banks=[ManifestBankSpec("comp_fir_main", "EVEN_SYMMETRIC", taps_int)],
         ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(mr),
     )
-    return merge((workflow="MULTIRATE_CIC_COMP", cic=cic, design=comp, realized=m), out)
+    ret = merge((workflow="MULTIRATE_FIR", canonical_workflow="MULTIRATE_FIR",
+        legacy_alias=get(recipe, "legacy_alias", nothing), topology=:cic_comp, cic=cic, design=comp, realized=m), out)
+    gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
+        fs_hz=Float64(fs_in), manifest=out.manifest, recipe_result=ret)
+    return merge(ret, (global_exports=gx,))
 end
 
 function _run_half_band_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
@@ -164,7 +168,11 @@ function _run_half_band_recipe(recipe::AbstractDict, out_dir::AbstractString, ta
         banks=[ManifestBankSpec("hb_main", "HALF_BAND_SYMMETRIC", taps_int)],
         ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(mr),
     )
-    return merge((workflow="MULTIRATE_HALF_BAND", design=hb, realized=m), out)
+    ret = merge((workflow="MULTIRATE_FIR", canonical_workflow="MULTIRATE_FIR",
+        legacy_alias=get(recipe, "legacy_alias", nothing), topology=:half_band, design=hb, realized=m), out)
+    gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
+        fs_hz=Float64(fs_in), manifest=out.manifest, recipe_result=ret)
+    return merge(ret, (global_exports=gx,))
 end
 
 function _run_farrow_asrc_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
@@ -172,7 +180,8 @@ function _run_farrow_asrc_recipe(recipe::AbstractDict, out_dir::AbstractString, 
     name = String(recipe["name"])
     fs_in = _fs_in(recipe)
     fs_out = Int(_mr_require(mr, "output_sample_rate_hz"))
-    transposed = fs_out < fs_in # decimating ASRC needs the transposed structure (anti-aliasing)
+    method = Symbol(lowercase(String(get(mr, "method", "modified_farrow"))))
+    transposed = method === :transposed_farrow || (method === :modified_farrow && fs_out < fs_in)
     N = Int(_mr_require(recipe, "n_taps"))
     P = Int(_mr_require(mr, "farrow_degree"))
     alpha = Float64(_mr_require(mr, "passband_edge"))
@@ -202,13 +211,53 @@ function _run_farrow_asrc_recipe(recipe::AbstractDict, out_dir::AbstractString, 
         ripple_db=aud.passband_ripple_db, atten_db=-aud.worst_case_imaging_db, imaging_db=aud.worst_case_imaging_db,
         targets=targets, spdx=spdx, families=_families(mr),
     )
-    return merge((workflow="FARROW_ASRC", design=far, realized=aud), out)
+    ret = merge((workflow="FRACTIONAL_DELAY", canonical_workflow="FRACTIONAL_DELAY",
+        legacy_alias=get(recipe, "legacy_alias", nothing), method=transposed ? :transposed_farrow : :modified_farrow,
+        design=far, realized=aud), out)
+    gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:farrow_bank, spdx=spdx,
+        fs_hz=Float64(fs_in), manifest=out.manifest, recipe_result=ret)
+    return merge(ret, (global_exports=gx,))
+end
+
+function _run_multirate_fir_recipe(recipe::AbstractDict, base_dir, out_dir::AbstractString, targets, spdx)
+    mr = _mr(recipe)
+    topo = lowercase(String(get(mr, "topology", haskey(mr, "cic_stages") ? "cic_comp" : (haskey(mr, "delta_p") ? "auto" : "half_band"))))
+    if topo == "cic_comp"
+        return _run_cic_comp_recipe(recipe, out_dir, targets, spdx)
+    elseif topo == "half_band"
+        return _run_half_band_recipe(recipe, out_dir, targets, spdx)
+    elseif topo == "rational_sinc"
+        return _run_rational_sinc_recipe(recipe, out_dir, targets, spdx)
+    elseif topo == "multistage"
+        return _run_multistage_recipe(recipe, out_dir, targets, spdx)
+    elseif topo in ("auto", "ifir", "frm")
+        return _run_narrowband_recipe(recipe, base_dir, out_dir, targets, spdx)
+    else
+        throw(ArgumentError("Unsupported MULTIRATE_FIR topology '$topo' (expected auto, cic_comp, half_band, ifir, frm, rational_sinc, multistage)"))
+    end
+end
+
+function _run_fractional_delay_recipe(recipe::AbstractDict, base_dir, out_dir::AbstractString, targets, spdx)
+    mr = _mr(recipe)
+    method = lowercase(String(get(mr, "method", "modified_farrow")))
+    if method in ("modified_farrow", "transposed_farrow")
+        return _run_farrow_asrc_recipe(recipe, out_dir, targets, spdx)
+    elseif method == "lagrange_farrow"
+        return _run_lagrange_farrow_recipe(recipe, out_dir, targets, spdx)
+    elseif method == "thiran_allpass"
+        return _run_allpass_fd_recipe(recipe, out_dir, :thiran_allpass)
+    elseif method == "wls_allpass"
+        return _run_allpass_fd_recipe(recipe, out_dir, :wls_allpass)
+    elseif method == "omoms5"
+        return _run_omoms5_recipe(recipe, out_dir)
+    else
+        throw(ArgumentError("Unsupported FRACTIONAL_DELAY method '$method' (expected modified_farrow, transposed_farrow, lagrange_farrow, thiran_allpass, wls_allpass, omoms5)"))
+    end
 end
 
 const _MULTIRATE_HANDLERS = Dict(
-    "MULTIRATE_CIC_COMP" => _run_cic_comp_recipe,
-    "MULTIRATE_HALF_BAND" => _run_half_band_recipe,
-    "FARROW_ASRC" => _run_farrow_asrc_recipe,
+    "MULTIRATE_FIR" => _run_multirate_fir_recipe,
+    "FRACTIONAL_DELAY" => _run_fractional_delay_recipe,
 )
 
 # SPARSE_FPGA_MOO manifest: Q1.17 integers straight from the sparse solver; no stopband in an EQ target (0 dB claimed)

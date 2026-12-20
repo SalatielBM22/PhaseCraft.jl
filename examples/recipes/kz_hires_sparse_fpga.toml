@@ -5,13 +5,29 @@
 
 schemaVersion = "0.2.0"
 name = "kz_edx_pro_hires_sparse"
-workflow = "SPARSE_FPGA_MOO"
+workflow = "FIR_SYNTHESIS"
 projectScope = "SHARED"
 seed = 20260402
 measured_phase_unit = "deg"
 target = "harman"
 align_band_hz = [100.0, 4000.0]
 phase_classes = ["MINIMUM_KOLMOGOROV"]
+
+[spec]
+target_mode = "single"
+
+[solver]
+method = "sobol_qmc"
+algorithm = "SOBOL_QMC"
+pop_size = 28
+f_calls_limit = 196
+
+[representation]
+format = "Q1.17"
+rust_layout = "auto"
+
+[representation.sparsity]
+mode = "threshold_reopt"
 
 [constraints]
 fs_hz = 48000.0

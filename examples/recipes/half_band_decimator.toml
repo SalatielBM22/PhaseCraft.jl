@@ -6,7 +6,7 @@
 
 schemaVersion = "0.2.0"
 name = "half_band_decimator"
-workflow = "MULTIRATE_HALF_BAND"
+workflow = "MULTIRATE_FIR"
 projectScope = "SHARED"
 seed = 20260401
 n_taps = 31
@@ -16,6 +16,7 @@ fs_hz = 96000.0
 min_stopband_atten_db = 50.0
 
 [multirate]
+topology = "half_band"
 output_sample_rate_hz = 48000
 passband_edge = 0.40
 input_format = "Q1.15"

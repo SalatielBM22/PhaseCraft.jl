@@ -7,11 +7,20 @@
 
 schemaVersion = "0.2.0"
 name = "multipoint_room_ddsp"
-workflow = "DIFF_FIR_MULTIPOINT"
+workflow = "FIR_SYNTHESIS"
 projectScope = "SHARED"
 seed = 20260401
 target = "FLAT"
 n_taps = 255
+
+[spec]
+target_mode = "multipoint"
+
+[solver]
+method = "adjoint_grad"
+
+[representation]
+format = "Q1.23"
 
 [constraints]
 fs_hz = 48000.0

@@ -6,12 +6,15 @@
 
 schemaVersion = "0.2.0"
 name = "loudspeaker_lr24_linkwitz"
-workflow = "PARAMETRIC_WORKBENCH"
+workflow = "ACOUSTIC_WORKBENCH"
 projectScope = "SHARED"
 seed = 20260408
 n_taps = 1025
 synthesis_method = "windowed"
 preamp_db = -12.5
+
+[spec]
+ways = 1
 
 [constraints]
 fs_hz = 48000.0

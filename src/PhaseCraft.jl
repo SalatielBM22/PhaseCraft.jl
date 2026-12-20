@@ -69,6 +69,7 @@ include("multirate/PulseShapingAndPFB.jl")
 include("verify/IIRFixedPointAudit.jl")
 include("export/LatexExport.jl")
 include("export/PlotsABNT.jl")
+include("export/GlobalExporter.jl")
 
 # CLI: offline environment doctor & declarative recipes over every layer
 include("cli/Doctor.jl")
@@ -127,6 +128,7 @@ using .MultiWayCrossover
 using .PulseShapingAndPFB
 using .IIRFixedPointAudit
 using .LatexExport
+using .GlobalExporter
 using .Doctor
 using .RecipeRunner
 
@@ -182,6 +184,7 @@ export Spec,
     PulseShapingAndPFB,
     IIRFixedPointAudit,
     LatexExport,
+    GlobalExporter,
     Doctor,
     RecipeRunner,
     compile_fir_pipeline,

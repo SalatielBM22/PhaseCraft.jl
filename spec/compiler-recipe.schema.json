@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://salatielbm22.github.io/spec/v0/compiler-recipe.schema.json",
   "title": "PhaseCraft Declarative Recipe Schema",
-  "description": "Declarative TOML/JSON recipe schema driving PhaseCraft CLI pipelines across all 13 deterministic workflows (perceptual EQ QMC, sparse FPGA FIR, parametric acoustic workbench, multirate Half-Band/CIC+comp/narrowband IFIR-FRM, Modified/Transposed Farrow ASRC, low-delay SOCP, CSD FWL, Direct DDSP multi-point FIR / stable IIR biquads, multi-way crossovers, and frequency-warped FIR).",
+  "description": "Declarative TOML/JSON recipe schema driving PhaseCraft CLI pipelines across the 6 canonical domain-contract workflows (FIR_SYNTHESIS, IIR_SYNTHESIS, MULTIRATE_FIR, FRACTIONAL_DELAY, WARPED_FIR, ACOUSTIC_WORKBENCH) with orthogonal [spec]/[solver]/[representation]/[export] blocks and full backward compatibility for all 13 legacy workflow aliases.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schemaVersion", "name", "workflow"],
@@ -18,10 +18,73 @@
     "workflow": {
       "type": "string",
       "enum": [
+        "FIR_SYNTHESIS", "IIR_SYNTHESIS", "MULTIRATE_FIR", "FRACTIONAL_DELAY", "WARPED_FIR", "ACOUSTIC_WORKBENCH",
         "EQ_MOO", "SPARSE_FPGA_MOO", "MULTIRATE_CIC_COMP", "MULTIRATE_HALF_BAND", "FARROW_ASRC", "PARAMETRIC_WORKBENCH",
         "MULTIRATE_NARROWBAND", "LOW_DELAY_SOCP", "FWL_CSD", "DIFF_FIR_MULTIPOINT", "DIFF_IIR_BIQUADS",
-        "MULTI_WAY_CROSSOVER", "WARPED_FIR"
-      ]
+        "MULTI_WAY_CROSSOVER"
+      ],
+      "description": "6 canonical workflows (FIR_SYNTHESIS, IIR_SYNTHESIS, MULTIRATE_FIR, FRACTIONAL_DELAY, WARPED_FIR, ACOUSTIC_WORKBENCH) plus backward-compatible legacy aliases normalized deterministically by RecipeNormalizer.jl."
+    },
+    "spec": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Orthogonal contract specification block (target_mode, ways, etc.).",
+      "properties": {
+        "target_mode": { "type": "string", "enum": ["single", "multipoint"] },
+        "ways": { "type": "integer", "minimum": 1, "maximum": 4 }
+      }
+    },
+    "solver": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Orthogonal synthesis method selection with fail-closed order ceilings (kyp_sdp <= 200, milp <= 61, convex_socp <= 512).",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": ["auto", "sobol_qmc", "sobol_refine", "convex_socp", "milp", "csd_local_search", "kyp_sdp", "adjoint_grad", "lp_minimax", "wls_qr", "remez", "windowed"]
+        },
+        "algorithm": { "type": "string", "enum": ["SOBOL_QMC", "SOBOL_REFINE"] },
+        "pop_size": { "type": "integer", "minimum": 4 },
+        "f_calls_limit": { "type": "integer", "minimum": 8 }
+      }
+    },
+    "representation": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Orthogonal coefficient representation & sparsity stage (target-agnostic: usable with WAV, Rust no_std, SV, Amaranth, etc.).",
+      "properties": {
+        "format": { "type": "string", "pattern": "^(FLOAT64|FLOAT32|CSD|Q[0-9]+\\.[0-9]+)$" },
+        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
+        "rust_layout": { "type": "string", "enum": ["auto", "dense", "sparse_unrolled", "sparse_indexed"] },
+        "sparsity": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "mode": { "type": "string", "enum": ["none", "l1_reweighted", "threshold_reopt"] },
+            "min_zeros": { "type": "number", "minimum": 0.0, "maximum": 0.99 },
+            "threshold_db": { "type": "number", "maximum": 0.0 }
+          }
+        }
+      }
+    },
+    "export": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Orthogonal global emission targets validated fail-closed against EXPORT_CAPABILITY_MATRIX.",
+      "properties": {
+        "targets": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["manifest", "wav", "txt_rephase", "rust_no_std", "rust_ds32", "systemverilog", "amaranth", "coe", "mem", "plots", "latex"]
+          }
+        },
+        "fpga_arch": { "type": "string", "enum": ["PARALLEL", "TDM"] },
+        "module_name": { "type": "string", "minLength": 1 },
+        "spdx_license": { "type": "string", "enum": ["MPL-2.0", "CERN-OHL-W-2.0", "GPL-3.0-or-later", "Apache-2.0"] },
+        "latex_style": { "type": "string", "enum": ["ieee_en", "abnt_ptbr"] }
+      }
     },
     "projectScope": {
       "type": "string",
@@ -297,6 +360,16 @@
       "additionalProperties": false,
       "description": "MULTIRATE_CIC_COMP / MULTIRATE_HALF_BAND / FARROW_ASRC parameters. Input rate = constraints.fs_hz; filter length = n_taps.",
       "properties": {
+        "topology": { "type": "string", "enum": ["auto", "cic_comp", "half_band", "ifir", "frm", "rational_sinc", "multistage"], "description": "MULTIRATE_FIR topology selector." },
+        "method": { "type": "string", "enum": ["modified_farrow", "transposed_farrow", "lagrange_farrow", "thiran_allpass", "wls_allpass", "omoms5"], "description": "FRACTIONAL_DELAY synthesis/interpolation method selector." },
+        "interp_factor": { "type": "integer", "minimum": 1 },
+        "decim_factor": { "type": "integer", "minimum": 1 },
+        "upsample_factor": { "type": "integer", "enum": [2, 4, 8, 16, 32] },
+        "transition_ratio": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 0.6 },
+        "taps_per_phase": { "type": "integer", "minimum": 0 },
+        "window": { "type": "string", "enum": ["kaiser", "albrecht"] },
+        "target_delay": { "type": "number", "exclusiveMinimum": 0.0 },
+        "order": { "type": "integer", "minimum": 1 },
         "output_sample_rate_hz": { "type": "integer", "exclusiveMinimum": 0, "description": "Defaults: fs/R (CIC), fs/2 (half-band). Required for FARROW_ASRC (f_out < f_in selects the transposed structure)." },
         "passband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "Passband edge in units of pi rad/sample at the filter rate (Farrow: alpha)." },
         "stopband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "CIC compensation stopband edge in units of pi rad/sample at the low rate." },

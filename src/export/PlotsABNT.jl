@@ -227,7 +227,7 @@ function generate_abnt_plots_from_recipe_result(res, out_dir::AbstractString, st
     if hasproperty(res, :plots) && res.plots !== nothing
         return res.plots
     end
-    if wf == "DIFF_IIR_BIQUADS"
+    if wf in ("DIFF_IIR_BIQUADS", "IIR_SYNTHESIS")
         ds = analyze_sos_realization(res.certification.sections_q, res.certification.gain_q, res.result.fs_hz;
             svf=res.result.svf, name=stem)
         return generate_abnt_plots_from_dataset(ds, out_dir, stem; phase_class=ds.topology, is_iir=true, algorithm=wf)

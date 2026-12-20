@@ -30,17 +30,24 @@ using ..AutoPlanner: AutoPlanConfig, estimate_auto_f_res, plan_filter_dimensions
 using ..ManifestV0Exporter: write_manifest_v0
 using ..CodegenCommon: validate_spdx_license, sanitize_snake_ident
 using ..ExportGate: export_codegen_bundle, export_rephase_bundle
+using ..GlobalExporter: canonicalize_export_targets, check_export_capabilities, export_global_targets
 
 export load_recipe_dict,
     parse_recipe_codegen_config,
     build_spec_from_recipe,
     emit_manifest_v0_bundle,
     estimate_dsp_slices,
+    CANONICAL_WORKFLOWS,
+    LEGACY_WORKFLOW_ALIASES,
+    normalize_recipe,
+    validate_solver_feasibility,
     list_workflows,
     validate_recipe,
     run_recipe
 
+include("RecipeNormalizer.jl")
 include("MultirateRecipeHandlers.jl")
+include("InterpolatorRecipeHandlers.jl")
 include("AdvancedRecipeHandlers.jl")
 include("ExtendedRecipeHandlers.jl")
 
@@ -146,9 +153,10 @@ function _run_sparse_fpga_recipe(
 )
     mkpath(out_dir)
     opt = get(recipe, "optimizer", Dict{String, Any}())
-    alg = Symbol(uppercase(String(get(opt, "algorithm", "SOBOL_QMC"))))
-    pop_size = Int(get(opt, "pop_size", 36))
-    f_calls_limit = Int(get(opt, "f_calls_limit", 360))
+    sol_d = get(recipe, "solver", Dict{String, Any}())
+    alg = Symbol(uppercase(String(get(opt, "algorithm", get(sol_d, "algorithm", "SOBOL_QMC")))))
+    pop_size = Int(get(opt, "pop_size", get(sol_d, "pop_size", 36)))
+    f_calls_limit = Int(get(opt, "f_calls_limit", get(sol_d, "f_calls_limit", 360)))
     w_raw = get(opt, "mcdm_weights", [0.30, 0.30, 0.25, 0.15])
     mcdm_weights = Float64[Float64(v) for v in w_raw]
 
@@ -174,13 +182,17 @@ function _run_sparse_fpga_recipe(
     bf_rel_err = norm(H_f64_bf .- H_ref) / max(norm(H_ref), 1e-30)
 
     fpga_cfg = get(recipe, "fpga_export", Dict{String, Any}())
-    arch = uppercase(String(get(fpga_cfg, "architecture", "PARALLEL")))
-    mod_name = String(get(fpga_cfg, "module_name", "$(spec.name)_fir"))
-    sv_path = joinpath(out_dir, "$(mod_name).sv")
-    if arch == "TDM"
-        export_fpga_sv_sparse_fir_tdm(sp, sv_path; module_name=mod_name)
-    else
-        export_fpga_sv_sparse_fir(sp, sv_path; module_name=mod_name)
+    exp_cfg = get(recipe, "export", Dict{String, Any}())
+    arch = uppercase(String(get(exp_cfg, "fpga_arch", get(fpga_cfg, "architecture", "PARALLEL"))))
+    mod_name = String(get(exp_cfg, "module_name", get(fpga_cfg, "module_name", "$(spec.name)_fir")))
+    legacy_alias = get(recipe, "legacy_alias", nothing)
+    exp_targets = String.(get(exp_cfg, "targets", String[]))
+    want_sv = legacy_alias == "SPARSE_FPGA_MOO" || ("systemverilog" in lowercase.(exp_targets))
+    sv_path = ""
+    if want_sv
+        sv_path = joinpath(out_dir, "$(mod_name).sv")
+        arch == "TDM" ? export_fpga_sv_sparse_fir_tdm(sp, sv_path; module_name=mod_name) :
+            export_fpga_sv_sparse_fir(sp, sv_path; module_name=mod_name)
     end
 
     stem = spec.name
@@ -203,47 +215,33 @@ function _run_sparse_fpga_recipe(
     end
 
     summary = Dict{String, Any}(
-        "name" => stem,
-        "workflow" => "SPARSE_FPGA_MOO",
-        "architecture" => arch,
-        "fs_hz" => fs,
-        "seed" => Int(spec.seed),
-        "feasible" => w.feasible,
-        "erb_rms_db" => abnt_round(w.erb_rms_err_db, 4),
-        "max_gd_ms" => abnt_round(w.max_gd_ms, 4),
-        "true_peak_dbtp" => abnt_round(w.true_peak_dbtp, 3),
-        "n_nominal" => sp.n_taps_nominal,
-        "n_eff" => sp.n_taps_effective,
-        "n_active" => sp.n_active_taps,
+        "name" => stem, "workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
+        "legacy_alias" => legacy_alias, "solver_method" => "sobol_qmc",
+        "sparsity_mode" => String(get(get(recipe, "representation", Dict{String, Any}())["sparsity"], "mode", "threshold_reopt")),
+        "architecture" => arch, "fs_hz" => fs, "seed" => Int(spec.seed), "feasible" => w.feasible,
+        "erb_rms_db" => abnt_round(w.erb_rms_err_db, 4), "max_gd_ms" => abnt_round(w.max_gd_ms, 4),
+        "true_peak_dbtp" => abnt_round(w.true_peak_dbtp, 3), "n_nominal" => sp.n_taps_nominal,
+        "n_eff" => sp.n_taps_effective, "n_active" => sp.n_active_taps,
         "mac_reduction_pct" => abnt_round(sp.mac_reduction_pct, 2),
-        "acc_bits_required" => sp.acc_bits_required,
-        "bigfloat_rel_err" => bf_rel_err,
-        "schur_status" => String(pz.schur_status),
-        "hypervolume" => abnt_round(moo.hypervolume, 4),
+        "acc_bits_required" => sp.acc_bits_required, "bigfloat_rel_err" => bf_rel_err,
+        "schur_status" => String(pz.schur_status), "hypervolume" => abnt_round(moo.hypervolume, 4),
     )
     json_path = joinpath(out_dir, "$(stem)_metrology.json")
-    open(json_path, "w") do io
-        JSON3.pretty(io, summary)
-    end
+    open(io -> JSON3.pretty(io, summary), json_path, "w")
     tgts, spdx = parse_recipe_codegen_config(recipe)
-    mf = (Bool(get(fpga_cfg, "emit_manifest_v0", false)) || !isempty(tgts)) ?
-        _emit_sparse_manifest(recipe, sp, w, fs, out_dir, tgts, spdx) : nothing
-
-    return (
-        workflow="SPARSE_FPGA_MOO",
-        spec=spec,
-        moo=moo,
-        pole_zero=pz,
-        bigfloat_rel_err=bf_rel_err,
-        sv_path=sv_path,
-        wav_f64=wav_f64,
-        wav_f32=wav_f32,
-        coeff_csv=coeff_csv,
-        json_path=json_path,
-        summary=summary,
+    need_mf = Bool(get(fpga_cfg, "emit_manifest_v0", false)) || !isempty(tgts) || !isempty(exp_targets)
+    mf = need_mf ? _emit_sparse_manifest(recipe, sp, w, fs, out_dir, tgts, spdx) : nothing
+    ret = (
+        workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS", legacy_alias=legacy_alias,
+        spec=spec, moo=moo, pole_zero=pz, bigfloat_rel_err=bf_rel_err, sv_path=sv_path,
+        wav_f64=wav_f64, wav_f32=wav_f32, coeff_csv=coeff_csv, json_path=json_path, summary=summary,
+        manifest=mf === nothing ? nothing : mf.manifest,
         manifest_path=mf === nothing ? nothing : mf.manifest_path,
         codegen=mf === nothing ? nothing : mf.codegen,
     )
+    gx = mf === nothing ? nothing : _apply_global_export(recipe, ret, out_dir; stem=stem, ir_class=:fir_single,
+        spdx=spdx, fs_hz=fs, manifest=mf.manifest, recipe_result=ret)
+    return merge(ret, (global_exports=gx,))
 end
 
 # Recipe `parametric_eq` array -> ParametricEQBand (shared by PARAMETRIC_WORKBENCH and DIFF_IIR_BIQUADS)
@@ -380,73 +378,87 @@ function _run_parametric_workbench_recipe(
     rate_set = rates === nothing ? nothing : map(compile_multirate_set(wb, Float64.(rates); auto_plan=ap)) do e
         merge((fs_hz=e.fs_hz, plan=e.plan, result=e.result), emit(e.result, "$(name)_$(round(Int, e.fs_hz))hz"))
     end
-    return (workflow="PARAMETRIC_WORKBENCH", result=res, manifest=main.manifest, manifest_path=main.manifest_path,
+    ret = (workflow="ACOUSTIC_WORKBENCH", canonical_workflow="ACOUSTIC_WORKBENCH",
+        legacy_alias=get(recipe, "legacy_alias", nothing), ways=1,
+        result=res, manifest=main.manifest, manifest_path=main.manifest_path,
         rephase=main.rephase, codegen=main.codegen, auto_plan=plan, rate_set=rate_set)
+    gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
+        fs_hz=fs_hz, manifest=main.manifest, recipe_result=ret)
+    return merge(ret, (global_exports=gx,))
 end
 
 """
     run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
 
-Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`) for any of the 13 workflows in
-`list_workflows()`.
+Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`) normalized onto the
+6 canonical domain-contract workflows (preserving full backward compatibility for all 13 legacy aliases).
 """
 function run_recipe(
     recipe_path::AbstractString,
     out_dir::AbstractString;
     render_plots::Bool=true,
 )
-    recipe = load_recipe_dict(recipe_path)
-    workflow = uppercase(String(get(recipe, "workflow", "EQ_MOO")))
+    recipe = normalize_recipe(load_recipe_dict(recipe_path))
+    workflow = String(recipe["canonical_workflow"])
     base_dir = dirname(abspath(recipe_path))
-    if workflow == "PARAMETRIC_WORKBENCH"
+    tgts, spdx = parse_recipe_codegen_config(recipe)
+
+    if workflow == "ACOUSTIC_WORKBENCH"
+        if haskey(recipe, "multiway_crossover") || Int(get(recipe["spec"], "ways", 1)) >= 2
+            return _run_multiway_recipe(recipe, base_dir, out_dir, tgts, spdx)
+        end
         return _run_parametric_workbench_recipe(recipe, base_dir, out_dir)
     elseif haskey(_MULTIRATE_HANDLERS, workflow)
-        tgts, spdx = parse_recipe_codegen_config(recipe)
-        return _MULTIRATE_HANDLERS[workflow](recipe, out_dir, tgts, spdx)
+        return _MULTIRATE_HANDLERS[workflow](recipe, base_dir, out_dir, tgts, spdx)
     elseif haskey(_ADVANCED_HANDLERS, workflow)
-        tgts, spdx = parse_recipe_codegen_config(recipe)
         return _ADVANCED_HANDLERS[workflow](recipe, base_dir, out_dir, tgts, spdx)
     elseif haskey(_EXTENDED_HANDLERS, workflow)
-        tgts, spdx = parse_recipe_codegen_config(recipe)
         return _EXTENDED_HANDLERS[workflow](recipe, base_dir, out_dir, tgts, spdx)
     end
-    spec = build_spec_from_recipe(recipe, base_dir)
-    if workflow == "SPARSE_FPGA_MOO"
-        return _run_sparse_fpga_recipe(recipe, spec, out_dir; render_plots=render_plots)
-    elseif workflow == "EQ_MOO"
-        opt = get(recipe, "optimizer", Dict{String, Any}())
-        alg = Symbol(uppercase(String(get(opt, "algorithm", "SOBOL_QMC"))))
-        pop = Int(get(opt, "pop_size", 40))
-        evals = Int(get(opt, "f_calls_limit", 320))
-        n_obj = Int(get(opt, "n_objectives", 3))
-        moo = run_moo_compiler(
-            spec;
-            algorithm=alg,
-            pop_size=pop,
-            f_calls_limit=evals,
-            n_objectives=n_obj,
-            seed=spec.seed,
-            spectral_backend=Symbol(lowercase(String(get(opt, "spectral_backend", "threads")))),
-        )
-        polish = nothing
-        if Bool(get(recipe, "memetic_polish", false))
-            polish = polish_pareto_winner(moo.winner, spec)
-            polish.accepted && (moo = MOOResult((f == :winner ? polish.candidate : getfield(moo, f) for f in fieldnames(MOOResult))...))
-        end
-        n_fft_bf = next_pow2(max(length(moo.winner.taps_q), 256))
-        ws_bf = SpectralWorkspace(n_fft_bf)
-        padded = zeros(Float64, n_fft_bf)
-        padded[1:length(moo.winner.taps_q)] .= moo.winner.taps_q
-        H_f64 = eval_freq_response!(Vector{ComplexF64}(undef, ws_bf.n_rfft), ws_bf, moo.winner.taps_q)
-        H_bf = bigfloat_fft_oracle(padded; bits=256)
-        H_ref = ComplexF64.(H_bf[1:(ws_bf.n_rfft)])
-        bf_rel_err = norm(H_f64 .- H_ref) / max(norm(H_ref), 1e-30)
-        exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
-        plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
-        return (workflow="EQ_MOO", spec=spec, moo=moo, polish=polish, bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)
-    else
-        throw(ArgumentError("Unsupported recipe workflow: $workflow"))
+
+    # FIR_SYNTHESIS orthogonal dispatch by solver.resolved_method × representation.sparsity.mode
+    sm = String(recipe["solver"]["resolved_method"])
+    sp_mode = lowercase(String(recipe["representation"]["sparsity"]["mode"]))
+    if sm == "adjoint_grad"
+        return _run_diff_fir_recipe(recipe, base_dir, out_dir, tgts, spdx)
+    elseif sm == "convex_socp"
+        return _run_low_delay_recipe(recipe, base_dir, out_dir, tgts, spdx)
+    elseif sm in ("milp", "csd_local_search")
+        return _run_fwl_csd_recipe(recipe, base_dir, out_dir, tgts, spdx)
     end
+
+    spec = build_spec_from_recipe(recipe, base_dir)
+    if sp_mode != "none" || get(recipe, "legacy_alias", nothing) == "SPARSE_FPGA_MOO"
+        return _run_sparse_fpga_recipe(recipe, spec, out_dir; render_plots=render_plots)
+    end
+
+    opt = get(recipe, "optimizer", Dict{String, Any}())
+    alg = Symbol(uppercase(String(get(opt, "algorithm", get(recipe["solver"], "algorithm", "SOBOL_QMC")))))
+    pop = Int(get(opt, "pop_size", get(recipe["solver"], "pop_size", 40)))
+    evals = Int(get(opt, "f_calls_limit", get(recipe["solver"], "f_calls_limit", 320)))
+    n_obj = Int(get(opt, "n_objectives", 3))
+    moo = run_moo_compiler(
+        spec; algorithm=alg, pop_size=pop, f_calls_limit=evals, n_objectives=n_obj, seed=spec.seed,
+        spectral_backend=Symbol(lowercase(String(get(opt, "spectral_backend", "threads")))),
+    )
+    polish = nothing
+    if Bool(get(recipe, "memetic_polish", false))
+        polish = polish_pareto_winner(moo.winner, spec)
+        polish.accepted && (moo = MOOResult((f == :winner ? polish.candidate : getfield(moo, f) for f in fieldnames(MOOResult))...))
+    end
+    n_fft_bf = next_pow2(max(length(moo.winner.taps_q), 256))
+    ws_bf = SpectralWorkspace(n_fft_bf)
+    padded = zeros(Float64, n_fft_bf)
+    padded[1:length(moo.winner.taps_q)] .= moo.winner.taps_q
+    H_f64 = eval_freq_response!(Vector{ComplexF64}(undef, ws_bf.n_rfft), ws_bf, moo.winner.taps_q)
+    H_bf = bigfloat_fft_oracle(padded; bits=256)
+    H_ref = ComplexF64.(H_bf[1:(ws_bf.n_rfft)])
+    bf_rel_err = norm(H_f64 .- H_ref) / max(norm(H_ref), 1e-30)
+    exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
+    plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
+    return (workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
+        legacy_alias=get(recipe, "legacy_alias", nothing), spec=spec, moo=moo, polish=polish,
+        bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)
 end
 
 end # module RecipeRunner

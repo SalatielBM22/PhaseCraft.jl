@@ -75,11 +75,11 @@ jobs:
           from jsonschema import Draft202012Validator
           schema = json.load(open("spec/compiler-recipe.schema.json"))
           v = Draft202012Validator(schema)
-          expected_wfs = set(schema["properties"]["workflow"]["enum"])
+          expected_wfs = {"FIR_SYNTHESIS", "IIR_SYNTHESIS", "MULTIRATE_FIR", "FRACTIONAL_DELAY", "WARPED_FIR", "ACOUSTIC_WORKBENCH"}
           seen_wfs = set()
           bad = 0
           files = sorted(glob.glob("examples/recipes/*.toml"))
-          assert len(files) >= 13, f"Expected >= 13 recipes, found {len(files)}"
+          assert len(files) >= 16, f"Expected >= 16 recipes, found {len(files)}"
           for path in files:
               data = tomllib.load(open(path, "rb"))
               errs = list(v.iter_errors(data))
@@ -89,7 +89,7 @@ jobs:
               seen_wfs.add(data.get("workflow"))
           missing = sorted(expected_wfs - seen_wfs)
           if missing:
-              print(f"::error::Missing official recipes for workflows: {missing}")
+              print(f"::error::Missing official recipes for canonical workflows: {missing}")
               bad += 1
           sys.exit(1 if bad else 0)
           EOF

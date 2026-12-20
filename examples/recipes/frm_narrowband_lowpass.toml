@@ -7,13 +7,16 @@
 
 schemaVersion = "0.2.0"
 name = "frm_narrowband_lowpass"
-workflow = "MULTIRATE_NARROWBAND"
+workflow = "MULTIRATE_FIR"
 projectScope = "SHARED"
 seed = 20260401
 
 [constraints]
 fs_hz = 48000.0
 min_stopband_atten_db = 50.0
+
+[multirate]
+topology = "frm"
 
 [advanced_fir]
 mode = "frm"

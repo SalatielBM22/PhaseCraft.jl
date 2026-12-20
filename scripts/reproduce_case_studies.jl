@@ -97,15 +97,15 @@ function _extract_case_row(study::String, stem::String, res, fp_exact, fp_int, s
         sha_t = String(m["integrity"]["tapsBinarySha256"])
         ulps = get(vm, "maxOracleErrorUlps", nothing)
         oracle_str = (ulps isa Real && isfinite(Float64(ulps))) ? "$(_fmt_num(ulps, 2, style))~ULP" : "BigFloat(256)"
-        metric_str = if wf == "FARROW_ASRC" && haskey(vm, "worstCaseImagingDb")
+        metric_str = if wf in ("FARROW_ASRC", "FRACTIONAL_DELAY") && haskey(vm, "worstCaseImagingDb")
             "Img. $(_fmt_num(vm["worstCaseImagingDb"], 2, style))~dB"
         elseif wf == "PULSE_SHAPING_RRC" && haskey(rep, "metrics_q")
             "ISI $(_fmt_num(rep["metrics_q"]["peak_isi_db"], 2, style))~dB"
         elseif wf == "PFB_CHANNELIZER" && haskey(rep, "alias_isolation_db")
             "Isol. $(_fmt_num(rep["alias_isolation_db"], 2, style))~dB"
-        elseif wf == "MULTI_WAY_CROSSOVER" && haskey(rep, "acoustic_sum")
+        elseif wf in ("MULTI_WAY_CROSSOVER", "ACOUSTIC_WORKBENCH") && haskey(rep, "acoustic_sum")
             "Soma $(_fmt_num(rep["acoustic_sum"]["max_sum_ripple_db"], 3, style))~dB"
-        elseif wf == "MULTIRATE_NARROWBAND" && haskey(rep, "multiplier_savings_ratio")
+        elseif wf in ("MULTIRATE_NARROWBAND", "MULTIRATE_FIR") && haskey(rep, "multiplier_savings_ratio")
             "$(_fmt_num(rep["multiplier_savings_ratio"], 2, style))\$\\times\$ mult."
         elseif haskey(vm, "stopbandAttenuationDb") && vm["stopbandAttenuationDb"] isa Real
             "Rej. $(_fmt_num(vm["stopbandAttenuationDb"], 2, style))~dB"
@@ -207,7 +207,7 @@ function run_case_studies_bundle(; out_dir::AbstractString="out_case_studies", s
         println("[$(study)] Compiling $(fname) -> $(case_dir)")
         res = run_recipe(joinpath(RECIPES_DIR, fname), case_dir; render_plots=false)
         fp_exact, fp_int = nothing, nothing
-        if String(res.workflow) == "DIFF_IIR_BIQUADS"
+        if String(res.workflow) in ("DIFF_IIR_BIQUADS", "IIR_SYNTHESIS")
             fp_exact = audit_iir_fixed_point(res.result.sections, res.result.gain, res.result.fs_hz;
                 q_state=QFormatSpec(1, 23), q_coeff=QFormatSpec(2, 30), error_feedback=:second_order_exact, bits=256)
             fp_int = audit_iir_fixed_point(res.result.sections, res.result.gain, res.result.fs_hz;

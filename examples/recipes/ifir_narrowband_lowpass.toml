@@ -8,13 +8,16 @@
 
 schemaVersion = "0.2.0"
 name = "ifir_narrowband_lowpass"
-workflow = "MULTIRATE_NARROWBAND"
+workflow = "MULTIRATE_FIR"
 projectScope = "SHARED"
 seed = 20260401
 
 [constraints]
 fs_hz = 48000.0
 min_stopband_atten_db = 60.0
+
+[multirate]
+topology = "auto"
 
 [advanced_fir]
 mode = "auto"

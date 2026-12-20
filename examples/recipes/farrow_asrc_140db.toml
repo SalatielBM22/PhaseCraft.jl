@@ -7,7 +7,7 @@
 
 schemaVersion = "0.2.0"
 name = "farrow_asrc_140db"
-workflow = "FARROW_ASRC"
+workflow = "FRACTIONAL_DELAY"
 projectScope = "SHARED"
 seed = 20260402
 n_taps = 10
@@ -16,6 +16,7 @@ n_taps = 10
 fs_hz = 48000.0
 
 [multirate]
+method = "modified_farrow"
 output_sample_rate_hz = 96000
 passband_edge = 0.22
 farrow_degree = 5

@@ -7,9 +7,15 @@
 
 schemaVersion = "0.2.0"
 name = "cytomic_svf_peq_iir"
-workflow = "DIFF_IIR_BIQUADS"
+workflow = "IIR_SYNTHESIS"
 projectScope = "SHARED"
 seed = 20260401
+
+[solver]
+method = "adjoint_grad"
+
+[representation]
+format = "Q2.30"
 
 [constraints]
 fs_hz = 48000.0
