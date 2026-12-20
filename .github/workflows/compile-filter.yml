@@ -27,6 +27,7 @@ on:
           - kz_sparse_fpga.toml
           - kz_hires_sparse_fpga.toml
           - sparse_fir_rust_nostd.toml
+          - multistage_decimator_8x_ds32_shaped.toml
           - custom_toml
       custom_recipe_toml:
         description: "Paste a TOML recipe when recipe_preset is custom_toml"

@@ -87,10 +87,23 @@
       "additionalProperties": false,
       "description": "Orthogonal coefficient representation & sparsity stage (target-agnostic: usable with WAV, Rust no_std, SV, Amaranth, etc.).",
       "properties": {
-        "format": { "type": "string", "pattern": "^(FLOAT64|FLOAT32|CSD|Q[0-9]+\\.[0-9]+)$" },
+        "format": { "type": "string", "pattern": "^(FLOAT64|FLOAT32|DS32|CSD|Q[0-9]+\\.[0-9]+)$" },
         "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
         "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
         "rust_layout": { "type": "string", "enum": ["auto", "dense", "sparse_unrolled", "sparse_indexed"] },
+        "output_quantizer": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Orthogonal output requantization / psychoacoustic PCM error-feedback noise-shaper stage.",
+          "properties": {
+            "policy": { "type": "string", "enum": ["round_half_to_even", "tpdf_dither", "psychoacoustic_noise_shaper"] },
+            "target_bits": { "type": "integer", "minimum": 8, "maximum": 24 },
+            "ntf_order": { "type": "integer", "minimum": 1, "maximum": 12 },
+            "max_ntf_gain_db": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 30.0 },
+            "dither": { "type": "boolean" },
+            "seed": { "type": "integer", "minimum": 0 }
+          }
+        },
         "sparsity": {
           "type": "object",
           "additionalProperties": false,
@@ -392,9 +405,11 @@
     "multirate": {
       "type": "object",
       "additionalProperties": false,
-      "description": "MULTIRATE_CIC_COMP / MULTIRATE_HALF_BAND / FARROW_ASRC parameters. Input rate = constraints.fs_hz; filter length = n_taps.",
+      "description": "MULTIRATE_FIR / FRACTIONAL_DELAY parameters. Input rate = constraints.fs_hz; filter length = n_taps.",
       "properties": {
         "topology": { "type": "string", "enum": ["auto", "cic_comp", "half_band", "ifir", "frm", "rational_sinc", "multistage"], "description": "MULTIRATE_FIR topology selector." },
+        "direction": { "type": "string", "enum": ["upsample", "downsample"], "description": "MULTIRATE_FIR multistage direction (default upsample)." },
+        "rate_factor": { "type": "integer", "enum": [2, 4, 8, 16, 32], "description": "Power-of-two rate factor for multistage upsample or downsample." },
         "method": { "type": "string", "enum": ["modified_farrow", "transposed_farrow", "lagrange_farrow", "thiran_allpass", "wls_allpass", "omoms5"], "description": "FRACTIONAL_DELAY synthesis/interpolation method selector." },
         "interp_factor": { "type": "integer", "minimum": 1 },
         "decim_factor": { "type": "integer", "minimum": 1 },

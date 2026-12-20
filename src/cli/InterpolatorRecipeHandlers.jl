@@ -8,22 +8,27 @@ using ..LagrangeAndSincInterp: design_lagrange_farrow, design_rational_polyphase
 using ..FractionalDelayIIR: design_thiran_allpass, design_wls_allpass_fd, apply_allpass_fd
 using ..OMOMSAndBsplinesExt: omoms5_poles, omoms5_prefilter, omoms5_eval, omoms5_kernel
 using ..MultistageCascade: MultistageUpsamplerSpec, design_multistage_upsampler, cascade_to_manifest_v0
+using ..MultistageDecimator: MultistageDecimatorSpec, design_multistage_decimator, cascade_decimator_to_manifest_v0
 
 function _apply_global_export(recipe::AbstractDict, artifact, out_dir::AbstractString;
     stem::AbstractString, ir_class::Symbol, spdx::AbstractString, fs_hz::Float64=48_000.0,
-    manifest=nothing, sampled_ir=nothing, recipe_result=nothing,
+    fs_out_hz::Float64=fs_hz, manifest=nothing, sampled_ir=nothing, recipe_result=nothing,
 )
     exp_cfg = get(recipe, "export", Dict{String, Any}())
     raw_targets = get(exp_cfg, "targets", String[])
-    isempty(raw_targets) && return nothing
     rep_cfg = get(recipe, "representation", Dict{String, Any}())
+    oq_cfg = get(rep_cfg, "output_quantizer", nothing)
+    (isempty(raw_targets) && oq_cfg === nothing) && return nothing
     rust_layout = Symbol(lowercase(String(get(rep_cfg, "rust_layout", "auto"))))
     latex_style = Symbol(lowercase(String(get(exp_cfg, "latex_style", "ieee_en"))))
+    rep_fmt = uppercase(String(get(rep_cfg, "format", "")))
     scope = uppercase(String(get(recipe, "projectScope", "SHARED")))
+    eff_targets = isempty(raw_targets) ? ["manifest"] : raw_targets
     return export_global_targets(
-        artifact, raw_targets, out_dir;
+        artifact, eff_targets, out_dir;
         stem=stem, ir_class=ir_class, spdx_license=spdx, rust_layout=rust_layout,
-        latex_style=latex_style, fs_hz=fs_hz, manifest=manifest, project_scope=scope,
+        latex_style=latex_style, fs_hz=fs_hz, fs_out_hz=fs_out_hz, rep_format=rep_fmt,
+        output_quantizer=oq_cfg, manifest=manifest, project_scope=scope,
         sampled_ir=sampled_ir, recipe_result=recipe_result,
     )
 end
@@ -74,29 +79,69 @@ end
 function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
     mkpath(out_dir)
     mr = _mr(recipe)
+    rep_cfg = get(recipe, "representation", Dict{String, Any}())
+    rep_fmt = uppercase(String(get(rep_cfg, "format", "Q1.23")))
     name = String(recipe["name"])
     fs_in = Float64(_fs_in(recipe))
-    up_fac = Int(get(mr, "upsample_factor", 4))
+    direction = lowercase(String(get(mr, "direction", "upsample")))
+    direction in ("upsample", "downsample") || throw(ArgumentError("[multirate].direction must be 'upsample' or 'downsample' (got '$direction')"))
     adb = Float64(get(get(recipe, "constraints", Dict{String, Any}()), "min_stopband_atten_db", 215.0))
+    q_c = rep_fmt == "DS32" ? QFormatSpec(1, 31) : _parse_qformat(String(get(mr, "coeff_format", rep_fmt in ("FLOAT64", "FLOAT32", "CSD") ? "Q1.23" : rep_fmt)))
+
+    if direction == "downsample"
+        dm_fac = Int(get(mr, "rate_factor", get(mr, "decim_factor", 4)))
+        spec = MultistageDecimatorSpec(fs_in, dm_fac; target_stopband_db=adb)
+        res = design_multistage_decimator(spec)
+        m = cascade_decimator_to_manifest_v0(res; manifest_id="$(name)_v0", coeff_format=q_c)
+        mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
+        rep = Dict{String, Any}(
+            "workflow" => "MULTIRATE_FIR", "canonical_workflow" => "MULTIRATE_FIR",
+            "legacy_alias" => get(recipe, "legacy_alias", nothing), "topology" => "multistage",
+            "direction" => "downsample", "rate_factor" => dm_fac, "decim_factor" => dm_fac,
+            "representation_format" => rep_fmt, "n_stages" => length(res.stages),
+            "stage_taps" => [s.n_taps for s in res.stages], "total_dc_gain" => res.total_dc_gain,
+            "composite_passband_ripple_db" => res.composite_passband_ripple_db,
+            "composite_worst_alias_atten_db" => res.composite_worst_alias_atten_db,
+            "composite_base_stopband_atten_db" => res.composite_base_stopband_atten_db,
+            "oracle_bits" => res.oracle_bits,
+        )
+        ret = (workflow="MULTIRATE_FIR", canonical_workflow="MULTIRATE_FIR",
+            legacy_alias=get(recipe, "legacy_alias", nothing), topology=:multistage, direction=:downsample,
+            design=res, manifest=m, manifest_path=mpath)
+        gx = _apply_global_export(recipe, res, out_dir; stem=name, ir_class=:fir_multibank, spdx=spdx,
+            fs_hz=fs_in, fs_out_hz=res.fs_out_hz, manifest=m, recipe_result=ret)
+        if gx !== nothing && haskey(gx, :output_quantizer)
+            rep["output_quantizer"] = JSON3.read(read(gx[:output_quantizer][1], String), Dict{String, Any})
+        end
+        rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
+        return merge(ret, (report_path=rpath, report=rep, global_exports=gx))
+    end
+
+    up_fac = Int(get(mr, "rate_factor", get(mr, "upsample_factor", 4)))
     spec = MultistageUpsamplerSpec(fs_in, up_fac; target_stopband_db=adb)
     res = design_multistage_upsampler(spec)
-    q_c = _parse_qformat(String(get(mr, "coeff_format", "Q1.23")))
-    m = cascade_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=uppercase(String(get(recipe, "projectScope", "SHARED"))), coeff_format=q_c)
+    m = cascade_to_manifest_v0(res; manifest_id="$(name)_v0", coeff_format=q_c)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
     rep = Dict{String, Any}(
         "workflow" => "MULTIRATE_FIR", "canonical_workflow" => "MULTIRATE_FIR",
         "legacy_alias" => get(recipe, "legacy_alias", nothing), "topology" => "multistage",
-        "upsample_factor" => up_fac, "n_stages" => length(res.stages),
+        "direction" => "upsample", "rate_factor" => up_fac, "upsample_factor" => up_fac,
+        "representation_format" => rep_fmt, "n_stages" => length(res.stages),
+        "stage_taps" => [s.n_taps for s in res.stages],
         "composite_worst_image_atten_db" => res.composite_worst_image_atten_db,
         "composite_base_stopband_atten_db" => res.composite_base_stopband_atten_db,
+        "oracle_bits" => res.oracle_bits,
     )
-    rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     ret = (workflow="MULTIRATE_FIR", canonical_workflow="MULTIRATE_FIR",
-        legacy_alias=get(recipe, "legacy_alias", nothing), topology=:multistage,
-        design=res, manifest=m, manifest_path=mpath, report_path=rpath)
-    gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_multibank, spdx=spdx,
-        fs_hz=res.fs_out_hz, manifest=m, recipe_result=ret)
-    return merge(ret, (global_exports=gx,))
+        legacy_alias=get(recipe, "legacy_alias", nothing), topology=:multistage, direction=:upsample,
+        design=res, manifest=m, manifest_path=mpath)
+    gx = _apply_global_export(recipe, res, out_dir; stem=name, ir_class=:fir_multibank, spdx=spdx,
+        fs_hz=fs_in, fs_out_hz=res.fs_out_hz, manifest=m, recipe_result=ret)
+    if gx !== nothing && haskey(gx, :output_quantizer)
+        rep["output_quantizer"] = JSON3.read(read(gx[:output_quantizer][1], String), Dict{String, Any})
+    end
+    rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
+    return merge(ret, (report_path=rpath, report=rep, global_exports=gx))
 end
 
 function _run_lagrange_farrow_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)

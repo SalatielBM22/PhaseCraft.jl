@@ -265,7 +265,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
 
     # Quantize & Gate 3 certification
     q_str = uppercase(String(get(rep_d, "format", "Q1.23")))
-    q_coeff = if q_str in ("FLOAT64", "Q1.31")
+    q_coeff = if q_str in ("FLOAT64", "Q1.31", "DS32")
         QFormatSpec(1, 31)
     elseif q_str in ("FLOAT32", "CSD")
         QFormatSpec(1, 23)
@@ -345,19 +345,23 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         "operator_c_max_unit_dev" => op_c_max_dev,
         "effective_pd_lift_db" => eff_pd_lift_db,
         "pd_lift_mode" => pd_lift_mode,
+        "representation_format" => q_str,
         "schur_cohn_status" => schur_status,
         "schur_cohn_max_k" => schur_max_k,
         "solver_warnings" => get(get(recipe, "solver", Dict{String, Any}()), "warnings", String[]),
     )
-    rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     ret = (
         workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
         legacy_alias=get(recipe, "legacy_alias", nothing),
         phase_policy=policy, taps_f64=h_f64, taps_q=h_q, taps_int=taps_int,
         gate3=rep, schur_status=schur_status,
-        manifest=manifest, manifest_path=mpath, report_path=rpath,
+        manifest=manifest, manifest_path=mpath,
     )
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
-        fs_hz=fs_hz, manifest=manifest, recipe_result=ret)
-    return merge(ret, (global_exports=gx,))
+        fs_hz=fs_hz, manifest=manifest, sampled_ir=h_q, recipe_result=ret)
+    if gx !== nothing && haskey(gx, :output_quantizer)
+        rep["output_quantizer"] = JSON3.read(read(gx[:output_quantizer][1], String), Dict{String, Any})
+    end
+    rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
+    return merge(ret, (report_path=rpath, global_exports=gx))
 end

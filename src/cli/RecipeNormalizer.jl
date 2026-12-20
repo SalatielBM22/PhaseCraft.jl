@@ -35,6 +35,31 @@ const LEGACY_WORKFLOW_ALIASES = Dict{String, NamedTuple}(
 using ..AutoPlanner: SOLVER_ORDER_BUDGETS, plan_solver_budget
 
 const _SUPPORTED_PHASE_POLICIES = Set(["linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay"])
+const _SUPPORTED_OQ_POLICIES = Set(["round_half_to_even", "tpdf_dither", "psychoacoustic_noise_shaper"])
+
+function _normalize_output_quantizer!(rep_d::Dict{String, Any}, d::AbstractDict)
+    raw = get(rep_d, "output_quantizer", nothing)
+    raw isa AbstractDict || return nothing
+    oq = _copy_dict(raw)
+    pol = lowercase(String(get(oq, "policy", "round_half_to_even")))
+    pol in _SUPPORTED_OQ_POLICIES || throw(ArgumentError(
+        "Unsupported [representation.output_quantizer].policy '$pol' (allowed: $(join(sort!(collect(_SUPPORTED_OQ_POLICIES)), ", ")))"
+    ))
+    tb = Int(get(oq, "target_bits", pol == "psychoacoustic_noise_shaper" ? 16 : 24))
+    8 <= tb <= 24 || throw(ArgumentError("[representation.output_quantizer].target_bits must lie in 8..24 (got $tb)"))
+    ntf_ord = Int(get(oq, "ntf_order", 9))
+    1 <= ntf_ord <= 12 || throw(ArgumentError("[representation.output_quantizer].ntf_order must lie in 1..12 (got $ntf_ord)"))
+    gmax = Float64(get(oq, "max_ntf_gain_db", 14.0))
+    (isfinite(gmax) && 1.0 <= gmax <= 30.0) || throw(ArgumentError("[representation.output_quantizer].max_ntf_gain_db must lie in [1.0, 30.0] dB (got $gmax)"))
+    oq["policy"] = pol
+    oq["target_bits"] = tb
+    oq["ntf_order"] = ntf_ord
+    oq["max_ntf_gain_db"] = gmax
+    oq["dither"] = Bool(get(oq, "dither", true))
+    oq["seed"] = UInt64(get(oq, "seed", get(d, "seed", 20260401)))
+    rep_d["output_quantizer"] = oq
+    return oq
+end
 
 const _CODEGEN_TO_GLOBAL_TARGET = Dict{String, String}(
     "RUST_COEFFS" => "rust_no_std",
@@ -209,6 +234,7 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     if !haskey(rep_d, "rust_layout")
         rep_d["rust_layout"] = "auto"
     end
+    _normalize_output_quantizer!(rep_d, d)
     if !haskey(solver_d, "method")
         if canonical == "FIR_SYNTHESIS"
             solver_d["method"] = haskey(adv_d, "target_delay") ? "convex_socp" : "auto"
@@ -269,6 +295,14 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     end
     if !isempty(targets)
         exp_d["targets"] = targets
+    end
+    # Fail closed if representation.format == "DS32" is paired with fixed-point-only RTL without explicit Qm.n coeff_format.
+    if uppercase(String(rep_d["format"])) == "DS32"
+        explicit_hw_q = haskey(adv_d, "coeff_format") || haskey(mr_d, "coeff_format")
+        fp_rtl = [t for t in lowercase.(targets) if t in ("systemverilog", "amaranth", "coe", "mem")]
+        (!isempty(fp_rtl) && !explicit_hw_q) && throw(ArgumentError(
+            "representation.format='DS32' is incompatible with fixed-point RTL target(s) $(join(fp_rtl, ", ")) without explicit hardware Qm.n coeff_format"
+        ))
     end
 
     # Store back normalized blocks + canonical/alias metadata

@@ -46,6 +46,7 @@ include("export/CodegenCommon.jl")
 include("export/CodegenRust.jl")
 include("export/CodegenRustDoubleSingle.jl")
 include("multirate/MultistageCascade.jl")
+include("multirate/MultistageDecimator.jl")
 include("multirate/FractionalDelayIIR.jl")
 include("multirate/LagrangeAndSincInterp.jl")
 include("multirate/OMOMSAndBsplinesExt.jl")
@@ -109,6 +110,7 @@ using .CodegenCommon
 using .CodegenRust
 using .CodegenRustDoubleSingle
 using .MultistageCascade
+using .MultistageDecimator
 using .FractionalDelayIIR
 using .LagrangeAndSincInterp
 using .OMOMSAndBsplinesExt
@@ -165,6 +167,7 @@ export Spec,
     CodegenRust,
     CodegenRustDoubleSingle,
     MultistageCascade,
+    MultistageDecimator,
     FractionalDelayIIR,
     LagrangeAndSincInterp,
     OMOMSAndBsplinesExt,

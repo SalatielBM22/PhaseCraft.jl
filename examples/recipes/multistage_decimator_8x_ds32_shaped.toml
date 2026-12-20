@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: Apache-2.0
+schemaVersion = "0.2.0"
+name = "multistage_decimator_8x_ds32_shaped"
+workflow = "MULTIRATE_FIR"
+projectScope = "SHARED"
+seed = 20261220
+
+[constraints]
+fs_hz = 384000.0
+min_stopband_atten_db = 215.0
+
+[multirate]
+topology = "multistage"
+direction = "downsample"
+rate_factor = 8
+fabric_clock_hz = 98304000
+
+[representation]
+format = "DS32"
+
+[representation.output_quantizer]
+policy = "psychoacoustic_noise_shaper"
+target_bits = 16
+ntf_order = 9
+max_ntf_gain_db = 14.0
+dither = true
+
+[export]
+targets = ["manifest", "rust_no_std"]
+spdx_license = "MPL-2.0"

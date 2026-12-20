@@ -12,6 +12,8 @@ using ..ManifestV0Exporter: ManifestBankSpec, OracleProvenanceSpec, ParhiFoldedE
 using ..CodegenCommon: validate_spdx_license, sanitize_snake_ident, sanitize_pascal_ident
 using ..CodegenRust: export_rust_fir
 using ..CodegenRustDoubleSingle: export_rust_fir_double_single
+using ..MultistageCascade: MultistageCascadeResult, export_rust_multistage_cascade_ds
+using ..MultistageDecimator: MultistageDecimatorResult, export_rust_multistage_decimator_ds
 using ..CodegenSystemVerilog: export_sv_fir, export_sv_coeffs_pkg
 using ..CodegenAmaranth: export_amaranth_fir
 using ..ExportGate: export_rephase_bundle
@@ -27,6 +29,8 @@ export ALL_EXPORT_TARGETS,
     check_export_capabilities,
     build_sos_manifest_v0,
     export_global_targets
+
+include("OutputQuantizer.jl")
 
 const ALL_EXPORT_TARGETS = (
     :manifest, :wav, :txt_rephase, :rust_no_std, :rust_ds32,
@@ -218,11 +222,20 @@ function export_global_targets(
     artifact, raw_targets, out_dir::AbstractString;
     stem::AbstractString, ir_class::Symbol, spdx_license::AbstractString="MPL-2.0",
     rust_layout::Symbol=:auto, latex_style::Symbol=:ieee_en, fs_hz::Float64=48_000.0,
+    fs_out_hz::Float64=fs_hz, rep_format::AbstractString="",
+    output_quantizer::Union{Nothing, AbstractDict}=nothing,
     manifest::Union{Nothing, AbstractDict}=nothing, project_scope::AbstractString="SHARED",
     sampled_ir::Union{Nothing, Vector{Float64}}=nothing, recipe_result=nothing,
 )::Dict{Symbol, Vector{String}}
     targets = canonicalize_export_targets(raw_targets)
     check_export_capabilities(ir_class, targets) # fail-closed BEFORE creating files
+    is_ds32 = uppercase(String(rep_format)) == "DS32"
+    if is_ds32
+        fp_rtl = Symbol[t for t in targets if t in (:systemverilog, :amaranth, :coe, :mem)]
+        isempty(fp_rtl) || throw(ArgumentError(
+            "representation.format='DS32' is incompatible with fixed-point RTL target(s) $(join(String.(fp_rtl), ", ")); specify an explicit Qm.n hardware coeff_format or emit rust_no_std"
+        ))
+    end
     spdx = validate_spdx_license(spdx_license)
     isempty(targets) && return Dict{Symbol, Vector{String}}()
     mkpath(out_dir)
@@ -240,8 +253,30 @@ function export_global_targets(
             :wav in targets && (emitted[:wav] = String[rp.paths[REPHASE_WAV_F32], rp.paths[REPHASE_WAV_F64]])
             :txt_rephase in targets && (emitted[:txt_rephase] = String[rp.paths[REPHASE_TXT_ASCII]])
         end
-        :rust_no_std in targets && (emitted[:rust_no_std] = [export_rust_fir(m, joinpath(out_dir, "$(sanitize_snake_ident(stem))_fir.rs"); module_name=stem, spdx_license=spdx, rust_layout=rust_layout)])
-        :rust_ds32 in targets && (emitted[:rust_ds32] = [export_rust_fir_double_single(m, joinpath(out_dir, "$(sanitize_snake_ident(stem))_fir_ds32.rs"); module_name="$(stem)_ds32", spdx_license=spdx)])
+        if :rust_no_std in targets
+            rp_out = if is_ds32
+                if artifact isa MultistageDecimatorResult
+                    export_rust_multistage_decimator_ds(artifact, joinpath(out_dir, "$(sanitize_snake_ident(stem))_decim_ds32.rs"); struct_name="$(stem)DecimDs", spdx_license=spdx)
+                elseif artifact isa MultistageCascadeResult
+                    export_rust_multistage_cascade_ds(artifact, joinpath(out_dir, "$(sanitize_snake_ident(stem))_upsamp_ds32.rs"); struct_name="$(stem)UpsampDs", spdx_license=spdx)
+                else
+                    export_rust_fir_double_single(m, joinpath(out_dir, "$(sanitize_snake_ident(stem))_fir_ds32.rs"); module_name="$(stem)_ds32", spdx_license=spdx)
+                end
+            else
+                export_rust_fir(m, joinpath(out_dir, "$(sanitize_snake_ident(stem))_fir.rs"); module_name=stem, spdx_license=spdx, rust_layout=rust_layout)
+            end
+            emitted[:rust_no_std] = [rp_out]
+        end
+        if :rust_ds32 in targets
+            dp_out = if artifact isa MultistageDecimatorResult
+                export_rust_multistage_decimator_ds(artifact, joinpath(out_dir, "$(sanitize_snake_ident(stem))_decim_ds32.rs"); struct_name="$(stem)DecimDs", spdx_license=spdx)
+            elseif artifact isa MultistageCascadeResult
+                export_rust_multistage_cascade_ds(artifact, joinpath(out_dir, "$(sanitize_snake_ident(stem))_upsamp_ds32.rs"); struct_name="$(stem)UpsampDs", spdx_license=spdx)
+            else
+                export_rust_fir_double_single(m, joinpath(out_dir, "$(sanitize_snake_ident(stem))_fir_ds32.rs"); module_name="$(stem)_ds32", spdx_license=spdx)
+            end
+            emitted[:rust_ds32] = [dp_out]
+        end
         if :systemverilog in targets
             svs = String[]
             if ir_class === :fir_multibank && length(banks) > 1
@@ -324,6 +359,9 @@ function export_global_targets(
         merge!(emitted, _write_sampled_ir(out_dir, stem, ir, fs_hz, targets))
     end
 
+    if output_quantizer !== nothing
+        _apply_output_quantizer!(emitted, output_quantizer, fs_out_hz, out_dir, stem, targets, spdx; sampled_ir=sampled_ir)
+    end
     if :plots in targets && recipe_result !== nothing
         generate_abnt_plots_from_recipe_result(recipe_result, out_dir, stem)
         emitted[:plots] = [out_dir]
