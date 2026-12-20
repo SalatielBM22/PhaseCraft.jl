@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
+# Boundary: manifest-driven, vendor-neutral IEEE 1800-2017 SystemVerilog package & pipelined FIR/Farrow RTL emitter.
 module CodegenSystemVerilog
 
 using ..ManifestV0Exporter: DEFAULT_MANIFEST_SCHEMA_PATH

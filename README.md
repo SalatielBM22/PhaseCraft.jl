@@ -164,7 +164,7 @@ On memory-constrained machines (for example Termux on Android), set `JULIA_NUM_P
 You can compile and download a verified filter bundle (manifests, WAV/TXT, Rust, SystemVerilog, Amaranth, and LaTeX/PGFPlots reports — optionally compiled to PDF with Tectonic) directly from GitHub:
 
 1. Open the **Actions** tab and select the **`compile-filter`** workflow ([`.github/workflows/compile-filter.yml`](.github/workflows/compile-filter.yml)).
-2. Click **Run workflow**, choose any of the 16 official presets (or `custom_toml` and paste a valid TOML recipe), pick `emit_latex`, `latex_style` (`ieee_en` / `abnt_ptbr`) and `compile_latex_pdf`.
+2. Click **Run workflow**, choose any of the 18 official presets (or `custom_toml` and paste a valid TOML recipe), pick `emit_latex`, `latex_style` (`ieee_en` / `abnt_ptbr`) and `compile_latex_pdf`.
 3. Inspect the metrics and SHA-256 hashes in the **Job Summary** and download the `phasecraft-<name>-artifacts` ZIP bundle.
 
 ## 6. Known Limits and Scalability Ceilings
@@ -206,7 +206,7 @@ Automated checks catch **arithmetic, stability, and cross-target translation def
 
 * **[`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl)** (Knopp & FFTL.jl contributors, 2026; concept DOI [`10.5281/zenodo.24430374`](https://doi.org/10.5281/zenodo.24430374), pinned `v0.3.5` [`10.5281/zenodo.24732026`](https://doi.org/10.5281/zenodo.24732026); Knopp, 2026, [arXiv:2612.00427](https://arxiv.org/abs/2612.00427) benchmarking `v0.2.0` [`10.5281/zenodo.24430375`](https://doi.org/10.5281/zenodo.24430375)): every FFT in this package runs on it (spectral metrics, Kolmogorov factorization, the adjoints), with no FFTW.
 * **[`JuMP`](https://github.com/jump-dev/JuMP.jl)** (Lubin et al., 2023), **[`Clarabel`](https://github.com/oxfordcontrol/Clarabel.jl)** (Goulart & Chen, 2026) and **[`HiGHS`](https://github.com/ERGO-Code/HiGHS)** (Huangfu & Hall, 2018): convex and mixed-integer filter design.
-* **[`Sobol.jl`](https://github.com/JuliaMath/Sobol.jl):** deterministic low-discrepancy QMC sampling for `EQ_MOO` and `SPARSE_FPGA_MOO` (paired with in-tree HSO hypervolume, IGD+, and MCDM consensus selection).
+* **[`Sobol.jl`](https://github.com/JuliaMath/Sobol.jl):** deterministic low-discrepancy QMC sampling for `FIR_SYNTHESIS` (`sobol_qmc` / `sobol_refine`, paired with in-tree HSO hypervolume, IGD+, and MCDM consensus selection).
 * **[`Optim.jl`](https://github.com/JuliaNLSolvers/Optim.jl)** (Mogensen & Riseth, 2018) and **[`ForwardDiff.jl`](https://github.com/JuliaDiff/ForwardDiff.jl)** (Revels, Lubin & Papamarkou, 2016): Direct DDSP.
 * **[`DoubleFloats.jl`](https://github.com/JuliaMath/DoubleFloats.jl)** (extended precision) and **[`AllocCheck.jl`](https://github.com/JuliaLang/AllocCheck.jl)** (static allocation proofs).
 * **[Open Sound Meter](https://github.com/psmokotnin/osm)** (Pavel Smokotnin): the measurement tool whose exports `AcousticImporters.jl` reads; its source defines the coherence and file format handled here. It is not a dependency.
@@ -254,7 +254,7 @@ Code (`src/`, `bin/`, `scripts/`, `test/`) is `MPL-2.0`. Documentation, schemas,
 * `src/` — the compiler, in layers: `core/`, `io/`, `solvers/`, `phase/`, `multirate/`, `quantize/`, `optimize/`, `verify/`, `analysis/`, `export/`, `diff/`, `cli/`.
 * `bin/phasecraft.jl` — command-line entry point.
 * `spec/` — JSON schemas for the coefficient manifest and for recipes.
-* `examples/recipes/` — 16 ready-to-run recipes covering all 13 deterministic CLI workflows ([`examples/recipes/README.md`](examples/recipes/README.md)).
+* `examples/recipes/` — 18 ready-to-run recipes covering all 6 canonical CLI workflows ([`examples/recipes/README.md`](examples/recipes/README.md)).
 * `examples/sdr/` — programmatic Julia scripts for RRC/Nyquist pulse shaping and 16-channel DFT-PFB channelizers ([`examples/sdr/README.md`](examples/sdr/README.md)).
 * `examples/manifests/` — pre-generated, verified `v0.1.0` reference coefficient manifest.
 * `test/` — unit, oracle, cross-language and RTL simulation tests.

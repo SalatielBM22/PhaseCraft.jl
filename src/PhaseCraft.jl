@@ -49,7 +49,7 @@ include("multirate/MultistageCascade.jl")
 include("multirate/MultistageDecimator.jl")
 include("multirate/FractionalDelayIIR.jl")
 include("multirate/LagrangeAndSincInterp.jl")
-include("multirate/OMOMSAndBsplinesExt.jl")
+include("multirate/QuinticOMOMS.jl")
 include("quantize/PsychoacousticNoiseShaper.jl")
 include("export/CodegenSystemVerilog.jl")
 include("export/CodegenAmaranth.jl")
@@ -113,7 +113,7 @@ using .MultistageCascade
 using .MultistageDecimator
 using .FractionalDelayIIR
 using .LagrangeAndSincInterp
-using .OMOMSAndBsplinesExt
+using .QuinticOMOMS
 using .PsychoacousticNoiseShaper
 using .CodegenSystemVerilog
 using .CodegenAmaranth
@@ -170,7 +170,7 @@ export Spec,
     MultistageDecimator,
     FractionalDelayIIR,
     LagrangeAndSincInterp,
-    OMOMSAndBsplinesExt,
+    QuinticOMOMS,
     PsychoacousticNoiseShaper,
     CodegenSystemVerilog,
     CodegenAmaranth,

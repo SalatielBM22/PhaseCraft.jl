@@ -29,7 +29,7 @@ python3 scripts/verify_manifest_python.py examples/manifests/cic_compensation_dd
 
 ## Frozen `v0.1.0` Workflow Mapping Conventions
 
-`dsp-coeff-manifest.schema.json` (`v0.1.0`) stays frozen so downstream firmware, HDL, Rust and Python readers never break on new compiler workflows. Recent workflows map into the frozen `v0.1.0` enums while writing workflow-specific details to a companion `<name>_report.json`:
+`dsp-coeff-manifest.schema.json` (`v0.1.0`) stays frozen so downstream firmware, HDL, Rust and Python readers remain compatible. Workflow configurations map into the frozen `v0.1.0` enums while writing workflow-specific details to a companion `<name>_report.json`:
 
 | Recipe Configuration | Frozen `v0.1.0` Manifest Mapping | Companion `<name>_report.json` |
 | :--- | :--- | :--- |

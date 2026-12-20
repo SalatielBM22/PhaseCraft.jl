@@ -3,7 +3,7 @@
 
 # Programmatic SDR Examples (`examples/sdr/`)
 
-`PulseShapingAndPFB.jl` (`design_rrc_filter`, `design_nyquist_m_filter`, `design_pfb_channelizer`, `run_pfb_analysis`, and `pfb_to_manifest_v0`) remains a fully tested, exported Julia API inside `PhaseCraft.jl`. To keep the official declarative CLI catalog tightly focused on 13 deterministic workflows, the former `PULSE_SHAPING_RRC` and `PFB_CHANNELIZER` CLI recipes live here as standalone Julia scripts:
+`PulseShapingAndPFB.jl` (`design_rrc_filter`, `design_nyquist_m_filter`, `design_pfb_channelizer`, `run_pfb_analysis`, and `pfb_to_manifest_v0`) is a tested, exported Julia API inside `PhaseCraft.jl`. To keep the official declarative CLI catalog tightly focused on the 6 canonical domain-contract workflows, RRC/Nyquist pulse shaping and DFT-PFB channelizer workflows live here as standalone Julia scripts:
 
 | Script | API Demonstrated | Run Command |
 | :--- | :--- | :--- |

@@ -1,7 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Auxiliary FPGA ROM Exporters (.mem for Verilog $readmemh and .coe for Xilinx Vivado)
-# Strictly derived from verified integer taps in spec/dsp-coeff-manifest.schema.json (zero re-quantization).
+# Boundary: manifest-driven FPGA ROM table exporter (.mem for Verilog $readmemh, .coe for Xilinx Vivado; zero re-quantization).
 
 function _collect_manifest_rom_words(
     manifest::AbstractDict;

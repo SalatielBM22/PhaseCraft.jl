@@ -1,8 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Synthesizable SystemVerilog Sparse FIR Exporters (Reference Auxiliary Generators)
-# Note: for production FPGA designs, use the manifest-driven emitters (CodegenSystemVerilog, CodegenAmaranth),
-# which only accept verified v0.1.0 manifests (spec/dsp-coeff-manifest.schema.json).
+# Boundary: direct SparseConvexResult (Q1.17 parallel/TDM) sparse FIR SystemVerilog emitter (non-manifest companion to CodegenSystemVerilog.jl).
 # Both reference emitters enforce strict synchronous reset (`syncResetRequired: true`) and
 # registered synchronous BRAM reads for clean DSP48E1 / MULT18X18D / RAMB36E1 / DP16KD inference.
 

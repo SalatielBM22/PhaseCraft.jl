@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-module OMOMSAndBsplinesExt
+module QuinticOMOMS
 
 using ..FarrowAndSplines: _mirror_idx
 
@@ -134,4 +134,4 @@ function omoms5_eval(coeffs::AbstractVector{Float64}, t::Float64)::Float64
     return acc
 end
 
-end # module OMOMSAndBsplinesExt
+end # module QuinticOMOMS

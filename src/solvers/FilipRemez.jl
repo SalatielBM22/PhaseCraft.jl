@@ -352,6 +352,6 @@ function _solve_filip_core(
     )
 end
 
-include("FilipRemezHelpers.jl")
+include("FilipRemezExtrema.jl")
 
 end # module FilipRemez

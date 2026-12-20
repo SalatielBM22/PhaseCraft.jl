@@ -25,6 +25,6 @@ export SparseConvexResult,
 
 include("../solvers/SparseFISTA.jl")
 include("SparseFPGAMOO.jl")
-include("../export/FPGASystemVerilog.jl")
+include("../export/SparseFirSystemVerilog.jl")
 
 end # module SparseConvexFIR

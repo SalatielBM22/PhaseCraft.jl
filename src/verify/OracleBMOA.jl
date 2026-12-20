@@ -481,8 +481,8 @@ end
 """
     verify_genericfft_bigfloat_parity(h_q; n_fft=0, bits=256) -> NamedTuple
 
-Backward-compatible alias of `verify_fftl_bigfloat_parity` (GenericFFT/FFTW were removed): the
-`*_genericfft_bf` fields now hold the `direct_bigfloat_dft` comparison.
+Compatibility wrapper around `verify_fftl_bigfloat_parity`, exposing the butterfly-free
+`direct_bigfloat_dft` parity metrics under the `*_genericfft_bf` field names.
 """
 function verify_genericfft_bigfloat_parity(h_q::AbstractVector{Float64}; kwargs...)
     p = verify_fftl_bigfloat_parity(h_q; kwargs...)

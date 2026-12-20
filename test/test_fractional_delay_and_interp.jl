@@ -6,7 +6,7 @@ using PhaseCraft
 using PhaseCraft.FarrowAndSplines
 using PhaseCraft.FractionalDelayIIR
 using PhaseCraft.LagrangeAndSincInterp
-using PhaseCraft.OMOMSAndBsplinesExt
+using PhaseCraft.QuinticOMOMS
 using PhaseCraft.SpectralFFTL
 
 function _measure_tone_sfdr_db(y::Vector{Float64}, f_tone_hz::Float64, fs_hz::Float64)

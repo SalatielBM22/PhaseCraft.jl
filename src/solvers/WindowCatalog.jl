@@ -198,7 +198,7 @@ end
 
 Construct a symmetric window of length `N` normalized to central peak `1.0`.
 Supports closed-form rectangular, Bartlett, Hann, Hamming, Blackman, Tukey, Lanczos, cosine and Slepian
-DPSS windows (pure Julia, no FFTW), Kaiser, Dolph-Chebyshev, Blackman-Harris 4-term, Nuttall,
+DPSS windows (pure Julia), Kaiser, Dolph-Chebyshev, Blackman-Harris 4-term, Nuttall,
 ISO 18431-2 Flat-Top, and the complete Albrecht (2001) family (`:albrecht_2`..`:albrecht_11`).
 """
 function build_window(

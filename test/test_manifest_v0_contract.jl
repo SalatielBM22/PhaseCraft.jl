@@ -505,8 +505,8 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
         @test_throws ErrorException export_verilog_memh(m18_bad, joinpath(tmp, "bad.mem"); schema_path=SCHEMA_PATH)
         @test_throws ErrorException export_xilinx_coe(m18_bad, joinpath(tmp, "bad.coe"); schema_path=SCHEMA_PATH)
 
-        # Verify FPGASystemVerilog.jl uses strict synchronous reset and registered BRAM read
-        sv_src = read(joinpath(REPO_ROOT, "src", "export", "FPGASystemVerilog.jl"), String)
+        # Verify SparseFirSystemVerilog.jl uses strict synchronous reset and registered BRAM read
+        sv_src = read(joinpath(REPO_ROOT, "src", "export", "SparseFirSystemVerilog.jl"), String)
         @test !occursin("negedge rst_n", sv_src)
         @test occursin("always_ff @(posedge clk)", sv_src)
         @test occursin("rd_sample <= sample_ram[rd_addr];", sv_src)

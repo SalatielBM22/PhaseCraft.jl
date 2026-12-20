@@ -6,7 +6,7 @@
 using ..FarrowAndSplines: design_modified_farrow, design_transposed_farrow, verify_farrow_imaging
 using ..LagrangeAndSincInterp: design_lagrange_farrow
 using ..FractionalDelayIIR: design_thiran_allpass, design_wls_allpass_fd, apply_allpass_fd
-using ..OMOMSAndBsplinesExt: omoms5_poles, omoms5_kernel
+using ..QuinticOMOMS: omoms5_poles, omoms5_kernel
 
 function _run_farrow_asrc_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
     mr = _mr(recipe)
