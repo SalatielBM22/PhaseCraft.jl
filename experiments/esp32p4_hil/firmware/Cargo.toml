@@ -1,0 +1,39 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: MPL-2.0
+
+[package]
+name = "esp32p4-phasecraft-hil"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+description = "Phase 1 bare-metal Rust no_std HIL server for PhaseCraft.jl on Waveshare ESP32-P4-ETH"
+build = "build.rs"
+
+[dependencies]
+phasecraft-hil-protocol = { path = "../protocol" }
+phasecraft_fir = { path = "../generated/phasecraft_fir" }
+phasecraft_fir_ds32 = { path = "../generated/phasecraft_fir_ds32" }
+phasecraft_pcm_shaper = { path = "../generated/phasecraft_pcm_shaper" }
+
+esp-p4-eth = { git = "https://github.com/babasha/esp-p4-eth.git", rev = "80bd1fe2d0dd51209e709ee9207f54a842b4e0c0", default-features = false, features = ["p4-time-driver-irq", "embassy-net-udp", "embassy-net-icmp"] }
+embassy-executor = { version = "0.9", features = ["arch-riscv32", "executor-thread"] }
+embassy-net = { version = "0.9", default-features = false, features = ["medium-ethernet", "proto-ipv4", "udp", "auto-icmp-echo-reply"] }
+embassy-time = { version = "0.5", default-features = false, features = ["tick-hz-1_000_000"] }
+esp32p4 = { version = "0.2.0", features = ["rt"] }
+heapless = { version = "0.9", default-features = false }
+panic-halt = "1.0"
+riscv = { version = "0.15.0", features = ["critical-section-single-hart"] }
+riscv-rt = { version = "0.16.0", features = ["memory", "device"] }
+static_cell = "2"
+
+# Critical ESP32-P4 constraints (verified against babasha/esp-p4-eth):
+# - opt-level = 0 overflows the 192 KB RAM below L2 cache backing SRAM (0x4FF80000).
+# - opt-level = "s" can tighten MDIO polling timing; opt-level = 1 is safe for dev.
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+debug = true

@@ -18,3 +18,8 @@ __pycache__/
 .DS_Store
 *.swp
 *~
+
+# ESP32-P4 HIL generated crates and Cargo build outputs
+experiments/esp32p4_hil/generated/
+experiments/esp32p4_hil/firmware/target/
+experiments/esp32p4_hil/protocol/target/

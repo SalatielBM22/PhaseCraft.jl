@@ -33,6 +33,9 @@ path = [
   "test/**",
   "experiments/**/scripts/**",
   "experiments/**/rtl/**",
+  "experiments/**/protocol/**",
+  "experiments/**/firmware/**",
+  "experiments/**/host/**",
 ]
 SPDX-FileCopyrightText = "Copyright © 2026 SalatielBM22"
 SPDX-License-Identifier = "MPL-2.0"

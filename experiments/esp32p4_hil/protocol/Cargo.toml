@@ -1,0 +1,11 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: MPL-2.0
+
+[package]
+name = "phasecraft-hil-protocol"
+version = "0.1.0"
+edition = "2024"
+license = "MPL-2.0"
+description = "Zero-allocation no_std binary UDP wire protocol for PhaseCraft.jl ESP32-P4 Phase 1 HIL verification"
+
+[dependencies]
