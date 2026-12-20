@@ -33,9 +33,8 @@ function _cli_check_artifacts(res, out_dir)
         end
     end
     if Sys.which("verilator") !== nothing
-        for sv in filter(endswith(".sv"), readdir(out_dir; join=true))
-            @test success(pipeline(`verilator --lint-only -Wall $sv`; stdout=devnull))
-        end
+        svs = sort(filter(endswith(".sv"), readdir(out_dir; join=true)); by=p -> (endswith(p, "_pkg.sv") ? 0 : 1, p))
+        !isempty(svs) && @test success(pipeline(`verilator --lint-only -Wall $svs`; stdout=devnull))
     end
 end
 
