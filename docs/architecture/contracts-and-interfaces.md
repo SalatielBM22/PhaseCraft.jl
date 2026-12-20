@@ -16,7 +16,7 @@ Every boundary between modules, and between this compiler and the code that cons
 ### B2 — Declarative recipe
 
 * **From → to:** a TOML / JSON file (`examples/recipes/*.toml`) → `bin/phasecraft.jl` → `src/cli/RecipeNormalizer.jl` → `src/cli/RecipeRunner.jl` (with `MultirateRecipeHandlers.jl`, `InterpolatorRecipeHandlers.jl`, `AdvancedRecipeHandlers.jl`, and `ExtendedRecipeHandlers.jl`).
-* **Contract:** [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`). Organizes compilation along **3 orthogonal axes**: **Contract (`6` canonical workflows: `FIR_SYNTHESIS`, `IIR_SYNTHESIS`, `MULTIRATE_FIR`, `FRACTIONAL_DELAY`, `WARPED_FIR`, `ACOUSTIC_WORKBENCH`) × Method (`[solver]`, with fail-closed order ceilings `kyp_sdp <= 200`, `milp <= 61`, `convex_socp <= 512`) × Representation (`[representation]`, including target-agnostic `[representation.sparsity]` and `rust_layout = "auto" | "dense" | "sparse_unrolled" | "sparse_indexed"`)**, followed by centralized **Global Export (`[export].targets` via `src/export/GlobalExporter.jl`)**. All **13 legacy workflow names** remain 100% supported via deterministic aliases in `LEGACY_WORKFLOW_ALIASES`, propagating `canonical_workflow` and `legacy_alias` into normalized dicts, `run_recipe` results, and companion JSON reports (leaving frozen `v0.1.0` `manifest.json` untouched).
+* **Contract:** [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`). Organizes compilation along **4 orthogonal axes**: **Contract (`6` canonical workflows: `FIR_SYNTHESIS`, `IIR_SYNTHESIS`, `MULTIRATE_FIR`, `FRACTIONAL_DELAY`, `WARPED_FIR`, `ACOUSTIC_WORKBENCH`) × Method (`[solver]`, recalibrated 3-band order budgets via `AutoPlanner.plan_solver_budget` with `allow_large_order` physical guards) × Phase (`[phase]`: `linear | minimum | maximum | natural | mixed_tfs | apodizing | low_delay`, invoking Operator $\mathcal{C}$ and `ArbitraryPhaseBlend`) × Representation (`[representation]`, including target-agnostic `[representation.sparsity]` and `rust_layout = "auto" | "dense" | "sparse_unrolled" | "sparse_indexed"`)**, followed by centralized **Global Export (`[export].targets` via `src/export/GlobalExporter.jl`)**. All **13 legacy workflow names** remain 100% supported via deterministic aliases in `LEGACY_WORKFLOW_ALIASES`, propagating `canonical_workflow` and `legacy_alias` into normalized dicts, `run_recipe` results, and companion JSON reports (leaving frozen `v0.1.0` `manifest.json` untouched).
 * **Checked by:** `validate_recipe` / `bin/phasecraft.jl --validate-recipe` (JSON Schema 2020-12 with `additionalProperties: false`); `--list-workflows` prints the 6 canonical workflows; `--doctor [--json]` verifies the offline runtime environment and zero-FFTW policy; `test/test_cli_workflows.jl` and `test/test_canonical_workflows_and_sparse_rust.jl` assert 6/6 canonical coverage across 17 official recipes, all 13 legacy aliases, fail-closed solver ceilings, `0 LSB` Rust sparse layouts, and `EXPORT_CAPABILITY_MATRIX` enforcement.
 
 ### B3 — Audio and codegen export
@@ -90,6 +90,29 @@ All 6 canonical workflows run via `bin/phasecraft.jl --recipe <file.toml> --out 
 | **`FRACTIONAL_DELAY`** | `FARROW_ASRC` | `[multirate].method = "modified_farrow" \| "transposed_farrow" \| "lagrange_farrow" \| "thiran_allpass" \| "wls_allpass" \| "omoms5"` | `farrow_asrc_140db` |
 | **`WARPED_FIR`** | `WARPED_FIR` | Bark bilinear or custom $\lambda$ with dual quantization | `bark_wfir_room_eq` |
 | **`ACOUSTIC_WORKBENCH`** | `PARAMETRIC_WORKBENCH`, `MULTI_WAY_CROSSOVER` | `[spec].ways = 1..4` (PEQ, pure-phase EQ, crossovers, Linkwitz transform, Operator C) | `loudspeaker_lr24_linkwitz`, `pure_phase_and_magnitude_eq`, `three_way_lr24_crossover` |
+
+**`FilipRemez` Linear-Phase Types I–IV (`src/solvers/FilipRemez.jl`, `FilipRemezHelpers.jl`):**
+
+| Type | Parity / Symmetry | $Q(\omega)$ | Structural Zeros | Supported Helpers & Parity Policy |
+| :--- | :--- | :--- | :--- | :--- |
+| **I** | Odd $N$, even sym | $1$ | None | `design_remez_{lowpass,highpass,bandpass,bandstop,multiband}` |
+| **II** | Even $N$, even sym | $\cos(\omega/2)$ | $\omega = \pi$ | `lowpass`, `bandpass`; **fail-closed** on HPF/BSF unless `auto_adjust_parity=true` ($N \to N+1$) |
+| **III** | Odd $N$, odd sym | $\sin\omega$ | $\omega = 0, \pi$ | Band-limited `differentiator`, `hilbert` (rejects non-zero gain at $0$ or $\pi$) |
+| **IV** | Even $N$, odd sym | $\sin(\omega/2)$ | $\omega = 0$ | Full-band `differentiator`, wideband `hilbert` up to $\pi$ (rejects non-zero gain at $0$) |
+
+Automatic `BigFloat(256)` (or `BigFloat(128)` for $N > 1025$) promotion engages whenever `min_transition_rad < 2e-3`, `target_stopband_db > 140.0`, `target_stopband_delta < 1e-8`, or `Float64` exchange leveling stalls; minimum 2 reference nodes per band guaranteed.
+
+**Recalibrated 3-Band Solver Order Budgets (`AutoPlanner.plan_solver_budget`):**
+
+| Solver | `auto` Ceiling | Explicit Ceiling (warn above) | Physical Guard (`allow_large_order=true`) | Routing / Fallback |
+| :--- | ---: | ---: | ---: | :--- |
+| `adjoint_grad` | $65\,536$, $O(N\log N)$ | Uncapped | None | `auto` selects for $N > 2049$ EQ/complex/low-delay or multipoint |
+| `remez` | $8\,193$ | $16\,385$ (`> 8193`) | `> 16385` | Auto `BigFloat` on narrow transitions / `> 140 dB` |
+| `wls_qr` | $2\,049$ | $8\,193$ (`> 4097`) | `> 8193` | Householder QR (zero normal equations) |
+| `convex_lp` | $2\,049$ | $8\,193$ (`> 2049`) | `> 8193` | Adaptive cosine-clustered transition grid |
+| `convex_socp` | $1\,025$ | $4\,097$ (`> 1025`) | `> 4097` | Adaptive grid; `auto` routes `> 1025` to `adjoint_grad` |
+| `milp` (HiGHS) | $81$ | $255$ (`> 81`) | `> 255` | `time_limit_s = 60.0`; fallback `convex_lp+csd_local_search` |
+| `kyp_sdp` | $129$ | $257$ (`> 129`) | `> 320` (OOM guard) | `ContinuousBounds.jl` certifies $[0, \pi]$ for all other solvers |
 
 **Global Export Capability Matrix (`EXPORT_CAPABILITY_MATRIX`, fail-closed in `GlobalExporter.jl`):**
 

@@ -13,6 +13,10 @@ using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench
 
 export AutoPlanConfig,
     AutoPlanResult,
+    SolverOrderBudget,
+    SolverBudgetPlan,
+    SOLVER_ORDER_BUDGETS,
+    plan_solver_budget,
     estimate_auto_f_res,
     plan_filter_dimensions,
     compile_multirate_set
@@ -294,6 +298,134 @@ function compile_multirate_set(spec::FIRDesignSpec, sample_rates_hz::AbstractVec
         pc = plan.phase_mode == :linear ? PHASE_LINEAR : (isempty(mins) ? PHASE_MINIMUM_KOLMOGOROV : mins[1])
         (fs_hz=fs, plan=plan, result=synthesize_fir(s_fs, SpectralWorkspace(plan.recommended_n_fft), pc, n))
     end
+end
+
+"""
+    SolverOrderBudget
+
+3-band order budget for a synthesis solver:
+- `auto_max`: upper order selected automatically without warning;
+- `warn_above`: emit a performance/conditioning warning above this order (`typemax(Int)` = none);
+- `explicit_max`: upper order permitted without `allow_large_order = true` (`typemax(Int)` = uncapped);
+- `default_time_limit_s`: optional default wall-clock budget (e.g. `60.0` s for HiGHS MILP);
+- `fallback_method`: recorded fallback when budget is exceeded.
+"""
+struct SolverOrderBudget
+    auto_max::Int
+    warn_above::Int
+    explicit_max::Int
+    default_time_limit_s::Union{Nothing, Float64}
+    fallback_method::Union{Nothing, String}
+    note::String
+end
+
+const SOLVER_ORDER_BUDGETS = Dict{String, SolverOrderBudget}(
+    "adjoint_grad" => SolverOrderBudget(65_536, typemax(Int), typemax(Int), nothing, nothing,
+        "O(N log N) FFTL adjoints scale cleanly up to 65536+ taps"),
+    "remez" => SolverOrderBudget(8_193, 8_193, 16_385, nothing, nothing,
+        "Auto BigFloat promotion on narrow transitions (<2e-3 rad) or stopband >140 dB"),
+    "wls_qr" => SolverOrderBudget(2_049, 4_097, 8_193, nothing, nothing,
+        "Householder QR (no normal equations)"),
+    "convex_lp" => SolverOrderBudget(2_049, 2_049, 8_193, nothing, nothing,
+        "Adaptive cosine-clustered transition grid for large N"),
+    "convex_socp" => SolverOrderBudget(1_025, 1_025, 4_097, nothing, "adjoint_grad",
+        "Adaptive grid; auto routes N > 1025 to complex adjoint_grad + pre-ringing penalty"),
+    "milp" => SolverOrderBudget(81, 81, 255, 60.0, "convex_lp+csd_local_search",
+        "HiGHS Type-I MILP (41 free vars at N=81); falls back to convex_lp + csd_local_search on timeout"),
+    "kyp_sdp" => SolverOrderBudget(129, 129, 320, nothing, "ContinuousBounds",
+        "Explicitly supported up to 257 (warn >129); OOM guard >320 unless allow_large_order=true; ContinuousBounds certifies [0, pi] for all other solvers"),
+)
+
+struct SolverBudgetPlan
+    resolved_method::String
+    band::Symbol
+    warnings::Vector{String}
+    fallback_method::Union{Nothing, String}
+    time_limit_s::Union{Nothing, Float64}
+    continuous_cert_note::String
+end
+
+"""
+    plan_solver_budget(workflow, requested_method, n_taps; rep_format="Q1.23", target_mode="single",
+                       has_complex_or_low_delay=false, allow_large_order=false, time_limit_s=nothing) -> SolverBudgetPlan
+
+3-band recalibrated solver selector and physical guard (`auto` / explicit with warning /
+physical OOM guard unlocked by `allow_large_order=true`).
+"""
+function plan_solver_budget(
+    workflow::AbstractString,
+    requested_method::AbstractString,
+    n_taps::Union{Nothing, Int};
+    rep_format::AbstractString="Q1.23",
+    target_mode::AbstractString="single",
+    has_complex_or_low_delay::Bool=false,
+    allow_large_order::Bool=false,
+    time_limit_s::Union{Nothing, Real}=nothing,
+)::SolverBudgetPlan
+    wf = uppercase(String(workflow))
+    sm = lowercase(String(requested_method))
+    tm = lowercase(String(target_mode))
+    rf = uppercase(String(rep_format))
+    warnings = String[]
+    cert_note = "ContinuousBounds.jl provides a posteriori [0, pi] certification for non-KYP solvers"
+
+    if sm == "auto"
+        chosen = if wf == "FIR_SYNTHESIS"
+            if tm == "multipoint"
+                "adjoint_grad"
+            elseif rf == "CSD"
+                (n_taps !== nothing && n_taps > 81) ? "csd_local_search" : "milp"
+            elseif has_complex_or_low_delay
+                (n_taps !== nothing && n_taps > 1_025) ? "adjoint_grad" : "convex_socp"
+            elseif n_taps !== nothing && n_taps > 2_049
+                "adjoint_grad"
+            else
+                "sobol_qmc"
+            end
+        elseif wf == "IIR_SYNTHESIS"
+            "adjoint_grad"
+        elseif wf == "FRACTIONAL_DELAY"
+            "lp_minimax"
+        elseif wf == "WARPED_FIR"
+            "wls_qr"
+        else
+            "auto"
+        end
+        b = get(SOLVER_ORDER_BUDGETS, chosen, nothing)
+        tl = time_limit_s === nothing ? (b === nothing ? nothing : b.default_time_limit_s) : Float64(time_limit_s)
+        fb = b === nothing ? nothing : b.fallback_method
+        if chosen == "adjoint_grad" && has_complex_or_low_delay && n_taps !== nothing && n_taps > 1_025
+            push!(warnings, "auto routed n_taps=$n_taps (>1025) complex/low-delay FIR to adjoint_grad with pre-ringing penalty")
+        elseif chosen == "csd_local_search" && rf == "CSD" && n_taps !== nothing && n_taps > 81
+            push!(warnings, "auto routed CSD n_taps=$n_taps (>81) to convex_lp + csd_local_search")
+        end
+        return SolverBudgetPlan(chosen, :auto, warnings, fb, tl, cert_note)
+    end
+
+    b = get(SOLVER_ORDER_BUDGETS, sm, nothing)
+    b === nothing && return SolverBudgetPlan(sm, :auto, warnings, nothing, time_limit_s === nothing ? nothing : Float64(time_limit_s), cert_note)
+    tl = time_limit_s === nothing ? b.default_time_limit_s : Float64(time_limit_s)
+    if n_taps === nothing
+        return SolverBudgetPlan(sm, :auto, warnings, b.fallback_method, tl, cert_note)
+    end
+    if n_taps > b.explicit_max
+        if allow_large_order
+            push!(warnings, "solver '$sm' n_taps=$n_taps exceeds physical guard ($(b.explicit_max)), unlocked via allow_large_order=true")
+            return SolverBudgetPlan(sm, :override, warnings, b.fallback_method, tl, cert_note)
+        end
+        throw(ArgumentError(
+            "Solver '$sm' refuses n_taps=$n_taps (physical guard is $(b.explicit_max) taps; pass solver.allow_large_order=true to override, or use 'auto' / $(something(b.fallback_method, "adjoint_grad")))"
+        ))
+    end
+    band = :auto
+    if sm == "kyp_sdp" && n_taps > 257
+        band = :guard_margin
+        push!(warnings, "solver 'kyp_sdp' n_taps=$n_taps exceeds recommended explicit limit (257; OOM guard at 320); prefer ContinuousBounds.jl for large N")
+    elseif n_taps > b.warn_above
+        band = :explicit_warn
+        push!(warnings, "solver '$sm' n_taps=$n_taps exceeds auto ceiling ($(b.warn_above)); running explicit budget ($(b.note))")
+    end
+    return SolverBudgetPlan(sm, band, warnings, b.fallback_method, tl, cert_note)
 end
 
 end # module AutoPlanner

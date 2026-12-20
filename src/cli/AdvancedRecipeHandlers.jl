@@ -116,13 +116,23 @@ end
 
 function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
     a = _block(recipe, "advanced_fir")
+    sol_d = _block(recipe, "solver")
     wp, ws = _edges(a)
     q = _parse_qformat(get(a, "coeff_format", "Q1.15"))
-    r = design_fwl_auto(Int(_req(recipe, "n_taps", "recipe")), wp, ws, q; max_spt=Int(get(a, "max_spt", 3)),
-        pb_weight=Float64(get(a, "pb_weight", 1.0)), sb_weight=Float64(get(a, "sb_weight", 1.0)))
+    tl = Float64(get(sol_d, "time_limit_s", 60.0))
+    sm = String(get(sol_d, "resolved_method", "csd_local_search"))
+    n_taps = Int(_req(recipe, "n_taps", "recipe"))
+    r = design_fwl_auto(n_taps, wp, ws, q;
+        milp_max_taps=(sm == "milp" ? max(n_taps, 81) : 81),
+        max_spt=Int(get(a, "max_spt", 3)),
+        pb_weight=Float64(get(a, "pb_weight", 1.0)), sb_weight=Float64(get(a, "sb_weight", 1.0)),
+        time_limit_sec=tl)
     r isa CSDFWLResult || throw(ArgumentError("FIR_SYNTHESIS (CSD/FWL) expected a CSD local-search result"))
-    sm = get(get(recipe, "solver", Dict{String, Any}()), "resolved_method", "csd_local_search")
-    rep = Dict{String, Any}("solver_method" => sm, "max_spt" => r.max_spt, "total_spt_terms" => r.total_spt_terms,
+    fb_used = sm == "milp" && n_taps > 81
+    rep = Dict{String, Any}("solver_method" => sm, "time_limit_s" => tl,
+        "fallback_used" => fb_used,
+        "fallback_method" => fb_used ? get(sol_d, "fallback_method", "convex_lp+csd_local_search") : nothing,
+        "max_spt" => r.max_spt, "total_spt_terms" => r.total_spt_terms,
         "adders_estimate" => r.adders_estimate, "scale_alpha" => r.scale_alpha,
         "csd_stopband_atten_db_rel_alpha" => r.stopband_atten_db,
         "direct_rounding_stopband_atten_db" => r.direct_stopband_atten_db, "gain_db_vs_direct" => r.gain_db_vs_direct,

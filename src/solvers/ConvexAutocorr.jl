@@ -88,6 +88,24 @@ Fejer-Riesz convex autocorrelation LP (Wu, Boyd & Vandenberghe 1996/1998) over `
 supporting both `Float64` and `BigFloat`. Enforces dense grid `N_grid >= 15 * n_taps` and strict
 intersample non-negativity margin `R(w_k) >= intersample_eps > 0`.
 """
+function _adaptive_band_grid(w_lo::T, w_hi::T, n_pts::Int; concentrate_edge::Symbol=:hi)::Vector{T} where {T<:AbstractFloat}
+    n = max(n_pts, 4)
+    # Cosine-clustered density near transition edge concentrates constraints where minimax ripples peak.
+    out = Vector{T}(undef, n)
+    @inbounds for k in 0:(n - 1)
+        u = T(k) / T(n - 1)
+        s = if concentrate_edge == :hi
+            sin(T(0.5) * T(π) * u)
+        elseif concentrate_edge == :lo
+            one(T) - cos(T(0.5) * T(π) * u)
+        else
+            T(0.5) * (one(T) - cos(T(π) * u))
+        end
+        out[k + 1] = w_lo + (w_hi - w_lo) * s
+    end
+    return out
+end
+
 function design_convex_autocorr_lp(
     n_taps::Int,
     wp::Float64,
@@ -96,13 +114,27 @@ function design_convex_autocorr_lp(
     n_grid::Int=0,
     intersample_eps::Float64=1e-9,
     precision::Type{T}=Float64,
+    adaptive_grid::Bool=(n_taps > 512),
 )::ConvexAutocorrResult{T} where {T<:AbstractFloat}
     n_taps >= 3 || throw(ArgumentError("n_taps must be >= 3"))
     0.0 < wp < ws < π || throw(ArgumentError("Require 0 < wp < ws < pi"))
     intersample_eps > 0.0 || throw(ArgumentError("intersample_eps must be strictly positive"))
 
-    K = n_grid > 0 ? n_grid : max(16 * n_taps, 160)
-    omegas = T[T(π) * T(k) / T(K) for k in 0:K]
+    omegas = if adaptive_grid
+        K_base = n_grid > 0 ? n_grid : max(4 * n_taps, 512)
+        n_pb = max(16, round(Int, K_base * (wp / π)))
+        n_sb = max(16, round(Int, K_base * ((π - ws) / π)))
+        n_tr = max(8, K_base ÷ 16)
+        sort!(unique!(vcat(
+            _adaptive_band_grid(zero(T), T(wp), n_pb; concentrate_edge=:hi),
+            _adaptive_band_grid(T(wp), T(ws), n_tr; concentrate_edge=:both),
+            _adaptive_band_grid(T(ws), T(π), n_sb; concentrate_edge=:lo),
+        )))
+    else
+        K = n_grid > 0 ? n_grid : max(16 * n_taps, 160)
+        T[T(π) * T(k) / T(K) for k in 0:K]
+    end
+    K = length(omegas) - 1
 
     u_pb = T(10.0^(passband_ripple_db / 10.0))
     l_pb = inv(u_pb)

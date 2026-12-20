@@ -6,7 +6,14 @@ using LinearAlgebra
 
 export RemezBand,
     FilipRemezResult,
-    design_filip_remez
+    design_filip_remez,
+    design_remez_lowpass,
+    design_remez_highpass,
+    design_remez_bandpass,
+    design_remez_bandstop,
+    design_remez_multiband,
+    design_remez_differentiator,
+    design_remez_hilbert
 
 """
     RemezBand(w_lo, w_hi, desired, weight)
@@ -60,11 +67,12 @@ function _validate_bands(bands::AbstractVector{RemezBand}, ftype::Symbol)
     !isempty(bands) || throw(ArgumentError("At least one RemezBand is required"))
     prev_hi = -1.0
     for (idx, b) in enumerate(bands)
-        0.0 <= b.w_lo < b.w_hi <= π || throw(ArgumentError("Band $idx invalid edges [$(b.w_lo), $(b.w_hi)]"))
+        0.0 <= b.w_lo < b.w_hi <= Float64(π) + 1e-15 ||
+            throw(ArgumentError("Band $idx invalid edges [$(b.w_lo), $(b.w_hi)]"))
         b.w_lo > prev_hi || throw(ArgumentError("Remez bands must be strictly disjoint and ordered"))
         prev_hi = b.w_hi
         if ftype in (:type2, :type3) && b.w_hi >= π - 1e-12 && abs(b.desired(π)) > 1e-12
-            throw(ArgumentError("Structural zero at w = pi forbids non-zero desired gain for $ftype"))
+            throw(ArgumentError("Structural zero at w = pi forbids non-zero desired gain for $ftype (pass auto_adjust_parity=true to promote order by +1)"))
         end
         if ftype in (:type3, :type4) && b.w_lo <= 1e-12 && abs(b.desired(0.0)) > 1e-12
             throw(ArgumentError("Structural zero at w = 0 forbids non-zero desired gain for $ftype"))
@@ -72,9 +80,45 @@ function _validate_bands(bands::AbstractVector{RemezBand}, ftype::Symbol)
     end
 end
 
+function _resolve_parity(n_taps::Int, bands::AbstractVector{RemezBand}, symmetry::Symbol, auto_adjust_parity::Bool)
+    ftype, L = _classify_type(n_taps, symmetry)
+    if auto_adjust_parity && ftype in (:type2, :type3)
+        hits_nyq = any(b -> b.w_hi >= π - 1e-12 && abs(b.desired(π)) > 1e-12, bands)
+        if hits_nyq
+            n_taps += 1
+            ftype, L = _classify_type(n_taps, symmetry)
+        end
+    end
+    _validate_bands(bands, ftype)
+    return n_taps, ftype, L
+end
+
+# Log-magnitude scaling in Float64 prevents overflow/underflow at large orders / narrow DC bands.
 function _barycentric_weights(x::Vector{T})::Vector{T} where {T<:AbstractFloat}
     m = length(x)
-    w = ones(T, m)
+    w = Vector{T}(undef, m)
+    if T === Float64
+        logs = Vector{Float64}(undef, m)
+        sgns = Vector{Float64}(undef, m)
+        @inbounds for k in 1:m
+            lp = 0.0
+            sg = 1.0
+            xk = x[k]
+            for j in 1:m
+                j == k && continue
+                d = xk - x[j]
+                lp += log(max(abs(d), floatmin(Float64)))
+                d < 0.0 && (sg = -sg)
+            end
+            logs[k] = lp
+            sgns[k] = sg
+        end
+        lp_min = minimum(logs)
+        @inbounds for k in 1:m
+            w[k] = sgns[k] * exp(lp_min - logs[k])
+        end
+        return w
+    end
     @inbounds for k in 1:m
         p = one(T)
         xk = x[k]
@@ -82,7 +126,7 @@ function _barycentric_weights(x::Vector{T})::Vector{T} where {T<:AbstractFloat}
             j == k && continue
             p *= T(2) * (xk - x[j])
         end
-        w[k] = inv(p)
+        w[k] = p == zero(T) ? zero(T) : inv(p)
     end
     mx = maximum(abs, w)
     mx > zero(T) && (w ./= mx)
@@ -92,14 +136,15 @@ end
 function _barycentric_eval(xq::T, x_nodes::Vector{T}, y_nodes::Vector{T}, b_weights::Vector{T})::T where {T<:AbstractFloat}
     num = zero(T)
     den = zero(T)
+    tol = eps(T) * T(16)
     @inbounds for k in eachindex(x_nodes)
         d = xq - x_nodes[k]
-        abs(d) <= eps(T) * T(16) && return y_nodes[k]
+        abs(d) <= tol && return y_nodes[k]
         t = b_weights[k] / d
         num += t * y_nodes[k]
         den += t
     end
-    return num / den
+    return den == zero(T) ? y_nodes[1] : num / den
 end
 
 function _colleague_proxy_extrema(err_fn::Function, a::T, b::T; n_proxy::Int=8)::Vector{T} where {T<:AbstractFloat}
@@ -180,16 +225,7 @@ end
 
 function _recover_cosine_coeffs_clenshaw(P_eval::Function, L::Int, ::Type{T})::Vector{T} where {T<:AbstractFloat}
     vals = T[P_eval(cos(T(j) * T(π) / T(L))) for j in 0:L]
-    a = zeros(T, L + 1)
-    @inbounds for k in 0:L
-        s = T(0.5) * vals[1] + T(0.5) * (isodd(k) ? -vals[end] : vals[end])
-        for j in 1:(L - 1)
-            s += vals[j + 1] * cos(T(k * j) * T(π) / T(L))
-        end
-        ak = (T(2) / T(L)) * s
-        a[k + 1] = (k == 0 || k == L) ? T(0.5) * ak : ak
-    end
-    return a
+    return _dct1_from_vals(vals)
 end
 
 function _taps_from_cosine_poly(a::Vector{T}, ftype::Symbol, n_taps::Int)::Vector{T} where {T<:AbstractFloat}
@@ -237,14 +273,18 @@ function _taps_from_cosine_poly(a::Vector{T}, ftype::Symbol, n_taps::Int)::Vecto
 end
 
 function _init_reference_nodes(x_bands::Vector{Tuple{T, T, RemezBand}}, n_ref::Int)::Vector{T} where {T<:AbstractFloat}
+    n_bands = length(x_bands)
+    n_ref >= 2 * n_bands || throw(ArgumentError(
+        "n_taps too small for $n_bands bands: need at least $(2 * n_bands) reference nodes (got $n_ref)"
+    ))
     total_len = sum(xb[2] - xb[1] for xb in x_bands)
     counts = Int[]
     rem = n_ref
     for (idx, (xa, xb, _)) in enumerate(x_bands)
-        if idx == length(x_bands)
+        if idx == n_bands
             push!(counts, rem)
         else
-            k = clamp(round(Int, n_ref * Float64((xb - xa) / total_len)), 2, rem - 2 * (length(x_bands) - idx))
+            k = clamp(round(Int, n_ref * Float64((xb - xa) / total_len)), 2, rem - 2 * (n_bands - idx))
             push!(counts, k)
             rem -= k
         end
@@ -270,25 +310,34 @@ function _solve_filip_core(
     tol::Float64=1e-9,
 )::FilipRemezResult{T} where {T<:AbstractFloat}
     n_ref = L + 2
+    pi_T = T(π)
     x_bands = Tuple{T, T, RemezBand}[]
     for b in reverse(bands)
-        w_lo = (ftype in (:type3, :type4) && b.w_lo == 0.0) ? 1e-6 : b.w_lo
-        w_hi = (ftype in (:type2, :type3) && b.w_hi >= π - 1e-12) ? π - 1e-6 : b.w_hi
-        push!(x_bands, (cos(T(w_hi)), cos(T(w_lo)), b))
+        w_lo = (ftype in (:type3, :type4) && b.w_lo < 1e-7) ? T(1e-6) : T(b.w_lo)
+        w_hi = (ftype in (:type2, :type3) && b.w_hi > Float64(π) - 1e-7) ? pi_T - T(1e-6) : min(T(b.w_hi), pi_T)
+        push!(x_bands, (cos(w_hi), cos(w_lo), b))
     end
     x_ref = _init_reference_nodes(x_bands, n_ref)
+    band_eps = T === Float64 ? 1e-13 : eps(T) * T(1024)
+    uniq_tol = T === Float64 ? 1e-12 : max(eps(T) * T(1024), T(1e-30))
+    use_fast_scan = n_ref > 384
 
     function eval_dw_hat(x::T)
         w = acos(clamp(x, -one(T), one(T)))
         q = _q_factor(ftype, w)
         wf = Float64(w)
-        for (xa, xb, b) in x_bands
-            if xa - T(1e-12) <= x <= xb + T(1e-12)
+        best_b, best_dist = x_bands[1][3], T(Inf)
+        @inbounds for (xa, xb, b) in x_bands
+            if xa - band_eps <= x <= xb + band_eps
                 return (T(b.desired(wf)) / q, T(b.weight(wf)) * q)
             end
+            dist = x < xa ? xa - x : x - xb
+            if dist < best_dist
+                best_dist = dist
+                best_b = b
+            end
         end
-        b = x_bands[1][3]
-        return (T(b.desired(wf)) / q, T(b.weight(wf)) * q)
+        return (T(best_b.desired(wf)) / q, T(best_b.weight(wf)) * q)
     end
 
     rho, max_err, gap, iters = zero(T), T(Inf), Inf, 0
@@ -326,13 +375,18 @@ function _solve_filip_core(
             push!(pts, xb); sort!(unique!(pts))
             push!(cand_x, xa, xb)
             for s in 1:(length(pts) - 1)
-                append!(cand_x, _colleague_proxy_extrema(err_fn, pts[s], pts[s + 1]; n_proxy=8))
-                push!(cand_x, T(0.5) * (pts[s] + pts[s + 1]))
+                a_s, b_s = pts[s], pts[s + 1]
+                if use_fast_scan
+                    push!(cand_x, a_s + T(0.25) * (b_s - a_s), T(0.5) * (a_s + b_s), a_s + T(0.75) * (b_s - a_s))
+                else
+                    append!(cand_x, _colleague_proxy_extrema(err_fn, a_s, b_s; n_proxy=8))
+                    push!(cand_x, T(0.5) * (a_s + b_s))
+                end
             end
         end
         sort!(cand_x)
         uniq_x = T[cand_x[1]]
-        for x in cand_x[2:end]; (x - uniq_x[end] > T(1e-11)) && push!(uniq_x, x); end
+        for x in cand_x[2:end]; (x - uniq_x[end] > uniq_tol) && push!(uniq_x, x); end
         uniq_e = T[err_fn(x) for x in uniq_x]
 
         alt_x, alt_e = T[], T[]
@@ -360,7 +414,11 @@ function _solve_filip_core(
 
         max_err = isempty(alt_e) ? abs(rho) : maximum(abs, alt_e)
         gap = abs(rho) > zero(T) ? Float64((max_err - abs(rho)) / abs(rho)) : Float64(max_err)
-        length(alt_x) == n_ref && (x_ref = alt_x)
+        if length(alt_x) == n_ref
+            x_ref = alt_x
+        elseif iter >= 3
+            break
+        end
         (gap < tol && iter >= 2) && break
     end
 
@@ -373,36 +431,6 @@ function _solve_filip_core(
     )
 end
 
-"""
-    design_filip_remez(n_taps, bands; symmetry=:even, max_iter=60, tol=1e-9,
-                       target_stopband_delta=1e-3, precision_bits=0) -> FilipRemezResult
-
-Filip (2016, ACM TOMS 43(1)) Improved Parks-McClellan / Remez Exchange across Linear-Phase
-Types I-IV with automatic `BigFloat(256)` promotion when `target_stopband_delta < 1e-8`.
-"""
-function design_filip_remez(
-    n_taps::Int,
-    bands::AbstractVector{RemezBand};
-    symmetry::Symbol=:even,
-    max_iter::Int=60,
-    tol::Float64=1e-9,
-    target_stopband_delta::Float64=1e-3,
-    precision_bits::Int=0,
-)
-    ftype, L = _classify_type(n_taps, symmetry)
-    _validate_bands(bands, ftype)
-    if (precision_bits > 64) || (target_stopband_delta < 1e-8)
-        bits = max(precision_bits, 256)
-        return setprecision(BigFloat, bits) do
-            _solve_filip_core(n_taps, collect(bands), ftype, L, BigFloat; max_iter=max_iter, tol=tol)
-        end
-    end
-    r = _solve_filip_core(n_taps, collect(bands), ftype, L, Float64; max_iter=max_iter, tol=tol)
-    # Float64 exchange breaks down once the minimax error nears ~1e-6 (leveling gap ~1e16): redo in BigFloat(256)
-    (isfinite(r.leveling_gap) && r.leveling_gap <= 1e-3) && return r
-    return setprecision(BigFloat, 256) do
-        _solve_filip_core(n_taps, collect(bands), ftype, L, BigFloat; max_iter=max_iter, tol=tol)
-    end
-end
+include("FilipRemezHelpers.jl")
 
 end # module FilipRemez

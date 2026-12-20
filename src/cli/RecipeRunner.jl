@@ -50,6 +50,7 @@ include("MultirateRecipeHandlers.jl")
 include("InterpolatorRecipeHandlers.jl")
 include("AdvancedRecipeHandlers.jl")
 include("ExtendedRecipeHandlers.jl")
+include("PhasePolicyHandler.jl")
 
 """
     load_recipe_dict(path::AbstractString) -> Dict{String, Any}
@@ -283,7 +284,14 @@ function _run_parametric_workbench_recipe(
     c_dict = get(recipe, "constraints", Dict{String, Any}())
     fs_hz = Float64(get(c_dict, "fs_hz", 48_000.0))
     n_taps = Int(get(recipe, "n_taps", 1025))
-    synth_m = Symbol(lowercase(String(get(recipe, "synthesis_method", "windowed"))))
+    ph_d = get(recipe, "phase", nothing)
+    ph_pol = ph_d isa AbstractDict ? lowercase(String(get(ph_d, "policy", ""))) : ""
+    raw_sm = lowercase(String(get(recipe, "synthesis_method", "windowed")))
+    synth_m = if !haskey(recipe, "synthesis_method") && ph_pol in ("minimum", "natural")
+        :minphase_kolmogorov
+    else
+        Symbol(raw_sm)
+    end
     win_cfg = get(recipe, "window", Dict{String, Any}())
     win_kind = Symbol(lowercase(String(get(win_cfg, "kind", "albrecht_6"))))
 
@@ -380,6 +388,7 @@ function _run_parametric_workbench_recipe(
     end
     ret = (workflow="ACOUSTIC_WORKBENCH", canonical_workflow="ACOUSTIC_WORKBENCH",
         legacy_alias=get(recipe, "legacy_alias", nothing), ways=1,
+        phase_policy=isempty(ph_pol) ? nothing : ph_pol,
         result=res, manifest=main.manifest, manifest_path=main.manifest_path,
         rephase=main.rephase, codegen=main.codegen, auto_plan=plan, rate_set=rate_set)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
@@ -416,10 +425,12 @@ function run_recipe(
         return _EXTENDED_HANDLERS[workflow](recipe, base_dir, out_dir, tgts, spdx)
     end
 
-    # FIR_SYNTHESIS orthogonal dispatch by solver.resolved_method × representation.sparsity.mode
+    # FIR_SYNTHESIS orthogonal dispatch by [phase] × solver.resolved_method × representation.sparsity.mode
     sm = String(recipe["solver"]["resolved_method"])
     sp_mode = lowercase(String(recipe["representation"]["sparsity"]["mode"]))
-    if sm == "adjoint_grad"
+    if haskey(recipe, "phase") && sm != "adjoint_grad" && !(sm in ("milp", "csd_local_search"))
+        return _run_phase_policy_fir_recipe(recipe, base_dir, out_dir, tgts, spdx)
+    elseif sm == "adjoint_grad"
         return _run_diff_fir_recipe(recipe, base_dir, out_dir, tgts, spdx)
     elseif sm == "convex_socp"
         return _run_low_delay_recipe(recipe, base_dir, out_dir, tgts, spdx)

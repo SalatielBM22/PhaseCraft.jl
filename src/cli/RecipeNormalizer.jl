@@ -32,11 +32,9 @@ const LEGACY_WORKFLOW_ALIASES = Dict{String, NamedTuple}(
     "WARPED_FIR" => (canonical="WARPED_FIR", solver_method=nothing, target_mode=nothing, rep_format=nothing, sparsity_mode=nothing, topology=nothing, fd_method=nothing, ways=nothing),
 )
 
-const _SOLVER_MAX_TAPS = Dict{String, Int}(
-    "kyp_sdp" => 200,
-    "milp" => 61,
-    "convex_socp" => 512,
-)
+using ..AutoPlanner: SOLVER_ORDER_BUDGETS, plan_solver_budget
+
+const _SUPPORTED_PHASE_POLICIES = Set(["linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay"])
 
 const _CODEGEN_TO_GLOBAL_TARGET = Dict{String, String}(
     "RUST_COEFFS" => "rust_no_std",
@@ -53,30 +51,14 @@ function _copy_dict(x)::Dict{String, Any}
     return Dict{String, Any}(String(k) => v for (k, v) in x)
 end
 
-function _resolve_auto_solver(workflow::String, spec_d::AbstractDict, rep_format::AbstractString, n_taps::Union{Nothing, Int})::String
-    if workflow == "FIR_SYNTHESIS"
-        tm = lowercase(String(get(spec_d, "target_mode", "single")))
-        tm == "multipoint" && return "adjoint_grad"
-        if uppercase(String(rep_format)) == "CSD"
-            return (n_taps !== nothing && n_taps <= 61) ? "milp" : "csd_local_search"
-        end
-        return "sobol_qmc"
-    elseif workflow == "IIR_SYNTHESIS"
-        return "adjoint_grad"
-    elseif workflow == "FRACTIONAL_DELAY"
-        return "lp_minimax"
-    elseif workflow == "WARPED_FIR"
-        return "wls_qr"
-    else
-        return "auto"
-    end
-end
-
 """
-    validate_solver_feasibility(workflow, solver_method, n_taps, rep_format="Q1.23") -> String
+    validate_solver_feasibility(workflow, solver_method, n_taps, rep_format="Q1.23";
+                                spec_dict=Dict(), allow_large_order=false, time_limit_s=nothing) -> String
 
-Enforce fail-closed solver order ceilings (`kyp_sdp <= 200`, `milp <= 61`, `convex_socp <= 512`)
-and deterministically resolve `solver_method == "auto"`. Throws `ArgumentError` on violations.
+Enforce the recalibrated 3-band solver order budgets from `AutoPlanner.plan_solver_budget`
+(`auto` / explicit with warning / physical guard unlocked by `allow_large_order=true`)
+and deterministically resolve `solver_method == "auto"`. Throws `ArgumentError` only when
+exceeding the physical guard without `allow_large_order=true`.
 """
 function validate_solver_feasibility(
     workflow::AbstractString,
@@ -84,19 +66,19 @@ function validate_solver_feasibility(
     n_taps::Union{Nothing, Int},
     rep_format::AbstractString="Q1.23";
     spec_dict::AbstractDict=Dict{String, Any}(),
+    allow_large_order::Bool=false,
+    time_limit_s::Union{Nothing, Real}=nothing,
+    has_complex_or_low_delay::Bool=false,
 )::String
-    wf = uppercase(String(workflow))
-    sm = lowercase(String(solver_method))
-    if sm == "auto"
-        return _resolve_auto_solver(wf, spec_dict, rep_format, n_taps)
-    end
-    if haskey(_SOLVER_MAX_TAPS, sm) && n_taps !== nothing
-        cap = _SOLVER_MAX_TAPS[sm]
-        n_taps <= cap || throw(ArgumentError(
-            "Solver '$sm' refuses n_taps=$n_taps (maximum supported order ceiling is $cap taps; use 'auto' or a scalable fallback)"
-        ))
-    end
-    return sm
+    plan = plan_solver_budget(
+        workflow, solver_method, n_taps;
+        rep_format=rep_format,
+        target_mode=String(get(spec_dict, "target_mode", "single")),
+        has_complex_or_low_delay=has_complex_or_low_delay,
+        allow_large_order=allow_large_order,
+        time_limit_s=time_limit_s,
+    )
+    return plan.resolved_method
 end
 
 function _infer_n_taps(d::AbstractDict)::Union{Nothing, Int}
@@ -151,6 +133,16 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     exp_d = _copy_dict(get(d, "export", nothing))
     sp_d = _copy_dict(get(rep_d, "sparsity", nothing))
 
+    has_explicit_phase = haskey(d, "phase") && d["phase"] isa AbstractDict
+    phase_d = _copy_dict(get(d, "phase", nothing))
+    if has_explicit_phase
+        pol = lowercase(String(get(phase_d, "policy", "linear")))
+        pol in _SUPPORTED_PHASE_POLICIES || throw(ArgumentError(
+            "Unsupported [phase].policy '$pol' (allowed: $(join(sort!(collect(_SUPPORTED_PHASE_POLICIES)), ", ")))"
+        ))
+        phase_d["policy"] = pol
+    end
+
     # Promote legacy flat sections into orthogonal defaults when absent
     c_d = _copy_dict(get(d, "constraints", nothing))
     opt_d = _copy_dict(get(d, "optimizer", nothing))
@@ -168,8 +160,8 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
             spec_d["target_mode"] = alias_info.target_mode
         end
         if alias_info.solver_method !== nothing && !haskey(solver_d, "method")
-            # Legacy FWL_CSD accepts N > 61 via csd_local_search (explicit solver.method="milp" still fails closed)
-            if raw_wf == "FWL_CSD" && n_taps !== nothing && n_taps > 61
+            # Legacy FWL_CSD accepts N > 81 via csd_local_search (explicit solver.method="milp" enforces 3-band budget)
+            if raw_wf == "FWL_CSD" && n_taps !== nothing && n_taps > 81
                 solver_d["method"] = "csd_local_search"
             else
                 solver_d["method"] = alias_info.solver_method
@@ -229,9 +221,24 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
         solver_d["f_calls_limit"] = opt_d["f_calls_limit"]
     end
 
-    # Validate solver feasibility ceiling fail-closed (explicit milp/kyp_sdp/convex_socp rejected if over limit)
-    resolved_method = validate_solver_feasibility(canonical, String(solver_d["method"]), n_taps, String(rep_d["format"]); spec_dict=spec_d)
-    solver_d["resolved_method"] = resolved_method
+    # Recalibrated 3-band solver feasibility budget (auto / explicit-warn / physical guard with allow_large_order)
+    allow_large = Bool(get(solver_d, "allow_large_order", false))
+    tl_req = get(solver_d, "time_limit_s", nothing)
+    has_cx_ld = haskey(adv_d, "target_delay") || (has_explicit_phase && phase_d["policy"] == "low_delay")
+    budget_plan = plan_solver_budget(
+        canonical, String(solver_d["method"]), n_taps;
+        rep_format=String(rep_d["format"]),
+        target_mode=String(get(spec_d, "target_mode", "single")),
+        has_complex_or_low_delay=has_cx_ld,
+        allow_large_order=allow_large,
+        time_limit_s=tl_req,
+    )
+    solver_d["resolved_method"] = budget_plan.resolved_method
+    solver_d["budget_band"] = String(budget_plan.band)
+    solver_d["warnings"] = budget_plan.warnings
+    solver_d["allow_large_order"] = allow_large
+    budget_plan.time_limit_s !== nothing && (solver_d["time_limit_s"] = budget_plan.time_limit_s)
+    budget_plan.fallback_method !== nothing && (solver_d["fallback_method"] = budget_plan.fallback_method)
 
     # Merge export block (preserving fpga_arch and merging legacy codegen_targets)
     if haskey(fpga_d, "architecture") && !haskey(exp_d, "fpga_arch")
@@ -265,6 +272,7 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     d["solver"] = solver_d
     d["representation"] = rep_d
     d["export"] = exp_d
+    has_explicit_phase && (d["phase"] = phase_d)
     !isempty(mr_d) && (d["multirate"] = mr_d)
     return d
 end

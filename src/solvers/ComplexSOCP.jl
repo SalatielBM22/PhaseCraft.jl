@@ -58,11 +58,17 @@ prescribed (possibly fractional) group delay `0 < d <= (n_taps - 1)/2`. `bands` 
 weight)` in rad/sample over `[0, pi]` (magnitude 0 marks a stopband); the `(wp, ws)` method is the lowpass case.
 Metrics are certified on a dense grid of `16 n_taps + 1` points over `[0, pi]`.
 """
+function _adaptive_socp_band(lo::Float64, hi::Float64, n_pts::Int)::Vector{Float64}
+    n = max(8, n_pts)
+    return Float64[lo + (hi - lo) * 0.5 * (1.0 - cos(π * k / (n - 1))) for k in 0:(n - 1)]
+end
+
 function design_low_delay_fir_socp(
     n_taps::Int,
     bands::AbstractVector{<:Tuple},
     target_delay::Real;
     n_grid::Int=0,
+    adaptive_grid::Bool=(n_taps > 256),
 )::LowDelayFIRResult
     N, d = n_taps, Float64(target_delay)
     N >= 3 || throw(ArgumentError("n_taps must be >= 3"))
@@ -70,10 +76,11 @@ function design_low_delay_fir_socp(
     bs = [(Float64(b[1]), Float64(b[2]), Float64(b[3]), Float64(b[4])) for b in bands]
     (!isempty(bs) && all(b -> all(isfinite, b) && 0.0 <= b[1] < b[2] <= π && b[3] >= 0.0 && b[4] > 0.0, bs)) ||
         throw(ArgumentError("bands must be non-empty finite (w_lo < w_hi in [0, pi], magnitude >= 0, weight > 0)"))
-    K = n_grid > 0 ? n_grid : 20 * N
+    K = n_grid > 0 ? n_grid : (adaptive_grid ? max(6 * N, 1024) : 20 * N)
     om, mg, wt = Float64[], Float64[], Float64[]
     for (lo, hi, m, w) in bs
-        pts = range(lo, hi; length=max(8, ceil(Int, K * (hi - lo) / π)))
+        n_seg = max(8, ceil(Int, K * (hi - lo) / π))
+        pts = adaptive_grid ? _adaptive_socp_band(lo, hi, n_seg) : collect(range(lo, hi; length=n_seg))
         append!(om, pts)
         append!(mg, fill(m, length(pts)))
         append!(wt, fill(w, length(pts)))
@@ -102,9 +109,9 @@ function design_low_delay_fir_socp(
 end
 
 design_low_delay_fir_socp(n_taps::Int, edges::Tuple{Real, Real}, target_delay::Real;
-    pb_weight::Real=1.0, sb_weight::Real=1.0, n_grid::Int=0) =
+    pb_weight::Real=1.0, sb_weight::Real=1.0, n_grid::Int=0, adaptive_grid::Bool=(n_taps > 256)) =
     design_low_delay_fir_socp(n_taps, [(0.0, edges[1], 1.0, pb_weight), (edges[2], π, 0.0, sb_weight)], target_delay;
-        n_grid=n_grid)
+        n_grid=n_grid, adaptive_grid=adaptive_grid)
 
 struct ComplexFIRResult
     taps::Vector{ComplexF64}

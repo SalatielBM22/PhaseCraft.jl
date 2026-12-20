@@ -84,14 +84,16 @@ end
         @test df["solver"]["resolved_method"] == "adjoint_grad"
         @test df["spec"]["target_mode"] == "multipoint"
 
-        # Fail-closed solver order ceilings
-        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "kyp_sdp", 201)
-        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "milp", 62)
-        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "convex_socp", 513)
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "kyp_sdp", 128) == "kyp_sdp"
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "milp", 61) == "milp"
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "auto", 81, "CSD") == "csd_local_search"
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "auto", 41, "CSD") == "milp"
+        # Recalibrated 3-band solver order budgets (auto / explicit-warn / physical guard with allow_large_order)
+        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "kyp_sdp", 321)
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "kyp_sdp", 321; allow_large_order=true) == "kyp_sdp"
+        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "milp", 256)
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "convex_socp", 1025) == "convex_socp"
+        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "convex_socp", 4098)
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "kyp_sdp", 129) == "kyp_sdp"
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "milp", 81) == "milp"
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "auto", 99, "CSD") == "csd_local_search"
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "auto", 61, "CSD") == "milp"
     end
 
     @testset "Target-Agnostic Sparse FIR -> Rust no_std (0 LSB parity: dense / unrolled / indexed)" begin

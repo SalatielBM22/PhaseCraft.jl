@@ -37,15 +37,48 @@
     "solver": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Orthogonal synthesis method selection with fail-closed order ceilings (kyp_sdp <= 200, milp <= 61, convex_socp <= 512).",
+      "description": "Orthogonal synthesis method selection with recalibrated 3-band order budgets (auto / explicit-warn / physical guard unlocked by allow_large_order=true).",
       "properties": {
         "method": {
           "type": "string",
-          "enum": ["auto", "sobol_qmc", "sobol_refine", "convex_socp", "milp", "csd_local_search", "kyp_sdp", "adjoint_grad", "lp_minimax", "wls_qr", "remez", "windowed"]
+          "enum": ["auto", "sobol_qmc", "sobol_refine", "convex_lp", "convex_socp", "milp", "csd_local_search", "kyp_sdp", "adjoint_grad", "lp_minimax", "wls_qr", "remez", "windowed"]
         },
         "algorithm": { "type": "string", "enum": ["SOBOL_QMC", "SOBOL_REFINE"] },
         "pop_size": { "type": "integer", "minimum": 4 },
-        "f_calls_limit": { "type": "integer", "minimum": 8 }
+        "f_calls_limit": { "type": "integer", "minimum": 8 },
+        "allow_large_order": { "type": "boolean", "description": "Unlock physical OOM/runtime guards (e.g. kyp_sdp > 320, remez > 16385, milp > 255)." },
+        "time_limit_s": { "type": "number", "exclusiveMinimum": 0.0, "description": "Wall-clock solver budget in seconds (default 60.0 for HiGHS MILP)." }
+      }
+    },
+    "phase": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Orthogonal phase-policy axis for FIR_SYNTHESIS and ACOUSTIC_WORKBENCH (linear, minimum, maximum, natural via Operator C, mixed_tfs via C^2 blend + ArbitraryPhaseBlend, apodizing, low_delay).",
+      "properties": {
+        "policy": {
+          "type": "string",
+          "enum": ["linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay"]
+        },
+        "target_delay_samples": { "type": "number", "exclusiveMinimum": 0.0 },
+        "tfs_transition_hz": {
+          "oneOf": [
+            { "type": "number", "exclusiveMinimum": 0.0 },
+            { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "exclusiveMinimum": 0.0 } }
+          ]
+        },
+        "blend_alpha": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "apodizing_rolloff": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "reference_iir_prototype": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "family": { "type": "string", "enum": ["butterworth", "linkwitz_riley", "bessel"] },
+            "pass_type": { "type": "string", "enum": ["low_pass", "high_pass", "band_pass"] },
+            "order": { "type": "integer", "minimum": 1 },
+            "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
+            "fc_high_hz": { "type": ["number", "null"], "exclusiveMinimum": 0.0 }
+          }
+        }
       }
     },
     "representation": {

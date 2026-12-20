@@ -1,0 +1,223 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: MPL-2.0
+using Test
+using TOML
+using PhaseCraft
+using PhaseCraft.FilipRemez
+using PhaseCraft.AutoPlanner: SOLVER_ORDER_BUDGETS, plan_solver_budget
+using PhaseCraft.RecipeRunner: normalize_recipe, validate_recipe, run_recipe, validate_solver_feasibility
+
+function _dtft_mag(h::Vector{Float64}, w::Float64)::Float64
+    re, im = 0.0, 0.0
+    @inbounds for n in eachindex(h)
+        s, c = sincos(-w * (n - 1))
+        re += h[n] * c
+        im += h[n] * s
+    end
+    return hypot(re, im)
+end
+
+function _dtft(h::Vector{Float64}, w::Float64)::ComplexF64
+    acc = zero(ComplexF64)
+    @inbounds for n in eachindex(h)
+        acc += h[n] * cis(-w * (n - 1))
+    end
+    return acc
+end
+
+@testset "FilipRemez Types I-IV/HPF, Orthogonal [phase] Policies & AutoPlanner Budgets" begin
+    @testset "FilipRemez Types I-IV: HPF, BSF, Multiband, Diff & Hilbert" begin
+        # 1. Classic Type-I HPF
+        r_hp = design_remez_highpass(65, 0.25 * π, 0.35 * π)
+        @test r_hp.filter_type == :type1
+        @test length(r_hp.taps_f64) == 65
+        @test maximum(abs.(r_hp.taps_f64 .- reverse(r_hp.taps_f64))) < 1e-13
+        @test abs(_dtft_mag(r_hp.taps_f64, Float64(π)) - 1.0) < 0.02
+        @test 20.0 * log10(max(_dtft_mag(r_hp.taps_f64, 0.0), 1e-15)) < -50.0
+        @test r_hp.leveling_gap < 1e-3
+
+        # 2. Aggressive audio HPF (25->45 Hz @ 48 kHz: Δω=0.00262 rad, converges cleanly in Float64)
+        #    + ultra-narrow HPF (15->28 Hz @ 48 kHz: Δω=0.00170 < 2e-3 rad, triggers auto BigFloat)
+        fs = 48_000.0
+        ws_a = 2π * 25.0 / fs
+        wp_a = 2π * 45.0 / fs
+        r_audio = design_remez_highpass(257, ws_a, wp_a)
+        @test r_audio.filter_type == :type1
+        @test all(isfinite, r_audio.taps_f64)
+        @test r_audio.precision_bits >= 53 && r_audio.leveling_gap <= 1e-3
+        @test _dtft_mag(r_audio.taps_f64, 0.0) < _dtft_mag(r_audio.taps_f64, Float64(π))
+
+        # Trigger condition min_transition_rad < 2e-3 explicitly (15 -> 28 Hz @ 48 kHz: 0.00170 rad)
+        r_narrow = design_remez_highpass(129, 2π * 15.0 / fs, 2π * 28.0 / fs)
+        @test r_narrow.precision_bits >= 128
+        @test all(isfinite, r_narrow.taps_f64)
+
+        # 3. Fail-closed Type-II parity rejection & auto_adjust_parity promotion (HPF & BSF)
+        @test_throws ArgumentError design_remez_highpass(64, 0.25 * π, 0.35 * π)
+        @test_throws ArgumentError design_remez_bandstop(64, 0.20 * π, 0.30 * π, 0.50 * π, 0.60 * π)
+        r_hp_adj = design_remez_highpass(64, 0.25 * π, 0.35 * π; auto_adjust_parity=true)
+        @test r_hp_adj.filter_type == :type1 && length(r_hp_adj.taps_f64) == 65
+        r_bs_adj = design_remez_bandstop(64, 0.20 * π, 0.30 * π, 0.50 * π, 0.60 * π; auto_adjust_parity=true)
+        @test r_bs_adj.filter_type == :type1 && length(r_bs_adj.taps_f64) == 65
+
+        # 4. BSF Type I
+        r_bs = design_remez_bandstop(65, 0.20 * π, 0.30 * π, 0.50 * π, 0.60 * π)
+        @test r_bs.filter_type == :type1
+        @test abs(_dtft_mag(r_bs.taps_f64, 0.0) - 1.0) < 0.05
+        @test abs(_dtft_mag(r_bs.taps_f64, Float64(π)) - 1.0) < 0.05
+        @test 20.0 * log10(max(_dtft_mag(r_bs.taps_f64, 0.40 * π), 1e-15)) < -35.0
+
+        # 5. Multiband Type I (3 bands)
+        r_mb = design_remez_multiband(65, [0.0, 0.2π, 0.3π, 0.5π, 0.6π, π], [0.0, 1.0, 0.0], [1.0, 1.0, 1.0])
+        @test r_mb.filter_type == :type1 && all(isfinite, r_mb.taps_f64)
+        @test abs(_dtft_mag(r_mb.taps_f64, 0.4π) - 1.0) < 0.05
+        @test _dtft_mag(r_mb.taps_f64, 0.1π) < 0.08 && _dtft_mag(r_mb.taps_f64, 0.8π) < 0.08
+
+        # 6. Full-band Differentiator Type IV (H_d = j * w * e^{-j w (N-1)/2})
+        r_diff = design_remez_differentiator(32; w_lo=0.0, w_hi=π, slope=1.0, weight_mode=:uniform)
+        @test r_diff.filter_type == :type4
+        @test maximum(abs.(r_diff.taps_f64 .+ reverse(r_diff.taps_f64))) < 1e-13
+        diff_errs = [abs(_dtft(r_diff.taps_f64, w) - im * w * cis(-w * 15.5)) for w in range(0.05π, 0.95π; length=64)]
+        @test maximum(diff_errs) < 0.05
+
+        # 7. Hilbert Type III (band-limited) and Type IV (wideband up to Nyquist)
+        r_hil3 = design_remez_hilbert(31, 0.08 * π, 0.92 * π; sign=-1.0)
+        @test r_hil3.filter_type == :type3
+        @test maximum(abs.(r_hil3.taps_f64 .+ reverse(r_hil3.taps_f64))) < 1e-13
+        h3_errs = [abs(_dtft(r_hil3.taps_f64, w) - (-im) * cis(-w * 15.0)) for w in range(0.10π, 0.90π; length=64)]
+        @test maximum(h3_errs) < 0.08
+
+        r_hil4 = design_remez_hilbert(32, 0.08 * π, Float64(π); sign=-1.0)
+        @test r_hil4.filter_type == :type4
+        h4_errs = [abs(_dtft(r_hil4.taps_f64, w) - (-im) * cis(-w * 15.5)) for w in range(0.10π, 0.98π; length=64)]
+        @test maximum(h4_errs) < 0.08
+    end
+
+    @testset "Orthogonal [phase] Policies via FIR_SYNTHESIS (incl. Operator C & natural)" begin
+        tmp = mktempdir()
+        results = Dict{String, Any}()
+        policies = ["linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay"]
+        for pol in policies
+            rec_path = joinpath(tmp, "phase_$(pol).toml")
+            out_dir = joinpath(tmp, "out_$(pol)")
+            extra = if pol == "mixed_tfs"
+                "tfs_transition_hz = [1500.0, 4000.0]\nblend_alpha = 0.85\n"
+            elseif pol == "apodizing"
+                "apodizing_rolloff = 0.25\n"
+            elseif pol == "low_delay"
+                "target_delay_samples = 24.0\n"
+            else
+                ""
+            end
+            open(rec_path, "w") do io
+                write(io, """
+                schemaVersion = "0.2.0"
+                name = "ph_$(pol)"
+                workflow = "FIR_SYNTHESIS"
+                n_taps = 127
+
+                [constraints]
+                fs_hz = 48000.0
+
+                [phase]
+                policy = "$(pol)"
+                $(extra)
+
+                [advanced_fir]
+                passband_edge = 0.25
+                stopband_edge = 0.40
+
+                [representation]
+                format = "Q1.23"
+
+                [export]
+                targets = ["manifest", "wav"]
+                """)
+            end
+            @test validate_recipe(rec_path)["phase"]["policy"] == pol
+            results[pol] = run_recipe(rec_path, out_dir; render_plots=false)
+            r = results[pol]
+            @test r.canonical_workflow == "FIR_SYNTHESIS"
+            @test r.phase_policy == pol
+            @test isfile(r.manifest_path) && isfile(r.report_path)
+            @test r.gate3["pb_mag_rms_err_db"] < 1.0
+        end
+
+        @test results["minimum"].schur_status == "strictly_minimum_phase"
+        @test results["maximum"].schur_status == "strictly_minimum_phase"
+        @test results["natural"].schur_status == "strictly_minimum_phase"
+        @test results["mixed_tfs"].gate3["operator_c_max_unit_dev"] < 1e-13
+        pr_lin = results["linear"].gate3["preringing_osc_db"]
+        @test results["minimum"].gate3["preringing_osc_db"] < pr_lin - 10.0
+        @test results["natural"].gate3["preringing_osc_db"] < pr_lin - 10.0
+        @test results["mixed_tfs"].gate3["preringing_osc_db"] < pr_lin - 5.0
+        @test abs(results["low_delay"].gate3["gd_mean_samples"] - 24.0) < 1.0
+
+        # natural policy with explicit reference_iir_prototype
+        rec_iir = joinpath(tmp, "phase_natural_iir.toml")
+        open(rec_iir, "w") do io
+            write(io, """
+            schemaVersion = "0.2.0"
+            name = "ph_nat_iir"
+            workflow = "FIR_SYNTHESIS"
+            n_taps = 127
+
+            [constraints]
+            fs_hz = 48000.0
+
+            [phase]
+            policy = "natural"
+            blend_alpha = 1.0
+
+            [phase.reference_iir_prototype]
+            family = "butterworth"
+            pass_type = "low_pass"
+            order = 4
+            fc_hz = 6000.0
+
+            [export]
+            targets = ["manifest", "wav"]
+            """)
+        end
+        @test validate_recipe(rec_iir)["phase"]["reference_iir_prototype"]["family"] == "butterworth"
+        r_nat_iir = run_recipe(rec_iir, joinpath(tmp, "out_nat_iir"); render_plots=false)
+        @test r_nat_iir.gate3["operator_c_max_unit_dev"] < 1e-13
+        @test r_nat_iir.gate3["pb_mag_rms_err_db"] < 2.0
+    end
+
+    @testset "Recalibrated AutoPlanner 3-Band Solver Order Budgets" begin
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "convex_socp", 1_025) == "convex_socp"
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "wls_qr", 4_097) == "wls_qr"
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "remez", 4_097) == "remez"
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "adjoint_grad", 16_385) == "adjoint_grad"
+        @test validate_solver_feasibility("FIR_SYNTHESIS", "adjoint_grad", 65_536) == "adjoint_grad"
+
+        p_rem_warn = plan_solver_budget("FIR_SYNTHESIS", "remez", 12_001)
+        @test p_rem_warn.band == :explicit_warn && !isempty(p_rem_warn.warnings)
+
+        p_milp = plan_solver_budget("FIR_SYNTHESIS", "milp", 151)
+        @test p_milp.band == :explicit_warn && p_milp.time_limit_s == 60.0
+        @test p_milp.fallback_method == "convex_lp+csd_local_search"
+
+        # Auto routing above thresholds
+        @test plan_solver_budget("FIR_SYNTHESIS", "auto", 2_049; has_complex_or_low_delay=true).resolved_method == "adjoint_grad"
+        @test plan_solver_budget("FIR_SYNTHESIS", "auto", 513; has_complex_or_low_delay=true).resolved_method == "convex_socp"
+        @test plan_solver_budget("FIR_SYNTHESIS", "auto", 4_097).resolved_method == "adjoint_grad"
+        @test plan_solver_budget("FIR_SYNTHESIS", "auto", 99; rep_format="CSD").resolved_method == "csd_local_search"
+
+        # Physical OOM guard on kyp_sdp > 320 unlocked by allow_large_order = true
+        @test_throws ArgumentError plan_solver_budget("FIR_SYNTHESIS", "kyp_sdp", 321)
+        p_kyp_ov = plan_solver_budget("FIR_SYNTHESIS", "kyp_sdp", 321; allow_large_order=true)
+        @test p_kyp_ov.resolved_method == "kyp_sdp" && p_kyp_ov.band == :override
+        @test !isempty(p_kyp_ov.warnings)
+
+        # RecipeNormalizer propagates allow_large_order and warnings
+        n_ok = normalize_recipe(Dict{String, Any}(
+            "schemaVersion" => "0.2.0", "name" => "kyp_ov", "workflow" => "FIR_SYNTHESIS",
+            "n_taps" => 321, "solver" => Dict{String, Any}("method" => "kyp_sdp", "allow_large_order" => true),
+        ))
+        @test n_ok["solver"]["resolved_method"] == "kyp_sdp"
+        @test n_ok["solver"]["budget_band"] == "override"
+        @test !isempty(n_ok["solver"]["warnings"])
+    end
+end
