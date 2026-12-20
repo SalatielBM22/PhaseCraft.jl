@@ -3,6 +3,11 @@
 # Included by RecipeRunner: orthogonal [phase] policy execution for FIR_SYNTHESIS
 # (linear, minimum, maximum, natural via Operator C, mixed_tfs via C^2 blend + ArbitraryPhaseBlend,
 # apodizing, low_delay) with unified Gate 3 metrology, ExportGate, and GlobalExporter dispatch.
+#
+# Semantics of `phase.policy = "natural"`:
+# - With `reference_iir_prototype`: reproduces the causalized phase response of the analog/IIR
+#   prototype via Operator C without recursion or fixed-point limit cycles.
+# - Without `reference_iir_prototype`: formally reduces to the intrinsic Hilbert minimum phase of |D(w)|.
 
 using ..PhaseEngine: PHASE_POLICY_MINIMUM, PHASE_POLICY_NATURAL, PHASE_POLICY_ARBITRARY,
     PhaseEvidenceItem, ArbitraryPhaseBlend, ArbitraryPhaseCurve,
@@ -11,12 +16,74 @@ using ..PhaseEngine: PHASE_POLICY_MINIMUM, PHASE_POLICY_NATURAL, PHASE_POLICY_AR
     build_phase_target, build_natural_phase_target, compute_operator_c,
     synthesize_prescribed_phase_fir, certify_minphase_auto, apply_causalization
 using ..TfsAndApodizing: build_tfs_phase_blend, compute_oscillatory_preringing_db, _factor_pd_minphase_kolmogorov
+using ..FilipRemez: design_remez_lowpass
 using ..CrossoversAndPhase: eval_crossover_response
 using ..FixedPoint: QFormatSpec, compute_preringing_db
 using ..ManifestV0Exporter: ManifestBankSpec, quantize_taps_to_int64
 using ..ExportGate: assert_export_allowed
 
 const PHASE_POLICIES = ("linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay")
+
+function _estimate_proto_floor_db(h_proto::Vector{Float64}, freqs::Vector{Float64}, fs_hz::Float64, ws::SpectralWorkspace, lp_edges)::Float64
+    H_p = abs.(eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, h_proto))
+    if lp_edges !== nothing
+        sb_idx = findall(k -> 2π * freqs[k] / fs_hz >= lp_edges[2], eachindex(freqs))
+        if !isempty(sb_idx)
+            # Least attenuation (worst-case peak) across the explicit stopband.
+            return 20.0 * log10(max(maximum(@view H_p[sb_idx]), 1e-15))
+        end
+    end
+    s = sort(H_p)
+    q_idx = clamp(round(Int, 0.05 * length(s)), 1, length(s))
+    return 20.0 * log10(max(s[q_idx], 1e-15))
+end
+
+# Adaptive Olivier & Barnard (2022) PD waterfall lift: preserves deep stopbands (-120..-180 dB)
+# without silent -100 dB truncation, escalating +10 dB up to -80 dB only if Schur-Cohn fails.
+# Explicit `pd_lift_opt` is never overwritten and fails closed on non-minimum-phase certification.
+function _factor_pd_adaptive(
+    h_lin_proto::Vector{Float64},
+    n_taps::Int,
+    freqs::Vector{Float64},
+    fs_hz::Float64,
+    ws::SpectralWorkspace,
+    lp_edges,
+    pd_lift_opt::Union{Nothing, Float64},
+)
+    if pd_lift_opt !== nothing
+        lift_db = Float64(pd_lift_opt)
+        (isfinite(lift_db) && lift_db <= -40.0) ||
+            throw(ArgumentError("[phase].pd_lift_db must be finite and <= -40.0 dB (got $lift_db)"))
+        h_mp = _factor_pd_minphase_kolmogorov(h_lin_proto, n_taps; pd_lift_db=lift_db, n_fft=ws.n_fft)
+        sc = certify_minphase_auto(h_mp)
+        sc.status == :strictly_minimum_phase || throw(ArgumentError(
+            "Explicit [phase].pd_lift_db=$lift_db dB failed Schur-Cohn certification (status=$(sc.status), max_k=$(sc.max_reflection_coeff))"
+        ))
+        return (h_mp, lift_db, "explicit", sc)
+    end
+    proto_floor_db = _estimate_proto_floor_db(h_lin_proto, freqs, fs_hz, ws, lp_edges)
+    lift_db = clamp(proto_floor_db - 20.0, -220.0, -100.0)
+    sc = nothing
+    while true
+        h_mp = _factor_pd_minphase_kolmogorov(h_lin_proto, n_taps; pd_lift_db=lift_db, n_fft=ws.n_fft)
+        sc = certify_minphase_auto(h_mp)
+        sc.status == :strictly_minimum_phase && return (h_mp, lift_db, "auto", sc)
+        lift_db >= -80.0 - 1e-9 && break
+        lift_db = min(lift_db + 10.0, -80.0)
+    end
+    throw(ArgumentError(
+        "Adaptive PD lift failed Schur-Cohn certification up to -80.0 dB (proto_floor_db=$proto_floor_db, last status=$(sc.status), max_k=$(sc.max_reflection_coeff))"
+    ))
+end
+
+function _build_lin_proto(recipe::AbstractDict, mag_rfft::Vector{Float64}, ws::SpectralWorkspace, n_taps::Int, lp_edges, target_sb_db::Float64)::Vector{Float64}
+    sm = lowercase(String(get(_block(recipe, "solver"), "resolved_method", "")))
+    if sm == "remez" && lp_edges !== nothing
+        return design_remez_lowpass(n_taps, lp_edges[1], lp_edges[2]; target_stopband_db=target_sb_db).taps_f64
+    end
+    beta = target_sb_db > 67.0 ? clamp(0.1102 * (target_sb_db + 5.0 - 8.7), 6.5, 20.0) : 6.5
+    return synthesize_linear_windowed(mag_rfft, ws, n_taps; window_type=:kaiser, kaiser_beta=beta)
+end
 
 function _parse_ref_iir(ph_d::AbstractDict)::Union{Nothing, CrossoverSpec}
     raw = get(ph_d, "reference_iir_prototype", nothing)
@@ -28,7 +95,7 @@ function _parse_ref_iir(ph_d::AbstractDict)::Union{Nothing, CrossoverSpec}
     return CrossoverSpec(fam, pt, ord, fc; phase_mode=:minimum, fc_high_hz=get(raw, "fc_high_hz", nothing))
 end
 
-function _build_phase_target_mag(recipe::AbstractDict, base_dir::AbstractString, freqs::Vector{Float64}, fs_hz::Float64, ws::SpectralWorkspace, ref_iir)
+function _build_phase_target_mag(recipe::AbstractDict, base_dir::AbstractString, freqs::Vector{Float64}, fs_hz::Float64, ws::SpectralWorkspace, ref_iir, mag_floor::Float64)
     a = _block(recipe, "advanced_fir")
     if haskey(a, "passband_edge") && haskey(a, "stopband_edge")
         wp, ws_e = _edges(a)
@@ -37,9 +104,9 @@ function _build_phase_target_mag(recipe::AbstractDict, base_dir::AbstractString,
                 if w <= wp
                     1.0
                 elseif w >= ws_e
-                    1e-5
+                    mag_floor
                 else
-                    max(0.5 * (1.0 + cos(π * (w - wp) / (ws_e - wp))), 1e-5)
+                    max(0.5 * (1.0 + cos(π * (w - wp) / (ws_e - wp))), mag_floor)
                 end
             end for f in freqs
         ]
@@ -49,27 +116,27 @@ function _build_phase_target_mag(recipe::AbstractDict, base_dir::AbstractString,
     eq_b = _parse_eq_bands(recipe)
     if !isempty(eq_b)
         H = eval_eq_bank_response(eq_b, freqs; preamp_db=Float64(get(recipe, "preamp_db", 0.0)))
-        mag = max.(abs.(H), 1e-5)
+        mag = max.(abs.(H), mag_floor)
         c = _block(recipe, "constraints")
         lo, hi = Float64(get(c, "band_low_hz", 20.0)), Float64(get(c, "band_high_hz", 0.45 * fs_hz))
         return mag, Bool[lo <= f <= hi for f in freqs], nothing
     end
     if ref_iir !== nothing
         H = eval_crossover_response(ref_iir, freqs)
-        mag = max.(abs.(H), 1e-5)
+        mag = max.(abs.(H), mag_floor)
         return mag, Bool[abs(H[k]) >= 0.05 for k in eachindex(freqs)], nothing
     end
     if haskey(recipe, "measured_csv") && recipe["measured_csv"] !== nothing
         spec = build_spec_from_recipe(recipe, base_dir)
         grid = build_target_grid(spec, ws)
         c = spec.constraints
-        return max.(grid.eq_mag_lin, 1e-5), Bool[c.band_low_hz <= f <= c.band_high_hz for f in freqs], nothing
+        return max.(grid.eq_mag_lin, mag_floor), Bool[c.band_low_hz <= f <= c.band_high_hz for f in freqs], nothing
     end
     # Default smooth lowpass at 0.35 * Nyquist so pure [phase] recipes always have a non-trivial target.
     wp, ws_e = 0.25 * π, 0.40 * π
     mag = Float64[
         let w = 2π * f / fs_hz
-            w <= wp ? 1.0 : (w >= ws_e ? 1e-5 : max(0.5 * (1.0 + cos(π * (w - wp) / (ws_e - wp))), 1e-5))
+            w <= wp ? 1.0 : (w >= ws_e ? mag_floor : max(0.5 * (1.0 + cos(π * (w - wp) / (ws_e - wp))), mag_floor))
         end for f in freqs
     ]
     return mag, Bool[2π * f / fs_hz <= wp for f in freqs], (wp, ws_e)
@@ -106,7 +173,11 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     ws = SpectralWorkspace(n_fft)
     freqs = Float64[(k - 1) * fs_hz / n_fft for k in 1:(ws.n_rfft)]
     ref_iir = _parse_ref_iir(ph_d)
-    mag_rfft, pb_mask, lp_edges = _build_phase_target_mag(recipe, base_dir, freqs, fs_hz, ws, ref_iir)
+    target_sb_db = max(Float64(get(c, "min_stopband_atten_db", 100.0)), 100.0)
+    mag_floor = 10.0^(-target_sb_db / 20.0)
+    mag_rfft, pb_mask, lp_edges = _build_phase_target_mag(recipe, base_dir, freqs, fs_hz, ws, ref_iir, mag_floor)
+    pd_raw = get(ph_d, "pd_lift_db", nothing)
+    pd_lift_opt = pd_raw === nothing ? nothing : Float64(pd_raw)
 
     min_tgt = build_phase_target(PHASE_POLICY_MINIMUM, mag_rfft, fs_hz, ws)
     phi_min = min_tgt.intrinsic_phase_rad
@@ -117,21 +188,24 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         Float64(ph_d["target_delay_samples"]) : clamp(0.25 * (n_taps - 1), 2.0, d_lin)
 
     op_c_max_dev = 0.0
+    eff_pd_lift_db::Union{Nothing, Float64} = nothing
+    pd_lift_mode = "not_applicable"
     phi_target = zeros(Float64, ws.n_rfft)
     delay_used = d_lin
     h_f64 = if policy == "linear"
         delay_used = d_lin
         phi_target = apply_causalization(zeros(Float64, ws.n_rfft), freqs, fs_hz, d_lin)
-        synthesize_linear_windowed(mag_rfft, ws, n_taps; window_type=:kaiser, kaiser_beta=6.5)
+        _build_lin_proto(recipe, mag_rfft, ws, n_taps, lp_edges, target_sb_db)
     elseif policy == "minimum"
         delay_used = 0.0
         phi_target = copy(phi_min)
-        h_lin_proto = synthesize_linear_windowed(mag_rfft, ws, n_taps; window_type=:kaiser, kaiser_beta=6.5)
-        _factor_pd_minphase_kolmogorov(h_lin_proto, n_taps; pd_lift_db=-100.0)
+        h_lin_proto = _build_lin_proto(recipe, mag_rfft, ws, n_taps, lp_edges, target_sb_db)
+        h_mp, eff_pd_lift_db, pd_lift_mode, _ = _factor_pd_adaptive(h_lin_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt)
+        h_mp
     elseif policy == "maximum"
         delay_used = Float64(n_taps - 1)
-        h_lin_proto = synthesize_linear_windowed(mag_rfft, ws, n_taps; window_type=:kaiser, kaiser_beta=6.5)
-        h_mp = _factor_pd_minphase_kolmogorov(h_lin_proto, n_taps; pd_lift_db=-100.0)
+        h_lin_proto = _build_lin_proto(recipe, mag_rfft, ws, n_taps, lp_edges, target_sb_db)
+        h_mp, eff_pd_lift_db, pd_lift_mode, _ = _factor_pd_adaptive(h_lin_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt)
         phi_target = apply_causalization(-phi_min, freqs, fs_hz, Float64(n_taps - 1))
         reverse(h_mp)
     elseif policy == "natural"
@@ -149,8 +223,9 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
             evidence_items=items, baseline_phase_rad=phi_min)
         phi_target = apply_causalization(tgt.intrinsic_phase_rad, freqs, fs_hz, 0.0)
         if ref_iir === nothing
-            h_lin_proto = synthesize_linear_windowed(mag_rfft, ws, n_taps; window_type=:kaiser, kaiser_beta=6.5)
-            _factor_pd_minphase_kolmogorov(h_lin_proto, n_taps; pd_lift_db=-100.0)
+            h_lin_proto = _build_lin_proto(recipe, mag_rfft, ws, n_taps, lp_edges, target_sb_db)
+            h_mp, eff_pd_lift_db, pd_lift_mode, _ = _factor_pd_adaptive(h_lin_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt)
+            h_mp
         else
             synthesize_prescribed_phase_fir(mag_rfft, tgt, n_taps, fs_hz, ws; delay_samples=0.0, taper_fraction=0.0)
         end
@@ -173,7 +248,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     elseif policy == "apodizing"
         delay_used = apo_r * d_lin
         phi_target = apply_causalization((1.0 - apo_r) .* phi_min, freqs, fs_hz, delay_used)
-        synthesize_apodizing(mag_rfft, ws, n_taps; alpha=apo_r, kaiser_beta=6.0, mag_floor=1e-5)
+        synthesize_apodizing(mag_rfft, ws, n_taps; alpha=apo_r, kaiser_beta=6.0, mag_floor=mag_floor)
     else # "low_delay"
         delay_used = d_req
         if lp_edges !== nothing && n_taps <= 1_025
@@ -190,7 +265,13 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
 
     # Quantize & Gate 3 certification
     q_str = uppercase(String(get(rep_d, "format", "Q1.23")))
-    q_coeff = (q_str in ("FLOAT64", "FLOAT32", "CSD")) ? QFormatSpec(1, 23) : _parse_qformat(q_str)
+    q_coeff = if q_str in ("FLOAT64", "Q1.31")
+        QFormatSpec(1, 31)
+    elseif q_str in ("FLOAT32", "CSD")
+        QFormatSpec(1, 23)
+    else
+        _parse_qformat(q_str)
+    end
     taps_int = quantize_taps_to_int64(h_f64, q_coeff)
     h_q = Float64.(taps_int) ./ ldexp(1.0, q_coeff.frac_bits)
 
@@ -203,18 +284,26 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     gd_pb = gd_real[pb_idx]
     prering_peak_db = compute_preringing_db(h_q)
     prering_osc_db = compute_oscillatory_preringing_db(h_q)
-
-    schur_status = if policy in ("minimum", "natural")
-        string(certify_minphase_auto(h_q).status)
-    elseif policy == "maximum"
-        string(certify_minphase_auto(reverse(h_q)).status)
+    sb_atten_db = if lp_edges !== nothing
+        sb_idx = findall(k -> 2π * freqs[k] / fs_hz >= lp_edges[2], eachindex(freqs))
+        isempty(sb_idx) ? nothing : -20.0 * log10(max(maximum(abs, @view H_real[sb_idx]), 1e-15))
     else
-        "not_applicable"
+        nothing
     end
+
+    sc_cert = if policy in ("minimum", "natural")
+        certify_minphase_auto(h_q)
+    elseif policy == "maximum"
+        certify_minphase_auto(reverse(h_q))
+    else
+        nothing
+    end
+    schur_status = sc_cert === nothing ? "not_applicable" : string(sc_cert.status)
+    schur_max_k = sc_cert === nothing ? nothing : sc_cert.max_reflection_coeff
 
     # Emit verified manifest v0.1.0 through ExportGate before GlobalExporter.
     sym = h_q == reverse(h_q) ? "EVEN_SYMMETRIC" : "NONE"
-    q_io = QFormatSpec(1, 23)
+    q_io = q_coeff.frac_bits > 24 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
     fs_i = round(Int, fs_hz)
     syn_map = Dict(
         "linear" => "HOUSEHOLDER_QR_WLS",
@@ -233,7 +322,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         fs_in=fs_i, fs_out=fs_i,
         q_in=q_io, q_coeff=q_coeff, q_out=q_io,
         banks=[ManifestBankSpec("$(name)_$(policy)", sym, taps_int)],
-        ripple_db=maximum(abs, mag_err_db), atten_db=0.0,
+        ripple_db=maximum(abs, mag_err_db), atten_db=something(sb_atten_db, 0.0),
         targets=targets, spdx=spdx, families=_families(_block(recipe, "advanced_fir")),
     )
     manifest, mpath = bundle.manifest, bundle.manifest_path
@@ -246,6 +335,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         "target_delay_samples" => delay_used,
         "pb_mag_rms_err_db" => sqrt(sum(abs2, mag_err_db) / length(mag_err_db)),
         "pb_mag_max_err_db" => maximum(abs, mag_err_db),
+        "stopband_atten_db" => sb_atten_db,
         "phase_err_rms_rad" => sqrt(sum(abs2, ph_err_rad) / length(ph_err_rad)),
         "phase_err_max_rad" => maximum(ph_err_rad),
         "gd_mean_samples" => sum(gd_pb) / length(gd_pb),
@@ -253,7 +343,10 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         "preringing_peak_db" => prering_peak_db,
         "preringing_osc_db" => prering_osc_db,
         "operator_c_max_unit_dev" => op_c_max_dev,
+        "effective_pd_lift_db" => eff_pd_lift_db,
+        "pd_lift_mode" => pd_lift_mode,
         "schur_cohn_status" => schur_status,
+        "schur_cohn_max_k" => schur_max_k,
         "solver_warnings" => get(get(recipe, "solver", Dict{String, Any}()), "warnings", String[]),
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)

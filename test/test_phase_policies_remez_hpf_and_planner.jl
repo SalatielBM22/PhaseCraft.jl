@@ -52,6 +52,23 @@ end
         @test r_narrow.precision_bits >= 128
         @test all(isfinite, r_narrow.taps_f64)
 
+        # High-order audio HPF (N=1025, 25 -> 45 Hz @ 48 kHz): previously stalled at gap=0.8026 (56.42s)
+        t_hp1025 = @elapsed r_hp1025 = design_remez_highpass(1025, ws_a, wp_a)
+        @test r_hp1025.filter_type == :type1 && length(r_hp1025.taps_f64) == 1025
+        @test all(isfinite, r_hp1025.taps_f64)
+        @test r_hp1025.leveling_gap <= 1e-2
+        @test r_hp1025.delta < 0.25
+        @test abs(abs(_dtft_mag(r_hp1025.taps_f64, Float64(π)) - 1.0) - r_hp1025.delta) < 1e-3
+        @test _dtft_mag(r_hp1025.taps_f64, 0.0) < _dtft_mag(r_hp1025.taps_f64, Float64(π))
+        @info "FilipRemez HPF N=1025 (25->45 Hz @ 48 kHz)" gap=r_hp1025.leveling_gap bits=r_hp1025.precision_bits iters=r_hp1025.iterations used_single=r_hp1025.used_single_exchange elapsed_s=round(t_hp1025; digits=2)
+
+        # Ultra-narrow HPF N=257 (15 -> 28 Hz @ 48 kHz) confirming BigFloat(128) auto-promotion and clean convergence
+        t_hp257n = @elapsed r_hp257n = design_remez_highpass(257, 2π * 15.0 / fs, 2π * 28.0 / fs)
+        @test r_hp257n.precision_bits >= 128
+        @test all(isfinite, r_hp257n.taps_f64)
+        @test r_hp257n.leveling_gap <= 1e-2
+        @info "FilipRemez ultra-narrow HPF N=257 (15->28 Hz @ 48 kHz)" gap=r_hp257n.leveling_gap bits=r_hp257n.precision_bits iters=r_hp257n.iterations used_single=r_hp257n.used_single_exchange elapsed_s=round(t_hp257n; digits=2)
+
         # 3. Fail-closed Type-II parity rejection & auto_adjust_parity promotion (HPF & BSF)
         @test_throws ArgumentError design_remez_highpass(64, 0.25 * π, 0.35 * π)
         @test_throws ArgumentError design_remez_bandstop(64, 0.20 * π, 0.30 * π, 0.50 * π, 0.60 * π)
@@ -183,6 +200,114 @@ end
         r_nat_iir = run_recipe(rec_iir, joinpath(tmp, "out_nat_iir"); render_plots=false)
         @test r_nat_iir.gate3["operator_c_max_unit_dev"] < 1e-13
         @test r_nat_iir.gate3["pb_mag_rms_err_db"] < 2.0
+
+        # Deep stopband (-149 dB FilipRemez prototype) adaptive pd_lift_db (no silent -100 dB floor) for minimum & natural
+        for deep_pol in ("minimum", "natural")
+            rec_deep = joinpath(tmp, "phase_deep_$(deep_pol).toml")
+            open(rec_deep, "w") do io
+                write(io, """
+                schemaVersion = "0.2.0"
+                name = "ph_deep_$(deep_pol)"
+                workflow = "FIR_SYNTHESIS"
+                n_taps = 127
+
+                [constraints]
+                fs_hz = 48000.0
+                min_stopband_atten_db = 140.0
+
+                [solver]
+                method = "remez"
+
+                [phase]
+                policy = "$(deep_pol)"
+
+                [advanced_fir]
+                passband_edge = 0.25
+                stopband_edge = 0.40
+
+                [representation]
+                format = "Q1.31"
+
+                [export]
+                targets = ["manifest", "wav"]
+                """)
+            end
+            @test validate_recipe(rec_deep)["phase"]["policy"] == deep_pol
+            r_deep = run_recipe(rec_deep, joinpath(tmp, "out_deep_$(deep_pol)"); render_plots=false)
+            @test r_deep.gate3["pd_lift_mode"] == "auto"
+            @test r_deep.gate3["effective_pd_lift_db"] < -120.0
+            @test r_deep.gate3["stopband_atten_db"] >= 120.0
+            @test r_deep.schur_status == "strictly_minimum_phase"
+            @info "Deep -149 dB adaptive PD lift ($deep_pol)" effective_pd_lift_db=r_deep.gate3["effective_pd_lift_db"] stopband_atten_db=r_deep.gate3["stopband_atten_db"] schur_max_k=r_deep.gate3["schur_cohn_max_k"]
+        end
+
+        # Explicit pd_lift_db override (valid & fail-closed invalid extreme)
+        rec_ov = joinpath(tmp, "phase_ov.toml")
+        open(rec_ov, "w") do io
+            write(io, """
+            schemaVersion = "0.2.0"
+            name = "ph_pd_ov"
+            workflow = "FIR_SYNTHESIS"
+            n_taps = 127
+
+            [constraints]
+            fs_hz = 48000.0
+            min_stopband_atten_db = 140.0
+
+            [solver]
+            method = "remez"
+
+            [phase]
+            policy = "minimum"
+            pd_lift_db = -125.0
+
+            [advanced_fir]
+            passband_edge = 0.25
+            stopband_edge = 0.40
+
+            [representation]
+            format = "Q1.31"
+
+            [export]
+            targets = ["manifest"]
+            """)
+        end
+        @test validate_recipe(rec_ov)["phase"]["pd_lift_db"] == -125.0
+        r_ov = run_recipe(rec_ov, joinpath(tmp, "out_pd_ov"); render_plots=false)
+        @test r_ov.gate3["pd_lift_mode"] == "explicit"
+        @test r_ov.gate3["effective_pd_lift_db"] == -125.0
+        @test r_ov.schur_status == "strictly_minimum_phase"
+
+        # Fail-closed explicit override when unit-circle equiripple factorization fails Schur-Cohn
+        rec_bad_ov = joinpath(tmp, "phase_bad_ov.toml")
+        open(rec_bad_ov, "w") do io
+            write(io, """
+            schemaVersion = "0.2.0"
+            name = "ph_pd_bad"
+            workflow = "FIR_SYNTHESIS"
+            n_taps = 127
+
+            [constraints]
+            fs_hz = 48000.0
+            min_stopband_atten_db = 140.0
+
+            [solver]
+            method = "remez"
+
+            [phase]
+            policy = "minimum"
+            pd_lift_db = -260.0
+
+            [advanced_fir]
+            passband_edge = 0.25
+            stopband_edge = 0.40
+
+            [representation]
+            format = "Q1.31"
+            """)
+        end
+        @test validate_recipe(rec_bad_ov)["phase"]["pd_lift_db"] == -260.0
+        @test_throws ArgumentError run_recipe(rec_bad_ov, joinpath(tmp, "out_pd_bad"); render_plots=false)
     end
 
     @testset "Recalibrated AutoPlanner 3-Band Solver Order Budgets" begin

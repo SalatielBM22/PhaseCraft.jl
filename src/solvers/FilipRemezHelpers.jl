@@ -1,7 +1,183 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Included by FilipRemez: fast DCT-I, public entry point with automatic BigFloat promotion,
-# Type-II/III parity promotion, and ergonomic LP/HP/BP/BS/Multiband/Diff/Hilbert helpers.
+# Included by FilipRemez: angular-omega reference placement, extrema scan & parabolic/golden
+# refinement, deterministic 1-point Remez exchange fallback, fast DCT-I, precision ladder,
+# Type-II/III parity promotion, and LP/HP/BP/BS/Multiband/Diff/Hilbert helpers.
+
+# Guaranteed >= 2 reference nodes per band with uniform spacing in angular omega
+# (which maps via x = cos(w) directly to optimal Chebyshev spacing, avoiding O(1/L^4) double-clustering).
+function _init_reference_nodes_omega(w_bands::Vector{Tuple{T, T, RemezBand}}, n_ref::Int)::Vector{T} where {T<:AbstractFloat}
+    n_bands = length(w_bands)
+    n_ref >= 2 * n_bands || throw(ArgumentError(
+        "n_taps too small for $n_bands bands: need at least $(2 * n_bands) reference nodes (got $n_ref)"
+    ))
+    total_len = sum(wb[2] - wb[1] for wb in w_bands)
+    counts = Int[]
+    rem = n_ref
+    for (idx, (wa, wb, _)) in enumerate(w_bands)
+        if idx == n_bands
+            push!(counts, rem)
+        else
+            k = clamp(round(Int, n_ref * Float64((wb - wa) / total_len)), 2, rem - 2 * (n_bands - idx))
+            push!(counts, k)
+            rem -= k
+        end
+    end
+    w_ref = T[]
+    for (idx, (wa, wb, _)) in enumerate(w_bands)
+        k = counts[idx]
+        for j in 0:(k - 1)
+            u = k == 1 ? T(0.5) : T(j) / T(k - 1)
+            push!(w_ref, wa + u * (wb - wa))
+        end
+    end
+    return sort!(w_ref)
+end
+
+# Safeguarded parabolic + golden-section peak refinement directly in angular omega (4-8 evals).
+function _refine_peak_omega(err_w::Function, w_l::T, w_m::T, w_r::T, e_m::T)::Tuple{T, T} where {T<:AbstractFloat}
+    inv_phi = T(0.3819660112501051) # (3 - sqrt(5)) / 2
+    a, b, xm, em_raw = w_l, w_r, w_m, e_m
+    fm = abs(e_m)
+    tol_br = eps(T) * T(64)
+    for _ in 1:6
+        (b - a) <= tol_br * max(one(T), abs(xm)) && break
+        el, er = abs(err_w(a)), abs(err_w(b))
+        denom = (a - xm) * (el - er) - (a - b) * (el - fm)
+        xn = if abs(denom) > eps(T) * T(16)
+            num = (a - xm)^2 * (el - er) - (a - b)^2 * (el - fm)
+            cand = a - T(0.5) * num / denom
+            (a < cand < b) ? cand : (xm - a > b - xm ? xm - inv_phi * (xm - a) : xm + inv_phi * (b - xm))
+        else
+            xm - a > b - xm ? xm - inv_phi * (xm - a) : xm + inv_phi * (b - xm)
+        end
+        en_raw = err_w(xn)
+        fn = abs(en_raw)
+        if fn >= fm
+            xn < xm ? (b = xm) : (a = xm)
+            xm, em_raw, fm = xn, en_raw, fn
+        else
+            xn < xm ? (a = xn) : (b = xn)
+        end
+    end
+    return xm, em_raw
+end
+
+# Angular-omega grid per band (linear in omega, min 64 pts) merged with reference midpoints
+# so neither ultra-narrow DC bands nor dense passband-edge Chebyshev layers are missed.
+function _scan_extrema_omega(
+    err_w::Function,
+    w_bands::Vector{Tuple{T, T, RemezBand}},
+    w_ref::Vector{T},
+    rho::T,
+    tol_w::T;
+    grid_density::Int=8,
+) where {T<:AbstractFloat}
+    n_ref = length(w_ref)
+    cand_w = T[]
+    cand_e = T[]
+    for (wa, wb, _) in w_bands
+        ref_in = T[w for w in w_ref if wa - tol_w <= w <= wb + tol_w]
+        n_pts = max(64, ceil(Int, grid_density * max(length(ref_in), 2)))
+        wg = T[wa + (wb - wa) * T(j) / T(n_pts - 1) for j in 0:(n_pts - 1)]
+        pts = vcat(wg, ref_in)
+        for s in 1:(length(ref_in) - 1)
+            push!(pts, T(0.5) * (ref_in[s] + ref_in[s + 1]))
+        end
+        sort!(pts)
+        uniq = T[pts[1]]
+        for w in pts[2:end]
+            (w - uniq[end] > tol_w) && push!(uniq, w)
+        end
+        ev = T[err_w(w) for w in uniq]
+        push!(cand_w, uniq[1]); push!(cand_e, ev[1])
+        @inbounds for j in 2:(length(uniq) - 1)
+            aj = abs(ev[j])
+            if aj >= abs(ev[j - 1]) && aj >= abs(ev[j + 1]) && aj > eps(T) * T(16)
+                wr, er = _refine_peak_omega(err_w, uniq[j - 1], uniq[j], uniq[j + 1], ev[j])
+                push!(cand_w, wr); push!(cand_e, er)
+            end
+        end
+        length(uniq) >= 2 && (push!(cand_w, uniq[end]); push!(cand_e, ev[end]))
+    end
+
+    # Deduplicate candidates while keeping exact sign alternation with peak magnitude.
+    perm = sortperm(cand_w)
+    cw, ce = cand_w[perm], cand_e[perm]
+    uw, ue = T[], T[]
+    for i in eachindex(cw)
+        if isempty(uw) || cw[i] - uw[end] > tol_w
+            push!(uw, cw[i]); push!(ue, ce[i])
+        elseif abs(ce[i]) > abs(ue[end])
+            uw[end] = cw[i]; ue[end] = ce[i]
+        end
+    end
+
+    alt_w, alt_e = T[], T[]
+    for i in eachindex(uw)
+        ei = ue[i]
+        abs(ei) <= eps(T) * T(16) && continue
+        if isempty(alt_w) || sign(ei) != sign(alt_e[end])
+            push!(alt_w, uw[i]); push!(alt_e, ei)
+        elseif abs(ei) > abs(alt_e[end])
+            alt_w[end] = uw[i]; alt_e[end] = ei
+        end
+    end
+    while length(alt_w) > n_ref
+        if length(alt_w) == n_ref + 1
+            if abs(alt_e[1]) < abs(alt_e[end])
+                popfirst!(alt_w); popfirst!(alt_e)
+            else
+                pop!(alt_w); pop!(alt_e)
+            end
+        else
+            idx = argmin([min(abs(alt_e[i]), abs(alt_e[i + 1])) for i in 1:(length(alt_e) - 1)])
+            deleteat!(alt_w, idx:(idx + 1)); deleteat!(alt_e, idx:(idx + 1))
+        end
+    end
+    return alt_w, alt_e, uw, ue
+end
+
+# Classic 1-point Remez exchange preserving strict length, monotonicity, and sign alternation.
+function _single_point_exchange(
+    w_ref::Vector{T},
+    e_ref::Vector{T},
+    cand_w::Vector{T},
+    cand_e::Vector{T},
+    rho::T,
+    tol_w::T,
+)::Union{Nothing, Vector{T}} where {T<:AbstractFloat}
+    order = sortperm(abs.(cand_e); rev=true)
+    thresh = abs(rho) * (one(T) + T(1e-12))
+    for idx in order
+        wp, ep = cand_w[idx], cand_e[idx]
+        abs(ep) <= thresh && return nothing
+        any(wk -> abs(wp - wk) <= tol_w, w_ref) && continue
+        out = copy(w_ref)
+        sp = sign(ep)
+        if wp < w_ref[1]
+            if sp == sign(e_ref[1])
+                out[1] = wp
+            else
+                pushfirst!(out, wp); pop!(out)
+            end
+            return out
+        elseif wp > w_ref[end]
+            if sp == sign(e_ref[end])
+                out[end] = wp
+            else
+                push!(out, wp); popfirst!(out)
+            end
+            return out
+        else
+            j = searchsortedlast(w_ref, wp)
+            (1 <= j < length(w_ref)) || continue
+            out[sp == sign(e_ref[j]) ? j : j + 1] = wp
+            return out
+        end
+    end
+    return nothing
+end
 
 # Fast O(L log L) DCT-I for power-of-2 L via iterative radix-2 FFT in precision T (falls back to Chebyshev recurrence).
 function _dct1_from_vals(vals::Vector{T})::Vector{T} where {T<:AbstractFloat}
@@ -17,13 +193,10 @@ function _dct1_from_vals(vals::Vector{T})::Vector{T} where {T<:AbstractFloat}
         end
         j = 1
         @inbounds for i in 1:N2
-            if i < j
-                buf[i], buf[j] = buf[j], buf[i]
-            end
+            i < j && ((buf[i], buf[j]) = (buf[j], buf[i]))
             m = N2 >> 1
             while m >= 1 && j > m
-                j -= m
-                m >>= 1
+                j -= m; m >>= 1
             end
             j += m
         end
@@ -45,12 +218,7 @@ function _dct1_from_vals(vals::Vector{T})::Vector{T} where {T<:AbstractFloat}
             len <<= 1
         end
         inv_L = inv(T(L))
-        a = Vector{T}(undef, L + 1)
-        @inbounds for k in 0:L
-            ak = real(buf[k + 1]) * inv_L
-            a[k + 1] = (k == 0 || k == L) ? T(0.5) * ak : ak
-        end
-        return a
+        return T[(k == 0 || k == L) ? T(0.5) * real(buf[k + 1]) * inv_L : real(buf[k + 1]) * inv_L for k in 0:L]
     end
     a = zeros(T, L + 1)
     @inbounds for k in 0:L
@@ -67,10 +235,8 @@ function _dct1_from_vals(vals::Vector{T})::Vector{T} where {T<:AbstractFloat}
     return a
 end
 
-function _min_transition_rad(bands::AbstractVector{RemezBand})::Float64
-    length(bands) < 2 && return Inf
-    return minimum(bands[i + 1].w_lo - bands[i].w_hi for i in 1:(length(bands) - 1))
-end
+_min_transition_rad(bands::AbstractVector{RemezBand})::Float64 =
+    length(bands) < 2 ? Inf : minimum(bands[i + 1].w_lo - bands[i].w_hi for i in 1:(length(bands) - 1))
 
 """
     design_filip_remez(n_taps, bands; symmetry=:even, max_iter=60, tol=1e-9,
@@ -78,8 +244,9 @@ end
                        precision_bits=0, auto_adjust_parity=false) -> FilipRemezResult
 
 Filip (2016, ACM TOMS 43(1)) Improved Parks-McClellan / Remez Exchange across Linear-Phase
-Types I-IV with automatic `BigFloat(256)` (or `BigFloat(128)` for large orders) promotion when
-`target_stopband_delta < 1e-8`, `target_stopband_db > 140.0`, or `min_transition_rad < 2e-3`.
+Types I-IV using angular-omega extrema search, safeguarded parabolic/golden-section peak
+refinement, deterministic 2-cycle detection with single-point exchange fallback, and staged
+precision escalation (`Float64` -> `BigFloat(128)` -> `BigFloat(256)`).
 """
 function design_filip_remez(
     n_taps::Int,
@@ -96,144 +263,72 @@ function design_filip_remez(
     n_eff, ftype, L = _resolve_parity(n_taps, bvec, symmetry, auto_adjust_parity)
     min_tr = _min_transition_rad(bvec)
     sb_db = max(Float64(target_stopband_db), -20.0 * log10(max(target_stopband_delta, 1e-300)))
-    need_bf = (precision_bits > 64) || (target_stopband_delta < 1e-8) || (sb_db > 140.0) || (min_tr < 2e-3)
-    if need_bf
-        bits = precision_bits > 0 ? max(precision_bits, 128) :
-            ((sb_db > 140.0 || target_stopband_delta < 1e-8) ? 256 : (n_eff > 1025 ? 128 : 256))
+    if precision_bits > 64
+        bits = max(precision_bits, 128)
         return setprecision(BigFloat, bits) do
             _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
         end
     end
-    r = _solve_filip_core(n_eff, bvec, ftype, L, Float64; max_iter=max_iter, tol=tol)
-    (isfinite(r.leveling_gap) && r.leveling_gap <= 1e-3) && return r
-    bits = n_eff > 1025 ? 128 : 256
-    return setprecision(BigFloat, bits) do
+    need_bf256 = (sb_db > 180.0) || (target_stopband_delta < 1e-9)
+    need_bf128 = (min_tr < 2e-3) || (sb_db > 140.0) || (target_stopband_delta < 1e-8)
+    best = nothing
+    if !need_bf128 && !need_bf256
+        r64 = _solve_filip_core(n_eff, bvec, ftype, L, Float64; max_iter=max_iter, tol=tol)
+        (isfinite(r64.leveling_gap) && r64.leveling_gap <= 1e-3) && return r64
+        best = r64
+    end
+    if !need_bf256
+        r128 = setprecision(BigFloat, 128) do
+            _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
+        end
+        (best === nothing || (isfinite(r128.leveling_gap) && (!isfinite(best.leveling_gap) || r128.leveling_gap < best.leveling_gap))) && (best = r128)
+        (isfinite(r128.leveling_gap) && r128.leveling_gap <= 1e-3) && return r128
+    end
+    r256 = setprecision(BigFloat, 256) do
         _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
     end
+    (best === nothing || (isfinite(r256.leveling_gap) && (!isfinite(best.leveling_gap) || r256.leveling_gap < best.leveling_gap))) && (best = r256)
+    return best
 end
 
-"""
-    design_remez_lowpass(n_taps, wp, ws; pb_weight=1.0, sb_weight=1.0, auto_adjust_parity=false, kw...)
-
-Linear-phase equiripple lowpass FIR (Type I for odd `n_taps`, Type II for even `n_taps`).
-"""
-function design_remez_lowpass(
-    n_taps::Int, wp::Real, ws::Real;
-    pb_weight::Real=1.0, sb_weight::Real=1.0, auto_adjust_parity::Bool=false, kw...,
-)
+function design_remez_lowpass(n_taps::Int, wp::Real, ws::Real; pb_weight::Real=1.0, sb_weight::Real=1.0, auto_adjust_parity::Bool=false, kw...)
     0.0 < wp < ws < π || throw(ArgumentError("Lowpass requires 0 < wp < ws < pi"))
-    bands = [RemezBand(0.0, wp, 1.0, pb_weight), RemezBand(ws, Float64(π), 0.0, sb_weight)]
-    return design_filip_remez(n_taps, bands; symmetry=:even, auto_adjust_parity=auto_adjust_parity, kw...)
+    return design_filip_remez(n_taps, [RemezBand(0.0, wp, 1.0, pb_weight), RemezBand(ws, Float64(π), 0.0, sb_weight)]; symmetry=:even, auto_adjust_parity=auto_adjust_parity, kw...)
 end
 
-"""
-    design_remez_highpass(n_taps, ws, wp; sb_weight=1.0, pb_weight=1.0, auto_adjust_parity=false, kw...)
-
-Linear-phase equiripple highpass FIR (Type I; fails closed on even `n_taps` unless `auto_adjust_parity=true`).
-"""
-function design_remez_highpass(
-    n_taps::Int, ws::Real, wp::Real;
-    sb_weight::Real=1.0, pb_weight::Real=1.0, auto_adjust_parity::Bool=false, kw...,
-)
+function design_remez_highpass(n_taps::Int, ws::Real, wp::Real; sb_weight::Real=1.0, pb_weight::Real=1.0, auto_adjust_parity::Bool=false, kw...)
     0.0 < ws < wp < π || throw(ArgumentError("Highpass requires 0 < ws < wp < pi"))
-    bands = [RemezBand(0.0, ws, 0.0, sb_weight), RemezBand(wp, Float64(π), 1.0, pb_weight)]
-    return design_filip_remez(n_taps, bands; symmetry=:even, auto_adjust_parity=auto_adjust_parity, kw...)
+    return design_filip_remez(n_taps, [RemezBand(0.0, ws, 0.0, sb_weight), RemezBand(wp, Float64(π), 1.0, pb_weight)]; symmetry=:even, auto_adjust_parity=auto_adjust_parity, kw...)
 end
 
-"""
-    design_remez_bandpass(n_taps, ws1, wp1, wp2, ws2; w_s1=1.0, w_p=1.0, w_s2=1.0, auto_adjust_parity=false, kw...)
-
-Linear-phase equiripple bandpass FIR (Type I or Type II).
-"""
-function design_remez_bandpass(
-    n_taps::Int, ws1::Real, wp1::Real, wp2::Real, ws2::Real;
-    w_s1::Real=1.0, w_p::Real=1.0, w_s2::Real=1.0, auto_adjust_parity::Bool=false, kw...,
-)
+function design_remez_bandpass(n_taps::Int, ws1::Real, wp1::Real, wp2::Real, ws2::Real; w_s1::Real=1.0, w_p::Real=1.0, w_s2::Real=1.0, auto_adjust_parity::Bool=false, kw...)
     0.0 < ws1 < wp1 < wp2 < ws2 < π || throw(ArgumentError("Bandpass requires 0 < ws1 < wp1 < wp2 < ws2 < pi"))
-    bands = [
-        RemezBand(0.0, ws1, 0.0, w_s1),
-        RemezBand(wp1, wp2, 1.0, w_p),
-        RemezBand(ws2, Float64(π), 0.0, w_s2),
-    ]
-    return design_filip_remez(n_taps, bands; symmetry=:even, auto_adjust_parity=auto_adjust_parity, kw...)
+    return design_filip_remez(n_taps, [RemezBand(0.0, ws1, 0.0, w_s1), RemezBand(wp1, wp2, 1.0, w_p), RemezBand(ws2, Float64(π), 0.0, w_s2)]; symmetry=:even, auto_adjust_parity=auto_adjust_parity, kw...)
 end
 
-"""
-    design_remez_bandstop(n_taps, wp1, ws1, ws2, wp2; w_p1=1.0, w_s=1.0, w_p2=1.0, auto_adjust_parity=false, kw...)
-
-Linear-phase equiripple bandstop FIR (Type I; fails closed on even `n_taps` unless `auto_adjust_parity=true`).
-"""
-function design_remez_bandstop(
-    n_taps::Int, wp1::Real, ws1::Real, ws2::Real, wp2::Real;
-    w_p1::Real=1.0, w_s::Real=1.0, w_p2::Real=1.0, auto_adjust_parity::Bool=false, kw...,
-)
+function design_remez_bandstop(n_taps::Int, wp1::Real, ws1::Real, ws2::Real, wp2::Real; w_p1::Real=1.0, w_s::Real=1.0, w_p2::Real=1.0, auto_adjust_parity::Bool=false, kw...)
     0.0 < wp1 < ws1 < ws2 < wp2 < π || throw(ArgumentError("Bandstop requires 0 < wp1 < ws1 < ws2 < wp2 < pi"))
-    bands = [
-        RemezBand(0.0, wp1, 1.0, w_p1),
-        RemezBand(ws1, ws2, 0.0, w_s),
-        RemezBand(wp2, Float64(π), 1.0, w_p2),
-    ]
-    return design_filip_remez(n_taps, bands; symmetry=:even, auto_adjust_parity=auto_adjust_parity, kw...)
+    return design_filip_remez(n_taps, [RemezBand(0.0, wp1, 1.0, w_p1), RemezBand(ws1, ws2, 0.0, w_s), RemezBand(wp2, Float64(π), 1.0, w_p2)]; symmetry=:even, auto_adjust_parity=auto_adjust_parity, kw...)
 end
 
-"""
-    design_remez_multiband(n_taps, edges, gains, weights; auto_adjust_parity=false, kw...)
-
-Linear-phase equiripple multiband FIR from `2B` ordered edges in `[0, pi]`, `B` gains, and `B` weights.
-"""
-function design_remez_multiband(
-    n_taps::Int,
-    edges::AbstractVector{<:Real},
-    gains::AbstractVector{<:Real},
-    weights::AbstractVector{<:Real};
-    symmetry::Symbol=:even,
-    auto_adjust_parity::Bool=false,
-    kw...,
-)
+function design_remez_multiband(n_taps::Int, edges::AbstractVector{<:Real}, gains::AbstractVector{<:Real}, weights::AbstractVector{<:Real}; symmetry::Symbol=:even, auto_adjust_parity::Bool=false, kw...)
     nb = length(gains)
     (nb >= 1 && length(edges) == 2 * nb && length(weights) == nb) ||
         throw(ArgumentError("Multiband requires length(edges) == 2*length(gains) and length(weights) == length(gains)"))
-    bands = [RemezBand(edges[2i - 1], edges[2i], gains[i], weights[i]) for i in 1:nb]
-    return design_filip_remez(n_taps, bands; symmetry=symmetry, auto_adjust_parity=auto_adjust_parity, kw...)
+    return design_filip_remez(n_taps, [RemezBand(edges[2i - 1], edges[2i], gains[i], weights[i]) for i in 1:nb]; symmetry=symmetry, auto_adjust_parity=auto_adjust_parity, kw...)
 end
 
-"""
-    design_remez_differentiator(n_taps; w_lo=0.0, w_hi=pi, slope=1.0, weight_mode=:inverse_freq,
-                                auto_adjust_parity=false, kw...)
-
-Linear-phase equiripple FIR differentiator approximating `H_d(e^{jw}) = j * slope * w * e^{-jw(N-1)/2}`.
-Full-band (`w_hi >= pi - 1e-9`) selects Type IV (`even n_taps`); band-limited supports Types III/IV.
-"""
-function design_remez_differentiator(
-    n_taps::Int;
-    w_lo::Real=0.0,
-    w_hi::Real=Float64(π),
-    slope::Real=1.0,
-    weight_mode::Symbol=:inverse_freq,
-    auto_adjust_parity::Bool=false,
-    kw...,
-)
+function design_remez_differentiator(n_taps::Int; w_lo::Real=0.0, w_hi::Real=Float64(π), slope::Real=1.0, weight_mode::Symbol=:inverse_freq, auto_adjust_parity::Bool=false, kw...)
     0.0 <= w_lo < w_hi <= Float64(π) + 1e-15 || throw(ArgumentError("Require 0 <= w_lo < w_hi <= pi"))
     weight_mode in (:inverse_freq, :uniform) || throw(ArgumentError("weight_mode must be :inverse_freq or :uniform"))
     sl = Float64(slope)
     wf = weight_mode == :inverse_freq ? (w -> 1.0 / max(w, 1e-3)) : (_ -> 1.0)
-    bands = [RemezBand(Float64(w_lo), min(Float64(w_hi), Float64(π)), w -> sl * w, wf)]
-    return design_filip_remez(n_taps, bands; symmetry=:odd, auto_adjust_parity=auto_adjust_parity, kw...)
+    return design_filip_remez(n_taps, [RemezBand(Float64(w_lo), min(Float64(w_hi), Float64(π)), w -> sl * w, wf)]; symmetry=:odd, auto_adjust_parity=auto_adjust_parity, kw...)
 end
 
-"""
-    design_remez_hilbert(n_taps, w_lo, w_hi; sign=-1.0, weight=1.0, auto_adjust_parity=false, kw...)
-
-Linear-phase equiripple FIR Hilbert transformer approximating `H_d(e^{jw}) = j * sign * e^{-jw(N-1)/2}`
-over `[w_lo, w_hi] ⊂ (0, pi]` (Type III for odd `n_taps` with `w_hi < pi`, Type IV for even `n_taps`).
-"""
-function design_remez_hilbert(
-    n_taps::Int, w_lo::Real, w_hi::Real;
-    sign::Real=-1.0, weight::Real=1.0, auto_adjust_parity::Bool=false, kw...,
-)
+function design_remez_hilbert(n_taps::Int, w_lo::Real, w_hi::Real; sign::Real=-1.0, weight::Real=1.0, auto_adjust_parity::Bool=false, kw...)
     0.0 < w_lo < w_hi <= Float64(π) + 1e-15 || throw(ArgumentError("Hilbert requires 0 < w_lo < w_hi <= pi"))
     s = Float64(sign)
-    (abs(s) == 1.0) || throw(ArgumentError("Hilbert sign must be +1.0 or -1.0"))
-    bands = [RemezBand(Float64(w_lo), min(Float64(w_hi), Float64(π)), s, Float64(weight))]
-    return design_filip_remez(n_taps, bands; symmetry=:odd, auto_adjust_parity=auto_adjust_parity, kw...)
+    abs(s) == 1.0 || throw(ArgumentError("Hilbert sign must be +1.0 or -1.0"))
+    return design_filip_remez(n_taps, [RemezBand(Float64(w_lo), min(Float64(w_hi), Float64(π)), s, Float64(weight))]; symmetry=:odd, auto_adjust_parity=auto_adjust_parity, kw...)
 end

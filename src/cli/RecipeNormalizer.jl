@@ -141,6 +141,13 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
             "Unsupported [phase].policy '$pol' (allowed: $(join(sort!(collect(_SUPPORTED_PHASE_POLICIES)), ", ")))"
         ))
         phase_d["policy"] = pol
+        if haskey(phase_d, "pd_lift_db") && phase_d["pd_lift_db"] !== nothing
+            lift_db = Float64(phase_d["pd_lift_db"])
+            (isfinite(lift_db) && lift_db <= -40.0) || throw(ArgumentError(
+                "[phase].pd_lift_db must be finite and <= -40.0 dB (got $lift_db)"
+            ))
+            phase_d["pd_lift_db"] = lift_db
+        end
     end
 
     # Promote legacy flat sections into orthogonal defaults when absent

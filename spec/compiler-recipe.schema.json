@@ -68,6 +68,7 @@
         },
         "blend_alpha": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
         "apodizing_rolloff": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
+        "pd_lift_db": { "type": "number", "maximum": -40.0, "description": "Optional explicit Olivier-Barnard positive-definite spectral lift floor in dB (<= -40.0). Omit for adaptive auto-lift clamped to [-220, -100] dB with +10 dB waterfall escalation up to -80 dB." },
         "reference_iir_prototype": {
           "type": "object",
           "additionalProperties": false,
