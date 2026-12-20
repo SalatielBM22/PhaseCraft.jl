@@ -487,17 +487,15 @@ print(json.dumps(rows))
         @test rec.payload_sha256 == m_os["integrity"]["payloadSha256"]
         @test all(isfile(rec.paths[t]) for t in all_targets)
 
-        # Validate additive compiler-recipe.schema.json with codegen_targets + codegen_spdx_license
+        # Validate canonical compiler-recipe.schema.json with [export].targets + spdx_license
         recipe_obj = Dict{String,Any}(
             "schemaVersion" => "0.2.0",
             "name" => "cg_recipe_check",
-            "workflow" => "MULTIRATE_CIC_COMP",
-            "projectScope" => "SHARED",
-            "fpga_export" => Dict{String,Any}(
-                "architecture" => "PARALLEL",
-                "emit_manifest_v0" => true,
-                "codegen_targets" => ["RUST_FIR", "SV_PKG", "SV_FIR", "AMARANTH_FIR"],
-                "codegen_spdx_license" => "CERN-OHL-W-2.0",
+            "workflow" => "MULTIRATE_FIR",
+            "export" => Dict{String,Any}(
+                "fpga_arch" => "PARALLEL",
+                "targets" => ["manifest", "rust_no_std", "systemverilog", "amaranth"],
+                "spdx_license" => "CERN-OHL-W-2.0",
             ),
         )
         rschema = JSONSchema.Schema(JSON3.read(read(CG_RECIPE_SCHEMA, String), Dict{String,Any}))

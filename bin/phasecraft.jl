@@ -1,19 +1,18 @@
 #!/usr/bin/env julia
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# PhaseCraft.jl command-line interface (offline, constraint-based filter compiler)
+# PhaseCraft.jl command-line interface (offline, constraint-based 1D filter compiler)
 # Usage:
 #   julia --project=. bin/phasecraft.jl --doctor [--json]
-#   julia --project=. bin/phasecraft.jl --demo --out ./out_demo [--latex --latex-style ieee_en]
-#   julia --project=. bin/phasecraft.jl --recipe examples/recipes/kz_sparse_fpga.toml --out ./out_kz [--latex]
-#   julia --project=. bin/phasecraft.jl --spec path/to/spec.toml --algorithm SOBOL_QMC --pop 40 --evals 320 --out ./out
 #   julia --project=. bin/phasecraft.jl --list-workflows
 #   julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/frm_narrowband_lowpass.toml
+#   julia --project=. bin/phasecraft.jl --recipe examples/recipes/cic_compensation_ddc.toml --out ./out_cic [--latex --latex-style ieee_en]
+#   julia --project=. bin/phasecraft.jl --demo --out ./out_demo [--no-plots] [--latex --latex-style ieee_en]
 
 using JSON3
+using Printf
 using PhaseCraft
 using PhaseCraft.Spec
-using PhaseCraft.MetrologyExport
 using PhaseCraft.LatexExport
 using PhaseCraft.PlotsABNT
 using PhaseCraft.Doctor
@@ -22,15 +21,9 @@ using PhaseCraft.RecipeRunner
 function parse_cli_args(args::Vector{String})
     opts = Dict{String, String}(
         "mode" => "demo",
-        "spec" => "",
         "recipe" => "",
-        "algorithm" => "SOBOL_QMC",
-        "pop" => "40",
-        "evals" => "320",
-        "objectives" => "3",
-        "seed" => "20260401",
-        "out" => "out_phasecraft",
         "validate-recipe" => "",
+        "out" => "out_phasecraft",
         "json" => "false",
         "latex" => "false",
         "latex-style" => "ieee_en",
@@ -57,13 +50,11 @@ function parse_cli_args(args::Vector{String})
         elseif a == "--list-workflows"
             opts["mode"] = "list-workflows"
             i += 1
-        elseif a in ("--spec", "--recipe", "--validate-recipe", "--algorithm", "--pop", "--evals", "--objectives", "--seed", "--out", "--latex-style")
+        elseif a in ("--recipe", "--validate-recipe", "--out", "--latex-style")
             i + 1 <= length(args) || error("Missing value after $a")
             key = replace(a, "--" => "")
             opts[key] = args[i + 1]
-            if a == "--spec"
-                opts["mode"] = "spec"
-            elseif a == "--recipe"
+            if a == "--recipe"
                 opts["mode"] = "recipe"
             elseif a == "--validate-recipe"
                 opts["mode"] = "validate-recipe"
@@ -71,24 +62,18 @@ function parse_cli_args(args::Vector{String})
             i += 2
         elseif a in ("-h", "--help")
             println("""
-            PhaseCraft CLI v0.1.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS + Sobol QMC)
+            PhaseCraft CLI v0.1.0 (Julia 1.11+ | FFTL + JuMP/Clarabel/HiGHS)
             Options:
-              --doctor                   Check offline runtime environment (Julia, FFTL, zero-FFTW policy, optional tools)
-              --json                     Emit machine-readable JSON output (with --doctor)
+              --recipe <path>            Compile a declarative TOML/JSON recipe (spec/compiler-recipe.schema.json)
+              --validate-recipe <path>   Validate a recipe against JSON Schema without running it
+              --list-workflows           Print the 6 canonical domain-contract workflows
+              --doctor [--json]          Check offline runtime environment and optional toolchains
               --demo                     Run built-in synthetic transducer + Harman target demo
-              --recipe <path.toml|json>  Execute declarative compiler recipe (spec/compiler-recipe.schema.json)
-              --validate-recipe <path>   Validate a recipe against spec/compiler-recipe.schema.json without running it
-              --list-workflows           Print the 6 canonical domain-contract recipe workflows (13 legacy aliases supported)
-              --latex                    Also emit LaTeX + PGFPlots technical documentation bundle under <out>/latex/
+              --out <dir>                Output directory (default: out_phasecraft)
+              --no-plots                 Skip Matplotlib ABNT plot rendering
+              --latex                    Emit LaTeX + PGFPlots documentation bundle under <out>/latex/
               --latex-style <style>      LaTeX style: ieee_en | abnt_ptbr (default: ieee_en)
-              --no-plots                 Skip Matplotlib ABNT plot rendering (Bode, Impulse/ETC, Step, Pole-Zero, Pareto)
-              --spec <path.toml|json>    Load FIRDesignSpec from TOML or JSON file
-              --algorithm <name>         SOBOL_QMC | SOBOL_REFINE (default: SOBOL_QMC)
-              --pop <int>                Population size (default: 40)
-              --evals <int>              Max objective evaluations (default: 320)
-              --objectives <3|4>         Number of objectives (default: 3)
-              --seed <uint>              Seed for TPDF WAV dither & metadata (optimization is RNG-independent; default: 20260401)
-              --out <dir>                Output directory for WAV, JSON, CSV, SV, manifests, LaTeX, and ABNT plots
+              -h, --help                 Show this help message and exit
             """)
             exit(0)
         else
@@ -137,9 +122,7 @@ function main()
         p = opts["validate-recipe"]
         try
             r = validate_recipe(p)
-            norm_r = normalize_recipe(r)
-            alias_s = norm_r["legacy_alias"] === nothing ? "" : " -> $(norm_r["canonical_workflow"])"
-            println("VALID: $p ($(r["workflow"])$(alias_s), spec/compiler-recipe.schema.json)")
+            println("VALID: $p ($(r["workflow"]), spec/compiler-recipe.schema.json)")
         catch e
             e isa ArgumentError || rethrow()
             println(stderr, "INVALID: ", e.msg)
@@ -179,44 +162,34 @@ function main()
         return
     end
 
-    seed = parse(UInt64, opts["seed"])
-    alg = Symbol(uppercase(opts["algorithm"]))
-    pop = parse(Int, opts["pop"])
-    evals = parse(Int, opts["evals"])
-    n_obj = parse(Int, opts["objectives"])
-
-    spec = if opts["mode"] == "spec"
-        p = opts["spec"]
-        endswith(lowercase(p), ".json") ? load_spec_json(p) : load_spec_toml(p)
-    else
-        build_demo_spec(seed)
-    end
-
+    seed = UInt64(20260401)
+    spec = build_demo_spec(seed)
     println("=== PhaseCraft v0.1.0 ===")
-    println("Spec: $(spec.name) | fs = $(fmt_ptbr(spec.constraints.fs_hz / 1000.0, 1)) kHz | Algoritmo = $alg | Seed = $seed")
+    @printf("Spec: %s | fs = %.1f kHz | Algorithm = SOBOL_QMC | Seed = %d\n",
+        spec.name, spec.constraints.fs_hz / 1000.0, seed)
     res = compile_fir_pipeline(
         spec,
         out_dir;
-        algorithm=alg,
-        pop_size=pop,
-        f_calls_limit=evals,
-        n_objectives=n_obj,
+        algorithm=:SOBOL_QMC,
+        pop_size=40,
+        f_calls_limit=320,
+        n_objectives=3,
         seed=seed,
         run_bigfloat_oracle=true,
     )
 
     w = res.moo.winner
-    println("Concluido em $(fmt_ptbr(res.moo.elapsed_s, 2)) s | BLAS threads = $(res.moo.blas_threads_in_worker)")
-    println("Vencedor MCDM ($(res.moo.mcdm.consensus_method)): $(w.phase_class), N = $(w.n_taps) taps")
-    println("  Erro ERB: $(fmt_ptbr(w.baseline_erb_rms_db, 2)) dB -> $(fmt_ptbr(w.erb_rms_err_db, 2)) dB")
-    println("  Atraso de grupo max.: $(fmt_ptbr(w.max_gd_ms, 2)) ms | Pre-ringing: $(fmt_ptbr(w.preringing_db, 1)) dB")
-    println("  True Peak (4x ITU-R BS.1770-5): $(fmt_ptbr(w.true_peak_dbtp, 2)) dBTP")
-    println("  Restricoes rigidas satisfeitas: $(w.feasible ? "100% APROVADO" : "REPROVADO")")
+    @printf("Completed in %.2f s | BLAS threads = %d\n", res.moo.elapsed_s, res.moo.blas_threads_in_worker)
+    println("MCDM winner ($(res.moo.mcdm.consensus_method)): $(w.phase_class), N = $(w.n_taps) taps")
+    @printf("  ERB error: %.2f dB -> %.2f dB\n", w.baseline_erb_rms_db, w.erb_rms_err_db)
+    @printf("  Max group delay: %.2f ms | Pre-ringing: %.1f dB\n", w.max_gd_ms, w.preringing_db)
+    @printf("  True Peak (4x ITU-R BS.1770-5): %.2f dBTP\n", w.true_peak_dbtp)
+    println("  Hard constraints satisfied: $(w.feasible ? "PASS" : "FAIL")")
     if emit_latex
         lb = export_latex_bundle_from_recipe_result(res, joinpath(out_dir, "latex"), spec.name; style=latex_style)
         println("LaTeX bundle ($(lb.style)): $(lb.pgfplots_standalone_path)")
     end
-    println("Artefatos exportados em: $(abspath(out_dir))")
+    println("Artifacts exported to: $(abspath(out_dir))")
 end
 
 main()

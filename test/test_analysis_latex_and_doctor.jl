@@ -255,21 +255,34 @@ end
     @testset "Doctor, CLI (--doctor --json, --latex) & compile-filter.yml preset parity" begin
         rep = run_doctor()
         @test rep["status"] == "pass"
-        @test rep["zero_fftw_policy"] == "pass"
+        @test rep["julia_runtime"] == "pass"
+        @test rep["core_solvers"] == "pass"
         @test rep["temp_dir_writable"] == "pass"
         @test rep["phasecraft_version"] == "0.1.0"
-        @test occursin("PhaseCraft Doctor", format_doctor_report(rep))
-
-        # Doctor catches transitive FFTW_jll in Manifest.toml even when Project.toml is clean
-        bad_root = mktempdir()
-        write(joinpath(bad_root, "Project.toml"), "name = \"Probe\"\nversion = \"0.1.0\"\n[deps]\nFFTL = \"b53ef638-a7f0-46a4-97a9-16ee08a896af\"\n")
-        write(joinpath(bad_root, "Manifest.toml"), "manifest_format = \"2.0\"\n[[deps.FFTW_jll]]\nuuid = \"f5851436-0d7a-5f13-b9de-f02708fd171a\"\nversion = \"3.3.10+0\"\n")
-        rep_bad = run_doctor(; project_root=bad_root)
-        @test rep_bad["zero_fftw_policy"] == "fail" && rep_bad["status"] == "fail"
+        @test rep["julia_version"] == string(VERSION)
+        @test haskey(rep, "os") && haskey(rep, "arch")
+        @test rep["julia_threads"] >= 1 && rep["blas_threads"] >= 1
+        for k in ("FFTL", "Clarabel", "HiGHS", "JuMP")
+            @test haskey(rep["solver_versions"], k) && rep["solver_versions"][k] != "unknown"
+        end
+        @test rep["fftl_version"] == rep["solver_versions"]["FFTL"]
+        @test rep["clarabel_version"] == rep["solver_versions"]["Clarabel"]
+        @test rep["highs_version"] == rep["solver_versions"]["HiGHS"]
+        for t in ("rustc", "verilator", "iverilog", "python3", "jsonschema", "matplotlib", "amaranth", "pdflatex", "tectonic")
+            @test haskey(rep["optional_tools"], t)
+        end
+        @test !haskey(rep, "zero_fftw_policy")
+        txt_rep = format_doctor_report(rep)
+        @test occursin("PhaseCraft Doctor", txt_rep)
+        @test occursin("julia_runtime", txt_rep) && occursin("core_solvers", txt_rep) && occursin("temp_dir_writable", txt_rep)
+        @test !occursin("zero_fftw", lowercase(txt_rep))
 
         doc_json = JSON3.read(read(`$AN_CLI --doctor --json`, String), Dict{String, Any})
         @test doc_json["status"] == "pass"
-        @test doc_json["zero_fftw_policy"] == "pass"
+        @test doc_json["julia_runtime"] == "pass"
+        @test doc_json["core_solvers"] == "pass"
+        @test doc_json["temp_dir_writable"] == "pass"
+        @test !haskey(doc_json, "zero_fftw_policy")
 
         tmp = mktempdir()
         out_cli = joinpath(tmp, "cli_cic")

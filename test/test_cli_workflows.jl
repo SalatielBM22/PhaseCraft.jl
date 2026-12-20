@@ -46,7 +46,7 @@ end
         wfs = first.(list_workflows())
         canon = Set(wfs)
         @test length(wfs) == 6 && canon == Set(["FIR_SYNTHESIS", "IIR_SYNTHESIS", "MULTIRATE_FIR", "FRACTIONAL_DELAY", "WARPED_FIR", "ACOUSTIC_WORKBENCH"])
-        @test issubset(canon, enum)
+        @test enum == canon
         covered_wfs = Set{String}()
         for f in filter(endswith(".toml"), readdir(CLI_RECIPES; join=true))
             wf = String(validate_recipe(f)["workflow"])
@@ -55,12 +55,17 @@ end
         end
         @test covered_wfs == canon # all 6 canonical workflows must have at least one valid example recipe
         tmp = mktempdir()
-        bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_NARROWBAND\"\n[advanced_fir]\npassband_edge = 0.4\nunknown_key = 1\n")
+        bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_FIR\"\n[advanced_fir]\npassband_edge = 0.4\nunknown_key = 1\n")
         @test_throws ArgumentError validate_recipe(bad)
-        bad_alg = _cli_write_recipe(tmp, "bad_alg", "workflow = \"EQ_MOO\"\n[optimizer]\nalgorithm = \"NSGA2\"\n")
+        bad_alg = _cli_write_recipe(tmp, "bad_alg", "workflow = \"FIR_SYNTHESIS\"\n[optimizer]\nalgorithm = \"NSGA2\"\n")
         @test_throws ArgumentError validate_recipe(bad_alg)
-        bad_wf = _cli_write_recipe(tmp, "bad_wf", "workflow = \"PFB_CHANNELIZER\"\n")
-        @test_throws ArgumentError validate_recipe(bad_wf)
+        for bad_name in ("PFB_CHANNELIZER", "EQ_MOO", "SPARSE_FPGA_MOO")
+            bad_wf = _cli_write_recipe(tmp, "bad_wf_$(lowercase(bad_name))", "workflow = \"$bad_name\"\n")
+            @test_throws ArgumentError validate_recipe(bad_wf)
+            @test_throws ArgumentError run_recipe(bad_wf, joinpath(tmp, "out_$(lowercase(bad_name))"))
+        end
+        bad_fpga_exp = _cli_write_recipe(tmp, "bad_fpga_exp", "workflow = \"FIR_SYNTHESIS\"\n[fpga_export]\narchitecture = \"PARALLEL\"\n")
+        @test_throws ArgumentError validate_recipe(bad_fpga_exp)
 
         listing = read(`$CLI_CLI --list-workflows`, String)
         @test all(w -> occursin(w, listing), wfs)
@@ -98,13 +103,15 @@ end
         _cli_check_artifacts(iir, joinpath(tmp, "svf"))
     end
 
-    @testset "MULTIRATE_NARROWBAND (auto->IFIR, explicit/invalid mode), FWL_CSD, DIFF_FIR_MULTIPOINT and EQ_MOO (batched spectra)" begin
+    @testset "MULTIRATE_FIR (auto->IFIR), FIR_SYNTHESIS (CSD, multipoint adjoint_grad, batched QMC)" begin
         tmp = mktempdir()
         p = _cli_write_recipe(tmp, "cli_ifir", """
-            workflow = "MULTIRATE_NARROWBAND"
+            workflow = "MULTIRATE_FIR"
             [constraints]
             fs_hz = 48000.0
             min_stopband_atten_db = 60.0
+            [multirate]
+            topology = "auto"
             [advanced_fir]
             mode = "auto"
             passband_edge = 0.04
@@ -112,12 +119,12 @@ end
             delta_p = 0.01
             delta_s = 0.001
             coeff_format = "Q1.23"
-            [fpga_export]
-            codegen_targets = ["RUST_FIR"]
+            [export]
+            targets = ["manifest", "rust_no_std"]
             """)
         validate_recipe(p)
         ifir = run_recipe(p, joinpath(tmp, "ifir"))
-        @test ifir.workflow == "MULTIRATE_FIR" && ifir.legacy_alias == "MULTIRATE_NARROWBAND" && ifir.topology == :ifir
+        @test ifir.workflow == "MULTIRATE_FIR" && ifir.topology == :ifir
         @test ifir.realized.atten_db >= 60.0 && ifir.design.multiplier_savings_ratio > 2.0
         @test ifir.manifest["payload"]["banks"][1]["symmetry"] == "EVEN_SYMMETRIC"
         _cli_check_artifacts(ifir, joinpath(tmp, "ifir"))
@@ -128,8 +135,12 @@ end
         @test_throws ArgumentError PhaseCraft.IfirAndFrm.select_narrowband_topology(0.04π, 0.06π; mode=:bogus)
 
         p = _cli_write_recipe(tmp, "cli_csd", """
-            workflow = "FWL_CSD"
+            workflow = "FIR_SYNTHESIS"
             n_taps = 81
+            [solver]
+            method = "csd_local_search"
+            [representation]
+            format = "CSD"
             [constraints]
             fs_hz = 48000.0
             min_stopband_atten_db = 45.0
@@ -138,8 +149,8 @@ end
             stopband_edge = 0.3
             coeff_format = "Q1.13"
             max_spt = 3
-            [fpga_export]
-            codegen_targets = ["RUST_FIR", "SV_FIR"]
+            [export]
+            targets = ["manifest", "rust_no_std", "systemverilog"]
             """)
         validate_recipe(p)
         csd = run_recipe(p, joinpath(tmp, "csd"))
@@ -149,9 +160,13 @@ end
         _cli_check_artifacts(csd, joinpath(tmp, "csd"))
 
         p = _cli_write_recipe(tmp, "cli_diff_fir", """
-            workflow = "DIFF_FIR_MULTIPOINT"
+            workflow = "FIR_SYNTHESIS"
             target = "FLAT"
             n_taps = 255
+            [spec]
+            target_mode = "multipoint"
+            [solver]
+            method = "adjoint_grad"
             [constraints]
             fs_hz = 48000.0
             band_low_hz = 30.0
@@ -168,12 +183,12 @@ end
             iterations = 80
             schroeder_hz = 250.0
             max_modal_boost_db = 0.0
-            [fpga_export]
-            codegen_targets = ["RUST_FIR"]
+            [export]
+            targets = ["manifest", "rust_no_std"]
             """)
         validate_recipe(p)
         dfir = run_recipe(p, joinpath(tmp, "dfir"))
-        @test dfir.workflow == "FIR_SYNTHESIS" && dfir.legacy_alias == "DIFF_FIR_MULTIPOINT" && dfir.solver_method == "adjoint_grad"
+        @test dfir.workflow == "FIR_SYNTHESIS" && dfir.solver_method == "adjoint_grad"
         @test length(dfir.manifest["payload"]["banks"][1]["tapsInt"]) == 255
         @test all(isfile, values(dfir.rephase.paths))
         rep = JSON3.read(read(dfir.report_path, String))

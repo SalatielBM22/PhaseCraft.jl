@@ -190,13 +190,12 @@ end
             end
         end
 
-        # DIFF_IIR_BIQUADS with fixed_point_state_audit enabled -> JSON + LaTeX datasheet rows
+        # IIR_SYNTHESIS with fixed_point_state_audit enabled -> JSON + LaTeX datasheet rows
         iir_p = joinpath(tmp, "iir_fp_audit.toml")
         write(iir_p, """
         schemaVersion = "0.2.0"
         name = "iir_fp_audit"
-        workflow = "DIFF_IIR_BIQUADS"
-        projectScope = "SHARED"
+        workflow = "IIR_SYNTHESIS"
         seed = 20260401
         [constraints]
         fs_hz = 48000.0

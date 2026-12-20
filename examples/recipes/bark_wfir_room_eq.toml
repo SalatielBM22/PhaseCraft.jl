@@ -4,7 +4,6 @@
 schemaVersion = "0.2.0"
 name = "bark_wfir_room_eq"
 workflow = "WARPED_FIR"
-projectScope = "SHARED"
 seed = 20260401
 n_taps = 64
 
@@ -43,5 +42,5 @@ coeff_format = "Q1.23"
 lambda_format = "Q1.23"
 max_erb_err_db = 0.50
 
-[fpga_export]
-codegen_spdx_license = "MPL-2.0"
+[export]
+spdx_license = "MPL-2.0"

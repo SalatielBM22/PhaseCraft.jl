@@ -306,16 +306,17 @@ end
         write(hb_path, """
         schemaVersion = "0.2.0"
         name = "adv_half_band"
-        workflow = "MULTIRATE_HALF_BAND"
+        workflow = "MULTIRATE_FIR"
         n_taps = 23
         [constraints]
         fs_hz = 96000.0
         [multirate]
+        topology = "half_band"
         passband_edge = 0.4
         coeff_format = "Q1.17"
         input_format = "Q1.23"
-        [fpga_export]
-        codegen_targets = ["SV_FIR"]
+        [export]
+        targets = ["manifest", "systemverilog"]
         """)
         @test JSONSchema.validate(rschema, TOML.parsefile(hb_path)) === nothing
         hb = run_recipe(hb_path, joinpath(tmp, "hb"))
@@ -325,7 +326,7 @@ end
         @test _adv_py_verify(hb.manifest_path)["status"] == "PASS"
         have_iverilog && @test _adv_sim_sv(hb.codegen.paths[CODEGEN_SV_FIR], hb.manifest, _adv_stimulus(24, 120), tmp)
 
-        # SPARSE_FPGA_MOO now honours emit_manifest_v0 + codegen_targets
+        # Sparse FIR_SYNTHESIS honours canonical [export] targets
         fr = synthetic_transducer_fr(48_000.0; n_points=256)
         open(joinpath(tmp, "meas.csv"), "w") do io
             println(io, "freq_hz,mag_db,phase_rad")
@@ -335,11 +336,19 @@ end
         write(sp_path, """
         schemaVersion = "0.2.0"
         name = "adv_sparse"
-        workflow = "SPARSE_FPGA_MOO"
+        workflow = "FIR_SYNTHESIS"
         seed = 7
         measured_csv = "meas.csv"
         target = "harman"
         phase_classes = ["MINIMUM_KOLMOGOROV"]
+        [solver]
+        method = "sobol_qmc"
+        pop_size = 8
+        f_calls_limit = 16
+        [representation]
+        format = "Q1.17"
+        [representation.sparsity]
+        mode = "threshold_reopt"
         [constraints]
         fs_hz = 48000.0
         n_min = 15
@@ -352,10 +361,8 @@ end
         [optimizer]
         pop_size = 8
         f_calls_limit = 16
-        [fpga_export]
-        emit_manifest_v0 = true
-        emit_wav_f32 = false
-        codegen_targets = ["RUST_FIR"]
+        [export]
+        targets = ["manifest", "rust_no_std"]
         """)
         @test JSONSchema.validate(rschema, TOML.parsefile(sp_path)) === nothing
         sp = run_recipe(sp_path, joinpath(tmp, "sparse"); render_plots=false)

@@ -7,7 +7,6 @@
 schemaVersion = "0.2.0"
 name = "pure_phase_and_magnitude_eq"
 workflow = "ACOUSTIC_WORKBENCH"
-projectScope = "SHARED"
 seed = 20260408
 n_taps = 1025
 synthesis_method = "windowed"
@@ -60,7 +59,6 @@ q = 1.5
 shape = "raised_cosine"
 enabled = true
 
-[fpga_export]
-emit_manifest_v0 = true
-codegen_targets = ["RUST_FIR"]
-codegen_spdx_license = "MPL-2.0"
+[export]
+targets = ["manifest", "rust_no_std"]
+spdx_license = "MPL-2.0"

@@ -7,7 +7,7 @@ using PhaseCraft
 using PhaseCraft.CodegenRust: export_rust_fir
 using PhaseCraft.GlobalExporter: EXPORT_CAPABILITY_MATRIX, export_global_targets
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
-using PhaseCraft.RecipeRunner: CANONICAL_WORKFLOWS, LEGACY_WORKFLOW_ALIASES, list_workflows, normalize_recipe, run_recipe, validate_recipe, validate_solver_feasibility
+using PhaseCraft.RecipeRunner: CANONICAL_WORKFLOWS, list_workflows, normalize_recipe, run_recipe, validate_recipe, validate_solver_feasibility
 
 const CW_ROOT = normpath(joinpath(@__DIR__, ".."))
 const CW_RECIPES = joinpath(CW_ROOT, "examples", "recipes")
@@ -42,44 +42,49 @@ function _eval_manifest_fir_exact(manifest::AbstractDict, x_i32::Vector{Int32}):
     return y
 end
 
-@testset "Canonical 6 Workflows, Legacy Aliases, Sparse Rust & Global Exporter" begin
-    @testset "6 Canonical Workflows & All 13 Legacy Aliases" begin
+@testset "Canonical 6 Workflows, Strict Rejection, Sparse Rust & Global Exporter" begin
+    @testset "6 Canonical Workflows & Fail-Closed Rejection of Legacy Names" begin
         wfs = first.(list_workflows())
         @test wfs == ["FIR_SYNTHESIS", "IIR_SYNTHESIS", "MULTIRATE_FIR", "FRACTIONAL_DELAY", "WARPED_FIR", "ACOUSTIC_WORKBENCH"]
-        @test length(LEGACY_WORKFLOW_ALIASES) == 13
+        @test length(CANONICAL_WORKFLOWS) == 6
 
-        expected = Dict(
-            "EQ_MOO" => ("FIR_SYNTHESIS", "sobol_qmc"),
-            "SPARSE_FPGA_MOO" => ("FIR_SYNTHESIS", "sobol_qmc"),
-            "LOW_DELAY_SOCP" => ("FIR_SYNTHESIS", "convex_socp"),
-            "FWL_CSD" => ("FIR_SYNTHESIS", "milp"),
-            "DIFF_FIR_MULTIPOINT" => ("FIR_SYNTHESIS", "adjoint_grad"),
-            "DIFF_IIR_BIQUADS" => ("IIR_SYNTHESIS", "adjoint_grad"),
-            "MULTIRATE_CIC_COMP" => ("MULTIRATE_FIR", "auto"),
-            "MULTIRATE_HALF_BAND" => ("MULTIRATE_FIR", "auto"),
-            "MULTIRATE_NARROWBAND" => ("MULTIRATE_FIR", "auto"),
-            "FARROW_ASRC" => ("FRACTIONAL_DELAY", "lp_minimax"),
-            "PARAMETRIC_WORKBENCH" => ("ACOUSTIC_WORKBENCH", "auto"),
-            "MULTI_WAY_CROSSOVER" => ("ACOUSTIC_WORKBENCH", "auto"),
-            "WARPED_FIR" => ("WARPED_FIR", "wls_qr"),
+        # Former workflow names fail closed with ArgumentError listing the 6 valid workflows
+        for old_wf in (
+            "EQ_MOO", "SPARSE_FPGA_MOO", "LOW_DELAY_SOCP", "FWL_CSD",
+            "DIFF_FIR_MULTIPOINT", "DIFF_IIR_BIQUADS", "MULTIRATE_CIC_COMP",
+            "MULTIRATE_HALF_BAND", "MULTIRATE_NARROWBAND", "FARROW_ASRC",
+            "PARAMETRIC_WORKBENCH", "MULTI_WAY_CROSSOVER",
         )
-        for (old_wf, (canon_wf, exp_solver)) in expected
-            norm = normalize_recipe(Dict{String, Any}("schemaVersion" => "0.2.0", "name" => "alias_probe", "workflow" => old_wf))
-            @test norm["canonical_workflow"] == canon_wf
-            @test norm["legacy_alias"] == (old_wf == canon_wf ? nothing : old_wf)
-            @test norm["solver"]["resolved_method"] == exp_solver
+            err = try
+                normalize_recipe(Dict{String, Any}("schemaVersion" => "0.2.0", "name" => "reject_probe", "workflow" => old_wf))
+                nothing
+            catch e
+                e
+            end
+            @test err isa ArgumentError
+            for cw in wfs
+                @test occursin(cw, err.msg)
+            end
         end
 
-        # Specific alias property preservation
+        # Orthogonal [export] / [representation] / [solver] normalization on canonical workflows
         sp = normalize_recipe(Dict{String, Any}(
-            "schemaVersion" => "0.2.0", "name" => "sp_probe", "workflow" => "SPARSE_FPGA_MOO",
-            "fpga_export" => Dict{String, Any}("architecture" => "TDM"),
+            "schemaVersion" => "0.2.0", "name" => "sp_probe", "workflow" => "FIR_SYNTHESIS",
+            "solver" => Dict{String, Any}("method" => "sobol_qmc"),
+            "representation" => Dict{String, Any}("format" => "Q1.17", "sparsity" => Dict{String, Any}("mode" => "threshold_reopt")),
+            "export" => Dict{String, Any}("fpga_arch" => "TDM", "targets" => ["manifest", "systemverilog"]),
         ))
+        @test sp["canonical_workflow"] == "FIR_SYNTHESIS"
+        @test !haskey(sp, "legacy_alias")
         @test sp["representation"]["format"] == "Q1.17"
         @test sp["representation"]["sparsity"]["mode"] == "threshold_reopt"
         @test sp["export"]["fpga_arch"] == "TDM"
 
-        df = normalize_recipe(Dict{String, Any}("schemaVersion" => "0.2.0", "name" => "df_probe", "workflow" => "DIFF_FIR_MULTIPOINT"))
+        df = normalize_recipe(Dict{String, Any}(
+            "schemaVersion" => "0.2.0", "name" => "df_probe", "workflow" => "FIR_SYNTHESIS",
+            "spec" => Dict{String, Any}("target_mode" => "multipoint"),
+            "solver" => Dict{String, Any}("method" => "adjoint_grad"),
+        ))
         @test df["canonical_workflow"] == "FIR_SYNTHESIS"
         @test df["solver"]["resolved_method"] == "adjoint_grad"
         @test df["spec"]["target_mode"] == "multipoint"
@@ -214,7 +219,9 @@ end
         tmp = mktempdir()
         # 1. ACOUSTIC_WORKBENCH (3-way) simultaneously emitting manifest + wav + rust_no_std + rust_ds32 + systemverilog
         wb_rec = joinpath(tmp, "wb_global.toml")
-        write(wb_rec, read(joinpath(CW_RECIPES, "three_way_lr24_crossover.toml"), String) * "\n[export]\ntargets = [\"manifest\", \"wav\", \"rust_no_std\", \"rust_ds32\", \"systemverilog\"]\n")
+        wb_dict = TOML.parsefile(joinpath(CW_RECIPES, "three_way_lr24_crossover.toml"))
+        wb_dict["export"] = Dict{String, Any}("targets" => ["manifest", "wav", "rust_no_std", "rust_ds32", "systemverilog"])
+        open(io -> TOML.print(io, wb_dict), wb_rec, "w")
         wb_res = run_recipe(wb_rec, joinpath(tmp, "wb_out"))
         @test wb_res.workflow == "ACOUSTIC_WORKBENCH"
         for k in (:manifest, :wav, :rust_no_std, :rust_ds32, :systemverilog)
@@ -222,14 +229,18 @@ end
         end
         @test length(wb_res.global_exports[:systemverilog]) == 6 # 3 ways * (pkg.sv + fir.sv)
 
-        # 2. FIR_SYNTHESIS via DIFF_FIR_MULTIPOINT alias exporting rust_no_std + rust_ds32 + systemverilog + wav
+        # 2. FIR_SYNTHESIS multipoint adjoint_grad exporting rust_no_std + rust_ds32 + systemverilog + wav
         df_rec = joinpath(tmp, "df_global.toml")
         write(df_rec, """
         schemaVersion = "0.2.0"
         name = "df_global_test"
-        workflow = "DIFF_FIR_MULTIPOINT"
+        workflow = "FIR_SYNTHESIS"
         target = "FLAT"
         n_taps = 63
+        [spec]
+        target_mode = "multipoint"
+        [solver]
+        method = "adjoint_grad"
         [constraints]
         fs_hz = 48000.0
         band_low_hz = 40.0
@@ -248,20 +259,24 @@ end
         targets = ["rust_no_std", "rust_ds32", "systemverilog", "wav"]
         """)
         df_res = run_recipe(df_rec, joinpath(tmp, "df_out"))
-        @test df_res.workflow == "FIR_SYNTHESIS" && df_res.legacy_alias == "DIFF_FIR_MULTIPOINT"
+        @test df_res.workflow == "FIR_SYNTHESIS" && df_res.solver_method == "adjoint_grad"
         for k in (:rust_no_std, :rust_ds32, :systemverilog, :wav)
             @test haskey(df_res.global_exports, k) && all(isfile, df_res.global_exports[k])
         end
 
         # 3. IIR_SYNTHESIS fails closed on incompatible systemverilog, passes on manifest + wav
         iir_bad = joinpath(tmp, "iir_bad.toml")
-        write(iir_bad, read(joinpath(CW_RECIPES, "cytomic_svf_peq_iir.toml"), String) * "\n[export]\ntargets = [\"systemverilog\"]\n")
+        iir_bad_dict = TOML.parsefile(joinpath(CW_RECIPES, "cytomic_svf_peq_iir.toml"))
+        iir_bad_dict["export"] = Dict{String, Any}("targets" => ["systemverilog"])
+        open(io -> TOML.print(io, iir_bad_dict), iir_bad, "w")
         bad_dir = joinpath(tmp, "iir_bad_out")
         @test_throws ArgumentError run_recipe(iir_bad, bad_dir)
         @test !isdir(bad_dir) || isempty(readdir(bad_dir))
 
         iir_ok = joinpath(tmp, "iir_ok.toml")
-        write(iir_ok, read(joinpath(CW_RECIPES, "cytomic_svf_peq_iir.toml"), String) * "\n[export]\ntargets = [\"manifest\", \"wav\"]\n")
+        iir_ok_dict = TOML.parsefile(joinpath(CW_RECIPES, "cytomic_svf_peq_iir.toml"))
+        iir_ok_dict["export"] = Dict{String, Any}("targets" => ["manifest", "wav"])
+        open(io -> TOML.print(io, iir_ok_dict), iir_ok, "w")
         ok_res = run_recipe(iir_ok, joinpath(tmp, "iir_ok_out"))
         @test ok_res.workflow == "IIR_SYNTHESIS"
         @test ok_res.manifest_path !== nothing && verify_manifest_v0(JSON3.read(read(ok_res.manifest_path, String), Dict{String, Any}); schema_path=CW_MSCHEMA)

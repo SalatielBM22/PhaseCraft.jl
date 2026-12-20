@@ -7,7 +7,6 @@
 schemaVersion = "0.2.0"
 name = "half_band_decimator"
 workflow = "MULTIRATE_FIR"
-projectScope = "SHARED"
 seed = 20260401
 n_taps = 31
 
@@ -25,7 +24,6 @@ output_format = "Q1.23"
 fabric_clock_hz = 98304000
 silicon_families = ["LFE5U_25F", "XC7A50T", "GW5A_25"]
 
-[fpga_export]
-emit_manifest_v0 = true
-codegen_targets = ["RUST_FIR", "SV_FIR"]
-codegen_spdx_license = "MPL-2.0"
+[export]
+targets = ["manifest", "rust_no_std", "systemverilog"]
+spdx_license = "MPL-2.0"

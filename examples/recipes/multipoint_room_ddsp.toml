@@ -8,7 +8,6 @@
 schemaVersion = "0.2.0"
 name = "multipoint_room_ddsp"
 workflow = "FIR_SYNTHESIS"
-projectScope = "SHARED"
 seed = 20260401
 target = "FLAT"
 n_taps = 255
@@ -40,6 +39,6 @@ iterations = 80
 schroeder_hz = 250.0
 max_modal_boost_db = 0.0
 
-[fpga_export]
-codegen_targets = ["RUST_FIR"]
-codegen_spdx_license = "MPL-2.0"
+[export]
+targets = ["manifest", "rust_no_std"]
+spdx_license = "MPL-2.0"

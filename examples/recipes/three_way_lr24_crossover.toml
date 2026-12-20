@@ -4,7 +4,6 @@
 schemaVersion = "0.2.0"
 name = "three_way_lr24_crossover"
 workflow = "ACOUSTIC_WORKBENCH"
-projectScope = "SHARED"
 seed = 20260401
 n_taps = 1025
 
@@ -43,6 +42,6 @@ name = "tweeter"
 gain_db = 0.0
 acoustic_delay_ms = 0.35
 
-[fpga_export]
-codegen_targets = ["RUST_FIR"]
-codegen_spdx_license = "MPL-2.0"
+[export]
+targets = ["manifest", "rust_no_std"]
+spdx_license = "MPL-2.0"

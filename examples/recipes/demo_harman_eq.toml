@@ -6,7 +6,6 @@
 schemaVersion = "0.2.0"
 name = "headphone_harman_48k"
 workflow = "FIR_SYNTHESIS"
-projectScope = "SHARED"
 seed = 20260401
 target = "harman"
 phase_classes = ["MINIMUM_DHCT", "MINIMUM_KOLMOGOROV", "APODIZING", "MIXED_KIRKEBY", "LINEAR"]

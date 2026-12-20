@@ -8,8 +8,7 @@ const SUPPORTED_MOO_ALGORITHMS = (:SOBOL_QMC, :SOBOL_REFINE)
 
 function _validate_moo_algorithm(algorithm::Symbol)::Symbol
     algorithm in SUPPORTED_MOO_ALGORITHMS || throw(ArgumentError(
-        "Unsupported algorithm :$algorithm. Use :SOBOL_QMC or :SOBOL_REFINE " *
-        "(legacy stochastic backends were removed in v0.1.0 for 100% determinism)."
+        "Unsupported algorithm :$algorithm. Use :SOBOL_QMC or :SOBOL_REFINE."
     ))
     return algorithm
 end

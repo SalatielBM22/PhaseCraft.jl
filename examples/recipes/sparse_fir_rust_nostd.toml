@@ -7,7 +7,6 @@
 schemaVersion = "0.2.0"
 name = "sparse_fir_rust_nostd"
 workflow = "FIR_SYNTHESIS"
-projectScope = "SHARED"
 seed = 20260401
 target = "harman"
 phase_classes = ["MINIMUM_KOLMOGOROV"]

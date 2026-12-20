@@ -7,7 +7,6 @@
 schemaVersion = "0.2.0"
 name = "loudspeaker_lr24_linkwitz"
 workflow = "ACOUSTIC_WORKBENCH"
-projectScope = "SHARED"
 seed = 20260408
 n_taps = 1025
 synthesis_method = "windowed"
@@ -55,9 +54,7 @@ algorithm = "raised_cosine"
 phase_mode = "linear"
 enabled = true
 
-[fpga_export]
-architecture = "PARALLEL"
-emit_manifest_v0 = true
-emit_wav_f32 = true
-codegen_targets = ["RUST_FIR", "SV_PKG", "SV_FIR", "AMARANTH_FIR"]
-codegen_spdx_license = "MPL-2.0"
+[export]
+targets = ["manifest", "wav", "rust_no_std", "systemverilog", "amaranth"]
+fpga_arch = "PARALLEL"
+spdx_license = "MPL-2.0"

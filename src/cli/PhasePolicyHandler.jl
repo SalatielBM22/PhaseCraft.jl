@@ -330,7 +330,6 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
 
     rep = Dict{String, Any}(
         "workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
-        "legacy_alias" => get(recipe, "legacy_alias", nothing),
         "phase_policy" => policy, "n_taps" => n_taps, "fs_hz" => fs_hz,
         "target_delay_samples" => delay_used,
         "pb_mag_rms_err_db" => sqrt(sum(abs2, mag_err_db) / length(mag_err_db)),
@@ -352,7 +351,6 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     )
     ret = (
         workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
-        legacy_alias=get(recipe, "legacy_alias", nothing),
         phase_policy=policy, taps_f64=h_f64, taps_q=h_q, taps_int=taps_int,
         gate3=rep, schur_status=schur_status,
         manifest=manifest, manifest_path=mpath,

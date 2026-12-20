@@ -3,7 +3,6 @@
 schemaVersion = "0.2.0"
 name = "multistage_decimator_8x_ds32_shaped"
 workflow = "MULTIRATE_FIR"
-projectScope = "SHARED"
 seed = 20261220
 
 [constraints]

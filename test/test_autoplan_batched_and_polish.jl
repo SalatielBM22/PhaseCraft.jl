@@ -167,7 +167,7 @@ end
         tmp = mktempdir()
         rschema = JSONSchema.Schema(JSON3.read(read(joinpath(AP_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any}))
         r = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "loudspeaker_lr24_linkwitz.toml"))
-        delete!(r, "fpga_export")
+        delete!(r, "export")
         merge!(r, Dict("auto_taps" => true, "auto_fft" => true, "f_res_hz" => 200.0, "target_sample_rates_hz" => [44_100.0, 96_000.0]))
         @test JSONSchema.validate(rschema, r) === nothing
         path = joinpath(tmp, "auto.toml")

@@ -9,7 +9,7 @@
 
 ```mermaid
 flowchart TB
-  CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.2.0 · 13 deterministic workflows · --doctor · --latex"]
+  CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.2.0 · 6 canonical workflows · --doctor · --latex"]
   L5["Layer 5: Direct DDSP (src/diff/)<br/>AdjointFFTL · DiffFIRMultiPoint · DiffIIRBiquads (propose only)"]
   L4["Layer 4: Exporters & Analysis (src/export/, src/analysis/)<br/>ManifestV0Exporter · ExportGate · Rust / SV / Amaranth · rePhase-compat · LatexExport · RealizationAnalysis<br/>Compositions: ParametricWorkbench · AutoPlanner"]
   L3["Layer 3: Independent Verification & Certification (src/verify/)<br/>OracleBMOA BigFloat(256) · PlantValidation · IIRFixedPointAudit Int128"]
@@ -27,7 +27,7 @@ Layers are stacked: each one may use any layer below it and none uses a layer ab
 ## 2. Design Rules
 
 * **Dependencies point downward.** A layer uses only the layers below it. `verify/` measures realized taps without looking at optimizer internals, and `export/` writes only realizations that pass its checks. Two files sit in a different layer than their directory suggests: `ParametricWorkbench.jl` (`src/solvers/`) and `AutoPlanner.jl` (`src/core/`) belong to Layer 4.
-* **Small files.** `.jl` files under `src/` aim for 150–400 lines, and CI rejects any file over 500. Large workflow sets are split into included files (`MultirateRecipeHandlers.jl`, `AdvancedRecipeHandlers.jl`, `ExtendedRecipeHandlers.jl`).
+* **Small files.** `.jl` files under `src/` aim for 150–400 lines, and CI rejects any file over 500. CLI workflow handlers are split by mathematical domain (`FirIirHandlers.jl`, `MultirateHandlers.jl`, `FractionalDelayHandlers.jl`, `AcousticWarpedHandlers.jl`, `PhasePolicyHandler.jl`).
 * **Quantization makes a new filter.** Quantizing coefficients (`src/quantize/`) produces a new realization, which is measured again on a dense grid ($8N$ to $16N$ points) before it reaches `ManifestV0Exporter` or `ExportGate`.
 * **Direct DDSP proposes, it does not certify.** `src/diff/` optimizers only suggest coefficients. Whether they are used is decided by the same deterministic checks on the quantized realization as everything else (exact metrics, `certify_minphase_auto`, `run_bmoa_audit`, `verify_manifest_v0`).
 * **One thread per plan inside MOO workers.** Parallel MOO workers call `BLAS.set_num_threads(1)` and build FFTL plans with `threads=1`, so nested threading cannot oversubscribe the CPU.

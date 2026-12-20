@@ -6,7 +6,6 @@
 schemaVersion = "0.2.0"
 name = "kz_edx_pro_sparse"
 workflow = "FIR_SYNTHESIS"
-projectScope = "SHARED"
 seed = 20260401
 measured_phase_unit = "deg"
 target = "harman"
@@ -60,9 +59,7 @@ f_calls_limit = 528
 n_objectives = 4
 mcdm_weights = [0.28, 0.30, 0.27, 0.15]
 
-[fpga_export]
-architecture = "PARALLEL"
+[export]
+targets = ["manifest", "systemverilog"]
+fpga_arch = "PARALLEL"
 module_name = "fir_sparse_kz_edx_pro"
-emit_manifest_v0 = true
-emit_wav_f32 = false
-plot_prefix = "kz"

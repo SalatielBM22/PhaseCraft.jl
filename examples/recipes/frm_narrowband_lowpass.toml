@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
-# Sharp narrowband lowpass via MULTIRATE_NARROWBAND (mode = "frm", Lim 1986): 0.40 pi -> 0.42 pi, ~50 dB.
+# Sharp narrowband lowpass via MULTIRATE_FIR (topology = "frm", Lim 1986): 0.40 pi -> 0.42 pi, ~50 dB.
 # The manifest bank is the equivalent single-stage response; prototype / masking taps and the multiplier
 # savings of the cascaded FRM structure are written to frm_narrowband_lowpass_report.json.
 # Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/frm_narrowband_lowpass.toml --out ./out_frm
@@ -8,7 +8,6 @@
 schemaVersion = "0.2.0"
 name = "frm_narrowband_lowpass"
 workflow = "MULTIRATE_FIR"
-projectScope = "SHARED"
 seed = 20260401
 
 [constraints]
@@ -29,6 +28,6 @@ coeff_format = "Q1.17"
 output_format = "Q1.23"
 silicon_families = ["LFE5U_25F", "XC7A50T"]
 
-[fpga_export]
-codegen_targets = ["RUST_FIR", "SV_FIR"]
-codegen_spdx_license = "MPL-2.0"
+[export]
+targets = ["manifest", "rust_no_std", "systemverilog"]
+spdx_license = "MPL-2.0"

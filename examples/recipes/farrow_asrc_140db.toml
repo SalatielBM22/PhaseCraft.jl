@@ -8,7 +8,6 @@
 schemaVersion = "0.2.0"
 name = "farrow_asrc_140db"
 workflow = "FRACTIONAL_DELAY"
-projectScope = "SHARED"
 seed = 20260402
 n_taps = 10
 
@@ -28,7 +27,6 @@ output_format = "Q1.23"
 fabric_clock_hz = 98304000
 silicon_families = ["XC7A50T", "LFE5U_45F"]
 
-[fpga_export]
-emit_manifest_v0 = true
-codegen_targets = ["RUST_FIR", "SV_FIR", "AMARANTH_FIR"]
-codegen_spdx_license = "MPL-2.0"
+[export]
+targets = ["manifest", "rust_no_std", "systemverilog", "amaranth"]
+spdx_license = "MPL-2.0"

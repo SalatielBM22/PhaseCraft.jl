@@ -1,0 +1,329 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: MPL-2.0
+# Included by RecipeRunner: FIR_SYNTHESIS (QMC, sparse FIR, low-delay SOCP, FWL/CSD,
+# multipoint adjoint_grad) and IIR_SYNTHESIS (polar SOS / Cytomic TPT SVF + FP limit-cycle audit).
+
+using ..ComplexSOCP: design_low_delay_fir_socp
+using ..CSDSearch: CSDFWLResult, design_fwl_auto
+using ..DiffFIRMultiPoint: SpatialObservation, DiffFIRContract, optimize_fir_multipoint_ddsp, diff_fir_to_manifest_v0
+using ..DiffIIRBiquads: fit_sos_ddsp, certify_sos, export_sos_rust_const
+using ..ParametricEQ: from_rew_filter_bank
+using ..IIRFixedPointAudit: IIRFixedPointAuditResult, audit_iir_fixed_point
+
+const _DIFF_FIR_KEYS = (:min_coherence, :schroeder_hz, :max_modal_boost_db, :spatial_variance_weight, :max_boost_db,
+    :max_cut_db, :peak_anchor_index, :excursion_hpf_hz)
+const _DIFF_FIR_CONSTRAINT_KEYS = (:band_low_hz, :band_high_hz, :max_group_delay_ms, :max_preringing_db, :max_true_peak_dbtp)
+
+function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_dir::AbstractString, targets, spdx)
+    taps_int = Int64.(sp.q17_ints)
+    sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
+    q17 = QFormatSpec(1, 17)
+    sc = certify_minphase_auto(_dequantize(taps_int, q17); bits=256)
+    fs = round(Int, fs_hz)
+    return emit_manifest_v0_bundle(
+        recipe, out_dir, String(recipe["name"]); topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
+        synthesis="SPARSE_REWEIGHTED_L1", fs_in=fs, fs_out=fs,
+        q_in=QFormatSpec(1, 23), q_coeff=q17, q_out=QFormatSpec(1, 23),
+        banks=[ManifestBankSpec("sparse_main", sym, taps_int)],
+        ripple_db=w.max_band_err_db, atten_db=0.0,
+        schur_ref=sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing,
+        targets=targets, spdx=spdx,
+    )
+end
+
+function _run_sparse_fpga_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir::AbstractString; render_plots::Bool=true)
+    mkpath(out_dir)
+    opt = get(recipe, "optimizer", Dict{String, Any}())
+    sol_d = get(recipe, "solver", Dict{String, Any}())
+    alg = Symbol(uppercase(String(get(opt, "algorithm", get(sol_d, "algorithm", "SOBOL_QMC")))))
+    pop_size = Int(get(opt, "pop_size", get(sol_d, "pop_size", 36)))
+    f_calls_limit = Int(get(opt, "f_calls_limit", get(sol_d, "f_calls_limit", 360)))
+    mcdm_weights = Float64[Float64(v) for v in get(opt, "mcdm_weights", [0.30, 0.30, 0.25, 0.15])]
+
+    moo = run_sparse_fpga_moo(spec; algorithm=alg, pop_size=pop_size, f_calls_limit=f_calls_limit,
+        seed=spec.seed, mcdm_weights=mcdm_weights)
+    w = moo.winner
+    sp = w.sparse
+    pz = compute_fir_zeros_and_poles(sp.taps_q17)
+
+    n_fft_bf = next_pow2(max(sp.n_taps_effective, 256))
+    ws_bf = SpectralWorkspace(n_fft_bf)
+    padded = zeros(Float64, n_fft_bf)
+    padded[1:length(sp.taps_q17)] .= sp.taps_q17
+    H_f64_bf = eval_freq_response!(Vector{ComplexF64}(undef, ws_bf.n_rfft), ws_bf, sp.taps_q17)
+    H_ref = ComplexF64.(bigfloat_fft_oracle(padded; bits=256)[1:(ws_bf.n_rfft)])
+    bf_rel_err = norm(H_f64_bf .- H_ref) / max(norm(H_ref), 1e-30)
+
+    exp_cfg = get(recipe, "export", Dict{String, Any}())
+    arch = uppercase(String(get(exp_cfg, "fpga_arch", "PARALLEL")))
+    mod_name = String(get(exp_cfg, "module_name", "$(spec.name)_fir"))
+    exp_targets = lowercase.(String.(get(exp_cfg, "targets", String[])))
+    sv_path = ""
+    if "systemverilog" in exp_targets
+        sv_path = joinpath(out_dir, "$(mod_name).sv")
+        arch == "TDM" ? export_fpga_sv_sparse_fir_tdm(sp, sv_path; module_name=mod_name) :
+            export_fpga_sv_sparse_fir(sp, sv_path; module_name=mod_name)
+    end
+
+    stem = spec.name
+    fs = spec.constraints.fs_hz
+    wav_f64 = joinpath(out_dir, "$(stem)_f64.wav")
+    wavwrite(reshape(sp.taps_q17, :, 1), wav_f64; Fs=Int(round(fs)), nbits=64, compression=WAVE_FORMAT_IEEE_FLOAT)
+    wav_f32 = ""
+    if "wav" in exp_targets
+        wav_f32 = joinpath(out_dir, "$(stem)_f32.wav")
+        wavwrite(reshape(Float32.(sp.taps_q17), :, 1), wav_f32; Fs=Int(round(fs)), nbits=32, compression=WAVE_FORMAT_IEEE_FLOAT)
+    end
+
+    coeff_csv = joinpath(out_dir, "$(stem)_coefficients.csv")
+    open(coeff_csv, "w") do io
+        println(io, "tap_index,h_f64,h_q17,q17_int,active_fpga_mac")
+        for i in 1:sp.n_taps_effective
+            @printf(io, "%d,%.15e,%.15e,%d,%d\n", i - 1, sp.taps_f64[i], sp.taps_q17[i], sp.q17_ints[i], sp.q17_ints[i] != Int32(0) ? 1 : 0)
+        end
+    end
+
+    summary = Dict{String, Any}(
+        "name" => stem, "workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
+        "solver_method" => "sobol_qmc",
+        "sparsity_mode" => String(get(get(recipe, "representation", Dict{String, Any}())["sparsity"], "mode", "threshold_reopt")),
+        "architecture" => arch, "fs_hz" => fs, "seed" => Int(spec.seed), "feasible" => w.feasible,
+        "erb_rms_db" => abnt_round(w.erb_rms_err_db, 4), "max_gd_ms" => abnt_round(w.max_gd_ms, 4),
+        "true_peak_dbtp" => abnt_round(w.true_peak_dbtp, 3), "n_nominal" => sp.n_taps_nominal,
+        "n_eff" => sp.n_taps_effective, "n_active" => sp.n_active_taps,
+        "mac_reduction_pct" => abnt_round(sp.mac_reduction_pct, 2),
+        "acc_bits_required" => sp.acc_bits_required, "bigfloat_rel_err" => bf_rel_err,
+        "schur_status" => String(pz.schur_status), "hypervolume" => abnt_round(moo.hypervolume, 4),
+    )
+    json_path = _write_json(joinpath(out_dir, "$(stem)_metrology.json"), summary)
+    tgts, spdx = parse_recipe_codegen_config(recipe)
+    mf = !isempty(exp_targets) ? _emit_sparse_manifest(recipe, sp, w, fs, out_dir, tgts, spdx) : nothing
+    ret = (
+        workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
+        spec=spec, moo=moo, pole_zero=pz, bigfloat_rel_err=bf_rel_err, sv_path=sv_path,
+        wav_f64=wav_f64, wav_f32=wav_f32, coeff_csv=coeff_csv, json_path=json_path, summary=summary,
+        manifest=mf === nothing ? nothing : mf.manifest,
+        manifest_path=mf === nothing ? nothing : mf.manifest_path,
+        codegen=mf === nothing ? nothing : mf.codegen,
+    )
+    gx = mf === nothing ? nothing : _apply_global_export(recipe, ret, out_dir; stem=stem, ir_class=:fir_single,
+        spdx=spdx, fs_hz=fs, manifest=mf.manifest, recipe_result=ret)
+    return merge(ret, (global_exports=gx,))
+end
+
+function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir::AbstractString; render_plots::Bool=true)
+    opt = get(recipe, "optimizer", Dict{String, Any}())
+    alg = Symbol(uppercase(String(get(opt, "algorithm", get(recipe["solver"], "algorithm", "SOBOL_QMC")))))
+    pop = Int(get(opt, "pop_size", get(recipe["solver"], "pop_size", 40)))
+    evals = Int(get(opt, "f_calls_limit", get(recipe["solver"], "f_calls_limit", 320)))
+    n_obj = Int(get(opt, "n_objectives", 3))
+    moo = run_moo_compiler(
+        spec; algorithm=alg, pop_size=pop, f_calls_limit=evals, n_objectives=n_obj, seed=spec.seed,
+        spectral_backend=Symbol(lowercase(String(get(opt, "spectral_backend", "threads")))),
+    )
+    polish = nothing
+    if Bool(get(recipe, "memetic_polish", false))
+        polish = polish_pareto_winner(moo.winner, spec)
+        polish.accepted && (moo = MOOResult((f == :winner ? polish.candidate : getfield(moo, f) for f in fieldnames(MOOResult))...))
+    end
+    n_fft_bf = next_pow2(max(length(moo.winner.taps_q), 256))
+    ws_bf = SpectralWorkspace(n_fft_bf)
+    padded = zeros(Float64, n_fft_bf)
+    padded[1:length(moo.winner.taps_q)] .= moo.winner.taps_q
+    H_f64 = eval_freq_response!(Vector{ComplexF64}(undef, ws_bf.n_rfft), ws_bf, moo.winner.taps_q)
+    H_ref = ComplexF64.(bigfloat_fft_oracle(padded; bits=256)[1:(ws_bf.n_rfft)])
+    bf_rel_err = norm(H_f64 .- H_ref) / max(norm(H_ref), 1e-30)
+    exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
+    plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
+    return (workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
+        spec=spec, moo=moo, polish=polish, bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)
+end
+
+function _run_low_delay_recipe(recipe, base_dir, out_dir, targets, spdx)
+    a = _block(recipe, "advanced_fir")
+    wp, ws = _edges(a)
+    N = Int(_req(recipe, "n_taps", "recipe"))
+    d = Float64(_req(a, "target_delay", "advanced_fir"))
+    r = design_low_delay_fir_socp(N, (wp, ws), d; pb_weight=Float64(get(a, "pb_weight", 1.0)), sb_weight=Float64(get(a, "sb_weight", 1.0)))
+    q = _parse_qformat(get(a, "coeff_format", "Q1.23"))
+    taps_int = quantize_taps_to_int64(r.taps, q)
+    h = _dequantize(taps_int, q)
+    H(w, g) = sum(g(n) * h[n] * cis(-w * (n - 1)) for n in eachindex(h))
+    gd_err = maximum(w -> abs(real(H(w, n -> n - 1) / H(w, _ -> 1)) - d), range(0.0, wp; length=256))
+    rep = Dict{String, Any}("solver_method" => "convex_socp", "target_delay_samples" => d,
+        "linear_phase_delay_samples" => (N - 1) / 2,
+        "quantized_max_group_delay_err_samples" => gd_err, "design_max_group_delay_err_samples" => r.max_gd_err_samples,
+        "design_max_phase_err_rad" => r.max_phase_err_rad, "socp_delta" => r.delta, "solver_status" => r.solver_status)
+    return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FIR_SYNTHESIS", taps_int, q, wp, ws;
+        synthesis="COMPLEX_SOCP_LOW_DELAY", report=rep), (design=r, solver_method="convex_socp"))
+end
+
+function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
+    a = _block(recipe, "advanced_fir")
+    sol_d = _block(recipe, "solver")
+    wp, ws = _edges(a)
+    q = _parse_qformat(get(a, "coeff_format", "Q1.15"))
+    tl = Float64(get(sol_d, "time_limit_s", 60.0))
+    sm = String(get(sol_d, "resolved_method", "csd_local_search"))
+    n_taps = Int(_req(recipe, "n_taps", "recipe"))
+    r = design_fwl_auto(n_taps, wp, ws, q;
+        milp_max_taps=(sm == "milp" ? max(n_taps, 81) : 81),
+        max_spt=Int(get(a, "max_spt", 3)),
+        pb_weight=Float64(get(a, "pb_weight", 1.0)), sb_weight=Float64(get(a, "sb_weight", 1.0)),
+        time_limit_sec=tl)
+    r isa CSDFWLResult || throw(ArgumentError("FIR_SYNTHESIS (CSD/FWL) expected a CSD local-search result"))
+    fb_used = sm == "milp" && n_taps > 81
+    rep = Dict{String, Any}("solver_method" => sm, "time_limit_s" => tl,
+        "fallback_used" => fb_used,
+        "fallback_method" => fb_used ? get(sol_d, "fallback_method", "convex_lp+csd_local_search") : nothing,
+        "max_spt" => r.max_spt, "total_spt_terms" => r.total_spt_terms,
+        "adders_estimate" => r.adders_estimate, "scale_alpha" => r.scale_alpha,
+        "csd_stopband_atten_db_rel_alpha" => r.stopband_atten_db,
+        "direct_rounding_stopband_atten_db" => r.direct_stopband_atten_db, "gain_db_vs_direct" => r.gain_db_vs_direct,
+        "csd_digits_lsb_first" => [Int.(d) for d in r.csd_digits])
+    return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FIR_SYNTHESIS", r.taps_int, q, wp, ws; synthesis="FWL_MILP",
+        quantization_method="CSD_MCM_EXACT", report=rep), (design=r, solver_method=sm))
+end
+
+function _synthetic_positions(n::Int)
+    f = exp.(range(log(20.0), log(20_000.0); length=480))
+    bell(x, f0, g, Q) = g / (1 + (Q * (x / f0 - f0 / x))^2)
+    base = [bell(x, 60.0, 8.0, 4.0) + bell(x, 2500.0, -4.0, 1.2) for x in f]
+    return [SpatialObservation("synthetic_p$k", copy(f), base .+ 0.8 .* sin.(log.(f) .* 3.1 .+ k) .+
+        (k == 3 ? [bell(x, 120.0, -20.0, 8.0) for x in f] : 0.0), nothing,
+        [k == 3 && abs(log(x / 120.0)) < 0.15 ? 0.25 : 0.95 for x in f], 1.0) for k in 1:n]
+end
+
+function _observations(dd, base_dir)
+    files = get(dd, "measurement_files", Any[])
+    isempty(files) && return _synthetic_positions(Int(_req(dd, "synthetic_positions", "direct_ddsp")))
+    w = Float64.(get(dd, "measurement_weights", ones(length(files))))
+    length(w) == length(files) || throw(ArgumentError("[direct_ddsp] measurement_weights must match measurement_files"))
+    return map(enumerate(files)) do (i, p)
+        m = load_measurement_auto(_resolve(base_dir, p))
+        SpatialObservation(splitext(basename(String(p)))[1], m.response.freqs_hz, m.response.mag_db, m.response.phase_rad,
+            m.coherence, w[i])
+    end
+end
+
+function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
+    mkpath(out_dir)
+    dd, c = _block(recipe, "direct_ddsp"), _block(recipe, "constraints")
+    name = String(recipe["name"])
+    fs = Float64(_req(c, "fs_hz", "constraints"))
+    tf = exp.(range(log(20.0), log(0.49 * fs); length=512))
+    kw = Dict{Symbol, Any}(k => dd[String(k)] for k in _DIFF_FIR_KEYS if haskey(dd, String(k)))
+    merge!(kw, Dict{Symbol, Any}(k => c[String(k)] for k in _DIFF_FIR_CONSTRAINT_KEYS if haskey(c, String(k))))
+    contract = DiffFIRContract(; fs_hz=fs, n_taps=Int(get(recipe, "n_taps", 511)), n_fft=Int(get(dd, "n_fft", 8192)),
+        observations=_observations(dd, base_dir), target_freqs_hz=tf, target_mag_db=_target_db(recipe, base_dir, tf),
+        quantization=Spec.parse_quantization_mode(String(get(c, "quantization", "Q1.23"))),
+        seed=UInt64(get(recipe, "seed", 20260401)), kw...)
+    res = optimize_fir_multipoint_ddsp(contract; phase=Symbol(lowercase(String(get(dd, "phase", "minimum")))),
+        n_outer=Int(get(dd, "n_outer", 4)), iterations=Int(get(dd, "iterations", 150)))
+    m = diff_fir_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=uppercase(String(get(recipe, "projectScope", "SHARED"))))
+    mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
+    rp = export_rephase_bundle(m, out_dir, name; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
+    cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
+    cert(x) = Dict{String, Any}(String(f) => getfield(x, f) for f in fieldnames(typeof(x)) if f != :taps_q)
+    rep = Dict{String, Any}("workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
+        "solver_method" => "adjoint_grad", "target_mode" => "multipoint", "phase" => String(res.phase),
+        "accepted" => res.accepted, "warm_start" => cert(res.warm), "proposal" => cert(res.opt),
+        "diagnostics" => res.diagnostics, "lambdas" => res.lambdas,
+        "plant_validation_status" => string(res.plant.status), "observations" => [o.id for o in contract.observations])
+    rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
+    ret = (workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS", solver_method="adjoint_grad",
+        result=res, manifest=m, manifest_path=mpath, rephase=rp, codegen=cg, report_path=rpath)
+    gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
+        fs_hz=fs, manifest=m, recipe_result=ret)
+    return merge(ret, (global_exports=gx,))
+end
+
+function _maybe_run_iir_fp_audit(dd::AbstractDict, res, fs::Float64)::Union{Nothing, IIRFixedPointAuditResult}
+    cfg = get(dd, "fixed_point_state_audit", nothing)
+    (cfg === nothing || cfg === false) && return nothing
+    (cfg isa AbstractDict && !Bool(get(cfg, "enabled", true))) && return nothing
+    d = cfg isa AbstractDict ? cfg : Dict{String, Any}()
+    return audit_iir_fixed_point(
+        res.sections, res.gain, fs;
+        q_state=_parse_qformat(String(get(d, "q_state", "Q1.23"))),
+        q_coeff=_parse_qformat(String(get(d, "q_coeff", "Q2.30"))),
+        requant=Symbol(lowercase(String(get(d, "requant", "round_half_to_even")))),
+        overflow=Symbol(lowercase(String(get(d, "overflow", "symmetric_saturate")))),
+        error_feedback=Symbol(lowercase(String(get(d, "error_feedback", "second_order_exact")))),
+        bits=256,
+    )
+end
+
+function _iir_fp_audit_dict(a::IIRFixedPointAuditResult)::Dict{String, Any}
+    return Dict{String, Any}(
+        "q_state" => "Q$(a.q_state.int_bits).$(a.q_state.frac_bits)",
+        "q_coeff" => "Q$(a.q_coeff.int_bits).$(a.q_coeff.frac_bits)",
+        "requant" => String(a.requant), "overflow" => String(a.overflow),
+        "error_feedback" => String(a.error_feedback),
+        "zero_input_tail_peak_lsb" => a.zero_input_tail_peak_lsb,
+        "zero_input_limit_cycle_free" => a.zero_input_limit_cycle_free,
+        "overload_recovery_tail_peak_lsb" => a.overload_recovery_tail_peak_lsb,
+        "overflow_limit_cycle_free" => a.overflow_limit_cycle_free,
+        "tone_sqnr_db" => a.tone_sqnr_db, "tone_sqnr_no_ef_db" => a.tone_sqnr_no_ef_db,
+        "ef_noise_reduction_db" => a.ef_noise_reduction_db,
+        "tone_spurious_sfdr_db" => a.tone_spurious_sfdr_db, "oracle_bits" => a.oracle_bits,
+    )
+end
+
+function _iir_target(recipe, base_dir, f)
+    rew = get(recipe, "rew_filters_file", nothing)
+    bands = rew !== nothing && !isempty(String(rew)) ? from_rew_filter_bank(load_rew_filters(_resolve(base_dir, rew))) :
+        _parse_eq_bands(recipe)
+    if !isempty(bands)
+        H = eval_eq_bank_response(bands, f; preamp_db=Float64(get(recipe, "preamp_db", 0.0)))
+        return 20 .* log10.(abs.(H)), angle.(H)
+    end
+    mf = get(recipe, "measurement_file", nothing)
+    mf === nothing && throw(ArgumentError("IIR_SYNTHESIS needs rew_filters_file, parametric_eq or measurement_file"))
+    m = load_measurement_auto(_resolve(base_dir, mf)).response
+    e = _target_db(recipe, base_dir, f) .- makima_interp(m.freqs_hz, m.mag_db, f)
+    eq = _block(recipe, "eq_policy")
+    return clamp.(e .- sum(e) / length(e), Float64(get(eq, "max_cut_db", -12.0)), Float64(get(eq, "max_boost_db", 6.0))), nothing
+end
+
+function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
+    exp_raw = get(get(recipe, "export", Dict{String, Any}()), "targets", String[])
+    !isempty(exp_raw) && check_export_capabilities(:iir_sos, canonicalize_export_targets(exp_raw))
+    mkpath(out_dir)
+    dd, c = _block(recipe, "direct_ddsp"), _block(recipe, "constraints")
+    name = String(recipe["name"])
+    fs = Float64(_req(c, "fs_hz", "constraints"))
+    lo, hi = Float64(get(c, "band_low_hz", 20.0)), min(Float64(get(c, "band_high_hz", 20_000.0)), 0.45 * fs)
+    f = exp.(range(log(lo), log(hi); length=Int(get(dd, "n_grid", 512))))
+    T, phi = _iir_target(recipe, base_dir, f)
+    pw = Float64(get(dd, "phase_weight", 0.0))
+    res = fit_sos_ddsp(f, T, fs; target_phase_rad=pw > 0 ? phi : nothing, band_low_hz=lo, band_high_hz=hi,
+        parametrization=Symbol(lowercase(String(get(dd, "parametrization", "pole_zero_polar")))),
+        n_sections=Int(get(dd, "n_sections", 4)), minimum_phase=Bool(get(dd, "minimum_phase", true)),
+        r_max=Float64(get(dd, "r_max", 0.998)), phase_weight=pw, iterations=Int(get(dd, "iterations", 800)),
+        n_starts=Int(get(dd, "n_starts", 3)), seed=UInt64(get(recipe, "seed", 20260401)))
+    cert = certify_sos(res, f, T; band_low_hz=lo, band_high_hz=hi)
+    cert.pole_margin_ok || throw(ArgumentError("Fitted cascade pole radius $(cert.max_pole_radius) > r_max $(res.r_max)"))
+    max_err = Float64(get(dd, "max_erb_err_db", Inf))
+    cert.erb_err_q_db <= max_err || throw(ArgumentError("Q2.30 ERB error $(cert.erb_err_q_db) dB > max_erb_err_db $max_err"))
+    rs = export_sos_rust_const(res, joinpath(out_dir, sanitize_snake_ident(name; prefix="sos_") * ".rs");
+        module_name=name, spdx_license=spdx)
+    secs(v) = [Dict{String, Any}(String(k) => getfield(s, k) for k in fieldnames(typeof(s))) for s in v]
+    rep = Dict{String, Any}("workflow" => "IIR_SYNTHESIS", "canonical_workflow" => "IIR_SYNTHESIS",
+        "parametrization" => String(res.parametrization), "fs_hz" => fs, "gain" => res.gain,
+        "sections" => secs(res.sections), "cytomic_svf" => secs(res.svf), "fit_err_db" => res.fit_err_db,
+        "erb_err_db" => cert.erb_err_db, "erb_err_q2_30_db" => cert.erb_err_q_db,
+        "max_pole_radius" => cert.max_pole_radius, "max_pole_radius_q" => cert.max_pole_radius_q, "r_max" => res.r_max,
+        "oracle_bits" => cert.oracle_bits, "rel_l2_f64_vs_bigfloat" => cert.rel_l2_f64,
+        "rel_l2_f32_vs_bigfloat" => cert.rel_l2_f32, "denormal_free_f32" => cert.denormal_free_f32,
+        "q2_30_sections" => secs(cert.sections_q), "q2_30_gain" => cert.gain_q)
+    fp_aud = _maybe_run_iir_fp_audit(dd, res, fs)
+    fp_aud !== nothing && (rep["fixed_point_state_audit"] = _iir_fp_audit_dict(fp_aud))
+    rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
+    ret = (workflow="IIR_SYNTHESIS", canonical_workflow="IIR_SYNTHESIS",
+        result=res, certification=cert, fixed_point_audit=fp_aud, rust_path=rs, report_path=rpath, manifest_path=nothing)
+    gx = _apply_global_export(recipe, (res, cert), out_dir; stem=name, ir_class=:iir_sos, spdx=spdx,
+        fs_hz=fs, recipe_result=ret)
+    mpath = (gx !== nothing && haskey(gx, :manifest)) ? gx[:manifest][1] : nothing
+    return merge(ret, (manifest_path=mpath, global_exports=gx))
+end

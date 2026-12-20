@@ -88,7 +88,7 @@ Measured by `scripts/audit_yosys_xc7.py` (`Yosys 0.52`, `synth_xilinx -flatten -
 
 ### Workflows (`bin/phasecraft.jl --recipe`)
 
-`PhaseCraft.jl` organizes compilation along **4 orthogonal axes**: **Contract (`workflow`) × Method (`[solver]`, recalibrated 3-band order budgets via `AutoPlanner.plan_solver_budget`) × Phase (`[phase]`: `linear | minimum | maximum | natural | mixed_tfs | apodizing | low_delay`, incl. Operator $\mathcal{C}$, `ArbitraryPhaseBlend`, and adaptive `pd_lift_db`) × Representation (`[representation]`: `format` incl. `"DS32"` Double-Single `f32+f32`, target-agnostic `sparsity`, and `output_quantizer` incl. 16-bit `psychoacoustic_noise_shaper`)**, followed by a centralized **Global Exporter (`[export].targets` via `GlobalExporter.jl`)**. `MULTIRATE_FIR` covers symmetric power-of-two `×2..×32` upsampling (`MultistageCascade.jl`) and `÷2..÷32` decimation (`MultistageDecimator.jl`, reversed noble-identity order, `BigFloat(256)` alias rejection, `#![no_std]` Rust `DsF32` emitter). `FilipRemez.jl` covers linear-phase **Types I–IV** (`lowpass`, `highpass`, `bandpass`, `bandstop`, `multiband`, `differentiator`, `hilbert`) with angular $\omega$ extrema search, anti-2-cycle single-point exchange fallback, and staged `Float64` → `BigFloat(128)` → `BigFloat(256)` promotion. All **13 legacy workflow names** (`EQ_MOO`, `SPARSE_FPGA_MOO`, `LOW_DELAY_SOCP`, `FWL_CSD`, `DIFF_FIR_MULTIPOINT`, `DIFF_IIR_BIQUADS`, `MULTIRATE_CIC_COMP`, `MULTIRATE_HALF_BAND`, `MULTIRATE_NARROWBAND`, `FARROW_ASRC`, `PARAMETRIC_WORKBENCH`, `MULTI_WAY_CROSSOVER`, `WARPED_FIR`) stay 100% supported via deterministic normalization in `RecipeNormalizer.jl`:
+`PhaseCraft.jl` organizes compilation along **4 orthogonal axes**: **Contract (`workflow`) × Method (`[solver]`, recalibrated 3-band order budgets via `AutoPlanner.plan_solver_budget`) × Phase (`[phase]`: `linear | minimum | maximum | natural | mixed_tfs | apodizing | low_delay`, incl. Operator $\mathcal{C}$, `ArbitraryPhaseBlend`, and adaptive `pd_lift_db`) × Representation (`[representation]`: `format` incl. `"DS32"` Double-Single `f32+f32`, target-agnostic `sparsity`, and `output_quantizer` incl. 16-bit `psychoacoustic_noise_shaper`)**, followed by a centralized **Global Exporter (`[export].targets` via `GlobalExporter.jl`)**. `MULTIRATE_FIR` covers symmetric power-of-two `×2..×32` upsampling (`MultistageCascade.jl`) and `÷2..÷32` decimation (`MultistageDecimator.jl`, reversed noble-identity order, `BigFloat(256)` alias rejection, `#![no_std]` Rust `DsF32` emitter). `FilipRemez.jl` covers linear-phase **Types I–IV** (`lowpass`, `highpass`, `bandpass`, `bandstop`, `multiband`, `differentiator`, `hilbert`) with angular $\omega$ extrema search, anti-2-cycle single-point exchange fallback, and staged `Float64` → `BigFloat(128)` → `BigFloat(256)` promotion. All recipes use the 6 canonical domain-contract workflows validated against `spec/compiler-recipe.schema.json`:
 
 | Canonical Workflow | Contract & Selectors | Main Outputs (`EXPORT_CAPABILITY_MATRIX`) |
 | :--- | :--- | :--- |
@@ -110,7 +110,7 @@ Requires Julia 1.11 or newer. Python 3 with `jsonschema` is only needed for the 
 ```bash
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
-# Check your local offline runtime environment (Julia, FFTL, zero-FFTW policy, optional tools)
+# Check your local offline runtime environment (Julia, core solvers, temp dir, optional toolchains)
 julia --project=. bin/phasecraft.jl --doctor
 julia --project=. bin/phasecraft.jl --doctor --json
 

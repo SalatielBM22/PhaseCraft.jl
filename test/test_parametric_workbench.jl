@@ -551,7 +551,7 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         write(rec_path, """
         schemaVersion = "0.2.0"
         name = "test_mag_plus_phase_eq"
-        workflow = "PARAMETRIC_WORKBENCH"
+        workflow = "ACOUSTIC_WORKBENCH"
         n_taps = 1025
         synthesis_method = "windowed"
         [constraints]
@@ -587,7 +587,7 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         rschema = JSONSchema.Schema(JSON3.read(read(WB_RECIPE_SCHEMA, String), Dict{String, Any}))
         @test JSONSchema.validate(rschema, TOML.parsefile(rec_path)) === nothing
         rec_res = run_recipe(rec_path, joinpath(tmp, "out"))
-        @test rec_res.workflow == "ACOUSTIC_WORKBENCH" && rec_res.legacy_alias == "PARAMETRIC_WORKBENCH"
+        @test rec_res.workflow == "ACOUSTIC_WORKBENCH" && rec_res.ways == 1
         @test length(rec_res.result.spec.eq_bands) == 1
         @test length(rec_res.result.spec.phase_bands) == 2
         @test rec_res.result.rms_band_err_db < 0.15

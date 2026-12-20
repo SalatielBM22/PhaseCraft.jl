@@ -1,8 +1,14 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Included by RecipeRunner: 6 canonical domain-contract workflows, 13 legacy backward-compatible
-# aliases, orthogonal [spec]/[solver]/[representation]/[export] normalization, and fail-closed
-# solver feasibility ceilings.
+# Included by RecipeRunner: canonical 6-workflow catalog, JSON Schema validation,
+# orthogonal [spec]/[solver]/[phase]/[representation]/[export] normalization,
+# AutoPlanner solver budget checks, and shared recipe-parsing helpers.
+
+using JSONSchema
+using ..AutoPlanner: SOLVER_ORDER_BUDGETS, plan_solver_budget
+using ..FixedPoint: QFormatSpec
+
+const RECIPE_SCHEMA_PATH = normpath(joinpath(@__DIR__, "..", "..", "spec", "compiler-recipe.schema.json"))
 
 const CANONICAL_WORKFLOWS = [
     "FIR_SYNTHESIS" => "1D FIR synthesis & certification (QMC, SOCP, MILP/CSD, KYP-SDP, adjoint_grad; optional sparsity -> any target)",
@@ -14,28 +20,76 @@ const CANONICAL_WORKFLOWS = [
 ]
 
 const CANONICAL_WORKFLOW_SET = Set(first.(CANONICAL_WORKFLOWS))
-
-# Explicit 13 -> 6 backward-compatibility mapping preserving every historical workflow enum.
-const LEGACY_WORKFLOW_ALIASES = Dict{String, NamedTuple}(
-    "EQ_MOO" => (canonical="FIR_SYNTHESIS", solver_method="sobol_qmc", target_mode="single", rep_format=nothing, sparsity_mode=nothing, topology=nothing, fd_method=nothing, ways=nothing),
-    "SPARSE_FPGA_MOO" => (canonical="FIR_SYNTHESIS", solver_method="sobol_qmc", target_mode="single", rep_format="Q1.17", sparsity_mode="threshold_reopt", topology=nothing, fd_method=nothing, ways=nothing),
-    "LOW_DELAY_SOCP" => (canonical="FIR_SYNTHESIS", solver_method="convex_socp", target_mode="single", rep_format=nothing, sparsity_mode=nothing, topology=nothing, fd_method=nothing, ways=nothing),
-    "FWL_CSD" => (canonical="FIR_SYNTHESIS", solver_method="milp", target_mode="single", rep_format="CSD", sparsity_mode=nothing, topology=nothing, fd_method=nothing, ways=nothing),
-    "DIFF_FIR_MULTIPOINT" => (canonical="FIR_SYNTHESIS", solver_method="adjoint_grad", target_mode="multipoint", rep_format=nothing, sparsity_mode=nothing, topology=nothing, fd_method=nothing, ways=nothing),
-    "DIFF_IIR_BIQUADS" => (canonical="IIR_SYNTHESIS", solver_method="adjoint_grad", target_mode=nothing, rep_format=nothing, sparsity_mode=nothing, topology=nothing, fd_method=nothing, ways=nothing),
-    "MULTIRATE_CIC_COMP" => (canonical="MULTIRATE_FIR", solver_method=nothing, target_mode=nothing, rep_format=nothing, sparsity_mode=nothing, topology="cic_comp", fd_method=nothing, ways=nothing),
-    "MULTIRATE_HALF_BAND" => (canonical="MULTIRATE_FIR", solver_method=nothing, target_mode=nothing, rep_format=nothing, sparsity_mode=nothing, topology="half_band", fd_method=nothing, ways=nothing),
-    "MULTIRATE_NARROWBAND" => (canonical="MULTIRATE_FIR", solver_method=nothing, target_mode=nothing, rep_format=nothing, sparsity_mode=nothing, topology="auto", fd_method=nothing, ways=nothing),
-    "FARROW_ASRC" => (canonical="FRACTIONAL_DELAY", solver_method=nothing, target_mode=nothing, rep_format=nothing, sparsity_mode=nothing, topology=nothing, fd_method="modified_farrow", ways=nothing),
-    "PARAMETRIC_WORKBENCH" => (canonical="ACOUSTIC_WORKBENCH", solver_method=nothing, target_mode=nothing, rep_format=nothing, sparsity_mode=nothing, topology=nothing, fd_method=nothing, ways=1),
-    "MULTI_WAY_CROSSOVER" => (canonical="ACOUSTIC_WORKBENCH", solver_method=nothing, target_mode=nothing, rep_format=nothing, sparsity_mode=nothing, topology=nothing, fd_method=nothing, ways=2),
-    "WARPED_FIR" => (canonical="WARPED_FIR", solver_method=nothing, target_mode=nothing, rep_format=nothing, sparsity_mode=nothing, topology=nothing, fd_method=nothing, ways=nothing),
-)
-
-using ..AutoPlanner: SOLVER_ORDER_BUDGETS, plan_solver_budget
-
 const _SUPPORTED_PHASE_POLICIES = Set(["linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay"])
 const _SUPPORTED_OQ_POLICIES = Set(["round_half_to_even", "tpdf_dither", "psychoacoustic_noise_shaper"])
+
+"""`list_workflows() -> Vector{Pair{String,String}}`: the 6 canonical domain-contract recipe workflows."""
+list_workflows() = copy(CANONICAL_WORKFLOWS)
+
+"""
+    load_recipe_dict(path::AbstractString) -> Dict{String, Any}
+
+Load a declarative TOML or JSON compiler recipe conforming to `spec/compiler-recipe.schema.json`.
+"""
+function load_recipe_dict(path::AbstractString)::Dict{String, Any}
+    isfile(path) || throw(ArgumentError("Recipe file not found: $path"))
+    if endswith(lowercase(path), ".json")
+        return JSON3.read(read(path, String), Dict{String, Any})
+    else
+        return TOML.parsefile(path)
+    end
+end
+
+"""
+    validate_recipe(path; schema_path=RECIPE_SCHEMA_PATH) -> Dict{String, Any}
+
+Validate a TOML/JSON recipe against `spec/compiler-recipe.schema.json` without running it.
+Throws `ArgumentError` with the first schema violation.
+"""
+function validate_recipe(path::AbstractString; schema_path::AbstractString=RECIPE_SCHEMA_PATH)
+    recipe = load_recipe_dict(path)
+    schema = JSONSchema.Schema(JSON3.read(read(schema_path, String), Dict{String, Any}))
+    issue = JSONSchema.validate(schema, recipe)
+    issue === nothing || throw(ArgumentError("Recipe $path violates compiler-recipe.schema.json: $issue"))
+    return recipe
+end
+
+function _copy_dict(x)::Dict{String, Any}
+    x isa AbstractDict || return Dict{String, Any}()
+    return Dict{String, Any}(String(k) => v for (k, v) in x)
+end
+
+_block(recipe, key) = get(recipe, key, Dict{String, Any}())
+
+function _req(d::AbstractDict, key::AbstractString, block::AbstractString)
+    haskey(d, key) || throw(ArgumentError("Recipe [$block] is missing required key '$key'"))
+    return d[key]
+end
+
+_edges(a) = (π * Float64(_req(a, "passband_edge", "advanced_fir")), π * Float64(_req(a, "stopband_edge", "advanced_fir")))
+_resolve(base_dir, p) = isabspath(String(p)) ? String(p) : joinpath(base_dir, String(p))
+_write_json(path, d) = (open(io -> JSON3.pretty(io, d), path, "w"); path)
+_mr(recipe::AbstractDict) = get(recipe, "multirate", Dict{String, Any}())
+_mr_require(mr::AbstractDict, key::AbstractString) = _req(mr, key, "multirate")
+_dequantize(taps_int::Vector{Int64}, q::QFormatSpec) = Float64.(taps_int) ./ exp2(q.frac_bits)
+_fs_in(recipe::AbstractDict) = round(Int, Float64(_req(get(recipe, "constraints", Dict{String, Any}()), "fs_hz", "constraints")))
+_families(mr::AbstractDict) = String[String(f) for f in get(mr, "silicon_families", ["XC7A50T"])]
+
+function _parse_qformat(s::AbstractString)::QFormatSpec
+    m = match(r"^Q(\d+)\.(\d+)$", s)
+    m === nothing && throw(ArgumentError("Invalid fixed-point format '$s' (expected Qm.n)"))
+    return QFormatSpec(parse(Int, m[1]), parse(Int, m[2]))
+end
+
+function _target_db(recipe, base_dir, f)
+    t = String(get(recipe, "target", "FLAT"))
+    u = uppercase(t)
+    u == "HARMAN" && return harman_target_db(f)
+    u == "DIFFUSE_FIELD" && return diffuse_field_target_db(f)
+    u == "FLAT" && return zeros(length(f))
+    fr = load_fr_csv(_resolve(base_dir, t))
+    return makima_interp(fr.freqs_hz, fr.mag_db, f)
+end
 
 function _normalize_output_quantizer!(rep_d::Dict{String, Any}, d::AbstractDict)
     raw = get(rep_d, "output_quantizer", nothing)
@@ -61,29 +115,13 @@ function _normalize_output_quantizer!(rep_d::Dict{String, Any}, d::AbstractDict)
     return oq
 end
 
-const _CODEGEN_TO_GLOBAL_TARGET = Dict{String, String}(
-    "RUST_COEFFS" => "rust_no_std",
-    "RUST_FIR" => "rust_no_std",
-    "RUST_FIR_DS32" => "rust_ds32",
-    "SV_PKG" => "systemverilog",
-    "SV_FIR" => "systemverilog",
-    "AMARANTH_COEFFS" => "amaranth",
-    "AMARANTH_FIR" => "amaranth",
-)
-
-function _copy_dict(x)::Dict{String, Any}
-    x isa AbstractDict || return Dict{String, Any}()
-    return Dict{String, Any}(String(k) => v for (k, v) in x)
-end
-
 """
     validate_solver_feasibility(workflow, solver_method, n_taps, rep_format="Q1.23";
                                 spec_dict=Dict(), allow_large_order=false, time_limit_s=nothing) -> String
 
-Enforce the recalibrated 3-band solver order budgets from `AutoPlanner.plan_solver_budget`
+Enforce the 3-band solver order budgets from `AutoPlanner.plan_solver_budget`
 (`auto` / explicit with warning / physical guard unlocked by `allow_large_order=true`)
-and deterministically resolve `solver_method == "auto"`. Throws `ArgumentError` only when
-exceeding the physical guard without `allow_large_order=true`.
+and deterministically resolve `solver_method == "auto"`.
 """
 function validate_solver_feasibility(
     workflow::AbstractString,
@@ -117,40 +155,19 @@ function _infer_n_taps(d::AbstractDict)::Union{Nothing, Int}
     return nothing
 end
 
-function _merge_targets!(out::Vector{String}, raw_list)
-    seen = Set(lowercase.(out))
-    for r in raw_list
-        s = String(r)
-        mapped = get(_CODEGEN_TO_GLOBAL_TARGET, uppercase(s), lowercase(s))
-        if !(mapped in seen)
-            push!(out, mapped); push!(seen, mapped)
-        end
-    end
-    return out
-end
-
 """
     normalize_recipe(recipe::AbstractDict) -> Dict{String, Any}
 
-Pure deterministic normalizer mapping all 13 legacy workflow enums and flat keys onto the
-6 canonical workflows (`CANONICAL_WORKFLOWS`) plus orthogonal `[spec]`, `[solver]`,
-`[representation]`, and `[export]` dictionaries. Always populates `canonical_workflow`
-and `legacy_alias` (or `nothing`).
+Normalize a declarative recipe dictionary onto the 6 canonical domain-contract workflows
+(`CANONICAL_WORKFLOWS`) and orthogonal `[spec]`, `[solver]`, `[phase]`, `[representation]`,
+and `[export]` blocks. Rejects any unknown workflow name with `ArgumentError`.
 """
 function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     d = _copy_dict(recipe)
     raw_wf = uppercase(String(get(d, "workflow", "FIR_SYNTHESIS")))
-    alias_info = get(LEGACY_WORKFLOW_ALIASES, raw_wf, nothing)
-    canonical = if raw_wf in CANONICAL_WORKFLOW_SET
-        raw_wf
-    elseif alias_info !== nothing
-        alias_info.canonical
-    else
-        throw(ArgumentError(
-            "Unsupported recipe workflow '$raw_wf'. Canonical workflows: $(join(first.(CANONICAL_WORKFLOWS), ", "))"
-        ))
-    end
-    legacy_alias = (alias_info !== nothing && raw_wf != canonical) ? raw_wf : nothing
+    raw_wf in CANONICAL_WORKFLOW_SET || throw(ArgumentError(
+        "Unsupported recipe workflow '$raw_wf'. Valid workflows: $(join(first.(CANONICAL_WORKFLOWS), ", "))"
+    ))
 
     spec_d = _copy_dict(get(d, "spec", nothing))
     solver_d = _copy_dict(get(d, "solver", nothing))
@@ -175,52 +192,13 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
         end
     end
 
-    # Promote legacy flat sections into orthogonal defaults when absent
     c_d = _copy_dict(get(d, "constraints", nothing))
     opt_d = _copy_dict(get(d, "optimizer", nothing))
-    fpga_d = _copy_dict(get(d, "fpga_export", nothing))
     mr_d = _copy_dict(get(d, "multirate", nothing))
     adv_d = _copy_dict(get(d, "advanced_fir", nothing))
     dd_d = _copy_dict(get(d, "direct_ddsp", nothing))
-    mw_d = _copy_dict(get(d, "multiway_crossover", nothing))
-
     n_taps = _infer_n_taps(d)
 
-    # Alias defaults (never overwrite explicit user values)
-    if alias_info !== nothing
-        if alias_info.target_mode !== nothing && !haskey(spec_d, "target_mode")
-            spec_d["target_mode"] = alias_info.target_mode
-        end
-        if alias_info.solver_method !== nothing && !haskey(solver_d, "method")
-            # Legacy FWL_CSD accepts N > 81 via csd_local_search (explicit solver.method="milp" enforces 3-band budget)
-            if raw_wf == "FWL_CSD" && n_taps !== nothing && n_taps > 81
-                solver_d["method"] = "csd_local_search"
-            else
-                solver_d["method"] = alias_info.solver_method
-            end
-        end
-        if alias_info.rep_format !== nothing && !haskey(rep_d, "format")
-            rep_d["format"] = alias_info.rep_format
-        end
-        if alias_info.sparsity_mode !== nothing && !haskey(sp_d, "mode")
-            sp_d["mode"] = alias_info.sparsity_mode
-        end
-        if alias_info.topology !== nothing && !haskey(mr_d, "topology")
-            if raw_wf == "MULTIRATE_NARROWBAND" && haskey(adv_d, "mode")
-                mr_d["topology"] = lowercase(String(adv_d["mode"]))
-            else
-                mr_d["topology"] = alias_info.topology
-            end
-        end
-        if alias_info.fd_method !== nothing && !haskey(mr_d, "method")
-            mr_d["method"] = alias_info.fd_method
-        end
-        if alias_info.ways !== nothing && !haskey(spec_d, "ways")
-            spec_d["ways"] = raw_wf == "MULTI_WAY_CROSSOVER" ? max(2, length(get(mw_d, "ways", Any[]))) : alias_info.ways
-        end
-    end
-
-    # Populate missing orthogonal fields from legacy blocks
     if !haskey(spec_d, "target_mode")
         spec_d["target_mode"] = haskey(dd_d, "synthetic_positions") || haskey(dd_d, "measurement_files") ? "multipoint" : "single"
     end
@@ -235,31 +213,25 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
         rep_d["rust_layout"] = "auto"
     end
     _normalize_output_quantizer!(rep_d, d)
+
     if !haskey(solver_d, "method")
-        if canonical == "FIR_SYNTHESIS"
+        if raw_wf == "FIR_SYNTHESIS"
             solver_d["method"] = haskey(adv_d, "target_delay") ? "convex_socp" : "auto"
-        elseif canonical == "IIR_SYNTHESIS"
+        elseif raw_wf == "IIR_SYNTHESIS"
             solver_d["method"] = "adjoint_grad"
         else
             solver_d["method"] = "auto"
         end
     end
-    if haskey(opt_d, "algorithm") && !haskey(solver_d, "algorithm")
-        solver_d["algorithm"] = opt_d["algorithm"]
-    end
-    if haskey(opt_d, "pop_size") && !haskey(solver_d, "pop_size")
-        solver_d["pop_size"] = opt_d["pop_size"]
-    end
-    if haskey(opt_d, "f_calls_limit") && !haskey(solver_d, "f_calls_limit")
-        solver_d["f_calls_limit"] = opt_d["f_calls_limit"]
-    end
+    haskey(opt_d, "algorithm") && !haskey(solver_d, "algorithm") && (solver_d["algorithm"] = opt_d["algorithm"])
+    haskey(opt_d, "pop_size") && !haskey(solver_d, "pop_size") && (solver_d["pop_size"] = opt_d["pop_size"])
+    haskey(opt_d, "f_calls_limit") && !haskey(solver_d, "f_calls_limit") && (solver_d["f_calls_limit"] = opt_d["f_calls_limit"])
 
-    # Recalibrated 3-band solver feasibility budget (auto / explicit-warn / physical guard with allow_large_order)
     allow_large = Bool(get(solver_d, "allow_large_order", false))
     tl_req = get(solver_d, "time_limit_s", nothing)
     has_cx_ld = haskey(adv_d, "target_delay") || (has_explicit_phase && phase_d["policy"] == "low_delay")
     budget_plan = plan_solver_budget(
-        canonical, String(solver_d["method"]), n_taps;
+        raw_wf, String(solver_d["method"]), n_taps;
         rep_format=String(rep_d["format"]),
         target_mode=String(get(spec_d, "target_mode", "single")),
         has_complex_or_low_delay=has_cx_ld,
@@ -273,42 +245,28 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     budget_plan.time_limit_s !== nothing && (solver_d["time_limit_s"] = budget_plan.time_limit_s)
     budget_plan.fallback_method !== nothing && (solver_d["fallback_method"] = budget_plan.fallback_method)
 
-    # Merge export block (preserving fpga_arch and merging legacy codegen_targets)
-    if haskey(fpga_d, "architecture") && !haskey(exp_d, "fpga_arch")
-        exp_d["fpga_arch"] = String(fpga_d["architecture"])
-    end
-    if haskey(fpga_d, "module_name") && !haskey(exp_d, "module_name")
-        exp_d["module_name"] = String(fpga_d["module_name"])
-    end
-    if haskey(fpga_d, "codegen_spdx_license") && !haskey(exp_d, "spdx_license")
-        exp_d["spdx_license"] = String(fpga_d["codegen_spdx_license"])
-    end
     targets = String[]
     if haskey(exp_d, "targets")
-        _merge_targets!(targets, exp_d["targets"])
-    end
-    if Bool(get(fpga_d, "emit_manifest_v0", false))
-        _merge_targets!(targets, ["manifest"])
-    end
-    if haskey(fpga_d, "codegen_targets")
-        _merge_targets!(targets, fpga_d["codegen_targets"])
-    end
-    if !isempty(targets)
+        seen = Set{String}()
+        for raw_t in exp_d["targets"]
+            t = lowercase(String(raw_t))
+            if !(t in seen)
+                push!(targets, t)
+                push!(seen, t)
+            end
+        end
         exp_d["targets"] = targets
     end
-    # Fail closed if representation.format == "DS32" is paired with fixed-point-only RTL without explicit Qm.n coeff_format.
     if uppercase(String(rep_d["format"])) == "DS32"
         explicit_hw_q = haskey(adv_d, "coeff_format") || haskey(mr_d, "coeff_format")
-        fp_rtl = [t for t in lowercase.(targets) if t in ("systemverilog", "amaranth", "coe", "mem")]
+        fp_rtl = [t for t in targets if t in ("systemverilog", "amaranth", "coe", "mem")]
         (!isempty(fp_rtl) && !explicit_hw_q) && throw(ArgumentError(
             "representation.format='DS32' is incompatible with fixed-point RTL target(s) $(join(fp_rtl, ", ")) without explicit hardware Qm.n coeff_format"
         ))
     end
 
-    # Store back normalized blocks + canonical/alias metadata
-    d["workflow"] = canonical
-    d["canonical_workflow"] = canonical
-    d["legacy_alias"] = legacy_alias
+    d["workflow"] = raw_wf
+    d["canonical_workflow"] = raw_wf
     d["spec"] = spec_d
     d["solver"] = solver_d
     d["representation"] = rep_d

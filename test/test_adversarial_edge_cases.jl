@@ -235,12 +235,13 @@ end
             write(rec_path, """
             schemaVersion = "0.2.0"
             name = "adv_impossible_$(tag)"
-            workflow = "MULTIRATE_HALF_BAND"
+            workflow = "MULTIRATE_FIR"
             n_taps = 23
             [constraints]
             fs_hz = 96000.0
             min_stopband_atten_db = 90.0
             [multirate]
+            topology = "half_band"
             passband_edge = 0.4
             coeff_format = "$(qfmt)"
             input_format = "Q1.23"

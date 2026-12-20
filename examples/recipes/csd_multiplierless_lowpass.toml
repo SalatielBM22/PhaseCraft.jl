@@ -7,7 +7,6 @@
 schemaVersion = "0.2.0"
 name = "csd_multiplierless_lowpass"
 workflow = "FIR_SYNTHESIS"
-projectScope = "SHARED"
 seed = 20260401
 n_taps = 81
 
@@ -35,6 +34,6 @@ output_format = "Q1.23"
 max_spt = 3
 silicon_families = ["LFE5U_25F", "XC7A50T"]
 
-[fpga_export]
-codegen_targets = ["RUST_FIR", "SV_FIR"]
-codegen_spdx_license = "MPL-2.0"
+[export]
+targets = ["manifest", "rust_no_std", "systemverilog"]
+spdx_license = "MPL-2.0"

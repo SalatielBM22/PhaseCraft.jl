@@ -8,7 +8,6 @@
 schemaVersion = "0.2.0"
 name = "cytomic_svf_peq_iir"
 workflow = "IIR_SYNTHESIS"
-projectScope = "SHARED"
 seed = 20260401
 
 [solver]
@@ -52,5 +51,5 @@ fc_hz = 10000.0
 gain_db = -5.0
 q = 0.8
 
-[fpga_export]
-codegen_spdx_license = "MPL-2.0"
+[export]
+spdx_license = "MPL-2.0"

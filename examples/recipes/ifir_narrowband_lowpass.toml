@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
-# Narrowband lowpass via MULTIRATE_NARROWBAND (mode = "auto" selects IFIR F(z^L)G(z), Neuvo, Dong & Mitra 1984,
+# Narrowband lowpass via MULTIRATE_FIR (topology = "auto" selects IFIR F(z^L)G(z), Neuvo, Dong & Mitra 1984,
 # because ws = 0.06 pi <= 0.25 pi and L_max >= 2): 0.04 pi -> 0.06 pi, >= 60 dB.
 # The manifest bank holds the equivalent single-stage response; model / masking stage taps and multiplier savings
 # of the cascaded IFIR structure are written to ifir_narrowband_lowpass_report.json.
@@ -9,7 +9,6 @@
 schemaVersion = "0.2.0"
 name = "ifir_narrowband_lowpass"
 workflow = "MULTIRATE_FIR"
-projectScope = "SHARED"
 seed = 20260401
 
 [constraints]
@@ -30,6 +29,6 @@ coeff_format = "Q1.23"
 output_format = "Q1.23"
 silicon_families = ["LFE5U_25F", "XC7A50T"]
 
-[fpga_export]
-codegen_targets = ["RUST_FIR", "SV_FIR"]
-codegen_spdx_license = "MPL-2.0"
+[export]
+targets = ["manifest", "rust_no_std", "systemverilog"]
+spdx_license = "MPL-2.0"

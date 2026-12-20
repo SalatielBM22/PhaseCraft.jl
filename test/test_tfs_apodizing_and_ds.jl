@@ -177,7 +177,7 @@ end
             spdx_license="MPL-2.0", schema_path=WAVE1_SCHEMA_PATH,
         )
         @test isfile(rs_manifest)
-        tgts, _ = parse_recipe_codegen_config(Dict("fpga_export" => Dict("codegen_targets" => ["RUST_FIR_DS32"])))
+        tgts, _ = parse_recipe_codegen_config(Dict("export" => Dict("targets" => ["rust_ds32"])))
         @test tgts == [CODEGEN_RUST_FIR_DS32]
 
         # 3. Compile generated Rust crates under Edition 2024 -D warnings and verify against BigFloat(256)
