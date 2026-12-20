@@ -107,7 +107,7 @@ jobs:
           set -e
           # committed reference manifest
           python scripts/verify_manifest_python.py examples/manifests/cic_compensation_ddc.manifest.json spec/dsp-coeff-manifest.schema.json
-          # every manifest the recipes emitted (DIFF_IIR_BIQUADS and WARPED_FIR emit a JSON report + no_std Rust instead)
+          # every manifest the recipes emitted (IIR_SYNTHESIS and WARPED_FIR emit a JSON report + no_std Rust instead)
           for m in out_ci/*/*.manifest.json; do
             python scripts/verify_manifest_python.py "$m" spec/dsp-coeff-manifest.schema.json
           done

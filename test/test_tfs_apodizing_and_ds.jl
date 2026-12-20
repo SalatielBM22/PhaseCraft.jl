@@ -180,11 +180,11 @@ end
         tgts, _ = parse_recipe_codegen_config(Dict("export" => Dict("targets" => ["rust_ds32"])))
         @test tgts == [CODEGEN_RUST_FIR_DS32]
 
-        # 3. Compile generated Rust crates under Edition 2024 -D warnings and verify against BigFloat(256)
+        # 3. Compile generated Rust crates under Edition 2024 -D warnings -C opt-level=3 and verify against BigFloat(256)
         rlib_direct = joinpath(tmp, "libapo_ds.rlib")
         rlib_mf = joinpath(tmp, "libcic_ds.rlib")
-        @test success(`rustc --edition=2024 --crate-type=lib --crate-name=apo_ds -D warnings -o $rlib_direct $rs_direct`)
-        @test success(`rustc --edition=2024 --crate-type=lib --crate-name=cic_ds -D warnings -o $rlib_mf $rs_manifest`)
+        @test success(`rustc --edition=2024 --crate-type=lib --crate-name=apo_ds -C opt-level=3 -D warnings -o $rlib_direct $rs_direct`)
+        @test success(`rustc --edition=2024 --crate-type=lib --crate-name=cic_ds -C opt-level=3 -D warnings -o $rlib_mf $rs_manifest`)
 
         # Build BMOA-style stress stimulus: large dynamic range + catastrophic cancellation + impulse
         rng = MersenneTwister(20261217)
@@ -239,7 +239,7 @@ end
             println(io, "}")
         end
         harness_bin = joinpath(tmp, "ds_harness")
-        @test success(`rustc --edition=2024 -D warnings -o $harness_bin $harness_rs --extern apo_ds=$rlib_direct --extern cic_ds=$rlib_mf`)
+        @test success(`rustc --edition=2024 -C opt-level=3 -D warnings -o $harness_bin $harness_rs --extern apo_ds=$rlib_direct --extern cic_ds=$rlib_mf`)
         lines = split(strip(read(`$harness_bin`, String)), '\n')
         @test length(lines) == n_samp
 
@@ -266,6 +266,7 @@ end
             (ds_db, f32_db, mx_ds)
         end
         # Double-Single must achieve < -240 dB relative RMS error (~48-bit floor) and beat plain f32 by > 100 dB
+        @info "DsF32 opt-level=3 vs BigFloat(256)" err_ds_rms_db err_f32_rms_db max_ds_err = Float64(max_ds_err_bf)
         @test err_ds_rms_db < -240.0
         @test err_f32_rms_db - err_ds_rms_db > 100.0
         @test Float64(max_ds_err_bf) < 1e-12

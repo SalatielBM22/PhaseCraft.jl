@@ -1,11 +1,18 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 using Test
+using JSON3
 using Random
 using PhaseCraft
 using PhaseCraft.ContinuousBounds
+using PhaseCraft.Contracts: ProductionExportBlockedError
+using PhaseCraft.ExportGate: assert_export_allowed, certify_manifest_continuous_stopband
 using PhaseCraft.FilipRemez: RemezBand, design_filip_remez
+using PhaseCraft.FixedPoint: QFormatSpec, compute_l1_acc_bits
+using PhaseCraft.ManifestV0Exporter: ManifestBankSpec, OracleProvenanceSpec, ParhiFoldedEdge,
+    ParhiScheduleSpec, SiliconResourceBudget, build_manifest_v0, quantize_taps_to_int64
 using PhaseCraft.PhaseEngine: factor_minimum_phase_pei_lin
+using PhaseCraft.RecipeRunner: run_recipe
 using PhaseCraft.SpectralFFTL: SpectralWorkspace, eval_freq_response!
 
 @inline function _exact_fir_eval(h::Vector{Float64}, w::Float64)::ComplexF64
@@ -134,4 +141,58 @@ end
     @test_throws ArgumentError bound_fir_band_continuous(Float64[1.0, NaN], 0.0, 1.0)
     @test_throws ArgumentError bound_fir_band_continuous(Float64[1.0, 0.5], 2.0, 1.0)
     @test_throws ArgumentError summarize_continuous_bound(b_zero; digits=-1)
+
+    # 9. ExportGate certify_manifest_continuous_stopband on quantized manifest taps (h_Q)
+    function _cb_test_manifest(taps_f64::Vector{Float64}, q_c::QFormatSpec, id::String)
+        taps_int = quantize_taps_to_int64(taps_f64, q_c)
+        q_in = QFormatSpec(1, 23)
+        max_l1 = sum(abs(BigInt(t)) for t in taps_int; init=BigInt(0))
+        acc_frac = q_in.frac_bits + q_c.frac_bits
+        q_acc = QFormatSpec(max(2, compute_l1_acc_bits(q_in.total_bits, max_l1) - acc_frac + 1), acc_frac)
+        prov = OracleProvenanceSpec("JULIA_BIGFLOAT", "PhaseCraft 0.1.0", 256, "FILIP_REMEZ",
+            "ROUND_HALF_TO_EVEN", 16, 20261220, 0.1, 60.0, nothing, 0.5, nothing)
+        parhi = ParhiScheduleSpec("UNFOLDED_PARALLEL", 1, 1, nothing, 2, true, false,
+            ParhiFoldedEdge[], [SiliconResourceBudget("XC7A50T", 10, 0)])
+        return build_manifest_v0(
+            manifest_id=id, project_scope="SHARED", provenance=prov, topology="FIR_SYMMETRIC_FOLDED",
+            input_sample_rate_hz=48_000, output_sample_rate_hz=48_000, fabric_clock_hz=98_304_000,
+            input_format=q_in, coeff_format=q_c, accumulator_format=q_acc, output_format=q_in,
+            rounding_mode="CONVERGENT_HALF_TO_EVEN", overflow_policy="SYMMETRIC_SATURATE",
+            parhi_schedule=parhi, banks=[ManifestBankSpec("cb_main", "EVEN_SYMMETRIC", taps_int)],
+        )
+    end
+
+    m_q23 = _cb_test_manifest(rem_deep.taps_f64, QFormatSpec(1, 23), "cb_q23_pass")
+    cert_q23 = certify_manifest_continuous_stopband(m_q23, [(0.35 * π, Float64(π))]; target_stopband_db=-60.0, fail_closed=true)
+    @test cert_q23.passed
+    @test cert_q23.worst_upper_bound_db >= cert_q23.nominal_worst_db
+    @test cert_q23.worst_upper_bound_db <= -60.0
+    @test cert_q23.inter_sample_margin_db >= 0.0
+    @test cert_q23.min_acc_bits_l1_bound == m_q23["payload"]["bitGrowthAndGain"]["minAccBitsL1Bound"]
+    @test assert_export_allowed(m_q23; stopbands_rad=[(0.35 * π, Float64(π))], max_stopband_db=-60.0) === nothing
+    @info "ExportGate Q1.23 continuous stopband" nominal_db = cert_q23.nominal_worst_db upper_db = cert_q23.worst_upper_bound_db margin_db = cert_q23.inter_sample_margin_db
+
+    # Coarse Q1.7 quantization degrades deep stopband and MUST fail closed with ProductionExportBlockedError
+    m_q7 = _cb_test_manifest(rem_deep.taps_f64, QFormatSpec(1, 7), "cb_q7_fail")
+    cert_q7 = certify_manifest_continuous_stopband(m_q7, [(0.35 * π, Float64(π))]; target_stopband_db=-60.0, fail_closed=false)
+    @test !cert_q7.passed && cert_q7.worst_upper_bound_db > -60.0
+    @test_throws ProductionExportBlockedError certify_manifest_continuous_stopband(m_q7, [(0.35 * π, Float64(π))]; target_stopband_db=-60.0, fail_closed=true)
+    @test_throws ProductionExportBlockedError assert_export_allowed(m_q7; stopbands_rad=[(0.35 * π, Float64(π))], max_stopband_db=-60.0)
+    @info "ExportGate Q1.7 fail-closed stopband" nominal_db = cert_q7.nominal_worst_db upper_db = cert_q7.worst_upper_bound_db margin_db = cert_q7.inter_sample_margin_db
+
+    # CLI report integration for low_delay_socp_lowpass.toml and half_band_decimator.toml
+    tmp_cb = mktempdir()
+    cb_recipes = normpath(joinpath(@__DIR__, "..", "examples", "recipes"))
+    for fname in ("low_delay_socp_lowpass.toml", "half_band_decimator.toml")
+        r = run_recipe(joinpath(cb_recipes, fname), joinpath(tmp_cb, splitext(fname)[1]); render_plots=false)
+        @test isfile(r.report_path)
+        rep = JSON3.read(read(r.report_path, String), Dict{String, Any})
+        @test haskey(rep, "continuous_post_quantization_bound")
+        cb = rep["continuous_post_quantization_bound"]
+        @test cb["certified_on"] == "quantized_manifest_taps"
+        @test cb["worst_upper_bound_db"] >= cb["nominal_worst_db"]
+        @test cb["inter_sample_margin_db"] >= 0.0
+        @test cb["min_acc_bits_l1_bound"] == r.manifest["payload"]["bitGrowthAndGain"]["minAccBitsL1Bound"]
+        @info "CLI continuous_post_quantization_bound" recipe = fname nominal_db = cb["nominal_worst_db"] upper_db = cb["worst_upper_bound_db"] margin_db = cb["inter_sample_margin_db"]
+    end
 end

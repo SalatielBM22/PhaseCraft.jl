@@ -223,7 +223,7 @@ Universal ABNT plot emitter (Bode, Impulse & ETC, Unit Step, Pole-Zero, and Pare
 for any of the 6 canonical `PhaseCraft.jl` CLI workflows.
 """
 function generate_abnt_plots_from_recipe_result(res, out_dir::AbstractString, stem::AbstractString)
-    wf = hasproperty(res, :workflow) ? String(res.workflow) : "EQ_MOO"
+    wf = hasproperty(res, :workflow) ? String(res.workflow) : "FIR_SYNTHESIS"
     if hasproperty(res, :plots) && res.plots !== nothing
         return res.plots
     end

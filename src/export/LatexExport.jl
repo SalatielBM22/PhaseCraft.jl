@@ -186,7 +186,8 @@ function _write_model_eq_tex(path::AbstractString, meta::NamedTuple, ds::Realiza
             println(io, "\\begin{equation}\n  H_{\\mathrm{sum}}(z) = \\sum_{w=1}^{$(max(meta.n_banks, 2))} H_w(z), \\quad H_w(z) = \\sum_{n=0}^{$(ds.n_taps_or_sections - 1)} h_{w,q}[n]\\,z^{-n}\n\\end{equation}")
         elseif startswith(topo, "FARROW") || wf in ("FARROW_ASRC", "FRACTIONAL_DELAY")
             println(io, "\\begin{equation}\n  H(z, \\tilde{\\mu}) = \\sum_{p=0}^{$(max(meta.n_banks - 1, 1))} C_p(z)\\,\\tilde{\\mu}^p, \\quad \\tilde{\\mu} = \\mu - \\frac{1}{2} \\in [-0.5, 0.5)\n\\end{equation}")
-        elseif wf == "MULTIRATE_CIC_COMP" || (wf == "MULTIRATE_FIR" && report === nothing && startswith(topo, "FIR_SYMMETRIC"))
+        elseif wf == "MULTIRATE_CIC_COMP" || (wf == "MULTIRATE_FIR" && startswith(topo, "FIR_SYMMETRIC") &&
+                (report === nothing || (report isa AbstractDict && lowercase(String(get(report, "topology", ""))) == "cic_comp")))
             println(io, "\\begin{equation}\n  H_{\\mathrm{total}}(z) = H_{\\mathrm{CIC}}(z)\\,H_{\\mathrm{comp}}(z^R), \\quad H_{\\mathrm{CIC}}(z) = \\left(\\frac{1 - z^{-RM}}{1 - z^{-1}}\\right)^{N_{\\mathrm{cic}}}, \\quad H_{\\mathrm{comp}}(z) = \\sum_{n=0}^{$(ds.n_taps_or_sections - 1)} h_q[n]\\,z^{-n}\n\\end{equation}")
         elseif wf == "MULTIRATE_NARROWBAND" || (wf == "MULTIRATE_FIR" && report isa AbstractDict && lowercase(String(get(report, "topology", ""))) in ("ifir", "frm"))
             nb_topo = (report isa AbstractDict) ? lowercase(String(get(report, "topology", ""))) : ""

@@ -327,6 +327,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     )
     manifest, mpath = bundle.manifest, bundle.manifest_path
     assert_export_allowed(manifest)
+    cb = lp_edges === nothing ? nothing : certify_manifest_continuous_stopband(manifest, [(lp_edges[2], Float64(π))])
 
     rep = Dict{String, Any}(
         "workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
@@ -349,6 +350,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         "schur_cohn_max_k" => schur_max_k,
         "solver_warnings" => get(get(recipe, "solver", Dict{String, Any}()), "warnings", String[]),
     )
+    cb !== nothing && (rep["continuous_post_quantization_bound"] = _continuous_bound_report_dict(cb))
     ret = (
         workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
         phase_policy=policy, taps_f64=h_f64, taps_q=h_q, taps_int=taps_int,

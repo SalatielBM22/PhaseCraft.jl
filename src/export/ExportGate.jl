@@ -9,6 +9,8 @@ using Random
 using WAV
 using ..Contracts
 using ..PlantValidation
+using ..ContinuousBounds: ContinuousBandBound, bound_fir_band_continuous,
+    certify_fir_stopband_continuous, summarize_continuous_bound
 using ..MetrologyExport: abnt_round
 using ..ManifestV0Exporter: DEFAULT_MANIFEST_SCHEMA_PATH, verify_manifest_v0
 using ..CodegenRust: export_rust_coeffs, export_rust_fir
@@ -19,6 +21,7 @@ using ..CodegenAmaranth: export_amaranth_coeffs, export_amaranth_fir
 export RePhaseExportReceipt,
     CodegenExportReceipt,
     assert_export_allowed,
+    certify_manifest_continuous_stopband,
     export_rephase_artifact,
     export_rephase_bundle,
     export_codegen_artifact,
@@ -74,15 +77,109 @@ function assert_export_allowed(
 end
 
 """
-    assert_export_allowed(manifest::AbstractDict; schema_path=DEFAULT_MANIFEST_SCHEMA_PATH) -> Nothing
+    certify_manifest_continuous_stopband(manifest, stopbands_rad; bank_index=1,
+                                         target_stopband_db=nothing, fail_closed=false,
+                                         schema_path=DEFAULT_MANIFEST_SCHEMA_PATH) -> NamedTuple
 
-Fail-closed export gate for verified `dsp-coeff-manifest.schema.json` (v0.1.0) SDR/multirate manifests.
+Verify continuous-frequency stopband envelopes (`ContinuousBounds`) directly on the **quantized**
+integer taps reconstructed from a verified `v0.1.0` manifest (`h_q = tapsInt * 2^-fracBits`).
+When `fail_closed=true` and `target_stopband_db !== nothing`, throws `ProductionExportBlockedError`
+if any stopband upper bound exceeds `target_stopband_db` (dB gain, e.g. `-60.0`).
+"""
+function certify_manifest_continuous_stopband(
+    manifest::AbstractDict,
+    stopbands_rad::AbstractVector{<:Tuple{Real,Real}};
+    bank_index::Int=1,
+    target_stopband_db::Union{Nothing,Real}=nothing,
+    fail_closed::Bool=false,
+    schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
+)
+    verify_manifest_v0(manifest; schema_path=schema_path)
+    isempty(stopbands_rad) && throw(ArgumentError("stopbands_rad must contain at least one (w_lo, w_hi) band"))
+    banks = manifest["payload"]["banks"]
+    1 <= bank_index <= length(banks) || throw(BoundsError(banks, bank_index))
+    cf = manifest["payload"]["fixedPoint"]["coeffFormat"]
+    frac_bits = Int(cf["fracBits"])
+    taps_int = Int64.(banks[bank_index]["tapsInt"])
+    h_q = Float64.(taps_int) ./ exp2(frac_bits) # exact for <= 53-bit signed fixed-point taps
+    q_l1 = sum(abs, h_q)
+    min_acc = Int(manifest["payload"]["bitGrowthAndGain"]["minAccBitsL1Bound"])
+    req_db = target_stopband_db === nothing ? nothing : Float64(target_stopband_db)
+
+    band_results = NamedTuple[]
+    worst_upper_db = -Inf
+    nominal_worst_db = -Inf
+    bad_band = (0.0, 0.0)
+    for (w_lo_r, w_hi_r) in stopbands_rad
+        w_lo, w_hi = Float64(w_lo_r), Float64(w_hi_r)
+        min_atten_req = if req_db !== nothing
+            -req_db
+        else
+            b0 = bound_fir_band_continuous(h_q, w_lo, w_hi)
+            g0_db = b0.grid_max_mag > 1e-15 ? 20.0 * log10(b0.grid_max_mag) : -300.0
+            clamp(-g0_db, 40.0, 180.0)
+        end
+        b = certify_fir_stopband_continuous(h_q, w_lo, w_hi, min_atten_req).bound
+        nom_db = b.grid_max_mag > 1e-15 ? 20.0 * log10(b.grid_max_mag) : -300.0
+        up_db = b.continuous_upper_db
+        if up_db > worst_upper_db
+            worst_upper_db = up_db
+            bad_band = (w_lo, w_hi)
+        end
+        nom_db > nominal_worst_db && (nominal_worst_db = nom_db)
+        push!(band_results, (
+            w_lo_rad=w_lo,
+            w_hi_rad=w_hi,
+            n_fft=b.n_fft,
+            nominal_max_db=nom_db,
+            upper_bound_db=up_db,
+            inter_sample_margin_db=max(0.0, up_db - nom_db),
+            summary=summarize_continuous_bound(b; digits=4),
+        ))
+    end
+    passed = req_db === nothing ? true : (worst_upper_db <= req_db)
+    if fail_closed && req_db !== nothing && !passed
+        throw(ProductionExportBlockedError(
+            "Production export blocked: quantized manifest bank $(banks[bank_index]["bankId"]) " *
+            "violated continuous stopband bound in [$(round(bad_band[1]; digits=4)), $(round(bad_band[2]; digits=4))] rad/sample: " *
+            "upper bound $(round(worst_upper_db; digits=3)) dB > max allowed $(req_db) dB",
+            ["CONTINUOUS_STOPBAND_VIOLATION"],
+        ))
+    end
+    return (
+        passed=passed,
+        worst_upper_bound_db=worst_upper_db,
+        nominal_worst_db=nominal_worst_db,
+        inter_sample_margin_db=max(0.0, worst_upper_db - nominal_worst_db),
+        quantized_l1_norm=q_l1,
+        min_acc_bits_l1_bound=min_acc,
+        bands=band_results,
+    )
+end
+
+"""
+    assert_export_allowed(manifest::AbstractDict; schema_path=DEFAULT_MANIFEST_SCHEMA_PATH,
+                          stopbands_rad=nothing, max_stopband_db=nothing, bank_index=1) -> Nothing
+
+Fail-closed export gate for verified `dsp-coeff-manifest.schema.json` (v0.1.0) manifests.
+When both `stopbands_rad` and `max_stopband_db` are provided, also enforces continuous
+post-quantization stopband bounds via `certify_manifest_continuous_stopband`.
 """
 function assert_export_allowed(
     manifest::AbstractDict;
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
+    stopbands_rad::Union{Nothing,AbstractVector{<:Tuple{Real,Real}}}=nothing,
+    max_stopband_db::Union{Nothing,Real}=nothing,
+    bank_index::Int=1,
 )::Nothing
     verify_manifest_v0(manifest; schema_path=schema_path)
+    if stopbands_rad !== nothing && max_stopband_db !== nothing
+        certify_manifest_continuous_stopband(
+            manifest, stopbands_rad;
+            bank_index=bank_index, target_stopband_db=max_stopband_db,
+            fail_closed=true, schema_path=schema_path,
+        )
+    end
     return nothing
 end
 
