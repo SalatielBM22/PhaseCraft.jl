@@ -62,6 +62,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 
 * Babić, D., Vesma, J., Saramäki, T., & Renfors, M. (2002). Implementation of the transposed Farrow structure. In *Proc. IEEE Int. Symp. Circuits and Systems (ISCAS 2002)*, Vol. 4, pp. IV-5–IV-8. DOI `10.1109/ISCAS.2002.1010374`.
 * Blu, T., Thévenaz, P., & Unser, M. (2001). MOMS: Maximal-order interpolation of minimal support. *IEEE Trans. Image Process.*, 10(7), 1069–1080. DOI `10.1109/83.931101`.
+* Crochiere, R. E., & Rabiner, L. R. (1983). *Multirate Digital Signal Processing*. Prentice-Hall, Englewood Cliffs, NJ. ISBN 978-0-13-605162-6.
 * Farrow, C. W. (1988). A continuously variable digital delay element. In *Proc. IEEE Int. Symp. Circuits and Systems (ISCAS 1988)*, pp. 2641–2645. DOI `10.1109/ISCAS.1988.15483`.
 * Harris, F. J., Dick, C., & Rice, M. (2003). Digital receivers and transmitters using polyphase filter banks for wireless communications. *IEEE Trans. Microwave Theory Tech.*, 51(4), 1395–1412. DOI `10.1109/TMTT.2003.809176`.
 * Hogenauer, E. B. (1981). An economical class of digital filters for decimation and interpolation. *IEEE Trans. Acoust., Speech, Signal Process.*, 29(2), 155–162. DOI `10.1109/TASSP.1981.1163535`.
@@ -70,6 +71,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Neuvo, Y., Dong, C.-Y., & Mitra, S. K. (1984). Interpolated finite impulse response filters. *IEEE Trans. Acoust., Speech, Signal Process.*, 32(3), 563–570. DOI `10.1109/TASSP.1984.1164348`.
 * Parhi, K. K. (1999). *VLSI Digital Signal Processing Systems: Design and Implementation*. Wiley.
 * Proakis, J. G., & Salehi, M. (2008). *Digital Communications* (5th ed.). McGraw-Hill.
+* Thiran, J.-P. (1971). Recursive digital filters with maximally flat group delay. *IEEE Trans. Circuit Theory*, 18(6), 659–664. DOI `10.1109/TCT.1971.1083363`.
 * Unser, M. (1999). Splines: A perfect fit for signal and image processing. *IEEE Signal Process. Mag.*, 16(6), 22–38. DOI `10.1109/79.799930`.
 * Vaidyanathan, P. P. (1993). *Multirate Systems and Filter Banks*. Prentice Hall.
 * Vaidyanathan, P. P., & Nguyen, T. Q. (1987). A "trick" for the design of FIR half-band filters. *IEEE Trans. Circuits Syst.*, 34(3), 297–300. DOI `10.1109/TCS.1987.1086124`.

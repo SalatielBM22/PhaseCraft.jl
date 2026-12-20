@@ -46,6 +46,9 @@ include("export/CodegenCommon.jl")
 include("export/CodegenRust.jl")
 include("export/CodegenRustDoubleSingle.jl")
 include("multirate/MultistageCascade.jl")
+include("multirate/FractionalDelayIIR.jl")
+include("multirate/LagrangeAndSincInterp.jl")
+include("multirate/OMOMSAndBsplinesExt.jl")
 include("quantize/PsychoacousticNoiseShaper.jl")
 include("export/CodegenSystemVerilog.jl")
 include("export/CodegenAmaranth.jl")
@@ -105,6 +108,9 @@ using .CodegenCommon
 using .CodegenRust
 using .CodegenRustDoubleSingle
 using .MultistageCascade
+using .FractionalDelayIIR
+using .LagrangeAndSincInterp
+using .OMOMSAndBsplinesExt
 using .PsychoacousticNoiseShaper
 using .CodegenSystemVerilog
 using .CodegenAmaranth
@@ -157,6 +163,9 @@ export Spec,
     CodegenRust,
     CodegenRustDoubleSingle,
     MultistageCascade,
+    FractionalDelayIIR,
+    LagrangeAndSincInterp,
+    OMOMSAndBsplinesExt,
     PsychoacousticNoiseShaper,
     CodegenSystemVerilog,
     CodegenAmaranth,
