@@ -7,7 +7,7 @@ using ..Spec: QuantizationMode, QUANT_Q1_23, FrequencyResponse, HardConstraints,
     PHASE_LINEAR, PHASE_MINIMUM_DHCT, PHASE_MIXED_KIRKEBY, SMOOTH_ERB
 using ..SpectralFFTL: SpectralWorkspace, eval_freq_response!, group_delay_samples!, next_pow2
 using ..FixedPoint: QFormatSpec, quantize_taps, compute_preringing_db, compute_l1_acc_bits, estimate_dsp_slices
-using ..PhaseEngine: certify_minphase_auto
+using ..PhaseEngine: certify_minphase_auto, factor_minimum_phase_mian_nainer, _full_autocorrelation
 using ..Synthesis: synthesize_fir, synthesize_minphase_kolmogorov, compute_erb_weights, makima_interp
 using ..OptimizationMOO: EvalWorkerBuffer, compute_true_peak_4x_dbtp!
 using ..OracleBMOA: BMOAAuditSummary, run_bmoa_audit
@@ -298,11 +298,44 @@ function certify_diff_fir(c::DiffFIRContract, taps::AbstractVector{Float64}; pha
     return DiffFIRCertification(hq, sqrt(E), V, tp, gd_ms, pre, gx, mp, viol, viol == 0.0)
 end
 
-# L-BFGS is free to move zeros outside |z| = 1: re-impose minimum phase with the same magnitude (Kolmogorov);
-# the -60 dB re-peak floor keeps notch zeros off the unit circle so truncation / quantization cannot flip them
-function _minphase_project(h, aw)
-    mag = abs.(forward_spectra!(aw, h).H)
-    return synthesize_minphase_kolmogorov(mag, aw.ws, length(h); mag_floor=1e-3 * maximum(mag))
+const _MINPHASE_GAMMA_LADDER = (1e-8, 1e-6, 1e-5, 1e-4, 1e-3, 1e-2)
+const _MINPHASE_MID_GAMMA = 1e-6
+const _MINPHASE_MN_ALPHAS = (0.01, 0.05, 0.1, 0.2, 0.5, 1.0, 2.0, 4.0, 6.0, 8.0)
+
+# PD-lifted Fejér-Riesz projection P_γ(ω) = |H(e^{jω})|² + γ (γ = γ_rel * r_0; Olivier & Barnard, 2022)
+# replaces hard clipping max(|H|, floor): P_γ > 0 is an analytic trigonometric polynomial of degree N - 1,
+# so its causal spectral factor has exact finite support N (tail beyond tap N vanishes with FFT size).
+# Intermediate cycles use γ_rel = 1e-6 on >= 16N; certify=true uses >= 32N, checks quantized taps via
+# certify_minphase_auto across the γ_rel ladder, then falls back to Mian-Nainer on lifted autocorrelation.
+function _minphase_project(h, aw; quant::QuantizationMode=QUANT_Q1_23, certify::Bool=false)
+    hv = collect(Float64, h)
+    N = length(hv)
+    r0 = sum(abs2, hv)
+    (isfinite(r0) && r0 > 0.0) || return hv
+    min_nfft = (certify ? 32 : 16) * N
+    ws = aw.ws.n_fft >= min_nfft ? aw.ws : SpectralWorkspace(next_pow2(max(aw.ws.n_fft, min_nfft)))
+    H2 = ws === aw.ws ? abs2.(forward_spectra!(aw, hv).H) : abs2.(eval_freq_response!(ws.spec_buf, ws, hv))
+    !certify && return synthesize_minphase_kolmogorov(sqrt.(H2 .+ _MINPHASE_MID_GAMMA * r0), ws, N; mag_floor=1e-300)
+    is_mp(x) = all(isfinite, x) &&
+        certify_minphase_auto(quantize_taps(x, quant)).status in (:strictly_minimum_phase, :argument_principle_minphase)
+    last_h = hv
+    for grel in _MINPHASE_GAMMA_LADDER
+        hp = synthesize_minphase_kolmogorov(sqrt.(H2 .+ grel * r0), ws, N; mag_floor=1e-300)
+        all(isfinite, hp) && (last_h = hp; is_mp(hp) && return hp)
+    end
+    if 2 <= N <= 1024
+        p_raw = _full_autocorrelation(hv)
+        for grel in (1e-6, 1e-4, 1e-3, 1e-2)
+            p = copy(p_raw)
+            p[N] += grel * r0
+            try
+                hp = factor_minimum_phase_mian_nainer(p; alpha_grid=_MINPHASE_MN_ALPHAS, certify_bits=256).taps
+                all(isfinite, hp) && (last_h = hp; is_mp(hp) && return hp)
+            catch
+            end
+        end
+    end
+    return last_h
 end
 
 # Deterministic baseline: coherence-weighted mean of offset-free positions, Kirkeby-regularized inverse
@@ -353,11 +386,11 @@ function optimize_fir_multipoint_ddsp(c::DiffFIRContract; phase::Symbol=:minimum
     fg! = (F, G, x) -> (v = _objective!(G === nothing ? similar(x) : G, x, st); G === nothing || sym!(G); F === nothing ? nothing : v)
     h = phase == :linear ? 0.5 .* (h0 .+ reverse(h0)) : copy(h0)
     hist = Float64[]
-    for _ in 1:n_outer
+    for cyc in 1:n_outer
         r = Optim.optimize(Optim.NLSolversBase.only_fg!(fg!), h, LBFGS(m=15), Optim.Options(iterations=iterations, g_abstol=1e-10))
         h = Optim.minimizer(r)
         all(isfinite, h) || (push!(diag, "non-finite L-BFGS iterate; proposal discarded"); h = copy(h0); break)
-        phase == :minimum && (h = _minphase_project(h, st.aw))
+        phase == :minimum && (h = _minphase_project(h, st.aw; quant=c.quantization, certify=(cyc == n_outer)))
         push!(hist, _objective!(similar(h), h, st)) # refreshes st.g at h
         st.λ .= max.(0.0, st.λ .+ st.ρ[] .* st.g)
         st.ρ[] *= 2.5

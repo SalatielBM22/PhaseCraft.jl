@@ -9,7 +9,9 @@ using PhaseCraft.SpectralFFTL
 using PhaseCraft.AdjointFFTL
 using PhaseCraft.DiffFIRMultiPoint
 using PhaseCraft.DiffIIRBiquads
-using PhaseCraft.FixedPoint: QFormatSpec, compute_preringing_db
+using PhaseCraft.Spec: QUANT_Q1_23
+using PhaseCraft.FixedPoint: QFormatSpec, compute_preringing_db, quantize_taps
+using PhaseCraft.PhaseEngine: certify_minphase_auto
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0, write_manifest_v0
 using PhaseCraft.OracleBMOA: run_bmoa_audit
 
@@ -180,6 +182,8 @@ end
         @test maximum(gd[findall(x -> 30 <= x <= 16_000, fb)]) * 1000 / fs <= c.max_group_delay_ms
         @test maximum(L[findall(x -> x < 250, fb)]) <= c.max_modal_boost_db
         @test r.opt.minphase_status == :strictly_minimum_phase
+        sc_opt = certify_minphase_auto(r.opt.taps_q)
+        @test sc_opt.status == :strictly_minimum_phase && (1.0 - sc_opt.max_reflection_coeff) > 0.1
         @test r.bmoa.oracle_bits == 256
 
         # (d) v0.1.0 manifest accepted by the Julia and Python verifiers
@@ -213,6 +217,39 @@ end
         @test rmx.accepted && rmx.opt.feasible
         @test rmx.opt.erb_multipoint_db < rmx.warm.erb_multipoint_db
         @test rmx.opt.preringing_db <= c.max_preringing_db && rmx.opt.minphase_status == :not_required
+
+        # (g) regression: certified PD-lifted finite-support projection on unit-circle zeros + max-phase tail
+        # and on deeper outer-cycle counts (n_outer = 6, where legacy hard-clipped Kolmogorov flipped zeros)
+        N_adv = 511
+        aw_adv = AdjointWorkspace(8192)
+        b_uc = [1.0, 1.0 - 2.0 * cos(0.85π), 1.0 - 2.0 * cos(0.85π), 1.0] # zeros at z = -1 and exp(±j 0.85π)
+        h_s = zeros(N_adv - 3)
+        h_s[1] = 1.0
+        h_s[end - 40] = -0.3
+        h_s[end] = 0.5
+        h_adv = zeros(N_adv)
+        for i in eachindex(h_s), j in eachindex(b_uc)
+            h_adv[i + j - 1] += h_s[i] * b_uc[j]
+        end
+        reverse!(h_adv)
+        h_adv ./= (2.0 * norm(h_adv))
+        @test maximum(abs, h_adv[450:N_adv]) > 0.1
+        h_proj = DF._minphase_project(h_adv, aw_adv; quant=QUANT_Q1_23, certify=true)
+        @test length(h_proj) == N_adv && all(isfinite, h_proj)
+        hq_proj = quantize_taps(h_proj, QUANT_Q1_23)
+        sc_proj = certify_minphase_auto(hq_proj)
+        @test sc_proj.status == :strictly_minimum_phase
+        @test sc_proj.max_reflection_coeff < 1.0
+        H_adv = abs.(eval_freq_response!(zeros(ComplexF64, aw_adv.ws.n_rfft), aw_adv.ws, h_adv))
+        H_proj = abs.(eval_freq_response!(zeros(ComplexF64, aw_adv.ws.n_rfft), aw_adv.ws, h_proj))
+        pb = H_adv .> 0.1 * maximum(H_adv)
+        @test maximum(abs.(20.0 .* log10.(H_proj[pb] ./ H_adv[pb]))) < 0.05
+        # Guard against unclipped near-unit-circle out-of-band zero drift across outer cycles
+        r6 = optimize_fir_multipoint_ddsp(c; phase=:minimum, n_outer=6)
+        @test r6.accepted && isempty(r6.diagnostics) && r6.opt.feasible
+        @test r6.opt.minphase_status == :strictly_minimum_phase
+        sc6 = certify_minphase_auto(r6.opt.taps_q)
+        @test sc6.status == :strictly_minimum_phase && (1.0 - sc6.max_reflection_coeff) > 0.05
     end
 
     @testset "DiffIIRBiquads: polar min-phase, Cytomic SVF, expanded circle, BigFloat & Q2.30, Rust" begin
