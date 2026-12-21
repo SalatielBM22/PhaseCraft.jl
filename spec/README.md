@@ -33,11 +33,13 @@ python3 scripts/verify_manifest_python.py examples/manifests/cic_compensation_dd
 
 | Recipe Configuration | Frozen `v0.1.0` Manifest Mapping | Companion `<name>_report.json` |
 | :--- | :--- | :--- |
-| `FIR_SYNTHESIS` (`target_mode = "multipoint"`, `adjoint_grad`) | `oracleProvenance.synthesisMethod = "IRLS_PCLS"` | Multi-position observations, warm-start vs. proposal certifications, augmented-Lagrangian diagnostics and multipliers |
+| `FIR_SYNTHESIS` (`target_mode = "multipoint"`, `adjoint_grad`) | `oracleProvenance.synthesisMethod = "IRLS_PCLS"` | Multi-position observations, warm-start vs. proposal certifications, PHR augmented-Lagrangian diagnostics and multipliers |
 | `FIR_SYNTHESIS` (`milp` / `csd_local_search`, `CSD`) | `synthesisMethod = "FWL_MILP"`, `quantizationMethod = "CSD_MCM_EXACT"` | `max_spt`, `total_spt_terms`, `adders_estimate`, `gain_db_vs_direct`, `csd_digits_lsb_first` |
+| `FIR_SYNTHESIS` / `ACOUSTIC_WORKBENCH` (prescribed phase via `PhasePolicyHandler`) | `synthesisMethod = "CONVEX_AUTOCORR_PD_CHOLESKY_OW"` | Actual prescribed-phase synthesis method (`synthesize_prescribed_phase_fir`, TFS / Operator C / `ArbitraryPhaseBlend`) and phase-policy metrics |
 | `MULTIRATE_FIR` (`topology = "auto" \| "ifir" \| "frm"`) | Equivalent single-stage taps in `topology = "FIR_SYMMETRIC_FOLDED"`, `synthesisMethod = "FILIP_REMEZ"` | Selected `mode`/`topology` (`"ifir"` or `"frm"`), cascaded stage taps (`model_taps`/`mask_taps` or `prototype_taps`/`mask_a_taps`/`mask_c_taps`) and `multiplier_savings_ratio` |
-| `ACOUSTIC_WORKBENCH` (`ways = 2..4`) | One named bank per driver way (`banks[1..W]`), `synthesisMethod = "HOUSEHOLDER_QR_WLS"` | Per-way polarity/delay/True Peak + quantized `acoustic_sum` ripple, RMS error and group-delay spread |
-| `PulseShapingAndPFB` (Julia API, [`examples/sdr/`](../examples/sdr/)) | `pfb_to_manifest_v0` emits native `topology = "FIR_POLYPHASE"` with $M$ named polyphase branch banks (`pfb_ch_0..pfb_ch_{M-1}`), `synthesisMethod = "FILIP_REMEZ"` | Programmatic structs expose RRC/Nyquist `peak_isi_db`, `eye_opening_ratio`, `aclr_db` and PFB `alias_isolation_db` |
+| `MULTIRATE_FIR` (`topology = "multistage"`, `MultistageCascade` / `MultistageDecimator`) | `synthesisMethod = "VAIDYANATHAN_NGUYEN_HALF_BAND"` (even when individual stages use Kaiser-windowed design) | Per-stage tap counts, actual stage design method (`kaiser` / half-band), and `BigFloat(256)` composite image/alias rejection |
+| `ACOUSTIC_WORKBENCH` (`ways = 1..4`, `ParametricWorkbench` / `MultiWayCrossover`) | One named bank per driver way (`banks[1..W]`); `synthesisMethod = "HOUSEHOLDER_QR_WLS"` for `:windowed` / `:minphase_*`, `"IRLS_PCLS"` for `:iterative_wls_irls` (damped $L_p$ IRLS, not active-set PCLS) | Actual `synthesis_method`, per-way polarity/delay/True Peak + quantized `acoustic_sum` ripple, RMS error and group-delay spread |
+| `PulseShapingAndPFB` (Julia API, [`examples/sdr/`](../examples/sdr/)) | `pfb_to_manifest_v0` emits native `topology = "FIR_POLYPHASE"` with $M$ named polyphase branch banks (`pfb_ch_0..pfb_ch_{M-1}`), `synthesisMethod = "FILIP_REMEZ"` (also when falling back to Kaiser windowing) | Programmatic structs expose actual prototype method, RRC/Nyquist `peak_isi_db`, `eye_opening_ratio`, `aclr_db` and PFB `alias_isolation_db` |
 
 ## Changing a Schema
 

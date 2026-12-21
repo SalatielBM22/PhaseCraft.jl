@@ -1,7 +1,7 @@
 % SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 % SPDX-License-Identifier: Apache-2.0
 % =============================================================================
-% PhaseCraft.jl Canonical Bibliography (110 entries)
+% PhaseCraft.jl Canonical Bibliography (146 entries)
 % Synchronized 1-to-1 with docs/references/bibliography.md (verified by
 % scripts/check_bib_sync.py in CI). Zero fabricated DOIs.
 %
@@ -18,7 +18,7 @@
 % =============================================================================
 
 % =============================================================================
-% 1. FIR Synthesis, Minimax, WLS/IRLS, Windows & Convex Optimization (22)
+% 1. FIR Synthesis, Minimax, WLS/IRLS, Windows & Convex Optimization (29)
 % =============================================================================
 
 @article{adams1991fir,
@@ -51,6 +51,28 @@
   volume    = {5},
   pages     = {3081--3084},
   doi       = {10.1109/ICASSP.2001.940309}
+}
+
+@article{beck2009fista,
+  author  = {Beck, Amir and Teboulle, Marc},
+  title   = {A fast iterative shrinkage-thresholding algorithm for linear inverse problems},
+  journal = {SIAM Journal on Imaging Sciences},
+  year    = {2009},
+  volume  = {2},
+  number  = {1},
+  pages   = {183--202},
+  doi     = {10.1137/080716542}
+}
+
+@article{dolph1946current,
+  author  = {Dolph, C. L.},
+  title   = {A current distribution for broadside arrays which optimizes the relationship between beam width and side-lobe level},
+  journal = {Proceedings of the IRE},
+  year    = {1946},
+  volume  = {34},
+  number  = {6},
+  pages   = {335--348},
+  doi     = {10.1109/JRPROC.1946.225956}
 }
 
 @article{baran2010sparse,
@@ -169,6 +191,57 @@
   doi     = {10.1016/j.dsp.2023.104275}
 }
 
+@article{lobo1998socp,
+  author  = {Lobo, Miguel Sousa and Vandenberghe, Lieven and Boyd, Stephen and Lebret, Hervé},
+  title   = {Applications of second-order cone programming},
+  journal = {Linear Algebra and its Applications},
+  year    = {1998},
+  volume  = {284},
+  number  = {1--3},
+  pages   = {193--228},
+  doi     = {10.1016/S0024-3795(98)10032-0}
+}
+
+@inproceedings{lu2003socp,
+  author    = {Lu, Wu-Sheng and Hinamoto, Takao},
+  title     = {Optimal design of {FIR} frequency-response-masking filters using second-order cone programming},
+  booktitle = {Proceedings of the 2003 International Symposium on Circuits and Systems (ISCAS '03)},
+  year      = {2003},
+  volume    = {3},
+  pages     = {III-878--III-881},
+  doi       = {10.1109/ISCAS.2003.1205160}
+}
+
+@misc{moler2019makima,
+  author = {Moler, Cleve and Ionita, Cosmin},
+  title  = {Makima Piecewise Cubic Interpolation},
+  year   = {2019},
+  url    = {https://blogs.mathworks.com/cleve/2019/04/29/makima-piecewise-cubic-interpolation/},
+  note   = {Cleve's Corner, MathWorks}
+}
+
+@article{pachon2009barycentric,
+  author  = {Pachón, Ricardo and Trefethen, Lloyd N.},
+  title   = {Barycentric-{Remez} algorithms for best polynomial approximation in the chebfun system},
+  journal = {BIT Numerical Mathematics},
+  year    = {2009},
+  volume  = {49},
+  number  = {4},
+  pages   = {721--741},
+  doi     = {10.1007/s10543-009-0240-1}
+}
+
+@incollection{reitwiesner1960csd,
+  author    = {Reitwiesner, George W.},
+  title     = {Binary arithmetic},
+  booktitle = {Advances in Computers},
+  publisher = {Elsevier},
+  year      = {1960},
+  pages     = {231--308},
+  isbn      = {978-0-12-012101-4},
+  doi       = {10.1016/S0065-2458(08)60610-5}
+}
+
 @article{mcclellan1973unified,
   author  = {McClellan, James H. and Parks, Thomas W.},
   title   = {A unified approach to the design of optimum {FIR} linear-phase digital filters},
@@ -257,7 +330,7 @@
 }
 
 % =============================================================================
-% 2. Phase Engineering, Electroacoustics & Spectral Factorization (25)
+% 2. Phase Engineering, Electroacoustics & Spectral Factorization (34)
 % =============================================================================
 
 @article{blauert1978groupdelay,
@@ -280,6 +353,24 @@
   number  = {12},
   pages   = {1832--1835},
   doi     = {10.1364/JOSA.73.001832}
+}
+
+@misc{bristowjohnson2005rbj,
+  author = {Bristow-Johnson, Robert},
+  title  = {Cookbook formulae for audio {EQ} biquad filter coefficients},
+  year   = {2005},
+  note   = {Audio-EQ-Cookbook / Music-DSP public specification (originally circulated 1994--2005)}
+}
+
+@article{cohn1922anzahl,
+  author  = {Cohn, A.},
+  title   = {Über die {Anzahl} der {Wurzeln} einer algebraischen {Gleichung} in einem {Kreise}},
+  journal = {Mathematische Zeitschrift},
+  year    = {1922},
+  volume  = {14},
+  number  = {1},
+  pages   = {110--148},
+  doi     = {10.1007/BF01215894}
 }
 
 @article{chen1986factorization,
@@ -436,6 +527,26 @@
   doi     = {10.1109/TCS.1982.1085145}
 }
 
+@article{marple1999analytic,
+  author  = {Marple, S. Lawrence},
+  title   = {Computing the discrete-time ``analytic'' signal via {FFT}},
+  journal = {IEEE Transactions on Signal Processing},
+  year    = {1999},
+  volume  = {47},
+  number  = {9},
+  pages   = {2600--2603},
+  doi     = {10.1109/78.782222}
+}
+
+@inproceedings{olive2018harman,
+  author    = {Olive, Sean E. and Welti, Todd and Khonsaripour, Omid},
+  title     = {A statistical model that predicts listeners' preference ratings of around-ear and on-ear headphones},
+  booktitle = {Proceedings of the 144th Audio Engineering Society (AES) Convention},
+  address   = {Milan, Italy},
+  year      = {2018},
+  note      = {May 23--26, 2018; Convention Paper 9919}
+}
+
 @article{mourjopoulos1994room,
   author  = {Mourjopoulos, John N.},
   title   = {Digital equalization of room acoustics},
@@ -513,6 +624,59 @@
   doi     = {10.1109/89.799695}
 }
 
+@article{schroeder1962frequency,
+  author  = {Schroeder, M. R.},
+  title   = {Frequency-correlation functions of frequency responses in rooms},
+  journal = {Journal of the Acoustical Society of America},
+  year    = {1962},
+  volume  = {34},
+  number  = {12},
+  pages   = {1819--1823},
+  doi     = {10.1121/1.1909136}
+}
+
+@article{schur1917potenzreihen,
+  author  = {Schur, J.},
+  title   = {Über {Potenzreihen}, die im {Innern} des {Einheitskreises} beschränkt sind},
+  journal = {Journal für die reine und angewandte Mathematik},
+  year    = {1917},
+  volume  = {147},
+  pages   = {205--232},
+  doi     = {10.1515/crll.1917.147.205}
+}
+
+@article{small1973vented,
+  author  = {Small, Richard H.},
+  title   = {Vented-box loudspeaker systems -- {Part I}: Small-signal analysis},
+  journal = {Journal of the Audio Engineering Society},
+  year    = {1973},
+  volume  = {21},
+  number  = {5},
+  pages   = {363--372}
+}
+
+@article{terhardt1979virtual,
+  author  = {Terhardt, Ernst},
+  title   = {Calculating virtual pitch},
+  journal = {Hearing Research},
+  year    = {1979},
+  volume  = {1},
+  number  = {2},
+  pages   = {155--182},
+  doi     = {10.1016/0378-5955(79)90025-X}
+}
+
+@article{thomson1949delay,
+  author  = {Thomson, W. E.},
+  title   = {Delay networks having maximally flat frequency characteristics},
+  journal = {Proceedings of the IEE -- Part III: Radio and Communication Engineering},
+  year    = {1949},
+  volume  = {96},
+  number  = {44},
+  pages   = {487--490},
+  doi     = {10.1049/pi-3.1949.0101}
+}
+
 @article{wilson1969factorization,
   author  = {Wilson, Granville Tunnicliffe},
   title   = {Factorization of the covariance generating function of a pure moving average process},
@@ -525,7 +689,7 @@
 }
 
 % =============================================================================
-% 3. Multirate DSP, Farrow ASRC, B-Splines & VLSI Architecture (16)
+% 3. Multirate DSP, Farrow ASRC, B-Splines & VLSI Architecture (20)
 % =============================================================================
 
 @inproceedings{babic2002transposed,
@@ -565,6 +729,27 @@
   year      = {1988},
   pages     = {2641--2645},
   doi       = {10.1109/ISCAS.1988.15483}
+}
+
+@article{getreuer2011spline,
+  author  = {Getreuer, Pascal},
+  title   = {Linear methods for image interpolation},
+  journal = {Image Processing On Line},
+  year    = {2011},
+  volume  = {1},
+  pages   = {238--259},
+  doi     = {10.5201/ipol.2011.g_lmii}
+}
+
+@article{golub1969quadrature,
+  author  = {Golub, Gene H. and Welsch, John H.},
+  title   = {Calculation of {Gauss} quadrature rules},
+  journal = {Mathematics of Computation},
+  year    = {1969},
+  volume  = {23},
+  number  = {106},
+  pages   = {221--230},
+  doi     = {10.1090/S0025-5718-69-99647-1}
 }
 
 @article{harris2003pfb,
@@ -629,6 +814,28 @@
   year      = {1999}
 }
 
+@article{perlin2002noise,
+  author  = {Perlin, Ken},
+  title   = {Improving noise},
+  journal = {ACM Transactions on Graphics},
+  year    = {2002},
+  volume  = {21},
+  number  = {3},
+  pages   = {681--682},
+  doi     = {10.1145/566654.566636}
+}
+
+@article{steiglitz1965identification,
+  author  = {Steiglitz, Kenneth and McBride, L. E.},
+  title   = {A technique for the identification of linear systems},
+  journal = {IEEE Transactions on Automatic Control},
+  year    = {1965},
+  volume  = {10},
+  number  = {4},
+  pages   = {461--464},
+  doi     = {10.1109/TAC.1965.1098181}
+}
+
 @book{proakis2008digital,
   author    = {Proakis, John G. and Salehi, Masoud},
   title     = {Digital Communications},
@@ -689,7 +896,7 @@
 }
 
 % =============================================================================
-% 4. Differentiable DSP, Automatic Differentiation & Numerical Optimization (10)
+% 4. Differentiable DSP, Automatic Differentiation & Multi-Objective Optimization (18)
 % =============================================================================
 
 @article{defossez2022diffq,
@@ -699,8 +906,95 @@
   year          = {2022},
   eprint        = {2104.09987},
   archiveprefix = {arXiv},
-  note          = {OpenReview DijnKziche},
+  note          = {OpenReview DijnKziche; DOI resolves to the 2021 arXiv preprint (published in TMLR 2022)},
   doi           = {10.48550/arXiv.2104.09987}
+}
+
+@article{das1999normal,
+  author  = {Das, I.},
+  title   = {On characterizing the ``knee'' of the {Pareto} curve based on {Normal-Boundary Intersection}},
+  journal = {Structural Optimization},
+  year    = {1999},
+  volume  = {18},
+  number  = {2--3},
+  pages   = {107--115},
+  doi     = {10.1007/BF01195985}
+}
+
+@book{hwang1981topsis,
+  author    = {Hwang, Ching-Lai and Yoon, Kwangsun},
+  title     = {Multiple Attribute Decision Making: Methods and Applications},
+  series    = {Lecture Notes in Economics and Mathematical Systems},
+  publisher = {Springer},
+  year      = {1981},
+  isbn      = {978-3-540-10558-9},
+  doi       = {10.1007/978-3-642-48318-9}
+}
+
+@incollection{ishibuchi2015igdplus,
+  author    = {Ishibuchi, Hisao and Masuda, Hiroyuki and Tanigaki, Yuki and Nojima, Yusuke},
+  title     = {Modified distance calculation in generational distance and inverted generational distance},
+  booktitle = {Evolutionary Multi-Criterion Optimization (EMO 2015)},
+  series    = {Lecture Notes in Computer Science},
+  publisher = {Springer},
+  year      = {2015},
+  pages     = {110--125},
+  doi       = {10.1007/978-3-319-15892-1_8}
+}
+
+@article{joe2008sobol,
+  author  = {Joe, Stephen and Kuo, Frances Y.},
+  title   = {Constructing {Sobol} sequences with better two-dimensional projections},
+  journal = {SIAM Journal on Scientific Computing},
+  year    = {2008},
+  volume  = {30},
+  number  = {5},
+  pages   = {2635--2654},
+  doi     = {10.1137/070709359}
+}
+
+@article{opricovic2004vikor,
+  author  = {Opricovic, Serafim and Tzeng, Gwo-Hshiung},
+  title   = {Compromise solution by {MCDM} methods: A comparative analysis of {VIKOR} and {TOPSIS}},
+  journal = {European Journal of Operational Research},
+  year    = {2004},
+  volume  = {156},
+  number  = {2},
+  pages   = {445--455},
+  doi     = {10.1016/S0377-2217(03)00020-1}
+}
+
+@article{sobol1967distribution,
+  author  = {Sobol', I. M.},
+  title   = {On the distribution of points in a cube and the approximate evaluation of integrals},
+  journal = {USSR Computational Mathematics and Mathematical Physics},
+  year    = {1967},
+  volume  = {7},
+  number  = {4},
+  pages   = {86--112},
+  doi     = {10.1016/0041-5553(67)90144-9}
+}
+
+@article{while2006hso,
+  author  = {While, Lyndon and Hingston, Philip and Barone, Luigi and Huband, Simon},
+  title   = {A faster algorithm for calculating hypervolume},
+  journal = {IEEE Transactions on Evolutionary Computation},
+  year    = {2006},
+  volume  = {10},
+  number  = {1},
+  pages   = {29--38},
+  doi     = {10.1109/TEVC.2005.851275}
+}
+
+@incollection{wierzbicki1980asf,
+  author    = {Wierzbicki, Andrzej P.},
+  title     = {The use of reference objectives in multiobjective optimization},
+  booktitle = {Multiple Criteria Decision Making Theory and Application},
+  series    = {Lecture Notes in Economics and Mathematical Systems},
+  publisher = {Springer},
+  year      = {1980},
+  pages     = {468--486},
+  doi       = {10.1007/978-3-642-48782-8_32}
 }
 
 @inproceedings{engel2020ddsp,
@@ -792,7 +1086,7 @@
 }
 
 % =============================================================================
-% 5. Metrology, Audio Standards, Numerical Analysis & Software Architecture (29)
+% 5. Metrology, Audio Standards, Numerical Analysis & Software Architecture (37)
 % =============================================================================
 
 @manual{abnt2014nbr5891,
@@ -802,11 +1096,13 @@
   year         = {2014}
 }
 
-@manual{abnt2018nbr6023,
+@manual{abnt2025nbr6023,
   organization = {{Associação Brasileira de Normas Técnicas}},
   title        = {{ABNT NBR 6023}: Informação e documentação -- Referências -- Elaboração},
+  edition      = {3},
   address      = {Rio de Janeiro},
-  year         = {2018}
+  year         = {2025},
+  note         = {Publicada em maio de 2025; substitui a 2ª ed. de 2018}
 }
 
 @manual{abnt2023nbr10520,
@@ -877,6 +1173,15 @@
   doi     = {10.1007/BF01397083}
 }
 
+@inproceedings{gerzon1989optimal,
+  author    = {Gerzon, Michael A. and Craven, Peter G.},
+  title     = {Optimal noise shaping and dither of digital signals},
+  booktitle = {Proceedings of the 87th Audio Engineering Society (AES) Convention},
+  address   = {New York, NY},
+  year      = {1989},
+  note      = {Oct. 1989; Preprint 2822}
+}
+
 @article{glasberg1990erb,
   author  = {Glasberg, Brian R. and Moore, Brian C. J.},
   title   = {Derivation of auditory filter shapes from notched-noise data},
@@ -886,15 +1191,6 @@
   number  = {1--2},
   pages   = {103--138},
   doi     = {10.1016/0378-5955(90)90170-T}
-}
-
-@inproceedings{hida2001quad,
-  author    = {Hida, Yozo and Li, Xiaoye S. and Bailey, David H.},
-  title     = {Algorithms for quad-double precision floating point arithmetic},
-  booktitle = {Proceedings of the 15th IEEE Symposium on Computer Arithmetic (ARITH-15)},
-  year      = {2001},
-  pages     = {155--162},
-  doi       = {10.1109/ARITH.2001.930115}
 }
 
 @book{higham2002accuracy,
@@ -916,11 +1212,43 @@
   year         = {1993}
 }
 
+@manual{iec2014iec61260,
+  organization = {{International Electrotechnical Commission}},
+  title        = {{IEC 61260-1:2014}: Electroacoustics -- Octave-band and fractional-octave-band filters -- {Part 1}: Specifications},
+  address      = {Geneva},
+  year         = {2014}
+}
+
+@manual{ieee2017std1057,
+  organization = {{Institute of Electrical and Electronics Engineers}},
+  title        = {{IEEE Std 1057-2017}: {IEEE} Standard for Digitizing Waveform Recorders},
+  year         = {2017},
+  isbn         = {978-1-5044-4301-2},
+  note         = {Published Feb. 2018},
+  doi          = {10.1109/IEEESTD.2018.8291741}
+}
+
+@manual{ieee2018std1800,
+  organization = {{Institute of Electrical and Electronics Engineers}},
+  title        = {{IEEE Std 1800-2017}: {IEEE} Standard for {SystemVerilog} -- Unified Hardware Design, Specification, and Verification Language},
+  year         = {2018},
+  isbn         = {978-1-5044-4509-2},
+  note         = {IEEE Std 1800-2017; published Feb. 2018},
+  doi          = {10.1109/IEEESTD.2018.8299595}
+}
+
 @manual{ieee2019std754,
   organization = {{Institute of Electrical and Electronics Engineers}},
   title        = {{IEEE Std 754-2019}: {IEEE} Standard for Floating-Point Arithmetic},
   year         = {2019},
   doi          = {10.1109/IEEESTD.2019.8766229}
+}
+
+@manual{iso2004iso18431,
+  organization = {{International Organization for Standardization}},
+  title        = {{ISO 18431-2:2004/Cor.1:2008}: Mechanical vibration and shock -- Signal processing -- {Part 2}: Time domain windows for {Fourier} Transform analysis},
+  address      = {Geneva},
+  year         = {2004}
 }
 
 @manual{iso2022iso80000,
@@ -977,6 +1305,17 @@
   doi     = {10.1145/3121432}
 }
 
+@book{knuth1997taocp2,
+  author    = {Knuth, Donald E.},
+  title     = {The Art of Computer Programming, Volume 2: Seminumerical Algorithms},
+  edition   = {3},
+  publisher = {Addison-Wesley},
+  address   = {Reading, MA},
+  year      = {1997},
+  isbn      = {978-0-201-89684-8},
+  note      = {1st ed. 1969; Theorem B (TwoSum) in §4.2.2}
+}
+
 @article{laakso1992errorfeedback,
   author  = {Laakso, Timo I. and Hartimo, Iiro O.},
   title   = {Noise reduction in recursive digital filters using high-order error feedback},
@@ -1019,6 +1358,13 @@
   doi       = {10.1007/978-3-319-76526-6}
 }
 
+@misc{okabe2008cud,
+  author = {Okabe, Masataka and Ito, Kei},
+  title  = {Color Universal Design ({CUD}) -- How to make figures and presentations that are friendly to Colorblind people},
+  year   = {2008},
+  note   = {J*FLY public guideline}
+}
+
 @book{ousterhout2018design,
   author    = {Ousterhout, John},
   title     = {A Philosophy of Software Design},
@@ -1047,6 +1393,16 @@
   doi     = {10.1017/S096249291000005X}
 }
 
+@inproceedings{steele2014splitmix,
+  author    = {Steele, Guy L. and Lea, Doug and Flood, Christine H.},
+  title     = {Fast splittable pseudorandom number generators},
+  booktitle = {Proceedings of the 2014 ACM International Conference on Object Oriented Programming Systems Languages \& Applications (OOPSLA '14)},
+  publisher = {ACM},
+  year      = {2014},
+  pages     = {453--472},
+  doi       = {10.1145/2660193.2660195}
+}
+
 @article{trefethen2014trapezoidal,
   author  = {Trefethen, Lloyd N. and Weideman, J. A. C.},
   title   = {The exponentially convergent trapezoidal rule},
@@ -1056,6 +1412,16 @@
   number  = {3},
   pages   = {385--458},
   doi     = {10.1137/130932132}
+}
+
+@article{wannamaker1992noise,
+  author  = {Wannamaker, Robert A.},
+  title   = {Psychoacoustically optimal noise shaping},
+  journal = {Journal of the Audio Engineering Society},
+  year    = {1992},
+  volume  = {40},
+  number  = {7/8},
+  pages   = {611--620}
 }
 
 % =============================================================================

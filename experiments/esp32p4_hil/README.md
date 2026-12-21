@@ -19,7 +19,7 @@ Standalone, zero-heap bare-metal Rust (`#![no_std]`) harness validating unmodifi
 3. **`RustFirF32` (`mode = 2`):** plain RV32IMAFC hardware `f32` baseline over identical quantized taps.
 4. **`RustFirDs32` (`mode = 3`):** unmodified `CodegenRustDoubleSingle` (`f32 + f32`, ~48-bit significand using only the hardware `f32` FPU via Dekker `TwoProduct` + Joldes `AccurateDWPlusDW`) — measured against `BigFloat(256)` and contrasted in `mcycle` against `soft-f64`.
 5. **`RustFirSoftF64` (`mode = 4`):** software-emulated IEEE `binary64` baseline on RV32IMAFC (`__adddf3` / `__muldf3`).
-6. **`PcmNoiseShaper` (`mode = 5`):** unmodified `PsychoacousticNoiseShaper` (9th-order convex SOCP monic FIR error-feedback @ `48 kHz`, `16`-bit PCM + 2-LSB `SplitMix64` TPDF dither) — requires **`0 LSB`** silicon parity with and without dither.
+6. **`PcmNoiseShaper` (`mode = 5`):** unmodified `PsychoacousticNoiseShaper` (9th-order convex SOCP monic FIR error-feedback @ `48 kHz`, `:psychoacoustic_f` / `:terhardt_quiet` Terhardt 1979 threshold-in-quiet curve, `16`-bit PCM + 2-LSB `SplitMix64` TPDF dither) — requires **`0 LSB`** silicon parity with and without dither.
 
 ## 3. ESP32-P4 Silicon Invariants (Fail-Closed)
 

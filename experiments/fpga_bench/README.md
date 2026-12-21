@@ -87,7 +87,7 @@ All FPGA balls below are cross-checked against `wuxx/Colorlight-FPGA-Projects/co
    make -C experiments/fpga_bench/rtl prog-sram
    ```
 
-4. **Process laboratory captures (OSM / Minipa) against the independent 265-bit oracle with GUM uncertainty:**
+4. **Process laboratory captures (OSM / Minipa) against the independent 265-bit oracle with GUM uncertainty (propagating bypass reference uncertainty in electrical phase and acoustic closed-loop modes via `gum_combine_diff`):**
 
    ```bash
    python3 experiments/fpga_bench/scripts/process_bench_measurements.py --self-test
