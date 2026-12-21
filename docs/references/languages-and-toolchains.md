@@ -41,3 +41,40 @@ All dependencies of `PhaseCraft` are permissively licensed (`MIT`, `Apache-2.0`,
 * **Audio and electroacoustics:** rePhase-compatible WAV / TXT / BIN / C header files (`RePhaseWriters.jl`, mono or stereo) and `#![no_std]` Rust modules for FIR filters and SOS / Cytomic SVF IIR cascades.
 * **SDR and multirate chains:** Hogenauer CIC exact register widths, inverse-sinc compensation FIRs, half-band cascades, Modified / Transposed Farrow ASRC banks and IFIR / FRM filters, delivered as `spec/dsp-coeff-manifest.schema.json` manifests or `.mem` / `.coe` ROM images.
 * **FPGA:** IEEE 1800-2017 SystemVerilog and Amaranth modules generated from a verified manifest and simulated bit-exact (`0 LSB`) against the Julia fixed-point reference; any external HDL generator or simulator can read the same manifest.
+
+## 4. Interoperability Notes & Citation
+
+* **[`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl)** (Knopp & FFTL.jl contributors, 2026; concept DOI `10.5281/zenodo.24430374`, pinned `v0.3.5` `10.5281/zenodo.24732026`; Knopp, 2026, [arXiv:2612.00427](https://arxiv.org/abs/2612.00427) benchmarking `v0.2.0` `10.5281/zenodo.24430375`): every FFT in `PhaseCraft.jl` runs on `FFTL.jl`, with zero `FFTW`.
+* **[Open Sound Meter](https://github.com/psmokotnin/osm)** (Pavel Smokotnin): third-party measurement tool whose exports `AcousticImporters.jl` parses (converting linear coherence $\lvert\gamma\rvert$ to $\gamma^2$ on import). Not a dependency.
+* **rePhase:** `PhaseCraft.jl` is an independent project with no affiliation with or endorsement from the author of rePhase. References to rePhase denote export file-format interoperability (WAV, ASCII TXT, raw BIN, and C header layouts) only; it is not a dependency.
+
+```bibtex
+@software{phasecraft_jl,
+  title   = {{PhaseCraft.jl}: offline compilation and certification of digital filters},
+  author  = {Barbosa, Salatiel Mangabeira},
+  version = {0.1.0},
+  year    = {2026},
+  url     = {https://github.com/SalatielBM22/PhaseCraft.jl},
+  license = {MPL-2.0}
+}
+
+@software{fftl_jl,
+  title   = {{FFTL.jl}: Fastest Fourier Transform in L{\"u}beck},
+  author  = {Knopp, Tobias and {FFTL.jl contributors}},
+  version = {0.3.5},
+  year    = {2026},
+  doi     = {10.5281/zenodo.24732026},
+  note    = {Concept DOI (all versions): 10.5281/zenodo.24430374},
+  url     = {https://github.com/JuliaMath/FFTL.jl}
+}
+
+@misc{knopp2026faster,
+  title         = {Faster than the West: agentic engineering of a portable fast Fourier transform},
+  author        = {Knopp, Tobias},
+  year          = {2026},
+  eprint        = {2612.00427},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.MS},
+  doi           = {10.48550/arXiv.2612.00427}
+}
+```
