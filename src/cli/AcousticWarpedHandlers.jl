@@ -197,6 +197,7 @@ function _run_multiway_recipe(recipe, base_dir, out_dir, targets, spdx)
         "Quantized multi-way acoustic sum ripple $(round(res.sum_audit.max_sum_ripple_db; digits=3)) dB > max_sum_ripple_db=$max_rip dB"))
     scope = uppercase(String(get(recipe, "projectScope", "SHARED")))
     m = multiway_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=scope)
+    assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
     rp = export_multiway_rephase(res, out_dir; formats=(REPHASE_WAV_F32, REPHASE_TXT_ASCII))
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)

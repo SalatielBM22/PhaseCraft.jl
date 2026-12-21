@@ -411,12 +411,48 @@ function verify_manifest_v0(
     t_sha == integrity["tapsBinarySha256"] ||
         throw(ErrorException("tapsBinarySha256 mismatch: computed=$t_sha != manifest=$(integrity["tapsBinarySha256"])"))
 
+    # Q-format, tap counts, exact L1/DC/accumulator bounds, and right-shift parity with verify_manifest_python.py
+    fp, bg, banks = payload["fixedPoint"], payload["bitGrowthAndGain"], payload["banks"]
+    for key in ("inputFormat", "coeffFormat", "accumulatorFormat", "outputFormat")
+        qf = fp[key]
+        Int(qf["intBits"]) + Int(qf["fracBits"]) == Int(qf["totalBits"]) ||
+            throw(ErrorException("$key: intBits + fracBits != totalBits"))
+    end
+    w_x, w_acc = Int(fp["inputFormat"]["totalBits"]), Int(fp["accumulatorFormat"]["totalBits"])
+    h_frac = Int(fp["coeffFormat"]["fracBits"])
+    total_taps = sum(length(b["tapsInt"]) for b in banks)
+    nonzero_taps = sum(count(t -> Int64(t) != 0, b["tapsInt"]) for b in banks)
+    Int(bg["tapCountTotal"]) == total_taps || throw(ErrorException("tapCountTotal mismatch: $(bg["tapCountTotal"]) != $total_taps"))
+    Int(bg["tapCountNonZero"]) == nonzero_taps || throw(ErrorException("tapCountNonZero mismatch: $(bg["tapCountNonZero"]) != $nonzero_taps"))
+    exp_l1_int = maximum(sum(abs(BigInt(Int64(t))) for t in b["tapsInt"]; init=BigInt(0)) for b in banks)
+    parse(BigInt, string(bg["l1NormInt"])) == exp_l1_int || throw(ErrorException("l1NormInt mismatch: $(bg["l1NormInt"]) != $exp_l1_int"))
+    exp_l1_bits = compute_l1_acc_bits(w_x, exp_l1_int)
+    Int(bg["minAccBitsL1Bound"]) == exp_l1_bits || throw(ErrorException("minAccBitsL1Bound mismatch: $(bg["minAccBitsL1Bound"]) != $exp_l1_bits"))
+    w_acc >= exp_l1_bits || throw(ErrorException("accumulatorFormat.totalBits ($w_acc) < minAccBitsL1Bound ($exp_l1_bits)"))
+    exp_shift = Int(fp["accumulatorFormat"]["fracBits"]) - Int(fp["outputFormat"]["fracBits"])
+    Int(bg["outputRightShiftBits"]) == exp_shift || throw(ErrorException("outputRightShiftBits mismatch: $(bg["outputRightShiftBits"]) != $exp_shift"))
+    exp_dc_int = sum(BigInt(Int64(t)) for t in banks[1]["tapsInt"]; init=BigInt(0))
+    parse(BigInt, string(bg["dcGainInt"])) == exp_dc_int || throw(ErrorException("dcGainInt mismatch: $(bg["dcGainInt"]) != $exp_dc_int"))
+    setprecision(BigFloat, 256) do
+        sc = exp2(BigFloat(h_frac))
+        abs(parse(BigFloat, string(bg["l1NormDecimal"])) - BigFloat(exp_l1_int) / sc) <= BigFloat("1e-18") ||
+            throw(ErrorException("l1NormDecimal mismatch: $(bg["l1NormDecimal"])"))
+        abs(parse(BigFloat, string(bg["dcGainDecimal"])) - BigFloat(exp_dc_int) / sc) <= BigFloat("1e-18") ||
+            throw(ErrorException("dcGainDecimal mismatch: $(bg["dcGainDecimal"])"))
+    end
+
     ps = payload["parhiSchedule"]
-    n_fold = Int(ps["foldingFactorN"])
-    for edge in ps["foldedEdges"]
-        df = n_fold * Int(edge["algDelayW"]) - Int(edge["srcPipePu"]) + Int(edge["dstOrderV"]) - Int(edge["srcOrderU"])
-        df == Int(edge["foldedDelayDf"]) || throw(ErrorException("Parhi edge $(edge["edgeId"]) D_F mismatch"))
-        df >= 0 || throw(ErrorException("Parhi edge $(edge["edgeId"]) violates causality D_F=$df < 0"))
+    n_fold, min_df = Int(ps["foldingFactorN"]), Int(ps["minFoldedEdgeDelay"])
+    min_df >= 0 || throw(ErrorException("Negative minFoldedEdgeDelay: $min_df"))
+    if !isempty(ps["foldedEdges"])
+        dfs = Int[]
+        for edge in ps["foldedEdges"]
+            df = n_fold * Int(edge["algDelayW"]) - Int(edge["srcPipePu"]) + Int(edge["dstOrderV"]) - Int(edge["srcOrderU"])
+            df == Int(edge["foldedDelayDf"]) || throw(ErrorException("Parhi edge $(edge["edgeId"]) D_F mismatch"))
+            df >= 0 || throw(ErrorException("Parhi edge $(edge["edgeId"]) violates causality D_F=$df < 0"))
+            push!(dfs, df)
+        end
+        minimum(dfs) == min_df || throw(ErrorException("minFoldedEdgeDelay $min_df != min(foldedEdges) $(minimum(dfs))"))
     end
     return true
 end

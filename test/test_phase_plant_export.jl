@@ -79,8 +79,25 @@ using PhaseCraft.ExportGate
         @test length(res_ow.taps) == N
         @test res_ow.method_used == MP_ORCHARD_WILLSON_PD
         @test res_ow.schur_cohn.status == :strictly_minimum_phase
-        @test res_ow.autocorr_rel_residual < 1e-10
+        @test res_ow.lifted_rel_residual < 1e-10
+        @test res_ow.autocorr_rel_residual < 1e-5 # measured against unlifted p_auto; lift is O(gamma_eps)
         @test res_ow.regularization_gamma > 0.0
+
+        # F09 regression: N = 129 (no Q=min(2N,128) BoundsError) and relative gamma_eps scaling
+        N129 = 129
+        M129 = (N129 - 1) >> 1
+        h129 = Float64[(i - 1 == M129 ? 2.0 * 0.2 : sin(2π * 0.2 * (i - 1 - M129)) / (π * (i - 1 - M129))) *
+            (0.54 - 0.46 * cos(2π * (i - 1) / (N129 - 1))) for i in 1:N129]
+        p129 = PhaseEngine._full_autocorrelation(h129)
+        res_129 = factor_minimum_phase_orchard_willson(p129; gamma_eps=1e-6, certify_bits=256)
+        @test length(res_129.taps) == N129
+        @test res_129.schur_cohn.status == :strictly_minimum_phase
+        @test res_129.lifted_rel_residual < 1e-10
+
+        p_tiny = p_auto .* 1e-8
+        res_tiny = factor_minimum_phase_orchard_willson(p_tiny; gamma_eps=1e-6, certify_bits=256)
+        @test res_tiny.schur_cohn.status == :strictly_minimum_phase
+        @test isapprox(res_tiny.regularization_gamma, res_ow.regularization_gamma * 1e-8; rtol=1e-6)
 
         res_auto = factor_minimum_phase_a9(h_lin; method=MP_AUTO_A9, certify_bits=256)
         @test res_auto.schur_cohn.status == :strictly_minimum_phase
@@ -287,8 +304,19 @@ using PhaseCraft.ExportGate
         @test rep_pass.status == VALIDATION_PASS
         @test rep_pass.worst_max_abs_mag_err_db < 1e-6
         @test rep_pass.phase_audit.schur_cohn.status == :strictly_minimum_phase
+        @test rep_pass.time_audit.pre_ringing_peak_db <= -100.0 # F21 distinct peak ratio field
         @test rep_pass.observations[1].valid_points > 100
         @test rep_pass.observations[1].unvalidated_points > 0
+
+        # F21 regression: max_preringing_peak_db triggers PRERINGING_PEAK_EXCEEDED independently of energy ratio
+        h_pre = zeros(Float64, 64)
+        h_pre[10] = 0.25
+        h_pre[20] = 0.70
+        rep_pre_fail = validate_plant_closed_loop(
+            h_pre, [obs], flat, fs;
+            limits=ValidationLimits(max_preringing_db=0.0, max_preringing_peak_db=-20.0),
+        )
+        @test any(d -> d.code == "PRERINGING_PEAK_EXCEEDED", rep_pre_fail.diagnostics)
 
         # Tampered taps MUST throw ValidationArtifactMismatchError EVEN with force=true
         h_tampered = copy(h_unity); h_tampered[2] = 1e-6

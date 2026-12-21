@@ -79,7 +79,7 @@ jobs:
           seen_wfs = set()
           bad = 0
           files = sorted(glob.glob("examples/recipes/*.toml"))
-          assert len(files) >= 16, f"Expected >= 16 recipes, found {len(files)}"
+          assert len(files) >= 18, f"Expected >= 18 recipes, found {len(files)}"
           for path in files:
               data = tomllib.load(open(path, "rb"))
               errs = list(v.iter_errors(data))
@@ -99,7 +99,8 @@ jobs:
                    loudspeaker_lr24_linkwitz pure_phase_and_magnitude_eq \
                    three_way_lr24_crossover bark_wfir_room_eq \
                    ifir_narrowband_lowpass frm_narrowband_lowpass low_delay_socp_lowpass \
-                   csd_multiplierless_lowpass multipoint_room_ddsp cytomic_svf_peq_iir; do
+                   csd_multiplierless_lowpass multipoint_room_ddsp cytomic_svf_peq_iir \
+                   sparse_fir_rust_nostd multistage_decimator_8x_ds32_shaped; do
             julia --project=. --check-bounds=yes bin/phasecraft.jl --recipe "examples/recipes/$r.toml" --out "out_ci/$r"
           done
       - name: Verify manifests (JSON Schema 2020-12 + payload/taps SHA-256 parity)

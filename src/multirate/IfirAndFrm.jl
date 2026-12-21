@@ -15,7 +15,7 @@ export IFIRResult,
 """
     select_narrowband_topology(wp, ws; mode=:auto) -> Symbol
 
-Deterministic topology selector for `MULTIRATE_NARROWBAND` lowpass synthesis (edges in rad/sample):
+Deterministic topology selector for `MULTIRATE_FIR` narrowband lowpass synthesis (edges in rad/sample):
 - `mode = :ifir` forces Neuvo, Dong & Mitra (1984) Interpolated FIR (`design_ifir`), failing closed if
   `floor(pi/ws) - 1 < 2`;
 - `mode = :frm` forces Lim (1986) Frequency-Response Masking (`design_frm`);

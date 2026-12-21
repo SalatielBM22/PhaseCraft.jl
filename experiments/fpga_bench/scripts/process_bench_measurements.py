@@ -203,6 +203,14 @@ def load_phasecraft_manifest(path: pathlib.Path, bank_index: int = 0) -> Manifes
     if not (0 <= bank_index < len(banks)):
         raise ValueError(f"bank_index {bank_index} out of range (manifest has {len(banks)} banks)")
 
+    canon_payload = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+    calc_payload_sha = hashlib.sha256(canon_payload).hexdigest()
+    expected_payload_sha = str(m["integrity"]["payloadSha256"])
+    if calc_payload_sha != expected_payload_sha:
+        raise ValueError(
+            f"Manifest payloadSha256 mismatch: expected {expected_payload_sha}, computed {calc_payload_sha}"
+        )
+
     hasher = hashlib.sha256()
     for b in banks:
         for t in b["tapsInt"]:
@@ -613,12 +621,23 @@ def compute_analysis(
             dut_mag_db, byp_mag_db, u_b_mag, u_b_mag if byp_H is not None else 0.0,
             type_b_corr=type_b_corr, nu_b=type_b_dof,
         )
-        byp_mean_unit = np.mean(byp_H / np.maximum(np.abs(byp_H), 1e-12), axis=0) if byp_H is not None else np.ones_like(freqs, dtype=np.complex128)
-        byp_mean_unit /= np.maximum(np.abs(byp_mean_unit), 1e-12)
+        if byp_H is not None:
+            byp_unit = byp_H / np.maximum(np.abs(byp_H), 1e-12)
+            byp_mean_unit = np.mean(byp_unit, axis=0)
+            byp_mean_unit /= np.maximum(np.abs(byp_mean_unit), 1e-12)
+            # Wrap-safe zero-centered bypass phase deviations so GUM propagates u_a(byp) and u_b(byp) (JCGM 100:2008).
+            byp_ph_dev = np.rad2deg(np.angle(byp_unit * np.conj(byp_mean_unit)[None, :]))
+            byp_ph_dev = byp_ph_dev - np.mean(byp_ph_dev, axis=0, keepdims=True)
+            u_b_ph_byp = u_b_ph
+        else:
+            byp_mean_unit = np.ones_like(freqs, dtype=np.complex128)
+            byp_ph_dev = None
+            u_b_ph_byp = 0.0
         H_hw_reps = dut_H / byp_mean_unit[None, :]
         ph_err_reps = np.rad2deg(np.angle(H_hw_reps * np.conj(H_oracle)[None, :]))
         ph_err_mean, u_c_ph, k_ph, U_ph = gum_combine_diff(
-            ph_err_reps, None, u_b_ph, 0.0, type_b_corr=0.0, nu_b=type_b_dof,
+            ph_err_reps, byp_ph_dev, u_b_ph, u_b_ph_byp,
+            type_b_corr=type_b_corr if byp_H is not None else 0.0, nu_b=type_b_dof,
         )
         ref_mag_db = ora_mag_db
         meas_ph_deg = ((ora_ph_deg + ph_err_mean + 180.0) % 360.0) - 180.0
@@ -627,17 +646,26 @@ def compute_analysis(
     else:
         if byp_H is None:
             raise ValueError("Acoustic closed-loop mode requires --bypass measurements of the raw transducer")
-        meas_mag_db, u_c_mag, k_mag, U_mag = gum_combine_diff(
-            dut_mag_db, None, u_b_mag, 0.0, type_b_corr=0.0, nu_b=type_b_dof,
-        )
+        meas_mag_db = np.mean(dut_mag_db, axis=0)
         byp_mean_db = np.mean(byp_mag_db, axis=0)
+        # Propagate both DUT and bypass uncertainties for Y = (L_DUT - L_byp) - L_oracle (JCGM 100:2008).
+        diff_mag_db, u_c_mag, k_mag, U_mag = gum_combine_diff(
+            dut_mag_db, byp_mag_db, u_b_mag, u_b_mag,
+            type_b_corr=type_b_corr, nu_b=type_b_dof,
+        )
         ref_mag_db = byp_mean_db + ora_mag_db
-        mag_err_db = meas_mag_db - ref_mag_db
+        mag_err_db = diff_mag_db - ora_mag_db
+        byp_unit = byp_H / np.maximum(np.abs(byp_H), 1e-12)
+        byp_mean_unit = np.mean(byp_unit, axis=0)
+        byp_mean_unit /= np.maximum(np.abs(byp_mean_unit), 1e-12)
+        byp_ph_dev = np.rad2deg(np.angle(byp_unit * np.conj(byp_mean_unit)[None, :]))
+        byp_ph_dev = byp_ph_dev - np.mean(byp_ph_dev, axis=0, keepdims=True)
         H_byp_mean = np.mean(byp_H, axis=0)
         H_pred = H_byp_mean * H_oracle
         ph_err_reps = np.rad2deg(np.angle(dut_H * np.conj(H_pred)[None, :]))
         ph_err_mean, u_c_ph, k_ph, U_ph = gum_combine_diff(
-            ph_err_reps, None, u_b_ph, 0.0, type_b_corr=0.0, nu_b=type_b_dof,
+            ph_err_reps, byp_ph_dev, u_b_ph, u_b_ph,
+            type_b_corr=type_b_corr, nu_b=type_b_dof,
         )
         meas_ph_deg = np.rad2deg(np.angle(np.mean(dut_H, axis=0)))
         ora_ph_deg = np.rad2deg(np.angle(H_pred))
@@ -1016,20 +1044,35 @@ def run_self_test() -> int:
         frac = 23
         taps_int = [int(round(v * (2**frac))) for v in h]
         h_sha = hashlib.sha256(b"".join(struct.pack("<q", t) for t in taps_int)).hexdigest()
+        payload_obj = {
+            "topology": "FIR_SYMMETRIC_FOLDED",
+            "clocking": {"inputSampleRateHz": 48000, "outputSampleRateHz": 48000},
+            "fixedPoint": {"coeffFormat": {"intBits": 1, "fracBits": frac}},
+            "banks": [{"bankId": "main", "tapsInt": taps_int}],
+        }
+        p_sha = hashlib.sha256(
+            json.dumps(payload_obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
+        ).hexdigest()
         man = {
             "manifestId": "selftest_lpf31_v0",
             "oracleProvenance": {"producerVersion": "PhaseCraft 0.1.0"},
-            "integrity": {"payloadSha256": "a" * 64, "tapsBinarySha256": h_sha},
-            "payload": {
-                "topology": "FIR_SYMMETRIC_FOLDED",
-                "clocking": {"inputSampleRateHz": 48000, "outputSampleRateHz": 48000},
-                "fixedPoint": {"coeffFormat": {"intBits": 1, "fracBits": frac}},
-                "banks": [{"bankId": "main", "tapsInt": taps_int}],
-            },
+            "integrity": {"payloadSha256": p_sha, "tapsBinarySha256": h_sha},
+            "payload": payload_obj,
         }
         m_path = root / "selftest.manifest.json"
         m_path.write_text(json.dumps(man), encoding="utf-8")
         minfo = load_phasecraft_manifest(m_path)
+
+        # Fail-closed tamper check on payloadSha256
+        bad_man = json.loads(json.dumps(man))
+        bad_man["integrity"]["payloadSha256"] = "0" * 64
+        bad_path = root / "tampered.manifest.json"
+        bad_path.write_text(json.dumps(bad_man), encoding="utf-8")
+        try:
+            load_phasecraft_manifest(bad_path)
+            raise AssertionError("Expected payloadSha256 mismatch to fail closed")
+        except ValueError as exc:
+            assert "payloadSha256 mismatch" in str(exc)
 
         freqs = np.geomspace(20.0, 20_000.0, 120)
         H_ora = eval_fir_oracle_265bit(minfo.taps_int, minfo.frac_bits, freqs, fs)

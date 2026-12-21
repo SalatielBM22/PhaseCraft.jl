@@ -253,6 +253,7 @@ function cascade_decimator_to_manifest_v0(
     acc_frac <= 47 || throw(ArgumentError("input_format.frac_bits + coeff_format.frac_bits must be <= 47 for QFormatSpec"))
     min_acc = compute_l1_acc_bits(input_format.total_bits, max_l1)
     q_acc = QFormatSpec(max(2, min_acc - acc_frac), acc_frac)
+    # Frozen v0.1.0 enum (see spec/README.md): stages use BigFloat Kaiser-windowed half-band/base synthesis.
     prov = OracleProvenanceSpec(
         "JULIA_BIGFLOAT", "0.1.0", res.oracle_bits, "VAIDYANATHAN_NGUYEN_HALF_BAND",
         "ROUND_HALF_TO_EVEN", 16, 20261220,
@@ -279,7 +280,7 @@ end
 
 Emit a standalone `#![no_std]`, `#![forbid(unsafe_code)]` Rust Edition 2024 chained multistage
 decimator (`÷2..÷32`) using ~48-bit Double-Single (`f32+f32`) Dekker/Joldes arithmetic with exact
-zero-multiply half-band center branches (`0.5_f32 * delay_even[K - 1]`).
+zero-multiply half-band center branches (`0.5_f32 * de[K]`).
 """
 function export_rust_multistage_decimator_ds(
     res::MultistageDecimatorResult,

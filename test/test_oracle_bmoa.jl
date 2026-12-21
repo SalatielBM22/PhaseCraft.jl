@@ -88,5 +88,14 @@ using PhaseCraft.OracleBMOA
         # Knopp (2026, arXiv:2612.00427v1) reports <= 7.3 * eps for Float64 FFTL; assert safely above 7.3*eps
         @test par.rel_err_f64_vs_direct_dft_bf < 1e-14
         @test 7.3 * eps(Float64) < 1e-14
+
+        # F15 regression: Muller et al. (2018, Def. 2.5) ulp(0) = 2^-1074 and exact BigFloat exponent boundary
+        setprecision(BigFloat, 256) do
+            @test fractional_ulp_error(0.0, BigFloat(0)) == 0.0
+            @test fractional_ulp_error(Float64(ldexp(1.0, -1074)), BigFloat(0)) == 1.0
+            ref_below_one = BigFloat(1) - ldexp(BigFloat(1), -256)
+            # Float64(ref_below_one) rounds up to 1.0 (exponent 0, ulp 2^-52), true BigFloat exponent is -1 (ulp 2^-53)
+            @test isapprox(fractional_ulp_error(1.0, ref_below_one), 2.0^(-203); rtol=1e-12)
+        end
     end
 end

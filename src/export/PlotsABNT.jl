@@ -181,7 +181,7 @@ function generate_abnt_plots_from_dataset(
         "fs_hz" => ds.fs_hz,
         "algorithm" => String(algorithm),
         "seed" => "deterministic",
-        "bode_source" => "Fonte: Elaborado pelo autor (PhaseCraft.jl, FFTL.jl, $(ds.topology), fs = $(round(ds.fs_hz / 1000.0; digits=1)) kHz).",
+        "bode_source" => "Fonte: Elaborado pelo autor (PhaseCraft.jl, FFTL.jl, $(ds.topology), fs = $(replace(string(round(ds.fs_hz / 1000.0; digits=1)), '.' => ',')) kHz).",
         "winner_summary" => Dict(
             "phase_class" => String(phase_class),
             "n_taps" => ds.n_taps_or_sections,
@@ -227,7 +227,7 @@ function generate_abnt_plots_from_recipe_result(res, out_dir::AbstractString, st
     if hasproperty(res, :plots) && res.plots !== nothing
         return res.plots
     end
-    if wf in ("DIFF_IIR_BIQUADS", "IIR_SYNTHESIS")
+    if wf == "IIR_SYNTHESIS"
         ds = analyze_sos_realization(res.certification.sections_q, res.certification.gain_q, res.result.fs_hz;
             svf=res.result.svf, name=stem)
         return generate_abnt_plots_from_dataset(ds, out_dir, stem; phase_class=ds.topology, is_iir=true, algorithm=wf)
@@ -261,11 +261,17 @@ function generate_abnt_plots_from_recipe_result(res, out_dir::AbstractString, st
         return generate_abnt_plots_from_dataset(ds, out_dir, stem; phase_class="SPARSE_FIR_Q17", pareto=par, algorithm=wf)
     end
 
-    # Generic manifest-backed FIR workflow (PARAMETRIC_WORKBENCH, MULTIRATE_*, FARROW_ASRC, LOW_DELAY_SOCP, FWL_CSD, DIFF_FIR_MULTIPOINT, MULTI_WAY_CROSSOVER)
+    # Generic manifest-backed or sampled-IR workflow (FIR_SYNTHESIS, MULTIRATE_FIR, FRACTIONAL_DELAY, ACOUSTIC_WORKBENCH, IIR_SYNTHESIS, WARPED_FIR)
     manifest = if hasproperty(res, :manifest) && res.manifest !== nothing
         res.manifest
     elseif hasproperty(res, :manifest_path) && res.manifest_path !== nothing && isfile(String(res.manifest_path))
         JSON3.read(read(String(res.manifest_path), String), Dict{String, Any})
+    elseif hasproperty(res, :sampled_ir) && res.sampled_ir !== nothing
+        fs_s = hasproperty(res, :fs_hz) ? Float64(res.fs_hz) :
+            (hasproperty(res, :design) && hasproperty(res.design, :fs_hz) ? Float64(res.design.fs_hz) : 48_000.0)
+        topo_s = hasproperty(res, :method) ? uppercase(String(res.method)) : wf
+        ds_s = analyze_realization(Float64.(res.sampled_ir), fs_s; name=stem, topology=topo_s)
+        return generate_abnt_plots_from_dataset(ds_s, out_dir, stem; phase_class=topo_s, is_iir=false, algorithm=wf)
     else
         throw(ArgumentError("Cannot extract filter realization for ABNT plots from workflow '$wf'"))
     end

@@ -94,7 +94,8 @@ end
 _svf_gk(p, i, c) = (fc = c.fmin * (c.fmax / c.fmin)^σ(p[i + 1]);
     (fc, tan(π * fc / c.fs), c.kmin + (c.kmax - c.kmin) * σ(p[i + 2])))
 
-# Section s as (b0, b1, b2, a1, a2): every parameter value maps to poles strictly inside |z| < 1
+# Section s as (b0, b1, b2, a1, a2): every parameter value maps to poles strictly inside |z| < 1.
+# Note: :cytomic_svf enforces stability by construction via g > 0, k > 0 and ignores r_max/minimum_phase.
 function _section(p, s::Int, c)
     if c.param === :cytomic_svf
         i = 1 + 5 * (s - 1)
@@ -202,7 +203,9 @@ _band(freqs, lo, hi) = findall(f -> lo <= f <= hi, freqs)
 
 Exact frequency mode: L-BFGS (`Optim.jl`) on the ERB- and coherence-weighted log-magnitude error
 (+ optional wrapped phase error) of `H_SOS(e^{jω_k})` evaluated directly on the given grid, with
-exact gradients from `ForwardDiff.jl`. `:pole_zero_polar` / `:cytomic_svf` are stable by construction.
+exact gradients from `ForwardDiff.jl`. `:pole_zero_polar` enforces `|p|, |z| < r_max` (`minimum_phase`
+constrains zeros inside `r_max`); `:cytomic_svf` enforces stability by construction via `g > 0, k > 0`
+(ignoring `r_max` and `minimum_phase`).
 """
 function fit_sos_ddsp(freqs_hz::AbstractVector{Float64}, target_mag_db::AbstractVector{Float64}, fs_hz::Float64;
         target_phase_rad=nothing, coherence=nothing, band_low_hz::Float64=20.0,
@@ -242,7 +245,7 @@ function fit_sos_ddsp_expanded(h_target::AbstractVector{Float64}, fs_hz::Float64
     freqs = [(k - 1) * fs_hz / n_fft for k in 1:(ws.n_rfft)]
     idx = _band(freqs, band_low_hz, band_high_hz)
     wt = compute_erb_weights(freqs[idx], band_low_hz, band_high_hz)
-    grid = (w=cis.(-2π .* freqs[idx] ./ fs_hz) ./ gamma, T=20 .* log10.(abs.(Hd[idx])), wt=wt ./ sum(wt), Href=Hd[idx])
+    grid = (w=cis.(-2π .* freqs[idx] ./ fs_hz) ./ gamma, T=20 .* log10.(max.(abs.(Hd[idx]), 1e-300)), wt=wt ./ sum(wt), Href=Hd[idx])
     return _fit(grid, fs_hz, freqs[idx[1]], freqs[idx[end]]; gamma=gamma, kwargs...)
 end
 
@@ -346,7 +349,9 @@ function certify_sos(res::SOSFitResult, freqs_hz::AbstractVector{Float64}, targe
     q = quantize_sos_fixed(res.sections, res.gain, qfmt)
     x_q = round.(2.0^23 .* 0.5 .* (2 .* rand(MersenneTwister(seed), n_samples) .- 1)) ./ 2.0^23
     y_ref = eval_sos_bigfloat_oracle(q.sections, q.gain, x_q; bits=bits)
-    rel(y) = Float64(norm(big.(y) .- y_ref) / norm(y_ref))
+    rel(y) = setprecision(BigFloat, bits) do
+        Float64(norm(big.(y) .- y_ref) / norm(y_ref))
+    end
     tail = eval_sos_time_domain(q.sections, q.gain, [1.0; zeros(8 * n_samples)]; T=Float32)
     r = max_pole_radius(res.sections)
     return SOSCertification(r, r <= res.r_max, _erb_err_db(res.sections, res.gain, dense, targ, res.fs_hz, lo, hi),

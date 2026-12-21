@@ -145,7 +145,8 @@ function synthesize_mixed_kirkeby(
         phi_min = imag(ws.spec_buf[k])
         phi_ex = -excess_weight * excess_phase_rfft[k]
         phi_tot = phi_min + phi_ex - w * pre_delay
-        ws.spec_buf2[k] = exp(real(ws.spec_buf[k])) * cis(phi_tot)
+        amp = exp(real(ws.spec_buf[k]))
+        ws.spec_buf2[k] = (k == 1 || k == ws.n_rfft) ? ComplexF64(amp * cos(phi_tot), 0.0) : amp * cis(phi_tot)
     end
     irfft!(ws.real_buf, ws, ws.spec_buf2)
 
@@ -162,8 +163,9 @@ end
 """
     synthesize_apodizing(mag_rfft, ws, N; alpha=0.2, kaiser_beta=6.0, mag_floor=1e-12) -> Vector{Float64}
 
-Intermediate-phase / Apodizing FIR (Craven 2004): continuous interpolation `alpha in [0, 1]`
-between minimum phase (`alpha = 0`) and linear phase (`alpha = 1`).
+Original intermediate-phase blend (not Craven 2004; see `TfsAndApodizing.jl` for the PD-lifted
+minimum-phase apodizing formulation inspired by Craven 2004 + Olivier & Barnard 2022): continuous
+interpolation `alpha in [0, 1]` between minimum phase (`alpha = 0`) and linear phase (`alpha = 1`).
 """
 function synthesize_apodizing(
     mag_rfft::AbstractVector{Float64},
@@ -198,16 +200,20 @@ function synthesize_apodizing(
         phi_min = imag(ws.spec_buf[k])
         phi_lin = -w * delay_lin
         phi = (1.0 - a) * phi_min + a * phi_lin
-        ws.spec_buf2[k] = exp(real(ws.spec_buf[k])) * cis(phi)
+        amp = exp(real(ws.spec_buf[k]))
+        ws.spec_buf2[k] = (k == 1 || k == ws.n_rfft) ? ComplexF64(amp * cos(phi), 0.0) : amp * cis(phi)
     end
     irfft!(ws.real_buf, ws, ws.spec_buf2)
 
     peak_idx = clamp(round(Int, 1 + a * delay_lin), 1, N)
-    win = kaiser_window(2 * N - 1, kaiser_beta)
+    left_len = peak_idx - 1
+    right_len = N - peak_idx
+    w_left = left_len > 0 ? kaiser_window(2 * left_len + 1, kaiser_beta) : Float64[]
+    w_right = right_len > 0 ? kaiser_window(2 * right_len + 1, kaiser_beta) : Float64[]
     h = Vector{Float64}(undef, N)
     @inbounds for i in 1:N
-        w_idx = clamp(N + (i - peak_idx), 1, 2 * N - 1)
-        h[i] = ws.real_buf[i] * win[w_idx]
+        wi = i < peak_idx ? w_left[i] : (i == peak_idx ? 1.0 : w_right[right_len + 1 + (i - peak_idx)])
+        h[i] = ws.real_buf[i] * wi
     end
     return h
 end
@@ -261,7 +267,46 @@ function synthesize_fir(
         synthesize_minphase_dhct(grid.eq_mag_lin, ws, N)
     elseif phase_class == PHASE_MIXED_KIRKEBY
         ex_phase = if spec.measured.phase_rad !== nothing
-            makima_interp(spec.measured.freqs_hz, spec.measured.phase_rad, grid.freqs)
+            ph_raw = spec.measured.phase_rad
+            ph_unw = similar(ph_raw)
+            ph_unw[1] = ph_raw[1]
+            off = 0.0
+            @inbounds for i in 2:length(ph_raw)
+                d = ph_raw[i] - ph_raw[i - 1]
+                d > π ? (off -= 2π) : (d < -π && (off += 2π))
+                ph_unw[i] = ph_raw[i] + off
+            end
+            phi_meas = makima_interp(spec.measured.freqs_hz, ph_unw, grid.freqs)
+            meas_db = makima_interp(spec.measured.freqs_hz, spec.measured.mag_db, grid.freqs)
+            M = ws.n_fft; half = M >> 1
+            @inbounds for k in 1:(ws.n_rfft)
+                ws.spec_buf[k] = ComplexF64((log(10.0) / 20.0) * max(meas_db[k], -240.0), 0.0)
+            end
+            irfft!(ws.real_buf, ws, ws.spec_buf)
+            @inbounds begin
+                ws.real_buf2[1] = ws.real_buf[1]
+                for k in 2:half; ws.real_buf2[k] = 2.0 * ws.real_buf[k]; end
+                ws.real_buf2[half + 1] = ws.real_buf[half + 1]
+                for k in (half + 2):M; ws.real_buf2[k] = 0.0; end
+            end
+            rfft!(ws.spec_buf, ws, ws.real_buf2)
+            phi_ex = Float64[phi_meas[k] - imag(ws.spec_buf[k]) for k in 1:(ws.n_rfft)]
+            # Remove linear bulk delay (least-squares slope over design band) so only dispersion is inverted.
+            c = spec.constraints
+            num_s = 0.0; den_s = 0.0
+            @inbounds for k in 1:(ws.n_rfft)
+                if c.band_low_hz <= grid.freqs[k] <= c.band_high_hz
+                    wk = 2π * grid.freqs[k] / c.fs_hz
+                    num_s += wk * phi_ex[k]
+                    den_s += wk * wk
+                end
+            end
+            d_bulk = den_s > 0.0 ? num_s / den_s : 0.0
+            @inbounds for k in 1:(ws.n_rfft)
+                phi_ex[k] -= d_bulk * (2π * grid.freqs[k] / c.fs_hz)
+            end
+            phi_ex[1] = 0.0; phi_ex[end] = 0.0
+            phi_ex
         else
             zeros(Float64, length(grid.freqs))
         end

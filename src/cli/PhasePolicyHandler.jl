@@ -301,37 +301,54 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     schur_status = sc_cert === nothing ? "not_applicable" : string(sc_cert.status)
     schur_max_k = sc_cert === nothing ? nothing : sc_cert.max_reflection_coeff
 
-    # Emit verified manifest v0.1.0 through ExportGate before GlobalExporter.
+    # Emit verified manifest v0.1.0 through fail-closed ExportGate before writing any bytes or invoking GlobalExporter.
     sym = h_q == reverse(h_q) ? "EVEN_SYMMETRIC" : "NONE"
     q_io = q_coeff.frac_bits > 24 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
     fs_i = round(Int, fs_hz)
-    syn_map = Dict(
-        "linear" => "HOUSEHOLDER_QR_WLS",
-        "minimum" => "CONVEX_AUTOCORR_PD_CHOLESKY_OW",
-        "maximum" => "CONVEX_AUTOCORR_PD_CHOLESKY_OW",
-        "natural" => "CONVEX_AUTOCORR_PD_CHOLESKY_OW",
-        "mixed_tfs" => "HOUSEHOLDER_QR_WLS",
-        "apodizing" => "HOUSEHOLDER_QR_WLS",
-        "low_delay" => "COMPLEX_SOCP_LOW_DELAY",
-    )
+    sm_req = lowercase(String(get(_block(recipe, "solver"), "resolved_method", "")))
+    syn_enum, syn_backend = if policy == "linear" && sm_req == "remez" && lp_edges !== nothing
+        ("FILIP_REMEZ", "design_remez_lowpass")
+    elseif policy == "linear"
+        ("HOUSEHOLDER_QR_WLS", "synthesize_linear_windowed")
+    elseif policy in ("minimum", "maximum") || (policy == "natural" && ref_iir === nothing)
+        ("CONVEX_AUTOCORR_PD_CHOLESKY_OW", "pd_lifted_kolmogorov_factorization")
+    elseif policy == "natural"
+        # Frozen v0.1.0 schema lacks PRESCRIBED_PHASE_IFFT; exact backend recorded in report.synthesis_backend.
+        ("HOUSEHOLDER_QR_WLS", "synthesize_prescribed_phase_fir")
+    elseif policy == "mixed_tfs"
+        ("HOUSEHOLDER_QR_WLS", "synthesize_prescribed_phase_fir_tfs")
+    elseif policy == "apodizing"
+        ("HOUSEHOLDER_QR_WLS", "synthesize_apodizing")
+    elseif lp_edges !== nothing && n_taps <= 1_025
+        ("COMPLEX_SOCP_LOW_DELAY", "design_low_delay_fir_socp")
+    else
+        ("HOUSEHOLDER_QR_WLS", "synthesize_prescribed_phase_fir_low_delay")
+    end
+    req_sb = (lp_edges !== nothing && haskey(c, "min_stopband_atten_db")) ? Float64(c["min_stopband_atten_db"]) : 0.0
+    sb_bands = req_sb > 0.0 ? [(lp_edges[2], Float64(π))] : nothing
+    sb_max = req_sb > 0.0 ? -req_sb : nothing
     bundle = emit_manifest_v0_bundle(
         recipe, out_dir, name;
         topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
-        synthesis=syn_map[policy],
+        synthesis=syn_enum,
         quantization_method="ROUND_HALF_TO_EVEN",
         fs_in=fs_i, fs_out=fs_i,
         q_in=q_io, q_coeff=q_coeff, q_out=q_io,
         banks=[ManifestBankSpec("$(name)_$(policy)", sym, taps_int)],
         ripple_db=maximum(abs, mag_err_db), atten_db=something(sb_atten_db, 0.0),
+        schur_ref=(sc_cert !== nothing && sc_cert.status == :strictly_minimum_phase) ? sc_cert.max_reflection_coeff : nothing,
         targets=targets, spdx=spdx, families=_families(_block(recipe, "advanced_fir")),
+        stopbands_rad=sb_bands, max_stopband_db=sb_max,
     )
     manifest, mpath = bundle.manifest, bundle.manifest_path
-    assert_export_allowed(manifest)
-    cb = lp_edges === nothing ? nothing : certify_manifest_continuous_stopband(manifest, [(lp_edges[2], Float64(π))])
+    cb = lp_edges === nothing ? nothing : certify_manifest_continuous_stopband(manifest, [(lp_edges[2], Float64(π))];
+        target_stopband_db=sb_max, fail_closed=(sb_max !== nothing))
 
     rep = Dict{String, Any}(
         "workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
-        "phase_policy" => policy, "n_taps" => n_taps, "fs_hz" => fs_hz,
+        "phase_policy" => policy, "synthesis_method_enum" => syn_enum, "synthesis_backend" => syn_backend,
+        "synthesis_enum_note" => "manifest oracleProvenance.synthesisMethod uses frozen v0.1.0 schema enum; see synthesis_backend for exact Julia routine",
+        "n_taps" => n_taps, "fs_hz" => fs_hz,
         "target_delay_samples" => delay_used,
         "pb_mag_rms_err_db" => sqrt(sum(abs2, mag_err_db) / length(mag_err_db)),
         "pb_mag_max_err_db" => maximum(abs, mag_err_db),

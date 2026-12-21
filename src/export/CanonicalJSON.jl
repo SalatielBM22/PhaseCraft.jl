@@ -38,20 +38,45 @@ end
 
 function _format_python_float(x::Float64)::String
     isfinite(x) || throw(ArgumentError("Non-finite float ($x) cannot be canonically serialized to JSON"))
-    xv = x == 0.0 ? 0.0 : x
-    s = string(xv)
-    idx = findfirst('e', s)
-    if idx !== nothing
-        mant = s[1:(idx - 1)]
-        exp_str = s[(idx + 1):end]
-        if endswith(mant, ".0")
-            mant = mant[1:(end - 2)]
-        end
-        exp_val = parse(Int, exp_str)
-        sgn = exp_val < 0 ? "-" : "+"
-        return mant * "e" * sgn * lpad(string(abs(exp_val)), 2, '0')
+    if x == 0.0
+        return signbit(x) ? "-0.0" : "0.0"
     end
-    return s
+    neg = signbit(x)
+    s = string(abs(x))
+    idx = findfirst('e', s)
+    mant, dec_exp = if idx !== nothing
+        m = rstrip(replace(s[1:(idx - 1)], "." => ""), '0')
+        m, parse(Int, s[(idx + 1):end])
+    else
+        dp = findfirst('.', s)
+        if dp === nothing
+            m = rstrip(s, '0')
+            m, length(s) - 1
+        else
+            int_p = s[1:(dp - 1)]
+            frac_p = s[(dp + 1):end]
+            combined = int_p * frac_p
+            nz = findfirst(!=('0'), combined)
+            m = rstrip(combined[nz:end], '0')
+            m, length(int_p) - nz
+        end
+    end
+    prefix = neg ? "-" : ""
+    if -4 <= dec_exp <= 15
+        if dec_exp >= 0
+            n_int = dec_exp + 1
+            if length(mant) <= n_int
+                return prefix * mant * repeat("0", n_int - length(mant)) * ".0"
+            else
+                return prefix * mant[1:n_int] * "." * mant[(n_int + 1):end]
+            end
+        else
+            return prefix * "0." * repeat("0", -dec_exp - 1) * mant
+        end
+    end
+    mant_fmt = length(mant) == 1 ? mant : (mant[1:1] * "." * mant[2:end])
+    sgn = dec_exp < 0 ? "-" : "+"
+    return prefix * mant_fmt * "e" * sgn * lpad(string(abs(dec_exp)), 2, '0')
 end
 
 function _write_canonical_json(io::IO, val)

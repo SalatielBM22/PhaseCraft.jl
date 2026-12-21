@@ -118,7 +118,9 @@ end
 """
     smooth_fractional_octave(freqs_hz, mag_db, fraction=3.0) -> Vector{Float64}
 
-IEC 61260-1 fractional-octave (1/`fraction` octave) power-domain smoothing with raised-cosine kernel.
+Fractional-octave (1/`fraction` octave) power-domain spectral smoothing with raised-cosine kernel
+and log-frequency quadrature weight `df / f_j` (inspired by IEC 61260-1 band ratios; not an
+IEC 61260-1 time-domain filter bank).
 """
 function smooth_fractional_octave(
     freqs_hz::AbstractVector{Float64},
@@ -146,7 +148,10 @@ function smooth_fractional_octave(
             fj = max(freqs_hz[j], 1e-6)
             u = abs(log2(fj / fc)) / half_oct
             if u <= 1.0
-                wj = 0.5 * (1.0 + cos(π * u))
+                df = n == 1 ? 1.0 : (j == 1 ? freqs_hz[2] - freqs_hz[1] :
+                     j == n ? freqs_hz[n] - freqs_hz[n - 1] :
+                     0.5 * (freqs_hz[j + 1] - freqs_hz[j - 1]))
+                wj = 0.5 * (1.0 + cos(π * u)) * (max(df, 1e-12) / fj)
                 acc += wj * lin_pow[j]
                 wsum += wj
             end
@@ -192,7 +197,8 @@ end
 """
     smooth_fdw(freqs_hz, mag_db; cycles=15.0) -> Vector{Float64}
 
-Frequency-Dependent Windowing (Hatziantoniou & Mourjopoulos 2000; Karjalainen & Paatero 2001).
+Frequency-domain approximation (narrow fractional-octave power-domain magnitude proxy, NOT
+time-domain FDW of Karjalainen & Paatero 2001 or Hatziantoniou & Mourjopoulos 2000).
 """
 function smooth_fdw(
     freqs_hz::AbstractVector{Float64},

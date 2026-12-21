@@ -12,7 +12,11 @@ struct MinimumPhaseFactorResult
     autocorr_rel_residual::Float64
     schur_cohn::SchurCohnCertification
     regularization_gamma::Float64
+    lifted_rel_residual::Float64
 end
+
+MinimumPhaseFactorResult(taps, method_used, res, sc, gamma) =
+    MinimumPhaseFactorResult(taps, method_used, res, sc, gamma, res)
 
 function _cepstrum_recursion_eq7(c2::AbstractVector{Float64}, M::Int)::Vector{Float64}
     h = zeros(Float64, M + 1)
@@ -151,8 +155,10 @@ end
     factor_minimum_phase_orchard_willson(p_autocorr; gamma_eps=1e-6, max_iter=80, tol=1e-13, certify_bits=256)
 
 Problem C: Olivier & Barnard (2022) strictly positive-definite Toeplitz lifting (`W = G + gamma*I`,
-`gamma = max(0, -lambda_min) + gamma_eps` at the waterfall point) + Cholesky warm-start +
-Orchard & Willson (2003) / Wilson-Vostry Newton-Levenberg-Marquardt refinement via Householder QR.
+`gamma = max(0, -lambda_min) + gamma_eps * max(|r_0|, 1e-30)`) + Cholesky warm-start (`Q = 2N`) +
+dense Householder QR Levenberg-Marquardt refinement over the Wilson / Orchard-Willson Jacobian
+(not the O(N^2) Toeplitz+Hankel solver). `autocorr_rel_residual` is measured against the original
+unlifted `p_autocorr`; `lifted_rel_residual` reports the residual against lifted `p_pd`.
 """
 function factor_minimum_phase_orchard_willson(
     p_autocorr::AbstractVector{Float64};
@@ -178,13 +184,13 @@ function factor_minimum_phase_orchard_willson(
     end
     rfft!(ws.spec_buf, ws, ws.real_buf)
     min_spec = minimum(real, ws.spec_buf)
-    gamma = max(0.0, -min_spec) + gamma_eps * max(abs(r_raw[1]), 1.0)
+    gamma = max(0.0, -min_spec) + gamma_eps * max(abs(r_raw[1]), 1e-30)
 
     r_pd = copy(r_raw)
     r_pd[1] += gamma
 
-    # Strictly PD locally-Toeplitz Cholesky warm-start (order min(2N, 128))
-    Q = min(2 * N, 128)
+    # Strictly PD locally-Toeplitz Cholesky warm-start (Q = 2N; no 128 cap so N >= 129 never BoundsErrors)
+    Q = 2 * N
     W = Matrix{Float64}(undef, Q, Q)
     @inbounds for j in 1:Q, i in 1:Q
         lag = abs(i - j)
@@ -202,6 +208,8 @@ function factor_minimum_phase_orchard_willson(
 
     lambda_lm = 1e-10
     e = Vector{Float64}(undef, N)
+    e_try = Vector{Float64}(undef, N)
+    h_try = Vector{Float64}(undef, N)
     J = zeros(Float64, N, N)
 
     function eval_err!(err::Vector{Float64}, c::Vector{Float64})
@@ -229,20 +237,40 @@ function factor_minimum_phase_orchard_willson(
                 J[k + 1, i + k] += h[i]
             end
         end
-        delta = try
-            if lambda_lm <= 1e-13
-                qr(J) \ (-e)
-            else
-                A_aug = vcat(J, sqrt(lambda_lm) * Matrix{Float64}(I, N, N))
-                b_aug = vcat(-e, zeros(Float64, N))
-                qr(A_aug) \ b_aug
+        # Backtracking Newton step achieves quadratic convergence near unit-circle zeros;
+        # fall back to Levenberg-Marquardt damping if J is singular or Newton stalls.
+        accepted = false
+        try
+            d_n = qr(J) \ (-e)
+            if all(isfinite, d_n)
+                alpha = 1.0
+                while alpha >= 1e-6
+                    @. h_try = h + alpha * d_n
+                    new_norm = eval_err!(e_try, h_try)
+                    if new_norm < err_norm
+                        h .= h_try
+                        e .= e_try
+                        err_norm = new_norm
+                        lambda_lm = max(lambda_lm * 0.25, 1e-14)
+                        accepted = true
+                        break
+                    end
+                    alpha *= 0.5
+                end
             end
+        catch
+        end
+        accepted && continue
+
+        delta = try
+            A_aug = vcat(J, sqrt(lambda_lm) * Matrix{Float64}(I, N, N))
+            b_aug = vcat(-e, zeros(Float64, N))
+            qr(A_aug) \ b_aug
         catch
             lambda_lm *= 10.0
             continue
         end
-        h_try = h .+ delta
-        e_try = similar(e)
+        @. h_try = h + delta
         new_norm = eval_err!(e_try, h_try)
         if new_norm < err_norm
             h .= h_try
@@ -260,9 +288,10 @@ function factor_minimum_phase_orchard_willson(
 
     p_pd = copy(p_autocorr)
     p_pd[M + 1] += gamma
-    res = scaled_autocorrelation_residual(h, p_pd)
+    res_lifted = scaled_autocorrelation_residual(h, p_pd)
+    res_unlifted = scaled_autocorrelation_residual(h, p_autocorr)
     sc = certify_schur_cohn(h; bits=certify_bits)
-    return MinimumPhaseFactorResult(h, MP_ORCHARD_WILLSON_PD, res, sc, gamma)
+    return MinimumPhaseFactorResult(h, MP_ORCHARD_WILLSON_PD, res_unlifted, sc, gamma, res_lifted)
 end
 
 """

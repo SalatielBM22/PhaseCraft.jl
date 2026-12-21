@@ -9,6 +9,7 @@ export QFormatSpec,
     quantize_q1_17,
     quantize_qmn,
     compute_preringing_db,
+    compute_preringing_energy_db,
     compute_l1_acc_bits,
     estimate_dsp_slices
 
@@ -51,8 +52,7 @@ function quantize_qmn(
     q_ints = Vector{Int64}(undef, length(h))
     h_q = Vector{Float64}(undef, length(h))
     @inbounds for i in eachindex(h)
-        v = round(Int64, Float64(h[i]) * scale, RoundNearest)
-        vc = clamp(v, lo, hi)
+        vc = round(Int64, clamp(Float64(h[i]) * scale, Float64(lo), Float64(hi)), RoundNearest)
         q_ints[i] = vc
         h_q[i] = Float64(vc) / scale
     end
@@ -72,8 +72,7 @@ function quantize_q1_17(h::AbstractVector{Float64})::Tuple{Vector{Float64}, Vect
     q_ints = Vector{Int32}(undef, length(h))
     h_q = Vector{Float64}(undef, length(h))
     @inbounds for i in eachindex(h)
-        v = round(Int64, h[i] * scale, RoundNearest)
-        vc = Int32(clamp(v, Int64(lo), Int64(hi)))
+        vc = Int32(round(Int64, clamp(h[i] * scale, Float64(lo), Float64(hi)), RoundNearest))
         q_ints[i] = vc
         h_q[i] = Float64(vc) / scale
     end
@@ -107,8 +106,10 @@ end
 """
     compute_preringing_db(h::AbstractVector{Float64}) -> Float64
 
-Compute peak pre-ringing level in dB relative to the main impulse peak:
+Compute **peak-ratio** pre-ringing level in dB relative to the main impulse peak:
 `20 log10(max_{n < n_peak} |h[n]| / |h[n_peak]|)`. Returns `-140.0` dB when peak is at sample 1.
+(Distinct from energy-ratio pre-ringing `compute_preringing_energy_db` /
+`PlantValidation.TimeDomainAudit.pre_ringing_db`.)
 """
 function compute_preringing_db(h::AbstractVector{Float64})::Float64
     peak_val = 0.0
@@ -130,6 +131,29 @@ function compute_preringing_db(h::AbstractVector{Float64})::Float64
     end
     pre_max <= 0.0 && return -140.0
     return 20.0 * log10(max(pre_max / peak_val, 1e-7))
+end
+
+"""
+    compute_preringing_energy_db(h::AbstractVector{<:Real}) -> Float64
+
+Compute **energy-ratio** pre-ringing level in dB relative to total impulse energy:
+`10 log10(sum_{n < n_peak} h[n]^2 / sum_n h[n]^2)`. Returns `-140.0` dB when pre-peak energy is zero.
+"""
+function compute_preringing_energy_db(h::AbstractVector{<:Real})::Float64
+    e_total = 0.0
+    peak_val = 0.0
+    peak_idx = 1
+    @inbounds for i in eachindex(h)
+        a = abs(Float64(h[i]))
+        e_total += a * a
+        if a > peak_val
+            peak_val = a
+            peak_idx = i
+        end
+    end
+    (e_total <= 0.0 || peak_idx <= 1) && return -140.0
+    e_pre = sum(i -> Float64(h[i])^2, 1:(peak_idx - 1); init=0.0)
+    return e_pre > 0.0 ? 10.0 * log10(e_pre / e_total) : -140.0
 end
 
 """

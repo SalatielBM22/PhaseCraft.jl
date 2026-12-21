@@ -1,6 +1,9 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 module FilipRemez
+# Angular-omega barycentric adaptation inspired by Filip (2016) and Pachón & Trefethen (2009):
+# uses dense angular-omega extrema scan + parabolic/golden refinement + DCT-I + anti-2-cycle
+# single-point exchange (NOT Filip's Chebyshev colleague matrix eigenvalues or Clenshaw recovery).
 
 using LinearAlgebra
 

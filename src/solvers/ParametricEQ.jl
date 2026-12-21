@@ -78,6 +78,8 @@ Exact octave bandwidth `B_oct(Q) = (2 / ln(2)) * asinh(1 / (2Q))`.
     from_rew_filter_bank(bank::REWFilterBank; algorithm=EQ_CONSTANT_Q, phase_mode=:minimum) -> Vector{ParametricEQBand}
 
 Convert active peaking, shelving, and notch bands of an imported `REWFilterBank` into `ParametricEQBand`s.
+Note: REW 6 dB/oct filter `slope_db_oct` metadata is not yet represented by the 2nd-order RBJ biquad model
+and is preserved only on the source `ImportedFilterBand` record.
 """
 function from_rew_filter_bank(
     bank::REWFilterBank;
@@ -184,7 +186,9 @@ end
     eval_eq_band_response(band::ParametricEQBand, freqs_hz, ws=nothing) -> Vector{ComplexF64}
 
 Analytically evaluate a single `ParametricEQBand` across `freqs_hz` in either `:linear`
-(zero-phase real magnitude) or `:minimum` (exact s-plane Hurwitz or Kolmogorov minimum phase).
+(zero-phase real magnitude) or `:minimum` (exact s-plane Hurwitz prototypes following
+Bristow-Johnson 2005 RBJ Audio EQ Cookbook, or Kolmogorov minimum phase).
+Note: `EQ_PROPORTIONAL_Q` uses a PhaseCraft heuristic (`q * max(|gain_db|/12.0, 0.15)`).
 """
 function eval_eq_band_response(
     band::ParametricEQBand,

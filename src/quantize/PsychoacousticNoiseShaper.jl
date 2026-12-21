@@ -44,7 +44,7 @@ struct NoiseShaperSpec
         order::Int;
         max_ntf_gain_db::Real=14.0,
         max_unweighted_noise_db::Real=12.0,
-        weight_profile::Symbol=:psychoacoustic_f,
+        weight_profile::Symbol=:terhardt_quiet,
         audible_band_hz::Tuple{Real,Real}=(20.0, 20_000.0),
         coeff_format::Union{Nothing,QFormatSpec}=nothing,
         custom_weight_fn::Union{Nothing,Function}=nothing,
@@ -58,8 +58,8 @@ struct NoiseShaperSpec
         pmax = Float64(max_unweighted_noise_db)
         (pmax == Inf || (isfinite(pmax) && pmax > 0.1)) ||
             throw(ArgumentError("max_unweighted_noise_db must be > 0.1 dB or Inf"))
-        weight_profile in (:psychoacoustic_f, :audible_band, :custom) ||
-            throw(ArgumentError("weight_profile must be :psychoacoustic_f, :audible_band, or :custom"))
+        weight_profile in (:terhardt_quiet, :psychoacoustic_f, :audible_band, :custom) ||
+            throw(ArgumentError("weight_profile must be :terhardt_quiet, :psychoacoustic_f, :audible_band, or :custom"))
         weight_profile == :custom && custom_weight_fn === nothing &&
             throw(ArgumentError("weight_profile=:custom requires custom_weight_fn"))
         f_lo, f_hi = Float64(audible_band_hz[1]), Float64(audible_band_hz[2])
@@ -85,18 +85,19 @@ struct NoiseShaperResult
 end
 
 """
-    psychoacoustic_weight_curve(freqs_hz; profile=:psychoacoustic_f, audible_band_hz=(20.0, 20_000.0),
+    psychoacoustic_weight_curve(freqs_hz; profile=:terhardt_quiet, audible_band_hz=(20.0, 20_000.0),
                                 custom_weight_fn=nothing) -> Vector{Float64}
 
 Evaluate a strictly positive perceptual noise-weighting curve `W(f)` (mean-normalized to `1.0`):
-* `:psychoacoustic_f`: inverse threshold-in-quiet perceptual sensitivity peaking near `3.3 kHz`
-  with smooth ultrasonic roll-off above `20 kHz` (down to `-60 dB` floor).
+* `:terhardt_quiet` (and compatibility alias `:psychoacoustic_f`): Terhardt (1979, *Hearing Res.*
+  1(2):155–182, Eq. 1) inverse threshold-in-quiet approximation clamped to a `-60 dB` (`1e-6`)
+  floor — NOT an ISO 226:2023 table lookup or Wannamaker (1992) F-weighting.
 * `:audible_band`: flat high weight over `audible_band_hz` with smooth roll-off above it.
 * `:custom`: evaluates `custom_weight_fn(f)` clamped to `>= 1e-6`.
 """
 function psychoacoustic_weight_curve(
     freqs_hz::AbstractVector{<:Real};
-    profile::Symbol=:psychoacoustic_f,
+    profile::Symbol=:terhardt_quiet,
     audible_band_hz::Tuple{Float64,Float64}=(20.0, 20_000.0),
     custom_weight_fn::Union{Nothing,Function}=nothing,
 )::Vector{Float64}
@@ -124,24 +125,18 @@ function psychoacoustic_weight_curve(
                 w[i] = 1e-6 + (1.0 - 1e-6) * taper * taper
             end
         end
-    else # :psychoacoustic_f (smooth inverse threshold-in-quiet curve)
-        t_min = -6.5
+    elseif profile in (:terhardt_quiet, :psychoacoustic_f)
+        # Terhardt (1979, Eq. 1) threshold-in-quiet minimum (~ -4.98 dB near 3.32 kHz);
+        # fk clamped to [0.02, 20.0] smoothly saturates at the -60 dB (1e-6) floor above ~15.3 kHz.
+        terhardt_db(fk) = 3.64 * fk^(-0.8) - 6.5 * exp(-0.6 * (fk - 3.3)^2) + 1e-3 * fk^4
+        t_min = minimum(terhardt_db, range(2.5, 4.5; length=401))
         @inbounds for i in 1:n
-            f = Float64(freqs_hz[i])
-            if f <= 20_000.0
-                fk = clamp(f / 1_000.0, 0.02, 20.0)
-                tq = 3.64 * fk^(-0.8) - 6.5 * exp(-0.6 * (fk - 3.3)^2) + 1e-3 * fk^4
-                rel_db = clamp(tq - t_min, 0.0, 60.0)
-                w[i] = max(10.0^(-rel_db / 10.0), 1e-6)
-            else
-                fk20 = 20.0
-                tq20 = 3.64 * fk20^(-0.8) - 6.5 * exp(-0.6 * (fk20 - 3.3)^2) + 1e-3 * fk20^4
-                w20 = max(10.0^(-clamp(tq20 - t_min, 0.0, 60.0) / 10.0), 1e-6)
-                u = clamp((f - 20_000.0) / 2_000.0, 0.0, 1.0)
-                taper = 0.5 * (1.0 + cos(π * u))
-                w[i] = 1e-6 + (w20 - 1e-6) * taper * taper
-            end
+            fk = clamp(Float64(freqs_hz[i]) / 1_000.0, 0.02, 20.0)
+            rel_db = clamp(terhardt_db(fk) - t_min, 0.0, 60.0)
+            w[i] = max(10.0^(-rel_db / 10.0), 1e-6)
         end
+    else
+        throw(ArgumentError("Unsupported weight_profile :$profile"))
     end
     mean_w = sum(w) / Float64(n)
     w ./= max(mean_w, 1e-30)
@@ -251,7 +246,7 @@ function design_pcm_noise_shaper(
     aud_pow = isempty(aud_idx) ? 1.0 : sum(abs2(H_ntf[k]) for k in aud_idx) / length(aud_idx)
     aud_gain_db = 10.0 * log10(max(aud_pow, 1e-30))
 
-    # Jensen / Szego conservation integral (1/pi) * int_0^pi ln|H_NTF(w)| dw (== 0 iff min-phase)
+    # Jensen / Szego / Gerzon & Craven (1989) conservation integral: (1/pi) * int_0^pi ln|H_NTF(w)| dw (== 0 iff min-phase)
     jensen = sum(tr_e[k] * log(max(abs(H_ntf[k]), 1e-30)) for k in 1:(ws.n_rfft)) / Float64(ws.n_rfft - 1)
 
     cbound = bound_fir_band_continuous(h_ntf, 0.0, Float64(π); n_fft=n_eval)
@@ -273,6 +268,7 @@ function design_pcm_noise_shaper(
     )
 end
 
+# SplitMix64 PRNG (Steele, Lea & Flood, 2014, OOPSLA, DOI:10.1145/2660193.2660195)
 @inline function _splitmix64_next(state::UInt64)::Tuple{UInt64,UInt64}
     s = state + 0x9e3779b97f4a7c15
     z = s
@@ -287,9 +283,10 @@ end
 """
     requantize_pcm_shaped(x, feedback_coeffs, target_bits; seed=UInt64(20261217), dither=true) -> (y_int, y_norm)
 
-Time-domain PCM requantizer with 2-LSB peak-to-peak TPDF dither (`SplitMix64`, bit-exact with
-`export_rust_pcm_noise_shaper`), monic error feedback `H_NTF(z) = 1 + sum c_k z^{-k}`
-(`v[n] = x[n] + sum c_k e[n - k]`, `e[n] = y[n] - v[n]`), and explicit symmetric saturation.
+Time-domain PCM requantizer with 2-LSB peak-to-peak TPDF dither (`SplitMix64`, Steele, Lea & Flood 2014,
+bit-exact with `export_rust_pcm_noise_shaper`), monic error feedback `H_NTF(z) = 1 + sum c_k z^{-k}`
+(`v[n] = x[n] + sum c_k e[n - k]`, `e[n] = y[n] - v[n]`), and explicit two's-complement saturation
+`[-2^(B-1), 2^(B-1)-1]`.
 """
 function requantize_pcm_shaped(
     x::AbstractVector{<:Real},

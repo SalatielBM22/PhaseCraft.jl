@@ -15,9 +15,10 @@ export CSDFWLResult,
 """
     encode_csd(val, n_bits; max_spt=nothing) -> Vector{Int8}
 
-Canonic Signed Digit (non-adjacent form) of `val` in the signed `n_bits` range, least significant digit first:
-digits in `{-1, 0, +1}`, `d[i] * d[i+1] == 0`, minimal Hamming weight. `max_spt` keeps only the `max_spt` most
-significant non-zero digits (truncation, so `decode_csd` then returns an approximation of `val`).
+Canonic Signed Digit (non-adjacent form; Reitwiesner, 1960) of `val` in the signed `n_bits` range,
+least significant digit first: digits in `{-1, 0, +1}`, `d[i] * d[i+1] == 0`, minimal Hamming weight.
+`max_spt` keeps only the `max_spt` most significant non-zero digits; if truncation exceeds
+`2^(n_bits - 1) - 1`, it steps down to the largest valid signed `n_bits`-bit value (`2^(n_bits - 2)`).
 """
 function encode_csd(val::Integer, n_bits::Int; max_spt::Union{Nothing, Int}=nothing)::Vector{Int8}
     2 <= n_bits <= 63 || throw(ArgumentError("n_bits must lie in 2..63"))
@@ -38,6 +39,11 @@ function encode_csd(val::Integer, n_bits::Int; max_spt::Union{Nothing, Int}=noth
         max_spt >= 0 || throw(ArgumentError("max_spt must be >= 0"))
         nz = findall(!=(0), d)
         d[nz[1:max(0, length(nz) - max_spt)]] .= 0
+        hi = (Int64(1) << (n_bits - 1)) - 1
+        if decode_csd(d) > hi
+            fill!(d, Int8(0))
+            max_spt >= 1 && (d[n_bits - 1] = Int8(1))
+        end
     end
     return d
 end
@@ -99,6 +105,25 @@ end
 # nearest integer above (dir = +1) or below (dir = -1) v with at most max_spt CSD terms, inside the B-bit range
 function _csd_neighbor(v::Int64, dir::Int, max_spt::Int, B::Int)::Union{Nothing, Int64}
     lo, hi = -(Int64(1) << (B - 1)), (Int64(1) << (B - 1)) - 1
+    if max_spt == 0
+        return (dir > 0 ? v < 0 : v > 0) ? Int64(0) : nothing
+    elseif max_spt == 1 # O(1) power-of-two lookup (avoids O(2^(B-2)) linear scan)
+        if dir > 0
+            v < lo && return lo
+            v < -1 && return -(Int64(1) << (63 - leading_zeros(UInt64(-(v + 1)))))
+            v == -1 && return Int64(0)
+            v == 0 && return Int64(1)
+            k = 64 - leading_zeros(UInt64(v))
+            return k <= B - 2 ? (Int64(1) << k) : nothing
+        else
+            v > (Int64(1) << (B - 2)) && return Int64(1) << (B - 2)
+            v > 1 && return Int64(1) << (63 - leading_zeros(UInt64(v - 1)))
+            v == 1 && return Int64(0)
+            v == 0 && return Int64(-1)
+            k = 64 - leading_zeros(UInt64(-v))
+            return k <= B - 1 ? -(Int64(1) << k) : nothing
+        end
+    end
     u = v + dir
     while lo <= u <= hi
         _spt(u, B) <= max_spt && return u
@@ -182,7 +207,7 @@ function design_fwl_csd_local_search(
 end
 
 """
-    design_fwl_auto(n_taps, wp, ws, qfmt; milp_max_taps=61, max_spt=3, pb_weight=1.0, sb_weight=1.0,
+    design_fwl_auto(n_taps, wp, ws, qfmt; milp_max_taps=81, max_spt=3, pb_weight=1.0, sb_weight=1.0,
                     time_limit_sec=10.0, max_passes=8) -> FWLMILPResult | CSDFWLResult
 
 FWL dispatcher: the exact `HiGHS` MILP (`design_fwl_fir_milp`) when `n_taps <= milp_max_taps` and
@@ -194,7 +219,7 @@ function design_fwl_auto(
     wp::Real,
     ws::Real,
     qfmt::QFormatSpec;
-    milp_max_taps::Int=61,
+    milp_max_taps::Int=81,
     max_spt::Union{Nothing, Int}=3,
     pb_weight::Real=1.0,
     sb_weight::Real=1.0,

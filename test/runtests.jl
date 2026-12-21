@@ -195,6 +195,11 @@ end
         ]
         nd = filter_nondominated(F)
         @test nd == [1, 2, 3, 4, 5]
+        # F10 regression: dedup_tol must check L_inf across ALL objectives before dropping a row
+        @test filter_nondominated([1.0 + 1e-12 100.0; 1.0 0.0]; dedup_tol=1e-9) == [2] # row 2 strictly dominates row 1
+        @test filter_nondominated([1.0 + 1e-12 0.0; 1.0 100.0]; dedup_tol=1e-9) == [1, 2]
+        @test filter_nondominated([1.0 100.0; 1.0 + 1e-12 0.0]; dedup_tol=1e-9) == [1, 2]
+        @test filter_nondominated([1.0 100.0; 1.0 + 1e-12 100.0]; dedup_tol=1e-9) == [1] # true duplicate dropped
         rep = run_mcdm_selection(F[nd, :], [0.5, 0.5]; obj_uncertainties=[0.01, 0.01])
         @test rep.knee_idx == 3
         @test rep.topsis_idx == 3

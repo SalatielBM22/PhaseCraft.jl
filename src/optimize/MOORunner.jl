@@ -60,7 +60,7 @@ function decode_decision_vector(x::AbstractVector{Float64}, spec::FIRDesignSpec)
     phase_alpha = clamp(x[3], 0.0, 1.0)
     kaiser_beta = clamp(x[4], 2.0, 11.0)
     beta_scale = 10.0^clamp(x[5], -1.5, 1.5)
-    hf_rolloff_db = clamp(x[6], 0.0, 96.0)
+    hf_rolloff_db = clamp(x[6], 0.0, 105.0)
     gain_trim_db = clamp(x[7], -6.0, 0.0)
     return (
         n_taps=n_taps,
@@ -288,8 +288,8 @@ function run_moo_compiler(
         return evs
     end
 
-    hf_lo = max(0.0, c.min_stopband_atten_db * 1.2)
-    hf_hi = max(54.0, c.min_stopband_atten_db * 3.0)
+    hf_lo = min(105.0, max(0.0, c.min_stopband_atten_db * 1.2))
+    hf_hi = max(hf_lo, min(105.0, max(54.0, c.min_stopband_atten_db * 3.0)))
     lb = Float64[0.0, 0.0, 0.0, 2.0, -1.5, hf_lo, -6.0]
     ub = Float64[1.0, 1.0, 1.0, 11.0, 1.5, hf_hi, 0.0]
 

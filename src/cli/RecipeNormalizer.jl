@@ -258,10 +258,9 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
         exp_d["targets"] = targets
     end
     if uppercase(String(rep_d["format"])) == "DS32"
-        explicit_hw_q = haskey(adv_d, "coeff_format") || haskey(mr_d, "coeff_format")
         fp_rtl = [t for t in targets if t in ("systemverilog", "amaranth", "coe", "mem")]
-        (!isempty(fp_rtl) && !explicit_hw_q) && throw(ArgumentError(
-            "representation.format='DS32' is incompatible with fixed-point RTL target(s) $(join(fp_rtl, ", ")) without explicit hardware Qm.n coeff_format"
+        isempty(fp_rtl) || throw(ArgumentError(
+            "representation.format='DS32' is incompatible with fixed-point RTL target(s) $(join(fp_rtl, ", ")); use an explicit Qm.n representation.format for RTL or emit rust_no_std/rust_ds32"
         ))
     end
 

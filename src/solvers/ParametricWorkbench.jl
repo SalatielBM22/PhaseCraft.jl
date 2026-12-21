@@ -172,12 +172,18 @@ function _synthesize_complex_wls_irls_qr(
             sw2[k] = s
             sw2[K + k] = s
         end
-        h = qr(A .* sw2) \ (b .* sw2)
+        h_new = qr(A .* sw2) \ (b .* sw2)
+        if iter > 1 && lp > 2.0 # Burrus, Barreto & Selesnick (1994) IRLS damping
+            tau = 1.0 / (lp - 1.0)
+            h .= tau .* h_new .+ (1.0 - tau) .* h
+        else
+            h = h_new
+        end
         if iter < n_passes
             res = A * h .- b
             @inbounds for k in 1:K
                 r = hypot(res[k], res[K + k])
-                w_cur[k] = weights[k] * (r + 1e-6)^(lp - 2.0)
+                w_cur[k] = max(weights[k] * (r + 1e-6)^(lp - 2.0), 1e-12)
             end
         end
     end
@@ -415,6 +421,7 @@ function workbench_to_manifest_v0(
 
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
     topo = sym == "EVEN_SYMMETRIC" ? "FIR_SYMMETRIC_FOLDED" : "FIR_TRANSPOSED"
+    # Frozen v0.1.0 schema enum mapping (see spec/README.md); true method lives in res.spec.synthesis_method.
     synth_str = res.spec.synthesis_method == :iterative_wls_irls ? "IRLS_PCLS" : "HOUSEHOLDER_QR_WLS"
     sc_ref = (sc_q !== nothing && sc_q.status == :strictly_minimum_phase) ? sc_q.max_reflection_coeff : nothing
 
@@ -453,16 +460,15 @@ function workbench_to_manifest_v0(
 end
 
 """
-    validate_workbench_against_measurement(res; limits=ValidationLimits(), compare_phase=false)
-        -> PlantValidationReport
+    validate_workbench_against_measurement(res; closed_loop_target_mag=nothing, limits=ValidationLimits(), compare_phase=false)
 
-Closed-loop validation of `measurement * H_realized` against the workbench target `H_target`
-through `PlantValidation.validate_plant_closed_loop` (`weighted_erb_rms_mag_err_db` is the
-closed-loop ERB-RMS error). The measurement is shifted to 0 dB mean over the validation band, since
-its absolute SPL is not part of the correction target.
+Closed-loop validation of `measurement * H_realized` against `closed_loop_target_mag`
+(default: flat `ones(length(res.freqs_hz))`, 0 dB acoustic target) via `validate_plant_closed_loop`.
+The measurement is shifted to 0 dB mean over the validation band.
 """
 function validate_workbench_against_measurement(
     res::WorkbenchResult;
+    closed_loop_target_mag::Union{Nothing, AbstractVector{<:Real}}=nothing,
     limits::ValidationLimits=ValidationLimits(),
     compare_phase::Bool=false,
 )::PlantValidationReport
@@ -474,7 +480,9 @@ function validate_workbench_against_measurement(
     any(in_band) || throw(ArgumentError("Measurement has no points inside [band_low_hz, band_high_hz]"))
     offset_db = sum(r.mag_db[in_band]) / count(in_band)
     obs = PlantObservation("measurement", FrequencyResponse(r.freqs_hz, r.mag_db .- offset_db, r.phase_rad))
-    desired = FrequencyResponse(res.freqs_hz, [20.0 * log10(max(abs(h), 1e-12)) for h in res.H_target])
+    tgt_mag = closed_loop_target_mag === nothing ? ones(Float64, length(res.freqs_hz)) : Float64.(closed_loop_target_mag)
+    length(tgt_mag) == length(res.freqs_hz) || throw(ArgumentError("closed_loop_target_mag length mismatch"))
+    desired = FrequencyResponse(res.freqs_hz, [20.0 * log10(max(abs(m), 1e-12)) for m in tgt_mag])
     return validate_plant_closed_loop(
         res.taps_f64, [obs], desired, res.spec.fs_hz;
         limits=limits, compare_phase=compare_phase, band_low_hz=res.spec.band_low_hz, band_high_hz=f_hi,

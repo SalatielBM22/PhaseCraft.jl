@@ -93,7 +93,9 @@ function apply_quasi_anechoic_gate(
     i_end > peak_index && r_taper > 0 && (w[i_end] = 0.0)
     gated = h .* w
     e_raw = sum(abs2, h)
-    rep = QuasiAnechoicGateReport(gl, gr, ltf, rtf, gr, 1000.0 / gr, count(>(0.0), w), e_raw > 0.0 ? sum(abs2, gated) / e_raw : 0.0)
+    actual_right_ms = Float64(i_end - peak_index) * 1000.0 / fs
+    t_gate_eff = max(actual_right_ms, 1000.0 / fs)
+    rep = QuasiAnechoicGateReport(gl, gr, ltf, rtf, t_gate_eff, 1000.0 / t_gate_eff, count(>(0.0), w), e_raw > 0.0 ? sum(abs2, gated) / e_raw : 0.0)
     return (gated, w, rep)
 end
 
@@ -192,6 +194,8 @@ end
 Keele (1974) near-field/far-field acoustic splice: sums the complex port response scaled by
 `sqrt(S_port / S_d)`, rejects `splice_hz < f_min_valid_hz`, aligns level at `splice_hz`, and
 blends smoothly via a log-frequency raised cosine over `transition_oct` octaves.
+Note: when phase is present, the far-field phase is blended as provided (caller should align
+bulk delay prior to splicing if acoustic path-length phase offset is non-zero).
 """
 function splice_nearfield_farfield(
     nearfield_cone::MeasurementRecord, farfield_gated::MeasurementRecord, splice_hz::Real;

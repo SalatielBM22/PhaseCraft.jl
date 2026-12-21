@@ -49,9 +49,10 @@ end
 """
     DiffFIRContract(; fs_hz, n_taps, n_fft, observations, target_freqs_hz, target_mag_db, kwargs...)
 
-Multi-point FIR correction contract. Bins with `γ² < min_coherence` keep 1e-3 of their weight
-(spatial / modal cancellations are not chased); below `schroeder_hz` the gain ceiling drops to
-`max_modal_boost_db`; below `excursion_hpf_hz` it falls at 12 dB/oct (vented-box excursion guard).
+Multi-point FIR correction contract. Bins with `γ² < min_coherence` retain `γ² × 1e-3` of their weight
+(spatial / modal cancellations are not chased); below `schroeder_hz` (Schroeder, 1962) the gain ceiling
+drops to `max_modal_boost_db`; below `excursion_hpf_hz` it falls at 12 dB/oct (40 dB/dec, vented-box
+excursion guard; Small, 1973). `max_preringing_db` is a peak-ratio limit (`20 log10(max_pre / peak)`).
 """
 Base.@kwdef struct DiffFIRContract
     fs_hz::Float64
@@ -209,9 +210,11 @@ function _spatial_terms!(gL, pr, L, κ::Float64)
             sv += v
             se += v * pr.e[f, m]
         end
+        sv == 0.0 && continue
+        inv_sv = 1.0 / sv
         for m in 1:M
             v = pr.ω[m] * pr.P[f, m]
-            d = pr.e[f, m] - se / sv
+            d = pr.e[f, m] - se * inv_sv
             V += v * d^2
             pr.A[m] += 2.0 * v * d
         end
@@ -222,8 +225,9 @@ function _spatial_terms!(gL, pr, L, κ::Float64)
     return E, V
 end
 
-_al(λ, ρ, g) = λ * g + 0.5 * ρ * max(0.0, g)^2
-_al_slope(λ, ρ, g) = λ + ρ * max(0.0, g)
+# PHR inequality Augmented Lagrangian (Nocedal & Wright, 2006, §17.4, Eq. 17.65) for g <= 0
+_al(λ, ρ, g) = (max(0.0, λ + ρ * g)^2 - λ^2) / (2.0 * ρ)
+_al_slope(λ, ρ, g) = max(0.0, λ + ρ * g)
 
 # Smooth augmented-Lagrangian objective and its exact gradient (AdjointFFTL VJPs, no autodiff)
 function _objective!(grad, h, st)
@@ -327,7 +331,8 @@ end
                                  rho0=1.0, beta=40.0) -> DiffFIRResult
 
 Direct DDSP: L-BFGS (`Optim.jl`, `m = 15`) on the coherence-weighted multi-point ERB error +
-spatial variance + augmented-Lagrangian terms (`λ g + ρ/2 max(0, g)²`) for the smooth 4x true peak,
+spatial variance + PHR augmented-Lagrangian terms `(max(0, λ + ρ g)² - λ²) / (2ρ)`
+(Nocedal & Wright, 2006, §17.4, Eq. 17.65) for the smooth 4x true peak,
 group delay, gain ceilings and pre-ringing, with exact gradients from `AdjointFFTL`. Multipliers
 `λ ← max(0, λ + ρ g)`, `ρ ← 2.5 ρ` per outer cycle. The proposal replaces the deterministic warm
 start only if its quantized taps keep the hard constraints satisfied (or strictly reduce the
@@ -336,6 +341,7 @@ violation) and lower the exact multi-point ERB error.
 function optimize_fir_multipoint_ddsp(c::DiffFIRContract; phase::Symbol=:minimum, h_init=nothing,
         n_outer::Int=4, iterations::Int=150, rho0::Float64=1.0, beta::Float64=40.0)
     _validate(c, phase)
+    (isfinite(rho0) && rho0 > 0.0) || throw(ArgumentError("rho0 must be finite and > 0"))
     pr, diag = _prepare(c), String[]
     h0 = h_init === nothing ? _warm_start(c, pr, phase) : collect(Float64, h_init)
     length(h0) == c.n_taps || throw(ArgumentError("h_init must have n_taps = $(c.n_taps) taps"))
@@ -372,7 +378,8 @@ function _plant_report(c::DiffFIRContract, pr, taps_q, phase::Symbol)
     shift(f, m) = (inb = (f .>= pr.lo) .& (f .<= pr.hi); m .- sum(m[inb]) / max(count(inb), 1))
     obs = [PlantObservation(o.id, FrequencyResponse(o.freqs_hz, shift(o.freqs_hz, o.mag_db), o.phase_rad);
         weight=o.weight, confidence=sum(_coh2(o, o.freqs_hz)) / length(o.freqs_hz)) for o in c.observations]
-    lim = ValidationLimits(max_group_delay_ms=c.max_group_delay_ms, max_preringing_db=c.max_preringing_db,
+    lim = ValidationLimits(max_group_delay_ms=c.max_group_delay_ms, max_preringing_db=0.0,
+        max_preringing_peak_db=c.max_preringing_db,
         max_true_peak_dbtp=c.max_true_peak_dbtp, require_minimum_phase=phase == :minimum)
     return validate_plant_closed_loop(taps_q, obs, FrequencyResponse(c.target_freqs_hz, shift(c.target_freqs_hz, c.target_mag_db)),
         c.fs_hz; limits=lim, band_low_hz=pr.lo, band_high_hz=pr.hi)

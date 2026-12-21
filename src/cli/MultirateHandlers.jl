@@ -79,8 +79,9 @@ function emit_manifest_v0_bundle(
     ripple_db::Float64, atten_db::Float64, imaging_db::Union{Nothing, Float64}=nothing,
     schur_ref::Union{Nothing, Float64}=nothing, targets::Vector{CodegenTargetFormat}, spdx::AbstractString,
     families::Vector{String}=String["XC7A50T"], quantization_method::AbstractString="ROUND_HALF_TO_EVEN",
+    stopbands_rad::Union{Nothing, AbstractVector{<:Tuple{Real, Real}}}=nothing,
+    max_stopband_db::Union{Nothing, Real}=nothing,
 )
-    mkpath(out_dir)
     ulps = 0.0
     for b in banks
         a = run_bmoa_audit(_dequantize(b.taps_int, q_coeff); n_samples=max(128, length(b.taps_int) + 128), bits=256)
@@ -109,10 +110,16 @@ function emit_manifest_v0_bundle(
         rounding_mode="CONVERGENT_HALF_TO_EVEN", overflow_policy="SYMMETRIC_SATURATE",
         parhi_schedule=parhi, banks=banks,
     )
+    # Fail-closed continuous stopband gate BEFORE creating directories or writing any artifact bytes.
+    assert_export_allowed(manifest; stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db)
+    mkpath(out_dir)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), manifest)
     mem = export_verilog_memh(manifest, joinpath(out_dir, "$(name).mem"))
     coe = export_xilinx_coe(manifest, joinpath(out_dir, "$(name).coe"))
-    cg = isempty(targets) ? nothing : export_codegen_bundle(manifest, out_dir, name; targets=targets, spdx_license=spdx)
+    cg = isempty(targets) ? nothing : export_codegen_bundle(
+        manifest, out_dir, name; targets=targets, spdx_license=spdx,
+        stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db,
+    )
     return (manifest=manifest, manifest_path=mpath, mem_path=mem, coe_path=coe, codegen=cg, max_oracle_ulps=ulps)
 end
 
@@ -139,19 +146,24 @@ end
 
 # Shared tail for lowpass FIR workflows (IFIR/FRM, SOCP, CSD/FWL)
 function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp, ws; synthesis, report,
-        quantization_method="ROUND_HALF_TO_EVEN")
+        quantization_method="ROUND_HALF_TO_EVEN", schur_ref::Union{Nothing, Float64}=nothing)
     a = _block(recipe, "advanced_fir")
     name = String(recipe["name"])
     m = _measure_lowpass_db(_dequantize(taps_int, q_coeff), wp, ws)
     _check_min_atten(recipe, m.atten_db)
+    req_sb = Float64(get(_block(recipe, "constraints"), "min_stopband_atten_db", 0.0))
+    sb_bands = req_sb > 0.0 ? [(ws, Float64(π))] : nothing
+    sb_max = req_sb > 0.0 ? -req_sb : nothing
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
     fs = _fs_in(recipe)
     out = emit_manifest_v0_bundle(recipe, out_dir, name; topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
         synthesis=synthesis, quantization_method=quantization_method, fs_in=fs, fs_out=fs,
         q_in=_parse_qformat(get(a, "input_format", "Q1.23")), q_coeff=q_coeff,
         q_out=_parse_qformat(get(a, "output_format", "Q1.23")), banks=[ManifestBankSpec("$(lowercase(wf))_main", sym, taps_int)],
-        ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(a))
-    cb = certify_manifest_continuous_stopband(out.manifest, [(ws, Float64(π))])
+        ripple_db=m.ripple_db, atten_db=m.atten_db, schur_ref=schur_ref, targets=targets, spdx=spdx, families=_families(a),
+        stopbands_rad=sb_bands, max_stopband_db=sb_max)
+    cb = certify_manifest_continuous_stopband(out.manifest, [(ws, Float64(π))];
+        target_stopband_db=sb_max, fail_closed=(sb_max !== nothing))
     rep = merge(Dict{String, Any}(
         "workflow" => wf, "canonical_workflow" => wf,
         "n_taps" => length(taps_int), "coeff_format" => get(a, "coeff_format", "Q1.23"),
@@ -193,6 +205,8 @@ function _run_cic_comp_recipe(recipe::AbstractDict, out_dir::AbstractString, tar
         banks=[ManifestBankSpec("comp_fir_main", "EVEN_SYMMETRIC", taps_int)],
         ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(mr),
     )
+    # h_comp is an inverse-sinc boost filter whose cascade stopband attenuation (with the CIC plant) is
+    # gated fail-closed by _check_min_atten above; record FIR-only continuous stopband as diagnostic telemetry.
     cb = certify_manifest_continuous_stopband(out.manifest, [(ws, Float64(π))])
     rep = Dict{String, Any}(
         "workflow" => "MULTIRATE_FIR", "canonical_workflow" => "MULTIRATE_FIR",
@@ -220,6 +234,9 @@ function _run_half_band_recipe(recipe::AbstractDict, out_dir::AbstractString, ta
     taps_int == reverse(taps_int) || throw(ArgumentError("Quantization broke half-band symmetry"))
     m = _measure_lowpass_db(_dequantize(taps_int, q_coeff), wp, π - wp)
     _check_min_atten(recipe, m.atten_db)
+    req_sb = Float64(get(_block(recipe, "constraints"), "min_stopband_atten_db", 0.0))
+    sb_bands = req_sb > 0.0 ? [(Float64(π) - wp, Float64(π))] : nothing
+    sb_max = req_sb > 0.0 ? -req_sb : nothing
     fs_in = _fs_in(recipe)
     out = emit_manifest_v0_bundle(
         recipe, out_dir, name; topology="FIR_HALF_BAND", synthesis="VAIDYANATHAN_NGUYEN_HALF_BAND",
@@ -228,8 +245,10 @@ function _run_half_band_recipe(recipe::AbstractDict, out_dir::AbstractString, ta
         q_out=_parse_qformat(get(mr, "output_format", "Q1.23")),
         banks=[ManifestBankSpec("hb_main", "HALF_BAND_SYMMETRIC", taps_int)],
         ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(mr),
+        stopbands_rad=sb_bands, max_stopband_db=sb_max,
     )
-    cb = certify_manifest_continuous_stopband(out.manifest, [(Float64(π) - wp, Float64(π))])
+    cb = certify_manifest_continuous_stopband(out.manifest, [(Float64(π) - wp, Float64(π))];
+        target_stopband_db=sb_max, fail_closed=(sb_max !== nothing))
     rep = Dict{String, Any}(
         "workflow" => "MULTIRATE_FIR", "canonical_workflow" => "MULTIRATE_FIR",
         "topology" => "half_band", "n_taps" => length(taps_int),
@@ -327,6 +346,7 @@ function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, t
         design_multistage_upsampler(MultistageUpsamplerSpec(fs_in, fac; target_stopband_db=adb))
     m = is_down ? cascade_decimator_to_manifest_v0(res; manifest_id="$(name)_v0", coeff_format=q_c) :
         cascade_to_manifest_v0(res; manifest_id="$(name)_v0", coeff_format=q_c)
+    assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write (composite stopband certified in BigFloat(256) above)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
     rep = Dict{String, Any}(
         "workflow" => "MULTIRATE_FIR", "canonical_workflow" => "MULTIRATE_FIR",

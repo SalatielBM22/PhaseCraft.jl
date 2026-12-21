@@ -120,6 +120,16 @@ const WAVE2_SCHEMA = normpath(joinpath(@__DIR__, "..", "spec", "dsp-coeff-manife
     end
 
     @testset "3. Psychoacoustic PCM Noise Shaper (Clarabel SOCP + ContinuousBounds + Schur-Cohn)" begin
+        # F04 regression: :terhardt_quiet & alias :psychoacoustic_f match identically, finite positive, smooth HF floor
+        f_th = collect(range(20.0, 22_050.0; length=512))
+        w_tq = psychoacoustic_weight_curve(f_th; profile=:terhardt_quiet)
+        w_pf = psychoacoustic_weight_curve(f_th; profile=:psychoacoustic_f)
+        @test w_tq == w_pf
+        @test all(x -> isfinite(x) && x > 0.0, w_tq)
+        @test 2_800.0 <= f_th[argmax(w_tq)] <= 3_800.0 # peak sensitivity near ~3.32 kHz
+        hf_idx = findall(f -> f >= 16_000.0, f_th)
+        @test maximum(w_tq[hf_idx]) - minimum(w_tq[hf_idx]) == 0.0 # smooth flat -60 dB floor above ~15.3 kHz
+
         # 44.1 kHz order-9 psychoacoustic shaper (with Q4.20 quantized coefficient audit)
         spec44 = NoiseShaperSpec(
             44_100.0, 9;

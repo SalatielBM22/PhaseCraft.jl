@@ -158,6 +158,32 @@ end
         @test rep["gain_db_vs_direct"] > 0.0 && all(d -> count(!=(0), d) <= 3, rep["csd_digits_lsb_first"])
         _cli_check_artifacts(csd, joinpath(tmp, "csd"))
 
+        # F33 regression: solver.method = "milp" without max_spt genuinely executes HiGHS MILP (FWLMILPResult)
+        p_milp = _cli_write_recipe(tmp, "cli_milp", """
+            workflow = "FIR_SYNTHESIS"
+            n_taps = 15
+            [solver]
+            method = "milp"
+            time_limit_s = 10.0
+            [representation]
+            format = "CSD"
+            [constraints]
+            fs_hz = 48000.0
+            [advanced_fir]
+            passband_edge = 0.25
+            stopband_edge = 0.50
+            coeff_format = "Q1.15"
+            [export]
+            targets = ["manifest"]
+            """)
+        validate_recipe(p_milp)
+        milp_res = run_recipe(p_milp, joinpath(tmp, "milp"))
+        @test milp_res.design isa PhaseCraft.SparseAndFWL.FWLMILPResult
+        @test milp_res.manifest["oracleProvenance"]["quantizationMethod"] == "FWL_MILP_OPTIMAL"
+        milp_rep = JSON3.read(read(milp_res.report_path, String))
+        @test milp_rep["solver_method"] == "milp" && milp_rep["solver_used"] in ("HiGHS", "Clarabel")
+        _cli_check_artifacts(milp_res, joinpath(tmp, "milp"))
+
         p = _cli_write_recipe(tmp, "cli_diff_fir", """
             workflow = "FIR_SYNTHESIS"
             target = "FLAT"

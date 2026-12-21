@@ -83,6 +83,15 @@ using PhaseCraft.SparseAndFWL: FWLMILPResult
         @test count(!=(0), encode_csd(0b0111_0111, 9)) == 3 # 119 = 128 - 8 - 1: 3 terms vs 6 binary ones
         @test count(!=(0), encode_csd(119, 9; max_spt=2)) == 2
         @test_throws ArgumentError encode_csd(128, 8)
+        # F18 regression: max_spt=1 truncation of 2^(B-1)-1 must never overflow +2^(B-1)
+        for B in (8, 16, 24)
+            d_spt1 = encode_csd((Int64(1) << (B - 1)) - 1, B; max_spt=1)
+            @test decode_csd(d_spt1) == (Int64(1) << (B - 2))
+            @test count(!=(0), d_spt1) == 1
+        end
+        @test CSDSearch._csd_neighbor(Int64(1) << 22, 1, 1, 24) === nothing
+        @test CSDSearch._csd_neighbor(Int64(1) << 21, 1, 1, 24) == Int64(1) << 22
+        @test CSDSearch._csd_neighbor(Int64(1) << 21, -1, 1, 24) == Int64(1) << 20
         q = QFormatSpec(1, 11)
         r = design_fwl_auto(75, 0.2π, 0.3π, q) # default max_spt = 3 -> Clarabel prototype + CSD local search
         @test r isa CSDFWLResult && maximum(count(!=(0), d) for d in r.csd_digits) <= 3

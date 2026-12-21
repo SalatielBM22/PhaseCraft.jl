@@ -4,7 +4,9 @@
 # multipoint adjoint_grad) and IIR_SYNTHESIS (polar SOS / Cytomic TPT SVF + FP limit-cycle audit).
 
 using ..ComplexSOCP: design_low_delay_fir_socp
+using ..ConvexAutocorr: design_convex_minphase_fir
 using ..CSDSearch: CSDFWLResult, design_fwl_auto
+using ..SparseAndFWL: FWLMILPResult
 using ..DiffFIRMultiPoint: SpatialObservation, DiffFIRContract, optimize_fir_multipoint_ddsp, diff_fir_to_manifest_v0
 using ..DiffIIRBiquads: fit_sos_ddsp, certify_sos, export_sos_rust_const
 using ..ParametricEQ: from_rew_filter_bank
@@ -135,8 +137,39 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
     bf_rel_err = norm(H_f64 .- H_ref) / max(norm(H_ref), 1e-30)
     exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
     plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
-    return (workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
+    exp_cfg = get(recipe, "export", Dict{String, Any}())
+    raw_targets = get(exp_cfg, "targets", String[])
+    oq_cfg = get(get(recipe, "representation", Dict{String, Any}()), "output_quantizer", nothing)
+    mf = nothing
+    gx = nothing
+    ret = (workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
         spec=spec, moo=moo, polish=polish, bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)
+    if !isempty(raw_targets) || oq_cfg !== nothing
+        tgts, spdx = parse_recipe_codegen_config(recipe)
+        rep_str = uppercase(String(get(get(recipe, "representation", Dict{String, Any}()), "format", string(spec.constraints.quantization))))
+        q_coeff = rep_str in ("FLOAT64", "Q1.31", "DS32") ? QFormatSpec(1, 31) :
+            (rep_str in ("FLOAT32", "CSD", "Q1.23") ? QFormatSpec(1, 23) : _parse_qformat(rep_str))
+        q_io = q_coeff.frac_bits > 24 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
+        taps_int = quantize_taps_to_int64(moo.winner.taps_q, q_coeff; saturate=true)
+        sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
+        sc = certify_minphase_auto(_dequantize(taps_int, q_coeff); bits=256)
+        fs_i = round(Int, spec.constraints.fs_hz)
+        mf = emit_manifest_v0_bundle(
+            recipe, out_dir, spec.name;
+            topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
+            synthesis="HOUSEHOLDER_QR_WLS", fs_in=fs_i, fs_out=fs_i,
+            q_in=q_io, q_coeff=q_coeff, q_out=q_io,
+            banks=[ManifestBankSpec("$(sanitize_snake_ident(spec.name))_moo", sym, taps_int)],
+            ripple_db=moo.winner.max_band_err_db, atten_db=max(0.0, moo.winner.stopband_atten_db),
+            schur_ref=sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing,
+            targets=tgts, spdx=spdx,
+        )
+        ret_m = merge(ret, (manifest=mf.manifest, manifest_path=mf.manifest_path, codegen=mf.codegen))
+        gx = _apply_global_export(recipe, ret_m, out_dir; stem=spec.name, ir_class=:fir_single, spdx=spdx,
+            fs_hz=spec.constraints.fs_hz, manifest=mf.manifest, sampled_ir=moo.winner.taps_q, recipe_result=ret_m)
+        return merge(ret_m, (global_exports=gx,))
+    end
+    return merge(ret, (manifest=nothing, manifest_path=nothing, codegen=nothing, global_exports=nothing))
 end
 
 function _run_low_delay_recipe(recipe, base_dir, out_dir, targets, spdx)
@@ -158,6 +191,52 @@ function _run_low_delay_recipe(recipe, base_dir, out_dir, targets, spdx)
         synthesis="COMPLEX_SOCP_LOW_DELAY", report=rep), (design=r, solver_method="convex_socp"))
 end
 
+function _run_convex_autocorr_recipe(recipe, out_dir, targets, spdx, sm::String)
+    a = _block(recipe, "advanced_fir")
+    (haskey(a, "passband_edge") && haskey(a, "stopband_edge")) || throw(ArgumentError(
+        "FIR_SYNTHESIS with solver.method='$sm' requires [advanced_fir] passband_edge and stopband_edge"
+    ))
+    wp, ws = _edges(a)
+    n_taps = Int(_req(recipe, "n_taps", "recipe"))
+    q = _parse_qformat(String(get(a, "coeff_format", get(_block(recipe, "representation"), "format", "Q1.23"))))
+    form = sm == "kyp_sdp" ? :kyp_sdp : :lp
+    res = design_convex_minphase_fir(n_taps, wp, ws; formulation=form,
+        passband_ripple_db=Float64(get(a, "passband_ripple_db", 0.25)),
+        intersample_eps=Float64(get(a, "intersample_eps", form === :kyp_sdp ? 1e-7 : 1e-8)))
+    taps_int = quantize_taps_to_int64(res.taps, q)
+    sc = certify_minphase_auto(_dequantize(taps_int, q); bits=256)
+    sr = sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing
+    rep = Dict{String, Any}("solver_method" => sm, "formulation" => String(form),
+        "solver_status" => res.autocorr.status, "min_power_spectrum" => res.autocorr.min_spectrum_grid,
+        "schur_cohn_status" => String(sc.status), "schur_cohn_max_k" => sr)
+    return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FIR_SYNTHESIS", taps_int, q, wp, ws;
+        synthesis="CONVEX_AUTOCORR_PD_CHOLESKY_OW", schur_ref=sr, report=rep), (design=res, solver_method=sm))
+end
+
+function _run_wls_qr_recipe(recipe, out_dir, targets, spdx)
+    a = _block(recipe, "advanced_fir")
+    (haskey(a, "passband_edge") && haskey(a, "stopband_edge")) || throw(ArgumentError(
+        "FIR_SYNTHESIS with solver.method='wls_qr' requires [advanced_fir] passband_edge and stopband_edge"
+    ))
+    wp, ws = _edges(a)
+    n_taps = Int(_req(recipe, "n_taps", "recipe"))
+    fs = Float64(_fs_in(recipe))
+    q = _parse_qformat(String(get(a, "coeff_format", get(_block(recipe, "representation"), "format", "Q1.23"))))
+    n_grid = max(16 * n_taps, 512)
+    f_pb = collect(range(0.0, wp * fs / (2π); length=max(32, n_grid ÷ 2)))
+    f_sb = collect(range(ws * fs / (2π), 0.5 * fs; length=max(32, n_grid ÷ 2)))
+    freqs = vcat(f_pb, f_sb)
+    des = vcat(ones(length(f_pb)), zeros(length(f_sb)))
+    wts = vcat(fill(Float64(get(a, "pb_weight", 1.0)), length(f_pb)), fill(Float64(get(a, "sb_weight", 1.0)), length(f_sb)))
+    irls_it = Int(get(a, "irls_iters", 0))
+    lp_val = Float64(get(a, "lp", 4.0))
+    h = synthesize_linear_wls_qr(freqs, des, wts, fs, n_taps; irls_iters=irls_it, lp=lp_val)
+    taps_int = quantize_taps_to_int64(h, q)
+    rep = Dict{String, Any}("solver_method" => "wls_qr", "irls_iters" => irls_it, "lp" => lp_val)
+    return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FIR_SYNTHESIS", taps_int, q, wp, ws;
+        synthesis="HOUSEHOLDER_QR_WLS", report=rep), (design=h, solver_method="wls_qr"))
+end
+
 function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
     a = _block(recipe, "advanced_fir")
     sol_d = _block(recipe, "solver")
@@ -166,16 +245,27 @@ function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
     tl = Float64(get(sol_d, "time_limit_s", 60.0))
     sm = String(get(sol_d, "resolved_method", "csd_local_search"))
     n_taps = Int(_req(recipe, "n_taps", "recipe"))
+    max_spt_arg = (sm == "milp" && !haskey(a, "max_spt")) ? nothing : Int(get(a, "max_spt", 3))
     r = design_fwl_auto(n_taps, wp, ws, q;
         milp_max_taps=(sm == "milp" ? max(n_taps, 81) : 81),
-        max_spt=Int(get(a, "max_spt", 3)),
+        max_spt=max_spt_arg,
         pb_weight=Float64(get(a, "pb_weight", 1.0)), sb_weight=Float64(get(a, "sb_weight", 1.0)),
         time_limit_sec=tl)
-    r isa CSDFWLResult || throw(ArgumentError("FIR_SYNTHESIS (CSD/FWL) expected a CSD local-search result"))
-    fb_used = sm == "milp" && n_taps > 81
-    rep = Dict{String, Any}("solver_method" => sm, "time_limit_s" => tl,
+    if r isa FWLMILPResult
+        rep = Dict{String, Any}("solver_method" => sm, "time_limit_s" => tl,
+            "solver_used" => String(r.solver_used), "termination_status" => r.termination_status,
+            "fallback_used" => r.fallback_used,
+            "fallback_method" => r.fallback_used ? get(sol_d, "fallback_method", "convex_lp+csd_local_search") : nothing,
+            "minimax_error" => r.minimax_error, "realized_pb_err" => r.realized_pb_err, "realized_sb_err" => r.realized_sb_err)
+        return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FIR_SYNTHESIS", r.taps_int, q, wp, ws;
+            synthesis="FWL_MILP", quantization_method="FWL_MILP_OPTIMAL", report=rep), (design=r, solver_method=sm))
+    end
+    r isa CSDFWLResult || throw(ArgumentError("Unexpected FWL solver result type: $(typeof(r))"))
+    fb_used = sm == "milp" && (n_taps > 81 || haskey(a, "max_spt"))
+    rep = Dict{String, Any}("solver_method" => sm, "solver_used" => "convex_lp+csd_local_search", "time_limit_s" => tl,
         "fallback_used" => fb_used,
         "fallback_method" => fb_used ? get(sol_d, "fallback_method", "convex_lp+csd_local_search") : nothing,
+        "milp_bypass_reason" => (sm == "milp" && haskey(a, "max_spt")) ? "max_spt constraint routes to CSD local search" : nothing,
         "max_spt" => r.max_spt, "total_spt_terms" => r.total_spt_terms,
         "adders_estimate" => r.adders_estimate, "scale_alpha" => r.scale_alpha,
         "csd_stopband_atten_db_rel_alpha" => r.stopband_atten_db,
@@ -221,6 +311,7 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
     res = optimize_fir_multipoint_ddsp(contract; phase=Symbol(lowercase(String(get(dd, "phase", "minimum")))),
         n_outer=Int(get(dd, "n_outer", 4)), iterations=Int(get(dd, "iterations", 150)))
     m = diff_fir_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=uppercase(String(get(recipe, "projectScope", "SHARED"))))
+    assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
     rp = export_rephase_bundle(m, out_dir, name; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)

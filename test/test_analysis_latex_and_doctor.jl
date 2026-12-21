@@ -237,6 +237,24 @@ end
 
         # Fail-closed on invalid style and tampered manifest
         @test_throws ArgumentError export_latex_bundle(Dict{String, Any}(), joinpath(tmp, "bad"), "bad"; style=:bogus)
+
+        # F36 regression: omoms5 (:omoms_spline) supports :plots and :latex without ArgumentError,
+        # and thiran_allpass emits rational all-pass equation (not Farrow H(z, \tilde{\mu}))
+        for (name, body, eq_must, eq_must_not) in (
+            ("reg_omoms5", "[multirate]\nmethod = \"omoms5\"\n", "OMOMS5", "H(z, \\tilde{\\mu})"),
+            ("reg_thiran", "[multirate]\nmethod = \"thiran_allpass\"\norder = 4\ntarget_delay = 4.35\npassband_edge = 0.75\n", "A(z^{-1})", "H(z, \\tilde{\\mu})"),
+        )
+            rpath = joinpath(tmp, "$(name).toml")
+            write(rpath, "schemaVersion = \"0.2.0\"\nname = \"$(name)\"\nworkflow = \"FRACTIONAL_DELAY\"\n[constraints]\nfs_hz = 48000.0\n" * body * "[export]\ntargets = [\"plots\", \"latex\"]\n")
+            res_fd = run_recipe(rpath, joinpath(tmp, "out_$(name)"); render_plots=true)
+            lb_fd = export_latex_bundle_from_recipe_result(res_fd, joinpath(tmp, "tex_$(name)"), name; style=:abnt_ptbr)
+            @test isfile(lb_fd.model_eq_tex_path)
+            eq_txt = read(lb_fd.model_eq_tex_path, String)
+            @test occursin(eq_must, eq_txt) && !occursin(eq_must_not, eq_txt)
+            @test _braces_balanced(eq_txt)
+            @test haskey(res_fd.global_exports, :plots) && !isempty(res_fd.global_exports[:plots])
+            @test haskey(res_fd.global_exports, :latex) && !isempty(res_fd.global_exports[:latex])
+        end
         ref_m = JSON3.read(read(joinpath(AN_ROOT, "examples", "manifests", "cic_compensation_ddc.manifest.json"), String), Dict{String, Any})
         ref_m["payload"]["banks"][1]["tapsInt"][1] += 1
         @test_throws ErrorException export_latex_bundle(ref_m, joinpath(tmp, "tampered"), "tampered")

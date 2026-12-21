@@ -143,6 +143,19 @@ end
         @test aud_mag_tr.zero_input_limit_cycle_free && aud_mag_tr.zero_input_tail_peak_lsb == 0
         @test aud_tpdf.zero_input_limit_cycle_free && aud_tpdf.ef_noise_reduction_db > 15.0
         @test aud_ef_exact.oracle_bits == 256
+
+        # F17 regression: allow_input_overload=true triggers genuine internal +6 dBFS saturation (diverges from clamped input),
+        # and Kaiser beta=18 SFDR window achieves > 130 dB on a clean 997 Hz tone (not capped at Blackman-Harris -92 dB)
+        x_ov = Float64[n <= 128 ? 2.0 : (n <= 256 ? -2.0 : 0.0) for n in 1:512]
+        _, yi_clamped = eval_sos_fixed_point(sec_500, 1.0, x_ov;
+            q_state=QFormatSpec(1, 15), q_coeff=QFormatSpec(2, 30),
+            overflow=:symmetric_saturate, allow_input_overload=false)
+        _, yi_over = eval_sos_fixed_point(sec_500, 1.0, x_ov;
+            q_state=QFormatSpec(1, 15), q_coeff=QFormatSpec(2, 30),
+            overflow=:symmetric_saturate, allow_input_overload=true)
+        @test yi_over != yi_clamped
+        x_997 = Float64[0.5 * sin(2π * 997.0 * (n - 1) / fs) for n in 1:8192]
+        @test IIRFixedPointAudit._measure_sfdr_db(x_997, fs, 997.0) > 130.0
     end
 
     @testset "2 Official Recipes (Multi-Way, Bark WFIR) + LaTeX (:abnt_ptbr) + Cross-Language Checks" begin

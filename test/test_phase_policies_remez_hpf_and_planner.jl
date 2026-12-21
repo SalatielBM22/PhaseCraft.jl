@@ -3,6 +3,7 @@
 using Test
 using TOML
 using PhaseCraft
+using PhaseCraft.Contracts: ProductionExportBlockedError
 using PhaseCraft.FilipRemez
 using PhaseCraft.AutoPlanner: SOLVER_ORDER_BUDGETS, plan_solver_budget
 using PhaseCraft.RecipeRunner: normalize_recipe, validate_recipe, run_recipe, validate_solver_feasibility
@@ -241,12 +242,50 @@ end
             @info "Deep -149 dB adaptive PD lift ($deep_pol)" effective_pd_lift_db=r_deep.gate3["effective_pd_lift_db"] stopband_atten_db=r_deep.gate3["stopband_atten_db"] schur_max_k=r_deep.gate3["schur_cohn_max_k"]
         end
 
-        # Explicit pd_lift_db override (valid & fail-closed invalid extreme)
+        # Explicit pd_lift_db override (valid, fail-closed ExportGate mismatch, & invalid extreme)
         rec_ov = joinpath(tmp, "phase_ov.toml")
         open(rec_ov, "w") do io
             write(io, """
             schemaVersion = "0.2.0"
             name = "ph_pd_ov"
+            workflow = "FIR_SYNTHESIS"
+            n_taps = 127
+
+            [constraints]
+            fs_hz = 48000.0
+            min_stopband_atten_db = 120.0
+
+            [solver]
+            method = "remez"
+
+            [phase]
+            policy = "minimum"
+            pd_lift_db = -125.0
+
+            [advanced_fir]
+            passband_edge = 0.25
+            stopband_edge = 0.40
+
+            [representation]
+            format = "Q1.31"
+
+            [export]
+            targets = ["manifest"]
+            """)
+        end
+        @test validate_recipe(rec_ov)["phase"]["pd_lift_db"] == -125.0
+        r_ov = run_recipe(rec_ov, joinpath(tmp, "out_pd_ov"); render_plots=false)
+        @test r_ov.gate3["pd_lift_mode"] == "explicit"
+        @test r_ov.gate3["effective_pd_lift_db"] == -125.0
+        @test r_ov.schur_status == "strictly_minimum_phase"
+
+        # Fail-closed ExportGate: pd_lift_db = -125 dB floors stopband at ~124.5 dB, cannot satisfy 140 dB
+        rec_ov_blocked = joinpath(tmp, "phase_ov_blocked.toml")
+        out_ov_blocked = joinpath(tmp, "out_pd_ov_blocked")
+        open(rec_ov_blocked, "w") do io
+            write(io, """
+            schemaVersion = "0.2.0"
+            name = "ph_pd_ov_blocked"
             workflow = "FIR_SYNTHESIS"
             n_taps = 127
 
@@ -272,11 +311,9 @@ end
             targets = ["manifest"]
             """)
         end
-        @test validate_recipe(rec_ov)["phase"]["pd_lift_db"] == -125.0
-        r_ov = run_recipe(rec_ov, joinpath(tmp, "out_pd_ov"); render_plots=false)
-        @test r_ov.gate3["pd_lift_mode"] == "explicit"
-        @test r_ov.gate3["effective_pd_lift_db"] == -125.0
-        @test r_ov.schur_status == "strictly_minimum_phase"
+        @test validate_recipe(rec_ov_blocked)["phase"]["pd_lift_db"] == -125.0
+        @test_throws ProductionExportBlockedError run_recipe(rec_ov_blocked, out_ov_blocked; render_plots=false)
+        @test !isdir(out_ov_blocked) || isempty(readdir(out_ov_blocked))
 
         # Fail-closed explicit override when unit-circle equiripple factorization fails Schur-Cohn
         rec_bad_ov = joinpath(tmp, "phase_bad_ov.toml")

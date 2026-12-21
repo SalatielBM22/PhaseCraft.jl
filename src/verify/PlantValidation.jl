@@ -59,7 +59,8 @@ Base.@kwdef struct ValidationLimits
     max_rms_mag_err_db::Float64 = 1.5
     max_erb_rms_err_db::Float64 = 1.5
     max_group_delay_ms::Float64 = 8.0
-    max_preringing_db::Float64 = -20.0
+    max_preringing_db::Float64 = -20.0 # energy ratio: 10 log10(E_pre / E_tot)
+    max_preringing_peak_db::Union{Nothing, Float64} = nothing # peak ratio: 20 log10(max_pre / peak)
     max_true_peak_dbtp::Float64 = 0.0
     min_headroom_db::Float64 = -18.0
     require_minimum_phase::Bool = false
@@ -88,7 +89,8 @@ struct TimeDomainAudit
     peak_index::Int
     energy_total::Float64
     energy_centroid_ms::Float64
-    pre_ringing_db::Float64
+    pre_ringing_db::Float64      # energy ratio: 10 log10(E_pre / E_tot)
+    pre_ringing_peak_db::Float64 # peak ratio: 20 log10(max_{n < n_peak} |h[n]| / |h[n_peak]|)
     main_lobe_width_samples::Int
 end
 
@@ -195,9 +197,11 @@ function _audit_time_domain(taps::AbstractVector{Float64}, fs_hz::Float64)::Time
         centroid_s /= e_total
     end
 
-    # Pre-ringing energy strictly before peak_idx
+    # Pre-ringing energy (10 log10 E_pre/E_tot) and peak (20 log10 max_pre/peak) strictly before peak_idx
     e_pre = peak_idx > 1 ? sum(@view energy[1:(peak_idx - 1)]) : 0.0
     pre_db = (e_total > 0.0 && e_pre > 0.0) ? 10.0 * log10(e_pre / e_total) : -140.0
+    pre_max = peak_idx > 1 ? maximum(abs, @view taps[1:(peak_idx - 1)]) : 0.0
+    pre_peak_db = (peak_val > 0.0 && pre_max > 0.0) ? 20.0 * log10(max(pre_max / peak_val, 1e-7)) : -140.0
 
     # 95% cumulative energy main-lobe width
     csum = cumsum(energy)
@@ -211,6 +215,7 @@ function _audit_time_domain(taps::AbstractVector{Float64}, fs_hz::Float64)::Time
         Float64(e_total),
         1000.0 * centroid_s,
         Float64(pre_db),
+        Float64(pre_peak_db),
         Int(width),
     )
 end
@@ -425,6 +430,12 @@ function validate_plant_closed_loop(
             time_audit.pre_ringing_db,
             limits.max_preringing_db,
         ))
+    end
+    if limits.max_preringing_peak_db !== nothing && time_audit.pre_ringing_peak_db > limits.max_preringing_peak_db
+        push!(diags, ValidationDiagnostic(
+            "PRERINGING_PEAK_EXCEEDED", DIAG_ERROR,
+            "Pre-ringing peak $(round(time_audit.pre_ringing_peak_db; digits=2)) dB > limit $(limits.max_preringing_peak_db) dB",
+            time_audit.pre_ringing_peak_db, limits.max_preringing_peak_db))
     end
     if tp_dbtp > limits.max_true_peak_dbtp
         push!(diags, ValidationDiagnostic(

@@ -309,6 +309,7 @@ function multiway_to_manifest_v0(
         for f in silicon_families]
     parhi = ParhiScheduleSpec("UNFOLDED_PARALLEL", 1, 1, nothing, 2, fold, false, ParhiFoldedEdge[], budgets)
     ulps = maximum(max(cw.bmoa.worst_direct_ulps, cw.bmoa.worst_fma_ulps) for cw in res.ways)
+    # Frozen v0.1.0 schema enum mapping (see spec/README.md); realized via windowed Linkwitz (1976) tree.
     prov = OracleProvenanceSpec(
         "JULIA_BIGFLOAT", "PhaseCraft 0.1.0", 256, "HOUSEHOLDER_QR_WLS", "ROUND_HALF_TO_EVEN",
         max(8, res.spec.n_fft ÷ res.spec.n_taps), Int(res.spec.seed),

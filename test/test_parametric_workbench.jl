@@ -191,14 +191,26 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         met_bh = window_metrology(build_window(:blackman_harris_4term, 257); kind=:blackman_harris_4term)
         @test met_bh.peak_sidelobe_db_est < -92.0
 
-        # Flat-Top scalloping loss at half-bin offset < 0.02 dB
+        # F02 regression: Flat-Top window_metrology advances past positive mainlobe ripple (PSL < -85 dB)
+        # and bessel_i0(50.0) stays accurate via Hankel asymptotic expansion
         w_ft = build_window(:flat_top, 256)
+        met_ft = window_metrology(w_ft; kind=:flat_top)
+        @test met_ft.peak_sidelobe_db_est < -85.0
         w_dc = sum(w_ft)
         w_half = abs(sum(w_ft[n + 1] * cis(-π * n / 256) for n in 0:255))
         scallop_db = abs(20.0 * log10(w_half / w_dc))
         @test scallop_db < 0.02
+        i0_50_ref = setprecision(BigFloat, 256) do
+            x = BigFloat(50); hx = x / 2; t = BigFloat(1); s = BigFloat(1)
+            for k in 1:250
+                t *= (hx / k)^2; s += t
+                t < BigFloat("1e-75") * s && break
+            end
+            Float64(s)
+        end
+        @test abs(WindowCatalog.bessel_i0(50.0) - i0_50_ref) / i0_50_ref < 1e-14
 
-        # Albrecht 2..11 monotonic sidelobe attenuation drop verified in BigFloat(256)
+        # F01 regression: Albrecht 2..11 equiripple PSL verified in BigFloat(256) with zero far-out regrowth
         psls = Float64[]
         setprecision(BigFloat, 256) do
             phi_bf(k, u) = k == 0 ? sinc(u) : (sinc(u - BigFloat(k)) + sinc(u + BigFloat(k))) / BigFloat(2)
@@ -211,13 +223,20 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
                     v = abs(sum(a_bf[i] * phi_bf(i - 1, u) for i in 1:k))
                     v > psl && (psl = v)
                 end
+                # Far-out spot check (u = 74.5..500.5) catches non-equiripple regrowth
+                for u_far in (BigFloat(74.5), BigFloat(150.5), BigFloat(500.5))
+                    v = abs(sum(a_bf[i] * phi_bf(i - 1, u_far) for i in 1:k))
+                    v > psl && (psl = v)
+                end
                 push!(psls, Float64(20 * log10(psl / a_bf[1])))
             end
         end
         @test psls[1] < -42.0
-        @test psls[end] < -240.0
+        @test psls[8] < -234.0  # albrecht_9 (~ -234.73 dB)
+        @test psls[9] < -262.0  # albrecht_10 (~ -262.87 dB)
+        @test psls[10] < -289.0 # albrecht_11 (~ -289.68 dB)
         for i in 2:length(psls)
-            @test psls[i] < psls[i - 1] - 15.0
+            @test psls[i] < psls[i - 1] - 25.0
         end
 
         # Retrocompatible dispatch inside synthesize_linear_windowed

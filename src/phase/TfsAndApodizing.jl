@@ -22,9 +22,10 @@ export TfsSpec,
 """
     TfsSpec
 
-Specification for a Time-Frequency Selective (TFS, Linear-to-Minimum Split) 1D FIR lowpass filter:
+Specification for an original PhaseCraft Time-Frequency Selective (TFS, Linear-to-Minimum Split) 1D FIR lowpass filter:
 * Strictly linear phase (constant group delay) below `f_linear_end_hz` (`f_1`);
-* Smooth C² phase transition across `[f_linear_end_hz, f_minphase_start_hz]` (`[f_1, f_2]`);
+* Smooth transition across `[f_linear_end_hz, f_minphase_start_hz]` (`C^2` for `:smootherstep` [Perlin 2002],
+  `C^1` for `:raised_cosine`);
 * Minimum phase anchored with zero constant phase offset above `f_minphase_start_hz` (`f_2`),
   pushing high-frequency cutoff ringing to post-ringing without Hilbert-transform pre-ringing.
 """
@@ -89,7 +90,8 @@ end
 """
     ApodizingSpec
 
-Specification for a strictly minimum-phase anti-pre-ringing apodizing FIR filter (Craven, 2004).
+Specification for an original PhaseCraft strictly minimum-phase anti-pre-ringing apodizing FIR formulation
+(inspired by Craven 2004 and Olivier & Barnard 2022 waterfall PD lifting).
 Places a steep minimum-phase cutoff just below `effective_nyquist_hz` (default `fs_hz / 2`;
 set to e.g. `22_050.0` Hz for 44.1 kHz masters inside 88.2/96 kHz containers) to attenuate
 upstream brick-wall pre-ringing while keeping playback oscillatory pre-ringing at zero.
@@ -208,6 +210,7 @@ end
 
 Construct an `ArbitraryPhaseBlend` transitioning smoothly from strictly linear phase (`w_linear = 1`)
 below `f_linear_end_hz` to minimum phase (`w_minimum = 1`) above `f_minphase_start_hz` (`w_natural = 0`).
+Note: `design_tfs_fir` applies these weights directly to **phase** (not group delay as in `ArbitraryPhase.jl`).
 """
 function build_tfs_phase_blend(
     freqs_hz::AbstractVector{<:Real},
@@ -299,11 +302,11 @@ end
 """
     design_tfs_fir(spec::TfsSpec; n_fft=0) -> TfsFilterResult
 
-Synthesize a certified 1D Time-Frequency Selective (TFS, Linear-to-Minimum Split) lowpass FIR:
+Synthesize an original PhaseCraft certified 1D Time-Frequency Selective (TFS, Linear-to-Minimum Split) lowpass FIR:
 1. Designs the reference Type-I/II Kaiser-windowed sinc magnitude prototype `|H_proto(ω)|`.
 2. Reconstructs smooth intrinsic minimum phase `φ_min(ω)` from `sqrt(|H_proto(ω)|^2 + 10^-20)`
    via Kolmogorov folded real cepstrum.
-3. Blends the implemented phase directly with a C² log-frequency transition `w(f) ∈ [0, 1]`:
+3. Blends the implemented **phase** directly (`C^2` for `:smootherstep` [Perlin 2002], `C^1` for `:raised_cosine`):
    `φ_TFS(ω) = (1 - w(ω)) * (-ω * D_lin) + w(ω) * (φ_min(ω) - ω * D_hf)`,
    choosing `D_lin = D_hf - φ_min(ω_mid) / ω_mid` so the high-frequency cutoff band `[f_2, fs/2]`
    retains exact minimum phase with zero constant offset.
@@ -353,7 +356,9 @@ function design_tfs_fir(spec::TfsSpec; n_fft::Int=0)::TfsFilterResult
 
     H_real = eval_freq_response!(Vector{ComplexF64}(undef, n_rfft), ws, h)
     gd_real = group_delay_samples!(Vector{Float64}(undef, n_rfft), ws, h)
-    df_half = max((spec.kaiser_beta + 2.5) * spec.fs_hz / (2π * N), 0.04 * spec.fc_hz)
+    # Kaiser (1974) transition half-width: Δω ≈ (A - 7.95) / (2.285 * (N - 1)), A ≈ β / 0.1102 + 8.7 (for β > 4.55)
+    a_kaiser = spec.kaiser_beta > 4.5512 ? (spec.kaiser_beta / 0.1102 + 8.7) : (21.0 + 6.37 * spec.kaiser_beta)
+    df_half = max(0.5 * (a_kaiser - 7.95) / (2.285 * max(N - 1, 1)) * spec.fs_hz / (2π), 0.04 * spec.fc_hz)
     f_pb_hi = max(0.5 * spec.fc_hz, spec.fc_hz - 1.2 * df_half)
     f_sb_lo = min(0.495 * spec.fs_hz, spec.fc_hz + 1.2 * df_half)
 
@@ -385,7 +390,8 @@ end
 """
     design_apodizing_minphase_fir(spec::ApodizingSpec; n_fft=0) -> ApodizingFilterResult
 
-Synthesize and certify a strictly minimum-phase anti-pre-ringing apodizing FIR filter (Craven, 2004).
+Synthesize and certify an original PhaseCraft strictly minimum-phase anti-pre-ringing apodizing FIR
+(PD-lifted formulation inspired by Craven 2004 and Olivier & Barnard 2022).
 * `:kaiser_minphase`: designs an `N`-tap Kaiser-windowed sinc prototype at `spec.fc_hz` and
   factors its strictly positive-definite lifted power spectrum `|H(ω)|^2 + 10^(pd_lift_db/10)`
   into an `N`-tap minimum-phase FIR (no root-finding, no DC-gain normalization).

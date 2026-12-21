@@ -126,6 +126,14 @@ end
         gg = zeros(N)
         @test isfinite(verify_adjoint_kernels_noalloc!(gg, aw, u, N, beta)) # static @check_allocs proof
         @test _ddsp_hot_allocs(gg, aw, h, u, N, beta) == 0
+
+        # F03 regression: PHR inequality AL (Nocedal & Wright 2006, Eq. 17.65) stays bounded when g < -λ/ρ
+        λ, ρ, g_neg = 2.5, 4.0, -5.0
+        @test DiffFIRMultiPoint._al(λ, ρ, g_neg) == -(λ^2) / (2.0 * ρ)
+        @test DiffFIRMultiPoint._al_slope(λ, ρ, g_neg) == 0.0
+        g_act, eps_fd = 0.3, 1e-6
+        fd_slope = (DiffFIRMultiPoint._al(λ, ρ, g_act + eps_fd) - DiffFIRMultiPoint._al(λ, ρ, g_act - eps_fd)) / (2.0 * eps_fd)
+        @test isapprox(DiffFIRMultiPoint._al_slope(λ, ρ, g_act), fd_slope; rtol=1e-7)
     end
 
     @testset "DiffFIRMultiPoint: 3 positions, incoherent modal null, hard constraints, manifest" begin

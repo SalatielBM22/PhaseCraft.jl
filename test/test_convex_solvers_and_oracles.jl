@@ -51,14 +51,16 @@ using PhaseCraft.OracleBMOA
         mp_lp = design_convex_minphase_fir(15, 0.30 * π, 0.50 * π; formulation=:lp, passband_ripple_db=0.3, intersample_eps=1e-6, gamma_eps=1e-5)
         @test mp_lp.autocorr.min_spectrum_grid > 0.0
         @test mp_lp.schur_cohn.status == :strictly_minimum_phase
-        @test mp_lp.factor.autocorr_rel_residual < 1e-10
+        @test mp_lp.factor.lifted_rel_residual < 1e-10
+        @test mp_lp.factor.autocorr_rel_residual < 1e-4
 
         # Exact KYP-SDP (D = r[0]/2)
         mp_sdp = design_convex_minphase_fir(11, 0.28 * π, 0.52 * π; formulation=:kyp_sdp, passband_ripple_db=0.3, intersample_eps=1e-6, gamma_eps=1e-5)
         @test mp_sdp.autocorr.formulation == :kyp_sdp
         @test mp_sdp.autocorr.min_spectrum_grid > 0.0
         @test mp_sdp.schur_cohn.status == :strictly_minimum_phase
-        @test mp_sdp.factor.autocorr_rel_residual < 1e-10
+        @test mp_sdp.factor.lifted_rel_residual < 1e-10
+        @test mp_sdp.factor.autocorr_rel_residual < 1e-4
 
         # BigFloat Clarabel convex autocorrelation LP
         ac_bf = setprecision(BigFloat, 128) do

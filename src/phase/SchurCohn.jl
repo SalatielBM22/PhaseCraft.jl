@@ -52,8 +52,8 @@ end
 """
     certify_schur_cohn(h; bits=256) -> SchurCohnCertification
 
-Conservative root-free Schur-Cohn step-down reflection-coefficient certification
-in extended `BigFloat` precision (`bits=256` default). Avoids ill-conditioned
+Conservative root-free Schur-Cohn step-down reflection-coefficient certification (Schur 1917;
+Cohn 1922; Jury 1964) in extended `BigFloat` precision (`bits=256` default). Avoids ill-conditioned
 companion-matrix polynomial root-finding (`np.roots` failure above N ~ 128).
 """
 function certify_schur_cohn(

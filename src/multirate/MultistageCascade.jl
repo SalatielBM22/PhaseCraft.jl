@@ -386,6 +386,7 @@ function cascade_to_manifest_v0(
     acc_frac <= 47 || throw(ArgumentError("input_format.frac_bits + coeff_format.frac_bits must be <= 47 for QFormatSpec"))
     min_acc = compute_l1_acc_bits(input_format.total_bits, max_l1)
     q_acc = QFormatSpec(max(2, min_acc - acc_frac), acc_frac)
+    # Frozen v0.1.0 enum (see spec/README.md): stages may use Kaiser-windowed or Remez half-band synthesis.
     prov = OracleProvenanceSpec(
         "JULIA_BIGFLOAT", "0.1.0", res.oracle_bits, "VAIDYANATHAN_NGUYEN_HALF_BAND",
         "ROUND_HALF_TO_EVEN", 16, 20261217,

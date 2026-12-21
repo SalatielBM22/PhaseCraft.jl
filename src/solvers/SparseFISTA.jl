@@ -81,9 +81,9 @@ end
 """
     convex_sparse_fir_fista(spec, ws, N; ...) -> SparseConvexResult
 
-Synthesize a minimum-phase sparse FIR via Reweighted-L1 Convex Optimization (Candes-Wakin-Boyd 2008)
-solved with Adaptive-Restart FISTA (O'Donoghue-Candes 2015), debiased active-support Householder QR
-refit, and `Q1.17` fixed-point quantization.
+Synthesize a minimum-phase sparse FIR via Reweighted-L1 Convex Optimization (Candès, Wakin & Boyd 2008)
+solved with Adaptive-Restart FISTA (Beck & Teboulle 2009; O'Donoghue & Candès 2015), debiased active-support
+Householder QR refit, and `Q1.17` fixed-point quantization.
 """
 function convex_sparse_fir_fista(
     spec::FIRDesignSpec,
@@ -235,7 +235,9 @@ function convex_sparse_fir_fista(
     dense_macs_s = Float64(N) * fs
     red_pct = 100.0 * (1.0 - Float64(n_active) / Float64(N))
     l1 = sum(abs, h_q17_trim)
-    acc_bits = 36 + ceil(Int, log2(max(n_active, 1)))
+    # Q1.17 input x Q1.17 coeff -> 36-bit signed product (2 * 18 bits) + tap-accumulation guard bits
+    q17_word_bits = 18
+    acc_bits = 2 * q17_word_bits + ceil(Int, log2(max(n_active, 1)))
 
     return SparseConvexResult(
         h_f64_trim,

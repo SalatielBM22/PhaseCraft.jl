@@ -163,6 +163,7 @@ function build_sos_manifest_v0(
     banks = [ManifestBankSpec("sos_$(i - 1)", "NONE", _quantize_vec((s.b0, s.b1, s.b2, s.a1, s.a2), q_c))
              for (i, s) in enumerate(cert.sections_q)]
     topo = res.parametrization === :cytomic_svf ? "SVF_CYTOMIC_CSLOW" : "IIR_SOS_CSLOW"
+    # Frozen v0.1.0 synthesisMethod enum (see spec/README.md); overall gain_q is persisted in companion *_report.json.
     return _build_aux_manifest_v0(manifest_id, project_scope, topo, "IRLS_PCLS", res.fs_hz, q_c, banks;
         oracle_bits=cert.oracle_bits, ripple_db=Float64(cert.erb_err_q_db), seed=seed)
 end
@@ -197,12 +198,14 @@ end
 function _build_allpass_manifest(res::Union{ThiranAllpassResult, WlsAllpassResult}, stem::AbstractString, fs_hz::Float64, scope::String)
     q_c = QFormatSpec(2, 30)
     sr = res.schur_cohn.status == :strictly_minimum_phase ? res.schur_cohn.max_reflection_coeff : nothing
+    # Frozen v0.1.0 synthesisMethod enum (see spec/README.md).
     return _build_aux_manifest_v0("$(stem)_v0", scope, "IIR_SOS_CSLOW", "HOUSEHOLDER_QR_WLS", fs_hz, q_c,
         [ManifestBankSpec("allpass_a", "NONE", _quantize_vec(res.a, q_c))]; schur_ref=sr)
 end
 
 function _build_wfir_manifest(res::WFIRDesignResult, cert::WFIRCertification, stem::AbstractString, scope::String)
     q_c = cert.coeff_format
+    # Frozen v0.1.0 synthesisMethod enum (see spec/README.md); warping parameter lambda_q is persisted in companion *_report.json.
     return _build_aux_manifest_v0("$(stem)_v0", scope, "FIR_TRANSPOSED", "HOUSEHOLDER_QR_WLS", res.fs_hz, q_c,
         [ManifestBankSpec("wfir_weights", "NONE", _quantize_vec(cert.weights_q, q_c))];
         oracle_bits=cert.oracle_bits, ripple_db=Float64(cert.erb_err_q_db))

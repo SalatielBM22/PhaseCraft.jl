@@ -196,10 +196,18 @@ end
         bump = MeasurementRecord(FrequencyResponse(f, [83.0 + 6.0 * exp(-log(fk / 1000.0)^2 / 0.1) for fk in f]), nothing, :frd, :deg, Dict{String, String}())
         mk(meas) = compile_parametric_workbench(WorkbenchSpec("adv_closed_loop"; fs_hz=fs, n_taps=1025, synthesis_method=:windowed,
             window_kind=:blackman_harris_4term, measurement=meas, crossovers=[CrossoverSpec(:linkwitz_riley, :low_pass, 4, 4000.0; phase_mode=:linear)]))
-        rep_flat = validate_workbench_against_measurement(mk(flat))
-        rep_bump = validate_workbench_against_measurement(mk(bump))
+        res_flat = mk(flat)
+        res_bump = mk(bump)
+        # Crossover closed loop compared against explicit crossover target abs.(H_target)
+        rep_flat = validate_workbench_against_measurement(res_flat; closed_loop_target_mag=abs.(res_flat.H_target))
+        rep_bump = validate_workbench_against_measurement(res_bump; closed_loop_target_mag=abs.(res_bump.H_target))
         @test rep_flat.weighted_erb_rms_mag_err_db < 1.0
         @test rep_bump.weighted_erb_rms_mag_err_db > rep_flat.weighted_erb_rms_mag_err_db + 0.5
+        # Default closed_loop_target_mag=nothing validates against flat 0 dB acoustic target
+        res_unity = compile_parametric_workbench(WorkbenchSpec("adv_cl_unity"; fs_hz=fs, n_taps=63,
+            synthesis_method=:windowed, window_kind=:blackman_harris_4term, measurement=flat))
+        rep_unity = validate_workbench_against_measurement(res_unity)
+        @test rep_unity.weighted_erb_rms_mag_err_db < 1e-6
         @test_throws ArgumentError validate_workbench_against_measurement(compile_parametric_workbench(
             WorkbenchSpec("adv_no_meas"; fs_hz=fs, n_taps=63, window_kind=:blackman_harris_4term)))
     end

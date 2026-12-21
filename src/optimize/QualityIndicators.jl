@@ -69,9 +69,9 @@ end
 
 Exact Lebesgue hypervolume (minimization) dominated by rows of `F` and bounded above by `ref`,
 computed deterministically for `1 <= m <= 4` objectives via recursive Hypervolume by Slicing
-Objectives (HSO; While et al., 2006) reducing to an `O(n log n)` 2D sweep. Points with any
-coordinate `>= ref[j]` contribute zero. Throws `ArgumentError` on non-finite inputs, dimension
-mismatches, or `m > 4`.
+Objectives (HSO; While et al., 2006, *IEEE Trans. Evol. Comput.* 10(1):29–38) reducing to an
+`O(n log n)` 2D sweep. Points with any coordinate `>= ref[j]` contribute zero. Throws `ArgumentError`
+on non-finite inputs, dimension mismatches, or `m > 4`.
 """
 function hypervolume(F::AbstractMatrix{<:Real}, ref::AbstractVector{<:Real})::Float64
     n, m = size(F)
@@ -105,8 +105,8 @@ end
 """
     igd_plus(front::AbstractMatrix{<:Real}, ref_front::AbstractMatrix{<:Real}) -> Float64
 
-Exact Modified Inverted Generational Distance (IGD+; Ishibuchi et al., 2015) for minimization:
-`mean_{z in ref_front} min_{a in front} ||max(a - z, 0)||_2`.
+Exact Modified Inverted Generational Distance (IGD+; Ishibuchi et al., 2015, *EMO*, LNCS 9019,
+pp. 110–125) for minimization: `mean_{z in ref_front} min_{a in front} ||max(a - z, 0)||_2`.
 Returns `0.0` when every reference point is weakly dominated by `front`.
 """
 function igd_plus(front::AbstractMatrix{<:Real}, ref_front::AbstractMatrix{<:Real})::Float64

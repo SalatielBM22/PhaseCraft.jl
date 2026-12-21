@@ -246,14 +246,15 @@ end
 """
     fractional_ulp_error(val::Float64, ref::BigFloat) -> Float64
 
-Muller (2018) fractional ULP distance `|BigFloat(val) - ref| / ulp_f64(ref)`.
+Muller et al. (2018, Ch. 2, Def. 2.5) fractional ULP distance `|BigFloat(val) - ref| / ulp_f64(ref)`
+with `ulp_f64(0) = 2^-1074` and exponent computed directly in `BigFloat` (no `Float64(ref)` rounding).
 """
 function fractional_ulp_error(val::Float64, ref::BigFloat)::Float64
     (!isfinite(val) || !isfinite(ref)) && return NaN
-    ref_f64 = Float64(ref)
-    u = eps(abs(ref_f64) > 0.0 ? ref_f64 : 1.0)
     err = abs(BigFloat(val) - ref)
-    return Float64(err / BigFloat(u))
+    iszero(ref) && return iszero(err) ? 0.0 : Float64(err / ldexp(BigFloat(1), -1074))
+    e = max(exponent(abs(ref)), -1022)
+    return Float64(err / ldexp(BigFloat(1), e - 52))
 end
 
 struct BMOAFamilyReport

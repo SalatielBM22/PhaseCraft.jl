@@ -46,7 +46,7 @@ end
 
 # 16-point Gauss-Legendre nodes & weights on [-0.5, 0.5] (exact for degree <= 31 polynomials)
 function _gauss_legendre_half(n_pts::Int=16)::Tuple{Vector{Float64}, Vector{Float64}}
-    # Golub-Welsch symmetric tridiagonal eigendecomposition for Legendre on [-1, 1]
+    # Golub & Welsch (1969) symmetric tridiagonal eigendecomposition for Legendre on [-1, 1]
     beta = Float64[i / sqrt(4.0 * i * i - 1.0) for i in 1:(n_pts - 1)]
     J = SymTridiagonal(zeros(Float64, n_pts), beta)
     F = eigen(J)
@@ -58,7 +58,7 @@ end
 # Exact real basis function Phi_{p, k}(Omega) for even-N Vesma-Saramaki Modified Farrow:
 #   H_a(Omega) = sum_{p=0}^P sum_{k=1}^K c_{p,k} * Phi_{p,k}(Omega)
 # Even p: Type-II (+c at K-k, +c at K-1+k) -> 2*cos(Omega * d_k) * int_{-0.5}^{0.5} mu^p cos(Omega*mu) dmu
-# Odd  p: Type-IV (+c at K-k, -c at K-1+k) -> 2*sin(Omega * d_k) * int_{-0.5}^{0.5} mu^p sin(Omega*mu) dmu
+# Odd  p: Type-IV (-c at K-k, +c at K-1+k) -> 2*sin(Omega * d_k) * int_{-0.5}^{0.5} mu^p sin(Omega*mu) dmu
 function _farrow_basis_val(
     p::Int,
     k::Int,
@@ -299,16 +299,29 @@ design_transposed_farrow(n_taps::Int, degree_P::Int, alpha::Float64; kwargs...) 
 
 function _causal_anticausal_pole!(c::Vector{Float64}, z_pole::Float64)
     M = length(c)
-    M <= 1 && return c
-    # Mirror-symmetric boundary initialization (Unser 1999; Getreuer 2011)
-    k0 = min(M - 1, ceil(Int, log(1e-15) / log(abs(z_pole))))
-    z_pow = 1.0
-    c0 = 0.0
-    @inbounds for k in 0:k0
-        c0 += z_pow * c[k + 1]
-        z_pow *= z_pole
+    if M == 1
+        c[1] *= -z_pole / ((1.0 - z_pole) * (1.0 - z_pole))
+        return c
     end
-    c[1] = c0
+    # Exact underflow-safe mirror-symmetric periodic boundary initialization (Unser 1999; Getreuer 2011)
+    z_m1 = z_pole^(M - 1)
+    z_2m2 = z_m1 * z_m1
+    if abs(z_m1) < 1e-16
+        k_max = min(M - 1, ceil(Int, -40.0 / log(abs(z_pole))))
+        c0 = c[1]
+        zk = 1.0
+        @inbounds for k in 1:k_max
+            zk *= z_pole
+            c0 += zk * c[k + 1]
+        end
+        c[1] = c0
+    else
+        c0 = c[1] + z_m1 * c[M]
+        @inbounds for k in 1:(M - 2)
+            c0 += (z_pole^k + z_pole^(2 * M - 2 - k)) * c[k + 1]
+        end
+        c[1] = c0 / (1.0 - z_2m2)
+    end
     # Causal forward pass: c+[k] = x[k] + z_i * c+[k-1]
     @inbounds for k in 2:M
         c[k] = c[k] + z_pole * c[k - 1]
@@ -324,8 +337,8 @@ end
 """
     bspline_prefilter(x; degree=3) -> Vector{Float64}
 
-Exact Unser (1999) causal + anti-causal all-pole IIR prefilter `(b^n)^{-1}(z)` for cubic (`degree=3`)
-or quintic (`degree=5`) B-spline knot interpolation with mirror-symmetric boundary initialization.
+Exact Unser (1999) / Getreuer (2011) causal + anti-causal all-pole IIR prefilter `(b^n)^{-1}(z)` for cubic
+(`degree=3`) or quintic (`degree=5`) B-spline knot interpolation with exact mirror-symmetric boundaries.
 """
 function bspline_prefilter(x::AbstractVector{<:Real}; degree::Int=3)::Vector{Float64}
     c = Float64.(x)
@@ -396,8 +409,8 @@ end
 """
     omoms3_prefilter(x) -> Vector{Float64}
 
-Exact Blu, Thevenaz & Unser (2001, IEEE TIP) cubic O-MOMS causal + anti-causal IIR prefilter
-with pole `z1 = (-13 + sqrt(105)) / 8` and gain `21/4`.
+Exact Blu, Thévenaz & Unser (2001, IEEE TIP) / Getreuer (2011) cubic O-MOMS causal + anti-causal IIR
+prefilter with pole `z1 = (-13 + sqrt(105)) / 8` and gain `21/4`.
 """
 function omoms3_prefilter(x::AbstractVector{<:Real})::Vector{Float64}
     c = Float64.(x) .* (21.0 / 4.0)

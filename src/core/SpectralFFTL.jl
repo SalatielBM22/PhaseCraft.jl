@@ -203,8 +203,8 @@ end
 """
     hilbert_analytic!(analytic_out, ws, x) -> Vector{ComplexF64}
 
-Compute the discrete-time analytic signal `x_a[n] = x[n] + j H{x[n]}` using `FFTL.jl`
-for Energy Time Curve (ETC) computation.
+Compute the discrete-time analytic signal `x_a[n] = x[n] + j H{x[n]}` (Marple 1999,
+*IEEE TSP* 47(9):2600-2603) using `FFTL.jl` for Energy Time Curve (ETC) computation.
 """
 function hilbert_analytic!(
     analytic_out::Vector{ComplexF64},

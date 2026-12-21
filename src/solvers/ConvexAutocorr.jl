@@ -84,7 +84,7 @@ end
     design_convex_autocorr_lp(n_taps, wp, ws; passband_ripple_db=0.2, n_grid=0,
                               intersample_eps=1e-9, precision=Float64) -> ConvexAutocorrResult
 
-Fejer-Riesz convex autocorrelation LP (Wu, Boyd & Vandenberghe 1996/1998) over `JuMP + Clarabel`
+Fejer-Riesz convex autocorrelation LP (Wu, Boyd & Vandenberghe 1996, 1999) over `JuMP + Clarabel`
 supporting both `Float64` and `BigFloat`. Enforces dense grid `N_grid >= 15 * n_taps` and strict
 intersample non-negativity margin `R(w_k) >= intersample_eps > 0`.
 """
@@ -246,10 +246,12 @@ end
     design_convex_autocorr_kyp_sdp(n_taps, wp, ws; passband_ripple_db=0.25, n_grid=0,
                                    intersample_eps=1e-7, precision=Float64) -> ConvexAutocorrResult
 
-Exact semi-infinite KYP-SDP Fejer-Riesz formulation (Wu, Boyd & Vandenberghe 1998) over `JuMP + Clarabel`.
-Enforces exact global positivity `R(w) - intersample_eps >= 0` for all `w in [0, pi]` via the
-Positive-Real half-spectrum `F(z) = (r[0] - eps)/2 + sum_{t=1}^{n-1} r[t] z^{-t}` with **`D = (r[0] - eps) / 2`**
-(so `D + D' = r[0] - eps`, never doubling DC!).
+KYP-SDP Fejer-Riesz formulation (Wu, Boyd & Vandenberghe 1996, 1999; Dumitrescu 2017) over
+`JuMP + Clarabel`. Guarantees **grid-free global non-negativity** `R(w) - intersample_eps >= 0`
+for all `w in [0, pi]` via the Positive-Real half-spectrum
+`F(z) = (r[0] - eps)/2 + sum_{t=1}^{n-1} r[t] z^{-t}` with **`D = (r[0] - eps) / 2`**
+(so `D + D' = r[0] - eps`, never doubling DC!). Passband and stopband magnitude bounds remain
+discretized on a dense grid (`K = max(n_grid, 10 * n_taps, 120)`).
 """
 function design_convex_autocorr_kyp_sdp(
     n_taps::Int,
@@ -384,12 +386,12 @@ function design_convex_autocorr_magnitude(
         r_val[1] += intersample_eps - min_spec
         min_spec = _eval_min_power_spectrum(r_val, max(4 * K, 1024))
     end
-    return ConvexAutocorrResult{Float64}(r_val, _build_symmetric_p(r_val), :lp, Float64(objective_value(model)), min_spec, intersample_eps, st)
+    return ConvexAutocorrResult{Float64}(r_val, _build_symmetric_p(r_val), :qp, Float64(objective_value(model)), min_spec, intersample_eps, st)
 end
 
 """
     design_convex_minphase_fir(n_taps, wp, ws; formulation=:lp, passband_ripple_db=0.2,
-                               intersample_eps=1e-8, gamma_eps=1e-9, precision=Float64,
+                               intersample_eps=1e-8, gamma_eps=1e-6, precision=Float64,
                                certify_bits=256) -> NamedTuple
 
 End-to-end Problem C convex minimum-phase FIR synthesis:

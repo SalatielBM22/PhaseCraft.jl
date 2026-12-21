@@ -3,14 +3,17 @@
 # Measured response (OpenSoundMeter / REW) -> PhaseEvidenceItem for coherence-guided partial equalization of
 # excess phase. Included by PhaseEngine.
 
-# Linear interpolation in log frequency, held constant outside [x[1], x[end]] (support / validity decide there)
+# Linear interpolation in log frequency, held constant outside [x[1], x[end]] (support / validity decide there).
+# Falls back to linear interpolation on segments touching DC (x[k] <= 0) to avoid log(0) / NaN.
 function _interp_logf(x::AbstractVector{Float64}, y::AbstractVector, xq::AbstractVector{Float64})
-    lx = log.(x)
+    lx = Float64[v > 0.0 ? log(v) : -Inf for v in x]
     return map(xq) do q
         q <= x[1] && return y[1]
         q >= x[end] && return y[end]
         k = searchsortedlast(x, q)
-        t = (log(q) - lx[k]) / (lx[k + 1] - lx[k])
+        t = (x[k] > 0.0 && q > 0.0 && isfinite(lx[k]) && isfinite(lx[k + 1])) ?
+            (log(q) - lx[k]) / max(lx[k + 1] - lx[k], 1e-30) :
+            (q - x[k]) / max(x[k + 1] - x[k], 1e-30)
         (1 - t) * y[k] + t * y[k + 1]
     end
 end
@@ -51,16 +54,18 @@ function _kolmogorov_phase(fm, mag_db, freqs_hz, fs_hz; n_fft::Int=1 << 15)
     end
 end
 
-# Frequency-dependent complex smoothing of the unit excess-phase phasor: bandwidth f / n_cycles, the frequency-domain
-# counterpart of an n_cycles FDW window (Karjalainen & Paatero, 2001). Coherence-derived weights keep incoherent
-# bins (room reflections) from steering the result; a window with zero total weight keeps the raw phasor.
+# Frequency-domain approximation (NOT time-domain FDW of Karjalainen & Paatero 2001): bandwidth f / n_cycles
+# smoothing of the unit excess-phase phasor with trapezoidal quadrature weight df for non-uniform/log grids.
+# Coherence-derived weights keep incoherent bins (room reflections) from steering the result; zero total weight keeps raw.
 function _fdw_smooth(e::Vector{ComplexF64}, f::AbstractVector{Float64}, w::Vector{Float64}, n_cycles::Float64)
+    n = length(f)
     out = similar(e)
     for i in eachindex(f)
         half = f[i] / (2.0 * n_cycles)
         acc = zero(ComplexF64)
         for j in searchsortedfirst(f, f[i] - half):searchsortedlast(f, f[i] + half)
-            acc += w[j] * e[j]
+            df = n == 1 ? 1.0 : (j == 1 ? f[2] - f[1] : j == n ? f[n] - f[n - 1] : 0.5 * (f[j + 1] - f[j - 1]))
+            acc += w[j] * max(df, 1e-12) * e[j]
         end
         out[i] = abs(acc) > 0.0 ? acc / abs(acc) : e[i]
     end

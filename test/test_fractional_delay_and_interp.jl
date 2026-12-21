@@ -172,12 +172,25 @@ end
             @test isapprox(sum(omoms5_kernel(u - k) for k in -3:3), 1.0; atol=1e-14)
         end
 
-        # Exact knot interpolation even on short signal (M = 12) and longer signal (M = 96)
-        for M in (12, 96)
+        # Exact knot interpolation even on short signal (M = 1, 3, 12), medium (M = 96), and underflow-regime (M = 512)
+        for M in (1, 3, 12, 96, 512)
             xs = Float64[sin(2π * 0.07 * (k - 1)) + 0.3 * cos(2π * 0.19 * (k - 1)) for k in 1:M]
             cs = omoms5_prefilter(xs)
+            @test all(isfinite, cs)
             err = maximum(abs(omoms5_eval(cs, Float64(k - 1)) - xs[k]) for k in 1:M)
             @test err < 1e-13
+        end
+
+        # F07/F08 regression: FarrowAndSplines exact nodal interpolation at M = 1, 3, 512 (no gain/underflow error)
+        for M in (1, 3, 512)
+            xs = Float64[sin(2π * 0.07 * (k - 1)) + 0.3 * cos(2π * 0.19 * (k - 1)) for k in 1:M]
+            c3 = bspline_prefilter(xs; degree=3)
+            c5 = bspline_prefilter(xs; degree=5)
+            cm = omoms3_prefilter(xs)
+            @test all(isfinite, c3) && all(isfinite, c5) && all(isfinite, cm)
+            @test maximum(abs(bspline_eval(c3, Float64(k - 1); degree=3) - xs[k]) for k in 1:M) < 1e-13
+            @test maximum(abs(bspline_eval(c5, Float64(k - 1); degree=5) - xs[k]) for k in 1:M) < 1e-12
+            @test maximum(abs(omoms3_eval(cm, Float64(k - 1)) - xs[k]) for k in 1:M) < 1e-13
         end
 
         # Exact polynomial reproduction up to degree 5 (strictly interior, >= 48 samples from mirror edge

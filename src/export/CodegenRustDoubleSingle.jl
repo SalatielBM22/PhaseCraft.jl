@@ -18,16 +18,21 @@ satisfying `hi = RN_f32(hi + lo)` and `|lo| <= 0.5 * ulp_f32(hi)` (~48-bit signi
 unit roundoff `u^2 = 2^-48`, Dekker 1971; Joldes, Muller & Popescu 2017).
 """
 @inline function split_f64_to_ds_f32(x::Float64)::Tuple{Float32,Float32}
-    isfinite(x) || throw(ArgumentError("Double-Single tap must be finite, got $x"))
+    isfinite(x) || throw(DomainError(x, "Double-Single tap must be finite"))
     hi = Float32(x)
+    isfinite(hi) || throw(DomainError(x, "Double-Single tap overflows IEEE 754 binary32 range"))
     lo = Float32(x - Float64(hi))
-    return (hi, lo)
+    # Re-normalize via Fast2Sum so hi == RN_f32(hi + lo) holds unconditionally (including midpoint ties).
+    s = Float32(hi + lo)
+    isfinite(s) || throw(DomainError(x, "Double-Single normalized high word overflows IEEE 754 binary32"))
+    e = Float32(lo - Float32(s - hi))
+    return (s, e)
 end
 
 function _emit_ds_preamble(io::IO, ind::String)
     println(io, ind, "/// IEEE 754 binary32 Double-Single (`hi + lo`, ~48-bit significand).")
     println(io, ind, "/// Invariant: `hi == hi + lo` in roundTiesToEven (`|lo| <= 0.5 * ulp(hi)`).")
-    println(io, ind, "/// Grounded in Dekker (1971), Hida-Li-Bailey (2001), and Joldes-Muller-Popescu (2017).")
+    println(io, ind, "/// Grounded in Dekker (1971), Knuth (1969; 1997), and Joldes-Muller-Popescu (2017).")
     println(io, ind, "#[derive(Copy, Clone, Debug, Default, PartialEq)]")
     println(io, ind, "pub struct DsF32 {")
     println(io, ind, "    pub hi: f32,")
@@ -67,7 +72,7 @@ function _emit_ds_preamble(io::IO, ind::String)
     println(io, ind, "    (s, t)")
     println(io, ind, "}")
     println(io)
-    println(io, ind, "/// Knuth (1969) TwoSum: branchless, unconditionally exact for all finite `f32`.")
+    println(io, ind, "/// Knuth (1969; 1997, TAOCP Vol. 2, §4.2.2, Thm. B) TwoSum: branchless, exact for all finite `f32`.")
     println(io, ind, "#[inline]")
     println(io, ind, "fn two_sum(a: f32, b: f32) -> (f32, f32) {")
     println(io, ind, "    let s = a + b;")
@@ -112,7 +117,7 @@ function _emit_ds_preamble(io::IO, ind::String)
     println(io, ind, "    DsF32 { hi: zh, lo: zl }")
     println(io, ind, "}")
     println(io)
-    println(io, ind, "/// DWTimesFP (Alg. 8, no-FMA, Joldes et al. 2017): bound `3u^2`.")
+    println(io, ind, "/// DWTimesFP1 (Alg. 7, no-FMA, Joldes, Muller & Popescu 2017, Thm. 4.1): bound `1.5u^2 + 4u^3`.")
     println(io, ind, "#[inline]")
     println(io, ind, "pub fn ds_mul_f32(x: DsF32, y: f32) -> DsF32 {")
     println(io, ind, "    let (ch, cl1) = two_prod(x.hi, y);")
@@ -153,15 +158,17 @@ function _emit_ds_fir_struct(
     sname::String,
     n_taps::Int,
     bank_consts::Vector{String},
-    is_farrow::Bool,
+    farrow_mode::Symbol,
     ind::String,
 )
     n_banks = length(bank_consts)
     b0 = bank_consts[1]
+    is_trans = farrow_mode === :transposed
 
     println(io, ind, "#[derive(Clone, Debug)]")
     println(io, ind, "pub struct ", sname, " {")
     println(io, ind, "    delay: [DsF32; ", n_taps, "],")
+    is_trans && println(io, ind, "    t_state: [DsF32; ", n_taps, "],")
     println(io, ind, "}")
     println(io)
     println(io, ind, "impl Default for ", sname, " {")
@@ -172,11 +179,15 @@ function _emit_ds_fir_struct(
     println(io)
     println(io, ind, "impl ", sname, " {")
     println(io, ind, "    pub const fn new() -> Self {")
-    println(io, ind, "        Self { delay: [DsF32::ZERO; ", n_taps, "] }")
+    println(io, ind, "        Self {")
+    println(io, ind, "            delay: [DsF32::ZERO; ", n_taps, "],")
+    is_trans && println(io, ind, "            t_state: [DsF32::ZERO; ", n_taps, "],")
+    println(io, ind, "        }")
     println(io, ind, "    }")
     println(io)
     println(io, ind, "    pub fn reset(&mut self) {")
     println(io, ind, "        self.delay.fill(DsF32::ZERO);")
+    is_trans && println(io, ind, "        self.t_state.fill(DsF32::ZERO);")
     println(io, ind, "    }")
     println(io)
     println(io, ind, "    #[inline]")
@@ -216,9 +227,9 @@ function _emit_ds_fir_struct(
     println(io, ind, "        }")
     println(io, ind, "    }")
 
-    if is_farrow
+    if farrow_mode === :modified
         println(io)
-        println(io, ind, "    /// Evaluate Modified/Transposed Farrow subfilters + Horner polynomial in Double-Single.")
+        println(io, ind, "    /// Evaluate Modified Farrow subfilters + Horner polynomial (Vesma & Saramäki 2007) in Double-Single.")
         println(io, ind, "    pub fn eval_horner_ds(&mut self, x: DsF32, mu_tilde: DsF32) -> DsF32 {")
         println(io, ind, "        self.push_delay(x);")
         println(io, ind, "        let mut sub = [DsF32::ZERO; ", n_banks, "];")
@@ -240,6 +251,34 @@ function _emit_ds_fir_struct(
         println(io, ind, "        }")
         println(io, ind, "        y")
         println(io, ind, "    }")
+    elseif farrow_mode === :transposed
+        println(io)
+        println(io, ind, "    /// Evaluate Transposed Farrow structure (Babić et al. 2002) in Double-Single: scale input by `mu_tilde^p` before subfilters.")
+        println(io, ind, "    pub fn eval_transposed_ds(&mut self, x: DsF32, mu_tilde: DsF32) -> DsF32 {")
+        println(io, ind, "        let mut x_mu = [DsF32::ZERO; ", n_banks, "];")
+        println(io, ind, "        let mut x_pow = x;")
+        println(io, ind, "        for slot in x_mu.iter_mut() {")
+        println(io, ind, "            *slot = x_pow;")
+        println(io, ind, "            x_pow = ds_mul(x_pow, mu_tilde);")
+        println(io, ind, "        }")
+        println(io, ind, "        let mut tap_sum = [DsF32::ZERO; ", n_taps, "];")
+        for (bidx0, bc) in enumerate(bank_consts)
+            bidx = bidx0 - 1
+            println(io, ind, "        for (s, &c) in tap_sum.iter_mut().zip(", bc, ".iter()) {")
+            println(io, ind, "            *s = ds_add(*s, ds_mul(x_mu[", bidx, "], c));")
+            println(io, ind, "        }")
+        end
+        println(io, ind, "        let y = ds_add(self.t_state[0], tap_sum[0]);")
+        if n_taps > 1
+            println(io, ind, "        let mut k = 0;")
+            println(io, ind, "        while k + 1 < ", n_taps, " {")
+            println(io, ind, "            self.t_state[k] = ds_add(self.t_state[k + 1], tap_sum[k + 1]);")
+            println(io, ind, "            k += 1;")
+            println(io, ind, "        }")
+        end
+        println(io, ind, "        self.t_state[", n_taps - 1, "] = DsF32::ZERO;")
+        println(io, ind, "        y")
+        println(io, ind, "    }")
     end
     println(io, ind, "}")
 end
@@ -250,7 +289,7 @@ end
 
 Emit a standalone `#![no_std]`, `#![forbid(unsafe_code)]`, zero-allocation Rust Edition 2024
 Double-Single (`f32 + f32`, ~48-bit significand) FIR / Farrow processor from a verified v0.1.0
-manifest. Uses Dekker (1971) Veltkamp `TwoProduct`, Knuth `TwoSum`, and Joldes-Muller-Popescu
+manifest. Uses Dekker (1971) Veltkamp `TwoProduct`, Knuth (1969; 1997) `TwoSum`, and Joldes-Muller-Popescu
 (2017) `AccurateDWPlusDW` / `DWTimesDW` with pure `core` `f32` arithmetic (suitable for targets
 without fast `f64` FPU such as Cortex-M4F or shader-like pipelines).
 """
@@ -265,9 +304,15 @@ function export_rust_fir_double_single(
     spdx = validate_spdx_license(spdx_license)
     ir = extract_codegen_ir(manifest; schema_path=schema_path, require_fir_policy=true)
     sname = struct_name === nothing ? sanitize_pascal_ident(ir.manifest_id * "_ds") : sanitize_pascal_ident(struct_name)
-    is_farrow = ir.topology in ("FARROW_MODIFIED", "FARROW_TRANSPOSED") && length(ir.banks) > 1
+    farrow_mode = if length(ir.banks) > 1 && ir.topology == "FARROW_MODIFIED"
+        :modified
+    elseif length(ir.banks) > 1 && ir.topology == "FARROW_TRANSPOSED"
+        :transposed
+    else
+        :none
+    end
     n_taps = length(ir.banks[1].taps_int)
-    if is_farrow
+    if farrow_mode !== :none
         all(length(b.taps_int) == n_taps for b in ir.banks) ||
             throw(ArgumentError("Farrow banks must all have equal tap length"))
     end
@@ -310,7 +355,7 @@ function export_rust_fir_double_single(
         for (bc, tf) in zip(bank_consts, bank_taps)
             _emit_ds_bank_const(io, bc, tf, ind)
         end
-        _emit_ds_fir_struct(io, sname, n_taps, bank_consts, is_farrow, ind)
+        _emit_ds_fir_struct(io, sname, n_taps, bank_consts, farrow_mode, ind)
         if module_name !== nothing
             mname = sanitize_snake_ident(module_name)
             println(io, "}")
@@ -365,7 +410,7 @@ function export_rust_fir_double_single_taps(
         println(io)
         _emit_ds_preamble(io, ind)
         _emit_ds_bank_const(io, "BANK_0_MAIN_DS", h64, ind)
-        _emit_ds_fir_struct(io, sname, length(h64), ["BANK_0_MAIN_DS"], false, ind)
+        _emit_ds_fir_struct(io, sname, length(h64), ["BANK_0_MAIN_DS"], :none, ind)
         if module_name !== nothing
             mname = sanitize_snake_ident(module_name)
             println(io, "}")

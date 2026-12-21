@@ -87,6 +87,23 @@ end
     return nextfloat(ku / (1.0 - ku))
 end
 
+@inline function _db_outward(mag::Float64, mode::RoundingMode)::Float64
+    mag <= 0.0 && return -Inf
+    return setprecision(BigFloat, 128) do
+        setrounding(BigFloat, mode) do
+            Float64(BigFloat(20) * log10(BigFloat(mag)))
+        end
+    end
+end
+
+@inline function _db_ratio_up(num::Float64, den::Float64)::Float64
+    return setprecision(BigFloat, 128) do
+        setrounding(BigFloat, RoundUp) do
+            Float64(BigFloat(20) * log10(BigFloat(num) / BigFloat(den)))
+        end
+    end
+end
+
 @inline function _round_decimal_safe(x::Float64, mode::RoundingMode, digits::Int)::Float64
     !isfinite(x) && return x
     r = round(x, mode; digits=digits)
@@ -227,12 +244,12 @@ function bound_fir_band_continuous(
         push!(nodes_H, _eval_fir_single_omega(h64, w_hi))
     end
 
-    # Rigorous IEEE-754 floating-point error pad (Higham, 2002; Rump, 2010; Knopp, 2026):
-    # dominates FFTL forward error (<= 7.3*eps), direct endpoint trig argument + summation
-    # (~2.07*N*eps), cis(w*c2) phase rotation + chord projection, and <= 0.5*eps conversion
-    # error if h originates in BigFloat/Int128.
+    # IEEE-754 floating-point error pad (Higham, 2002, Ch. 3-4; Rump, 2010):
+    # Theoretical factor 8*N*eps dominates direct endpoint trig+summation (~3.85*N*eps),
+    # cis(w*c2) phase rotation, chord projection, conversion error (<=0.5*eps), and
+    # empirical FFTL forward error (<=7.3*eps observed in Knopp, 2026).
     fp_pad = lc.l1_norm > 0.0 ?
-        nextfloat(max(64.0, 4.0 * Float64(N)) * eps(Float64) * lc.l1_norm) : 0.0
+        nextfloat(max(64.0, 8.0 * Float64(N)) * eps(Float64) * lc.l1_norm) : 0.0
 
     grid_max = 0.0
     grid_min = Inf
@@ -272,7 +289,7 @@ function bound_fir_band_continuous(
             b = nodes_H[j + 1] * cis(nodes_w[j + 1] * lc.c2)
             d = b - a
             den = abs2(d)
-            t = den > 1e-30 ? clamp(-real(a * conj(d)) / den, 0.0, 1.0) : 0.0
+            t = den > 1e-30 * max(abs2(a), abs2(b), 1e-30) ? clamp(-real(a * conj(d)) / den, 0.0, 1.0) : 0.0
             cm = abs(a + t * d)
             cm < chord_min && (chord_min = cm)
         end
@@ -281,15 +298,10 @@ function bound_fir_band_continuous(
     l2_low = chord_min > m2 ? prevfloat(chord_min - m2) : 0.0
     lower_mag = max(0.0, l1_low, l2_low)
 
-    upper_db = upper_mag > 1e-15 ? nextfloat(20.0 * log10(upper_mag)) : -300.0
-    lower_db = lower_mag > 1e-15 ? prevfloat(20.0 * log10(lower_mag)) : -300.0
+    upper_db = _db_outward(upper_mag, RoundUp)
+    lower_db = _db_outward(lower_mag, RoundDown)
     atten_db = -upper_db
-    ripple_db = if lower_mag > 1e-15
-        ratio_up = nextfloat(upper_mag / lower_mag)
-        max(0.0, nextfloat(20.0 * log10(ratio_up)))
-    else
-        Inf
-    end
+    ripple_db = lower_mag > 0.0 ? max(0.0, _db_ratio_up(upper_mag, lower_mag)) : Inf
 
     return ContinuousBandBound(
         w_lo, w_hi, M, dw, lc.c1, lc.c2, lc.l1_deriv, lc.l2_second_deriv,

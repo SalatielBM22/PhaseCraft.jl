@@ -36,6 +36,14 @@ end
 
         d = Dict{String,Any}("b" => 2, "a" => [true, false, nothing, "hi\n\"ok\""])
         @test canonical_json_string(d) == "{\"a\":[true,false,null,\"hi\\n\\\"ok\\\"\"],\"b\":2}"
+
+        # F35 regression: CanonicalJSON float formatting matches Python json.dumps verbatim
+        vals = [0.0, -0.0, 1e-5, 1e-4, 1e6, 1e15, 1e16, 1234567.5, -1e10]
+        jl_floats = [PhaseCraft.ManifestV0Exporter._format_python_float(v) for v in vals]
+        py_floats_cmd = "import json; print('\\n'.join(json.dumps(x) for x in [0.0, -0.0, 1e-5, 1e-4, 1e6, 1e15, 1e16, 1234567.5, -1e10]))"
+        py_floats = split(strip(read(`python3 -c $py_floats_cmd`, String)), '\n')
+        @test jl_floats == py_floats
+        @test jl_floats[2] == "-0.0" && jl_floats[5] == "1000000.0" && jl_floats[6] == "1000000000000000.0" && jl_floats[7] == "1e+16"
     end
 
     @testset "Manifest 1: Hogenauer CIC + Inverse-Sinc Compensation FIR" begin
@@ -302,6 +310,15 @@ end
         )
         m["payload"]["banks"][1]["tapsInt"][2] += 1
         @test_throws ErrorException verify_manifest_v0(m; schema_path=SCHEMA_PATH)
+
+        # F35 regression: verify_manifest_v0 catches tampered l1NormInt / minAccBitsL1Bound even with recomputed hash
+        for (field, bad_val) in (("l1NormInt", "999999"), ("minAccBitsL1Bound", 2))
+            m_bg = deepcopy(m)
+            m_bg["payload"]["banks"][1]["tapsInt"][2] -= 1 # restore original taps
+            m_bg["payload"]["bitGrowthAndGain"][field] = bad_val
+            m_bg["integrity"]["payloadSha256"] = compute_payload_sha256(m_bg["payload"])
+            @test_throws ErrorException verify_manifest_v0(m_bg; schema_path=SCHEMA_PATH)
+        end
 
         tmp = mktempdir()
         bad_path = joinpath(tmp, "tampered.json")

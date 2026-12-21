@@ -19,8 +19,9 @@ end
     synthesize_linear_wls_qr(freqs_hz, desired_mag, weights, fs_hz, N; irls_iters=0, lp=4.0) -> Vector{Float64}
 
 Type-I linear-phase FIR synthesis via Weighted Least Squares solved strictly with
-**Householder QR** (`qr(W .* A) \\ (W .* d)` — never forming normal equations `A'A`).
-Optional Iteratively Reweighted Least Squares (`irls_iters > 0`) approximates `L_p` / minimax error.
+**Householder QR** (`qr(sqrt.(w_cur) .* A) \\ (sqrt.(w_cur) .* d)` — never forming normal equations `A'A`).
+Optional Iteratively Reweighted Least Squares (`irls_iters > 0`) approximates `L_p` / minimax error using
+Burrus, Barreto & Selesnick (1994) step damping `a = (1/(p-1))*a_new + ((p-2)/(p-1))*a_prev` for `p > 2`.
 """
 function synthesize_linear_wls_qr(
     freqs_hz::AbstractVector{Float64},
@@ -51,12 +52,18 @@ function synthesize_linear_wls_qr(
         Aw = A .* sw
         bw = desired_mag .* sw
         F = qr(Aw)
-        a = F \ bw
+        a_new = F \ bw
+        if iter > 1 && lp > 2.0
+            tau = 1.0 / (lp - 1.0)
+            a .= tau .* a_new .+ (1.0 - tau) .* a
+        else
+            a = a_new
+        end
         if iter < n_passes
             res = A * a .- desired_mag
             eps_r = 1e-6
             @inbounds for k in 1:K
-                w_cur[k] = weights[k] * (abs(res[k]) + eps_r)^(lp - 2.0)
+                w_cur[k] = max(weights[k] * (abs(res[k]) + eps_r)^(lp - 2.0), 1e-12)
             end
         end
     end

@@ -74,13 +74,15 @@ end
 """
     eval_sos_fixed_point(sections, gain, x; q_state=QFormatSpec(1, 23), q_coeff=QFormatSpec(2, 30),
                          requant=:round_half_to_even, overflow=:symmetric_saturate,
-                         error_feedback=:second_order_exact, seed=UInt64(20260401))
+                         error_feedback=:second_order_exact, seed=UInt64(20260401), allow_input_overload=false)
         -> (y_f64::Vector{Float64}, y_int::Vector{Int64})
 
 Exact `Int128` Direct-Form I fixed-point simulator with configurable requantizer (`:round_half_to_even`,
 `:truncate`, `:magnitude_truncation`, `:tpdf_dither`), overflow policy (`:symmetric_saturate`,
 `:twos_complement_saturate`, `:wrap_around`), and error feedback (`:none`, `:first_order`,
 `:second_order_exact`, `:second_order_integer`; Chang 1981, Laakso & Hartimo 1992).
+When `allow_input_overload=true`, input samples bypass input-ADC clamping so internal biquad
+state/accumulator saturation can be probed directly.
 """
 function eval_sos_fixed_point(
     sections::AbstractVector{BiquadSection},
@@ -92,6 +94,7 @@ function eval_sos_fixed_point(
     overflow::Symbol=:symmetric_saturate,
     error_feedback::Symbol=:second_order_exact,
     seed::UInt64=UInt64(20260401),
+    allow_input_overload::Bool=false,
 )::Tuple{Vector{Float64}, Vector{Int64}}
     !isempty(sections) || throw(ArgumentError("sections cannot be empty"))
     requant in (:round_half_to_even, :truncate, :magnitude_truncation, :tpdf_dither) ||
@@ -115,9 +118,10 @@ function eval_sos_fixed_point(
     buf = Vector{Int128}(undef, N)
     g_int = Int128(q.gain_int)
     @inbounds for n in 1:N
-        xi = clamp(round(Int128, Float64(x[n]) * scale_s, RoundNearest), lo_s, hi_s)
+        xi_raw = round(Int128, Float64(x[n]) * scale_s, RoundNearest)
+        xi = allow_input_overload ? xi_raw : clamp(xi_raw, lo_s, hi_s)
         yg = _requantize_acc(g_int * xi, Fc, requant, rng)
-        yc, _ = _apply_overflow(yg, lo_s, hi_s, span_s, overflow)
+        yc, _ = allow_input_overload ? (yg, false) : _apply_overflow(yg, lo_s, hi_s, span_s, overflow)
         buf[n] = yc
     end
 
@@ -164,16 +168,17 @@ end
 function _measure_sfdr_db(y::Vector{Float64}, fs_hz::Float64, f_tone_hz::Float64)::Float64
     N = length(y)
     n_fft = next_pow2(N)
-    win = build_window(:blackman_harris_4term, N)
+    # Kaiser β=18 (~ -139 dB PSL) avoids capping 24-bit Q1.23 SFDR at Blackman-Harris's -92 dB floor
+    win = build_window(:kaiser, N; beta=18.0)
     yw = y .* win
     ws = SpectralWorkspace(n_fft)
     H = eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, yw)
-    k_est = clamp(round(Int, f_tone_hz * n_fft / fs_hz) + 1, 6, ws.n_rfft - 6)
+    k_est = clamp(round(Int, f_tone_hz * n_fft / fs_hz) + 1, 10, ws.n_rfft - 10)
     k_fund = k_est - 3 + argmax(abs.(@view H[(k_est - 3):(k_est + 3)])) - 1
     fund_mag = max(abs(H[k_fund]), 1e-30)
     spur_max = 1e-30
-    @inbounds for k in 6:(ws.n_rfft)
-        abs(k - k_fund) <= 6 && continue
+    @inbounds for k in 10:(ws.n_rfft)
+        abs(k - k_fund) <= 9 && continue
         a = abs(H[k])
         a > spur_max && (spur_max = a)
     end
@@ -242,16 +247,17 @@ function audit_iir_fixed_point(
     zi_tol = requant === :tpdf_dither ? 2 : 0
     zi_free = zi_peak <= zi_tol
 
-    # Class 2: Overflow Recovery Limit Cycle (+6 dBFS multi-phase step + pole-resonant overload probes)
+    # Class 2: Overflow Recovery Limit Cycle (both ADC-clamped 0 dBFS & unclamped +6 dBFS internal overload probes)
     ov_peak = 0
-    for (p_idx, n_burst) in enumerate((256, 384, 448, 512))
+    for allow_ov in (false, true), (p_idx, n_burst) in enumerate((256, 384, 448, 512))
         x_ov = zeros(Float64, n_burst + n_zero)
         for n in 1:n_burst
             x_ov[n] = n <= 128 ? 2.0 : (n <= 256 ? -2.0 : sin(2.0 * π * f_dom * n / fs))
         end
         _, y_ov_int = eval_sos_fixed_point(sections, gain, x_ov;
             q_state=q_state, q_coeff=q_coeff, requant=requant, overflow=overflow,
-            error_feedback=error_feedback, seed=seed + UInt64(p_idx))
+            error_feedback=error_feedback, seed=seed + UInt64(p_idx + (allow_ov ? 4 : 0)),
+            allow_input_overload=allow_ov)
         ov_peak = max(ov_peak, Int(maximum(abs, @view y_ov_int[(end - 4095):end])))
     end
     ov_free = ov_peak <= max(zi_tol, 1)

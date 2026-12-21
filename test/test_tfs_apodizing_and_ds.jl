@@ -117,12 +117,16 @@ end
     end
 
     @testset "Rust Double-Single (f32+f32) Codegen, Real Compilation & BigFloat(256) Oracle" begin
-        # 1. Split invariant check on extreme and transcendental taps
-        for x in (0.0, 1.0, -1.0, Float64(π), 1e-9 * Float64(π), -0.1234567890123456)
+        # 1. Split invariant check on extreme, odd-mantissa midpoint ties, and transcendental taps (F11)
+        x_tie = Float64(nextfloat(1.0f0)) + 0.5 * Float64(eps(1.0f0)) + 2.0^(-60)
+        for x in (0.0, 1.0, -1.0, x_tie, -x_tie, Float64(π), 1e-9 * Float64(π), -0.1234567890123456)
             hi, lo = split_f64_to_ds_f32(x)
-            @test Float32(hi + lo) == hi # non-overlapping IEEE binary32 invariant
+            @test Float32(hi + lo) == hi # Fast2Sum non-overlapping IEEE binary32 invariant
             rel = x == 0.0 ? abs(Float64(hi) + Float64(lo)) : abs((Float64(hi) + Float64(lo)) - x) / abs(x)
             @test rel < 2.0^(-47)
+        end
+        for bad in (NaN, Inf, -Inf, 1e40, -1e40)
+            @test_throws DomainError split_f64_to_ds_f32(bad)
         end
 
         # 2. Export both direct deep-stopband taps (Apodizer) and manifest-driven CIC comp FIR

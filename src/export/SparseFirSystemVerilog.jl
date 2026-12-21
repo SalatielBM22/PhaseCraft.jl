@@ -7,8 +7,8 @@
 """
     export_fpga_sv_sparse_fir(sp::SparseConvexResult, out_path::AbstractString; module_name="fir_sparse_kz_edx_pro") -> String
 
-Generate synthesizable SystemVerilog-2012 RTL for the winning sparse FIR filter (`Q1.17` 18-bit,
-convergent round-half-to-even, symmetric saturation, instantiating multipliers only for active taps).
+Generate synthesizable IEEE Std 1800-2017 SystemVerilog RTL for the winning sparse FIR filter (`Q1.17` 18-bit,
+convergent round-half-to-even, two's-complement saturation `[-2^(B-1), 2^(B-1)-1]`, instantiating multipliers only for active taps).
 """
 function export_fpga_sv_sparse_fir(
     sp::SparseConvexResult,
@@ -29,7 +29,7 @@ function export_fpga_sv_sparse_fir(
             sp.macs_per_sec / 1e6, sp.mac_reduction_pct, sp.n_taps_nominal)
         @printf(io, "// L1 norm = %.5f | Required accumulator width = %d bits\n",
             sp.l1_norm, W_acc)
-        println(io, "// Arithmetic: Signed Q1.17 (18-bit), Round-Half-to-Even, Symmetric Saturation")
+        println(io, "// Arithmetic: Signed Q1.17 (18-bit), Round-Half-to-Even, Two's-Complement Saturation [-2^(B-1), 2^(B-1)-1]")
         println(io, "// =============================================================================")
         println(io, "`timescale 1ns/1ps")
         println(io)
@@ -62,7 +62,7 @@ function export_fpga_sv_sparse_fir(
                 j - 1, qval < 0 ? "-" : " ", abs(Int(qval)), tap_idx, sp.taps_q17[tap_idx + 1])
         end
         println(io)
-        println(io, "    // Strict synchronous reset aligned with syncResetRequired: true (ADR-0007 / ADR-0011)")
+        println(io, "    // Strict synchronous reset aligned with syncResetRequired: true (IEEE Std 1800-2017)")
         println(io, "    always_ff @(posedge clk) begin")
         println(io, "        if (!rst_n) begin")
         println(io, "            pipe_v1 <= 1'b0;")
@@ -134,8 +134,8 @@ end
 """
     export_fpga_sv_sparse_fir_tdm(sp::SparseConvexResult, out_path::AbstractString; module_name="fir_sparse_kz_edx_pro_tdm") -> String
 
-Generate a Time-Multiplexed Sparse FIR Engine in synthesizable SystemVerilog-2012 (1 DSP slice,
-`K_active` cycles/sample, circular RAM, convergent round-half-to-even, symmetric saturation).
+Generate a Time-Multiplexed Sparse FIR Engine in synthesizable IEEE Std 1800-2017 SystemVerilog (1 DSP slice,
+`K_active` cycles/sample, circular RAM, convergent round-half-to-even, two's-complement saturation `[-2^(B-1), 2^(B-1)-1]`).
 """
 function export_fpga_sv_sparse_fir_tdm(
     sp::SparseConvexResult,
@@ -157,7 +157,7 @@ function export_fpga_sv_sparse_fir_tdm(
         @printf(io, "// Compute: %.3f MMAC/s (%d cycles/sample; %.1f%% MAC reduction vs dense N=%d)\n",
             sp.macs_per_sec / 1e6, K_act, sp.mac_reduction_pct, sp.n_taps_nominal)
         @printf(io, "// Exact accumulator: %d bits\n", W_acc)
-        println(io, "// Arithmetic: Signed Q1.17 (18-bit), Round-Half-to-Even, Symmetric Saturation")
+        println(io, "// Arithmetic: Signed Q1.17 (18-bit), Round-Half-to-Even, Two's-Complement Saturation [-2^(B-1), 2^(B-1)-1]")
         println(io, "// =============================================================================")
         println(io, "`timescale 1ns/1ps")
         println(io)
@@ -234,7 +234,7 @@ function export_fpga_sv_sparse_fir_tdm(
         println(io, "        rounded_val = (acc >>> FRAC_BITS) + \$signed({{(ACC_W-1){1'b0}}, round_up});")
         println(io, "    end")
         println(io)
-        println(io, "    // Strict synchronous reset aligned with syncResetRequired: true (ADR-0007 / ADR-0011)")
+        println(io, "    // Strict synchronous reset aligned with syncResetRequired: true (IEEE Std 1800-2017)")
         println(io, "    always_ff @(posedge clk) begin")
         println(io, "        if (!rst_n) begin")
         println(io, "            state       <= ST_IDLE;")

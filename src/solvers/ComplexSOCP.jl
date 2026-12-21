@@ -52,11 +52,12 @@ end
     design_low_delay_fir_socp(n_taps, bands, target_delay; n_grid=0) -> LowDelayFIRResult
     design_low_delay_fir_socp(n_taps, (wp, ws), target_delay; pb_weight=1.0, sb_weight=1.0, n_grid=0)
 
-Low-delay almost-linear-phase real FIR (Wu, Gao & Teo 2013, Signal Processing 93(7)): minimize the weighted
-minimax complex error `max_k W_k |H(e^{jw_k}) - M_k e^{-j w_k d}|` as an SOCP over `JuMP + Clarabel`, with a
-prescribed (possibly fractional) group delay `0 < d <= (n_taps - 1)/2`. `bands` lists `(w_lo, w_hi, magnitude,
-weight)` in rad/sample over `[0, pi]` (magnitude 0 marks a stopband); the `(wp, ws)` method is the lowpass case.
-Metrics are certified on a dense grid of `16 n_taps + 1` points over `[0, pi]`.
+Low-delay almost-linear-phase real FIR via complex minimax SOCP (Lobo, Vandenberghe, Boyd & Lebret 1998;
+Lu & Hinamoto 2003; contrast Wu, Gao & Teo 2013 nonconvex canonical-duality magnitude/group-delay method):
+minimize the weighted minimax complex error `max_k W_k |H(e^{jw_k}) - M_k e^{-j w_k d}|` as an SOCP over
+`JuMP + Clarabel`, with a prescribed (possibly fractional) group delay `0 < d <= (n_taps - 1)/2`. `bands` lists
+`(w_lo, w_hi, magnitude, weight)` in rad/sample over `[0, pi]` (magnitude 0 marks a stopband); the `(wp, ws)`
+method is the lowpass case. Metrics are certified on a dense grid of `16 n_taps + 1` points over `[0, pi]`.
 """
 function _adaptive_socp_band(lo::Float64, hi::Float64, n_pts::Int)::Vector{Float64}
     n = max(8, n_pts)
@@ -99,8 +100,10 @@ function design_low_delay_fir_socp(
         if m > 0.0
             pmax, pmin = max(pmax, abs(H) / m), min(pmin, abs(H) / m)
             ph = max(ph, abs(angle(H * cis(w * d))))
-            tau = real(sum((n - 1) * h[n] * cis(-w * (n - 1)) for n in 1:N) / H) # Re{FFT(n h) / FFT(h)}
-            gd = max(gd, abs(tau - d))
+            if abs2(H) > 1e-24
+                tau = real(sum((n - 1) * h[n] * cis(-w * (n - 1)) for n in 1:N) / H) # Re{FFT(n h) / FFT(h)}
+                gd = max(gd, abs(tau - d))
+            end
         else
             smax = max(smax, abs(H))
         end
@@ -124,12 +127,13 @@ end
 """
     design_complex_fir_socp(n_taps, omegas, desired_complex, weights; n_dense=0) -> ComplexFIRResult
 
-Complex-coefficient FIR `h = h_R + j h_I` (Karam & McClellan 1995, convex SOCP form) for asymmetric I/Q
-responses over the full band `[-pi, pi]` (SSB, analytic bandpass, complex equalization):
+Complex-coefficient FIR `h = h_R + j h_I` via convex minimax SOCP (Lobo, Vandenberghe, Boyd & Lebret 1998;
+Lu & Hinamoto 2003; contrast Karam & McClellan 1995 complex Remez) for asymmetric I/Q responses over the full
+band `[-pi, pi]` (SSB, analytic bandpass, complex equalization):
 `Re H = sum h_R cos(nw) + h_I sin(nw)`, `Im H = sum h_I cos(nw) - h_R sin(nw)`, minimizing the weighted
 minimax complex error with `JuMP + Clarabel`. `desired_complex` / `weights` are vectors aligned with `omegas`
-or callables of `w` (weight 0 = don't care); callables are also certified on a dense grid of `32 n_taps + 1`
-points (or `n_dense`) over `[-pi, pi]`.
+or callables of `w` (weight 0 = don't care); callables are also certified on a dense grid of `2 * Kd + 1`
+points over `[-pi, pi]`, where `Kd = max(n_dense, 16 * n_taps)`.
 """
 function design_complex_fir_socp(
     n_taps::Int,

@@ -250,8 +250,11 @@ function export_rephase_artifact(
     seed::UInt64=UInt64(20260401),
     array_name::String="fir_coefficients",
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
+    stopbands_rad::Union{Nothing,AbstractVector{<:Tuple{Real,Real}}}=nothing,
+    max_stopband_db::Union{Nothing,Real}=nothing,
 )::String
-    assert_export_allowed(manifest; schema_path=schema_path)
+    assert_export_allowed(manifest; schema_path=schema_path,
+        stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db, bank_index=bank_index)
     taps_f64, fs_hz, bank_id = _extract_manifest_bank(manifest, bank_index)
     h_l, h_r = _resolve_channels(taps_f64, channels, taps_right)
     sha = String(manifest["integrity"]["payloadSha256"])
@@ -280,8 +283,11 @@ function export_rephase_bundle(
     seed::UInt64=UInt64(20260401),
     array_name::String="fir_coefficients",
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
+    stopbands_rad::Union{Nothing,AbstractVector{<:Tuple{Real,Real}}}=nothing,
+    max_stopband_db::Union{Nothing,Real}=nothing,
 )::RePhaseExportReceipt
-    assert_export_allowed(manifest; schema_path=schema_path)
+    assert_export_allowed(manifest; schema_path=schema_path,
+        stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db, bank_index=bank_index)
     mkpath(out_dir)
     taps_f64, fs_hz, bank_id = _extract_manifest_bank(manifest, bank_index)
     paths = Dict{RePhaseExportFormat, String}(
@@ -325,8 +331,12 @@ function export_codegen_artifact(
     spdx_license::AbstractString="MPL-2.0",
     sv_interface::Symbol=:valid_ready,
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
+    stopbands_rad::Union{Nothing,AbstractVector{<:Tuple{Real,Real}}}=nothing,
+    max_stopband_db::Union{Nothing,Real}=nothing,
+    bank_index::Int=1,
 )::String
-    assert_export_allowed(manifest; schema_path=schema_path)
+    assert_export_allowed(manifest; schema_path=schema_path,
+        stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db, bank_index=bank_index)
     mkpath(out_dir)
     if target == CODEGEN_RUST_COEFFS
         return export_rust_coeffs(manifest, joinpath(out_dir, "$(stem)_coeffs.rs"); spdx_license=spdx_license, schema_path=schema_path)
@@ -355,8 +365,12 @@ function export_codegen_bundle(
     spdx_license::AbstractString="MPL-2.0",
     sv_interface::Symbol=:valid_ready,
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
+    stopbands_rad::Union{Nothing,AbstractVector{<:Tuple{Real,Real}}}=nothing,
+    max_stopband_db::Union{Nothing,Real}=nothing,
+    bank_index::Int=1,
 )::CodegenExportReceipt
-    assert_export_allowed(manifest; schema_path=schema_path)
+    assert_export_allowed(manifest; schema_path=schema_path,
+        stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db, bank_index=bank_index)
     paths = Dict{CodegenTargetFormat, String}(
         t => export_codegen_artifact(
             manifest, t, out_dir, stem;

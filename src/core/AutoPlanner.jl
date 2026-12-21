@@ -331,7 +331,7 @@ const SOLVER_ORDER_BUDGETS = Dict{String, SolverOrderBudget}(
     "convex_socp" => SolverOrderBudget(1_025, 1_025, 4_097, nothing, "adjoint_grad",
         "Adaptive grid; auto routes N > 1025 to complex adjoint_grad + pre-ringing penalty"),
     "milp" => SolverOrderBudget(81, 81, 255, 60.0, "convex_lp+csd_local_search",
-        "HiGHS Type-I MILP (41 free vars at N=81); falls back to convex_lp + csd_local_search on timeout"),
+        "HiGHS Type-I MILP (<= 61 taps interactive fast range, 81 hard auto ceiling / 41 free vars); falls back to convex_lp + csd_local_search on timeout"),
     "kyp_sdp" => SolverOrderBudget(129, 129, 320, nothing, "ContinuousBounds",
         "Explicitly supported up to 257 (warn >129); OOM guard >320 unless allow_large_order=true; ContinuousBounds certifies [0, pi] for all other solvers"),
 )

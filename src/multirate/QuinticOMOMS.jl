@@ -61,12 +61,23 @@ function _causal_anticausal_pole_exact!(c::Vector{Float64}, z_pole::Float64)
     end
     z_m1 = z_pole^(M - 1)
     z_2m2 = z_m1 * z_m1
-    c0 = c[1] + z_m1 * c[M]
-    @inbounds for k in 1:(M - 2)
-        zk = z_pole^k
-        c0 += (zk + z_2m2 / zk) * c[k + 1]
+    if abs(z_m1) < 1e-16
+        # Avoid 0.0 / 0.0 = NaN underflow (e.g. z2 ≈ -0.0709, M >= 284): truncate tail cleanly.
+        k_max = min(M - 1, ceil(Int, -40.0 / log(abs(z_pole))))
+        c0 = c[1]
+        zk = 1.0
+        @inbounds for k in 1:k_max
+            zk *= z_pole
+            c0 += zk * c[k + 1]
+        end
+        c[1] = c0
+    else
+        c0 = c[1] + z_m1 * c[M]
+        @inbounds for k in 1:(M - 2)
+            c0 += (z_pole^k + z_pole^(2 * M - 2 - k)) * c[k + 1]
+        end
+        c[1] = c0 / (1.0 - z_2m2)
     end
-    c[1] = c0 / (1.0 - z_2m2)
 
     @inbounds for k in 2:M
         c[k] = c[k] + z_pole * c[k - 1]
@@ -83,7 +94,7 @@ end
 
 Exact Blu, Thévenaz & Unser (2001, *IEEE TIP* 10(7):1069–1080) quintic O-MOMS causal +
 anti-causal all-pole IIR prefilter with `BigFloat(bigfloat_bits)` poles and exact mirror-symmetric
-boundary initialization. Guarantees exact knot interpolation `|s(k) - x[k]| < 1e-13`.
+boundary initialization (Unser 1999; Getreuer 2011). Guarantees exact knot interpolation `|s(k) - x[k]| < 1e-13`.
 """
 function omoms5_prefilter(x::AbstractVector{<:Real}; bigfloat_bits::Int=256)::Vector{Float64}
     isempty(x) && return Float64[]

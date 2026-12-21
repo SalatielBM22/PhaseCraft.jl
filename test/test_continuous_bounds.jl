@@ -130,9 +130,18 @@ end
     @test s_tie.continuous_stopband_atten_db == 60.1234 # RoundDown preserves soundness
     @test s_tie.continuous_passband_ripple_db == 0.0452 # RoundUp preserves soundness
 
-    # 8. Exact-zero impulse, ultra-narrow band, single-point band & invalid inputs fail closed
+    # 8. Exact-zero impulse (F16: lower_db == -Inf, never -300.0), ultra-narrow band, single-point & invalid inputs
     b_zero = bound_fir_band_continuous(zeros(Float64, 15), 0.0, Float64(π))
     @test b_zero.continuous_upper_mag == 0.0 && b_zero.continuous_lower_mag == 0.0
+    @test b_zero.continuous_upper_db == -Inf && b_zero.continuous_lower_db == -Inf
+    b_tiny_h = bound_fir_band_continuous(fill(1e-12, 15), 0.0, Float64(π))
+    @test isfinite(b_tiny_h.continuous_upper_db) && b_tiny_h.continuous_upper_db < -200.0
+    # Verify outward BigFloat(128) rounding soundness against 512-bit reference
+    b_chk = bound_fir_band_continuous(h_lp, 0.0, 0.20 * π; n_fft=4096)
+    setprecision(BigFloat, 512) do
+        @test BigFloat(b_chk.continuous_upper_db) >= BigFloat(20) * log10(BigFloat(b_chk.continuous_upper_mag))
+        @test BigFloat(b_chk.continuous_lower_db) <= BigFloat(20) * log10(BigFloat(b_chk.continuous_lower_mag))
+    end
     b_pt = bound_fir_band_continuous(h_lp, 0.1 * π, 0.1 * π; n_fft=512)
     @test b_pt.continuous_upper_mag >= b_pt.continuous_lower_mag
     b_tiny = bound_fir_band_continuous(h_lp, 0.25, nextfloat(0.25); n_fft=512)
@@ -178,6 +187,18 @@ end
     @test !cert_q7.passed && cert_q7.worst_upper_bound_db > -60.0
     @test_throws ProductionExportBlockedError certify_manifest_continuous_stopband(m_q7, [(0.35 * π, Float64(π))]; target_stopband_db=-60.0, fail_closed=true)
     @test_throws ProductionExportBlockedError assert_export_allowed(m_q7; stopbands_rad=[(0.35 * π, Float64(π))], max_stopband_db=-60.0)
+    # F34 regression: fail-closed ExportGate blocks BEFORE creating output directory or writing any files
+    blocked_dir = joinpath(mktempdir(), "must_not_exist")
+    @test_throws ProductionExportBlockedError PhaseCraft.ExportGate.export_rephase_bundle(
+        m_q7, blocked_dir, "blocked";
+        stopbands_rad=[(0.35 * π, Float64(π))], max_stopband_db=-60.0,
+    )
+    @test !isdir(blocked_dir)
+    @test_throws ProductionExportBlockedError PhaseCraft.ExportGate.export_codegen_bundle(
+        m_q7, blocked_dir, "blocked";
+        stopbands_rad=[(0.35 * π, Float64(π))], max_stopband_db=-60.0,
+    )
+    @test !isdir(blocked_dir)
     @info "ExportGate Q1.7 fail-closed stopband" nominal_db = cert_q7.nominal_worst_db upper_db = cert_q7.worst_upper_bound_db margin_db = cert_q7.inter_sample_margin_db
 
     # CLI report integration for low_delay_socp_lowpass.toml and half_band_decimator.toml

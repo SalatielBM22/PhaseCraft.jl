@@ -33,7 +33,8 @@ function _emit_rust_sparse_consts(io::IO, taps_int::Vector{Int64}, coeff_ty::Str
     println(io, ind, "pub const N_TAPS_TOTAL: usize = ", n, ";")
     println(io, ind, "pub const N_NONZERO_TAPS: usize = ", nnz, ";")
     if layout === :sparse_indexed
-        println(io, ind, "pub const NONZERO_TAPS: &[(u16, ", coeff_ty, ")] = &[")
+        idx_ty = n <= 65_535 ? "u16" : (n <= 4_294_967_295 ? "u32" : "usize")
+        println(io, ind, "pub const NONZERO_TAPS: &[(", idx_ty, ", ", coeff_ty, ")] = &[")
         k = 0
         for (i, t) in enumerate(taps_int)
             t == Int64(0) && continue

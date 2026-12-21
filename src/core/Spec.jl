@@ -210,7 +210,8 @@ end
 """
     harman_target_db(freqs_hz::AbstractVector{Float64}) -> Vector{Float64}
 
-Smooth analytical approximation of an over-ear Harman-like perceptual target curve (dB, normalized near 1 kHz = 0 dB).
+Original synthetic analytic approximation of an over-ear preference curve inspired by
+Olive, Welti & Khonsaripour (2018) (dB, normalized near 1 kHz = 0 dB; not published Harman table data).
 """
 function harman_target_db(freqs_hz::AbstractVector{Float64})::Vector{Float64}
     out = Vector{Float64}(undef, length(freqs_hz))
@@ -221,7 +222,7 @@ function harman_target_db(freqs_hz::AbstractVector{Float64})::Vector{Float64}
         # Pinna/ear-canal gain resonance centered near 3.0 kHz (+8.5 dB)
         x_pinna = log2(f / 3000.0)
         pinna = 8.5 * exp(-0.5 * (x_pinna / 0.85)^2)
-        # Gentle upper treble tilt above 8 kHz
+        # Gentle upper treble tilt above 6000 Hz
         treble_tilt = f > 6000.0 ? -2.2 * log2(f / 6000.0) : 0.0
         out[i] = bass + pinna + treble_tilt
     end
@@ -235,7 +236,7 @@ end
 """
     diffuse_field_target_db(freqs_hz::AbstractVector{Float64}) -> Vector{Float64}
 
-Smooth analytical diffuse-field perceptual target curve with gentle downward tilt (-0.8 dB/oct).
+Original synthetic analytic approximation of a tilted diffuse-field perceptual target curve (-0.8 dB/oct).
 """
 function diffuse_field_target_db(freqs_hz::AbstractVector{Float64})::Vector{Float64}
     out = Vector{Float64}(undef, length(freqs_hz))
@@ -267,7 +268,7 @@ Generate a realistic synthetic electroacoustic transducer FR (headphone/monitor)
 - upper-midrange resonance (+5.2 dB @ 3.2 kHz),
 - narrow acoustic cancellation dip / null (-11.5 dB @ 6.4 kHz, testing Kirkeby regularization),
 - treble breakup peak (+4.0 dB @ 11.5 kHz) and HF roll-off near Nyquist,
-- plus physically consistent minimum + excess phase.
+- plus synthetic linear delay + arctangent excess-phase term (illustrative, not Hilbert-coupled to `mag_db`).
 """
 function synthetic_transducer_fr(fs_hz::Float64=48_000.0; n_points::Int=512)::FrequencyResponse
     f_min = 10.0

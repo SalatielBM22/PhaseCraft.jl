@@ -22,7 +22,7 @@ using ..Contracts: CodegenTargetFormat, CODEGEN_RUST_FIR, CODEGEN_RUST_FIR_DS32,
     REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII
 using ..ManifestV0Exporter: write_manifest_v0
 using ..CodegenCommon: validate_spdx_license, sanitize_snake_ident
-using ..ExportGate: certify_manifest_continuous_stopband, export_codegen_bundle, export_rephase_bundle
+using ..ExportGate: assert_export_allowed, certify_manifest_continuous_stopband, export_codegen_bundle, export_rephase_bundle
 using ..GlobalExporter: canonicalize_export_targets, check_export_capabilities, export_global_targets
 
 export load_recipe_dict,
@@ -142,7 +142,7 @@ function run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render
     # FIR_SYNTHESIS orthogonal dispatch: [phase] × solver.resolved_method × representation.sparsity.mode
     sm = String(recipe["solver"]["resolved_method"])
     sp_mode = lowercase(String(recipe["representation"]["sparsity"]["mode"]))
-    if haskey(recipe, "phase") && sm != "adjoint_grad" && !(sm in ("milp", "csd_local_search"))
+    if haskey(recipe, "phase") && !(sm in ("adjoint_grad", "milp", "csd_local_search", "kyp_sdp", "convex_lp", "wls_qr"))
         return _run_phase_policy_fir_recipe(recipe, base_dir, out_dir, tgts, spdx)
     elseif sm == "adjoint_grad"
         return _run_diff_fir_recipe(recipe, base_dir, out_dir, tgts, spdx)
@@ -150,6 +150,14 @@ function run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render
         return _run_low_delay_recipe(recipe, base_dir, out_dir, tgts, spdx)
     elseif sm in ("milp", "csd_local_search")
         return _run_fwl_csd_recipe(recipe, base_dir, out_dir, tgts, spdx)
+    elseif sm in ("kyp_sdp", "convex_lp")
+        return _run_convex_autocorr_recipe(recipe, out_dir, tgts, spdx, sm)
+    elseif sm == "wls_qr"
+        return _run_wls_qr_recipe(recipe, out_dir, tgts, spdx)
+    elseif !(sm in ("sobol_qmc", "sobol_refine"))
+        throw(ArgumentError(
+            "Unsupported FIR_SYNTHESIS solver.method '$sm' without [phase] policy (expected auto, sobol_qmc, sobol_refine, convex_lp, convex_socp, kyp_sdp, milp, csd_local_search, adjoint_grad, or wls_qr)"
+        ))
     end
 
     spec = build_spec_from_recipe(recipe, base_dir)

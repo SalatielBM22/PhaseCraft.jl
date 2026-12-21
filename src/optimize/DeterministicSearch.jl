@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # 100% deterministic two-stage multi-objective search:
-#   Stage A: low-discrepancy Sobol QMC global sweep (Sobol.jl)
+#   Stage A: low-discrepancy Sobol QMC global sweep (Sobol', 1967; Joe & Kuo, 2008 via Sobol.jl)
 #   Stage B: deterministic coordinate pattern search around Pareto frontier anchors (:SOBOL_REFINE)
 
 const SUPPORTED_MOO_ALGORITHMS = (:SOBOL_QMC, :SOBOL_REFINE)
@@ -13,6 +13,7 @@ function _validate_moo_algorithm(algorithm::Symbol)::Symbol
     return algorithm
 end
 
+# Sobol' (1967) low-discrepancy sequence with Joe & Kuo (2008) direction numbers via Sobol.jl
 function _sobol_matrix(lb::Vector{Float64}, ub::Vector{Float64}, n_pts::Int)::Matrix{Float64}
     d = length(lb)
     seq = SobolSeq(lb, ub)

@@ -65,7 +65,7 @@ function filter_nondominated(F::AbstractMatrix{Float64}; dedup_tol::Float64=1e-1
                 end
                 if d > 0.0
                     all_le = false
-                    break
+                    dedup_tol <= 0.0 && break
                 elseif d < 0.0
                     any_lt = true
                 end
@@ -129,9 +129,8 @@ end
     select_knee_point(F::AbstractMatrix{Float64}) -> (best_idx, distances)
 
 Select the Pareto knee point as the solution with maximum signed distance below the
-utopia-extreme hyperplane in utopia/nadir-normalized objective space (Das 1999 / CHIM).
-Falls back to minimum Euclidean distance to the utopia point when the extreme hyperplane
-is degenerate.
+utopia-extreme hyperplane in utopia/nadir-normalized objective space (Das, 1999, *Struct. Optim.*
+18:107–115; CHIM). Falls back to minimum Euclidean distance to the utopia point when degenerate.
 """
 function select_knee_point(F::AbstractMatrix{Float64})
     n, m = size(F)
@@ -200,8 +199,8 @@ end
 """
     select_topsis(F::AbstractMatrix{Float64}, weights::AbstractVector{Float64}) -> (best_idx, closeness)
 
-TOPSIS (Technique for Order of Preference by Similarity to Ideal Solution) on utopia/nadir-normalized
-objectives (minimization). Higher closeness coefficient `C_i ∈ [0, 1]` is better.
+TOPSIS (Technique for Order of Preference by Similarity to Ideal Solution; Hwang & Yoon, 1981)
+on utopia/nadir-normalized objectives (minimization). Higher closeness coefficient `C_i ∈ [0, 1]` is better.
 """
 function select_topsis(F::AbstractMatrix{Float64}, weights::AbstractVector{Float64})
     n, m = size(F)
@@ -230,8 +229,8 @@ end
 """
     select_vikor(F::AbstractMatrix{Float64}, weights::AbstractVector{Float64}; v::Float64=0.5)
 
-VIKOR compromise ranking method (`S_i` group utility, `R_i` individual regret, `Q_i` compromise index).
-Lower `Q_i` is better. Also checks Opricovic-Tzeng acceptable advantage condition.
+VIKOR compromise ranking method (`S_i` group utility, `R_i` individual regret, `Q_i` compromise index;
+Opricovic & Tzeng, 2004, *EJOR* 156(2):445–455). Lower `Q_i` is better. Checks acceptable advantage.
 """
 function select_vikor(
     F::AbstractMatrix{Float64},
@@ -278,7 +277,7 @@ end
 """
     select_chebyshev_asf(F::AbstractMatrix{Float64}, weights::AbstractVector{Float64}; rho::Float64=1e-4)
 
-Augmented Chebyshev Achievement Scalarizing Function (ASF) targeting the utopia point:
+Augmented Chebyshev Achievement Scalarizing Function (ASF; Wierzbicki, 1980) targeting the utopia point:
 `ASF(i) = max_j (w_j * F_norm[i, j]) + rho * sum_j (w_j * F_norm[i, j])`. Lower is better.
 """
 function select_chebyshev_asf(
@@ -310,8 +309,9 @@ end
 """
     gum_uncertainty_propagation(sensitivities, std_uncertainties; k=2.0) -> (u_c, U_expanded)
 
-JCGM 100:2008 (GUM) Law of Propagation of Uncertainty for uncorrelated input quantities:
-`u_c = sqrt(sum((c_i * u_i)^2))`, `U = k * u_c` (default `k = 2.0`, ~95% coverage).
+Simplified **uncorrelated Type-B GUM** propagation (`k = 2.0`, JCGM 100:2008, §5.1):
+`u_c = sqrt(sum((c_i * u_i)^2))`, `U = k * u_c`. Does **not** include inter-objective covariances
+or Welch–Satterthwaite effective degrees of freedom.
 """
 function gum_uncertainty_propagation(
     sensitivities::AbstractVector{Float64},
@@ -334,7 +334,8 @@ end
 
 Run Knee Point, TOPSIS, VIKOR, and Augmented Chebyshev ASF on a non-dominated Pareto front `F`,
 determine the consensus winner (majority vote across the 4 methods, tie-broken by TOPSIS/ASF),
-and propagate JCGM 100:2008 GUM uncertainty onto the winner's scalarized ASF score.
+and propagates simplified uncorrelated Type-B GUM uncertainty (`k = 2.0`, no covariances or
+Welch–Satterthwaite degrees of freedom) onto the winner's scalarized ASF score.
 """
 function run_mcdm_selection(
     F::AbstractMatrix{Float64},

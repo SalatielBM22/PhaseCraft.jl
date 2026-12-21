@@ -243,10 +243,11 @@ _min_transition_rad(bands::AbstractVector{RemezBand})::Float64 =
                        target_stopband_delta=1e-3, target_stopband_db=0.0,
                        precision_bits=0, auto_adjust_parity=false) -> FilipRemezResult
 
-Filip (2016, ACM TOMS 43(1)) Improved Parks-McClellan / Remez Exchange across Linear-Phase
-Types I-IV using angular-omega extrema search, safeguarded parabolic/golden-section peak
-refinement, deterministic 2-cycle detection with single-point exchange fallback, and staged
-precision escalation (`Float64` -> `BigFloat(128)` -> `BigFloat(256)`).
+Angular-omega barycentric adaptation inspired by Filip (2016, ACM TOMS 43(1)) and Pachón & Trefethen (2009)
+across Linear-Phase Types I-IV. Uses dense angular-omega extrema scan, safeguarded parabolic/golden-section
+peak refinement, DCT-I tap recovery, deterministic 2-cycle detection with single-point exchange fallback, and
+staged precision escalation (`Float64` -> `BigFloat(128)` -> `BigFloat(256)`). Does NOT use Filip's Chebyshev
+colleague matrix eigenvalues or Clenshaw evaluation.
 """
 function design_filip_remez(
     n_taps::Int,
@@ -271,10 +272,11 @@ function design_filip_remez(
     end
     need_bf256 = (sb_db > 180.0) || (target_stopband_delta < 1e-9)
     need_bf128 = (min_tr < 2e-3) || (sb_db > 140.0) || (target_stopband_delta < 1e-8)
+    esc_tol = max(tol * 100.0, 1e-6)
     best = nothing
     if !need_bf128 && !need_bf256
         r64 = _solve_filip_core(n_eff, bvec, ftype, L, Float64; max_iter=max_iter, tol=tol)
-        (isfinite(r64.leveling_gap) && r64.leveling_gap <= 1e-3) && return r64
+        (isfinite(r64.leveling_gap) && r64.leveling_gap <= esc_tol) && return r64
         best = r64
     end
     if !need_bf256
@@ -282,7 +284,7 @@ function design_filip_remez(
             _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
         end
         (best === nothing || (isfinite(r128.leveling_gap) && (!isfinite(best.leveling_gap) || r128.leveling_gap < best.leveling_gap))) && (best = r128)
-        (isfinite(r128.leveling_gap) && r128.leveling_gap <= 1e-3) && return r128
+        (isfinite(r128.leveling_gap) && r128.leveling_gap <= esc_tol) && return r128
     end
     r256 = setprecision(BigFloat, 256) do
         _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)

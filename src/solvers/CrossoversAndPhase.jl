@@ -272,9 +272,9 @@ end
 """
     eval_crossover_response(xo::CrossoverSpec, freqs_hz) -> Vector{ComplexF64}
 
-Evaluate an arbitrary-slope Butterworth, Linkwitz-Riley, Bessel-Thomson (analog prototypes, `:linear`
-returns `|H|`, `:minimum` the causal response; HP uses `s -> 1/s`), Brickwall, `:hermite_c2`, or
-`:horbach_keele` crossover across `freqs_hz`.
+Evaluate an arbitrary-slope Butterworth (1930), Linkwitz-Riley (1976), Bessel-Thomson (Thomson 1949)
+(analog prototypes, `:linear` returns `|H|`, `:minimum` the causal response; HP uses `s -> 1/s`), Brickwall,
+`:hermite_c2`, or `:horbach_keele` crossover across `freqs_hz`.
 
 `:hermite_c2` is a zero-phase quintic (C2) complementary transition over `[fc/R, fc*R]` (`R = hk_ratio`).
 
