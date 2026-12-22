@@ -10,14 +10,14 @@
 
 **A filter designed in `Float64` is not the filter that runs.**
 
-`PhaseCraft.jl` (`v0.1.0`, pre-release) is an offline, deterministic **post-quantization certification compiler** for 1D digital filters. Given a declarative TOML contract, it synthesizes fixed-point or extended-precision coefficients, **proves continuously over every $\omega \in [\omega_a, \omega_b]$** (not just on an FFT grid) that the **quantized** taps $h_Q$ still satisfy stopband and exact $L_1$ accumulator bounds, seals them in a dual-SHA-256 manifest, and emits bit-exact (`0 LSB`) code for `#![no_std]` Rust, IEEE Std 1800-2017 SystemVerilog, and Amaranth HDL. If any check fails, `ExportGate` blocks emission and writes zero bytes.
+`PhaseCraft.jl` (`v0.1.0`, pre-release) is an offline, deterministic **post-quantization certification compiler** for 1D digital filters. Given a declarative TOML contract, it synthesizes fixed-point or extended-precision coefficients, **certifies continuously over every $\omega \in [\omega_a, \omega_b]$ with outward-rounded analytic envelopes** (not just on an FFT grid) that the **quantized** taps $h_Q$ still satisfy stopband and exact $L_1$ accumulator bounds, seals them in a dual-SHA-256 manifest, and emits bit-exact (`0 LSB`) code for `#![no_std]` Rust, IEEE Std 1800-2017 SystemVerilog, and Amaranth HDL. If any check fails, `ExportGate` blocks emission and writes zero bytes.
 
-## Certified Core vs. Architectural Extensions
+## Certified Core vs. Applications & Extensions
 
 | Scope | Workflows / Modules | Verification & Emission Pipeline |
 | :--- | :--- | :--- |
-| **Certified Core** *(primary thesis)* | `FIR_SYNTHESIS` (FilipRemez Types I–IV, WLS-QR, Convex LP/KYP-SDP, Complex SOCP, HiGHS MILP/CSD), `MULTIRATE_FIR` (Half-Band, CIC+comp, IFIR/FRM, $\times 2\dots\times 32$ / $\div 2\dots\div 32$), `FRACTIONAL_DELAY` (Modified/Transposed Farrow), `ACOUSTIC_WORKBENCH` (FIR banks) | Full pipeline: Contract $\to$ Deterministic synthesis $\to$ **Continuous post-quantization bound (`ContinuousBounds.jl`) on $h_Q$** (single-stage FIR / half-band / IFIR / FRM / phase-policy) or composite `BigFloat(256)` cascade audit + exact `BigInt` $L_1$ accumulator bound + Schur–Cohn / BMOA $\to$ Fail-closed `ExportGate` $\to$ Manifest `v0.1.0` + `0 LSB` Rust / SystemVerilog / Amaranth |
-| **Extensions** *(reuse contract)* | `IIR_SYNTHESIS` (polar SOS / Cytomic TPT SVF + `IIRFixedPointAudit`), `WARPED_FIR` (Bark/ERB $A_\lambda(z)$), analytical fractional-delay interpolators (`Thiran`, `WLS all-pass`, `O-MOMS5`), `PsychoacousticNoiseShaper` (PCM error-feedback only; 1-bit $\Sigma\Delta$/DSD out of scope), acoustic/room utilities | Same TOML front-end and dedicated `BigFloat(256)` / `Int128` verification, exported to Rust / JSON / WAV / LaTeX; outside the default FIR-RTL continuous-bound pipeline |
+| **Certified Core** *(primary thesis)* | `FIR_SYNTHESIS` & `MULTIRATE_FIR` (quantized 1D FIR, half-band, CIC+comp, IFIR/FRM, multistage cascades) | Full pipeline: Contract $\to$ Deterministic synthesis $\to$ **Continuous post-quantization bound (`ContinuousBounds.jl`) on $h_Q$** (or composite `BigFloat(256)` cascade audit) + exact `BigInt` $L_1$ accumulator bound + Schur–Cohn / BMOA $\to$ Fail-closed `ExportGate` $\to$ Manifest `v0.1.0` + `0 LSB` Rust / SystemVerilog / Amaranth |
+| **Applications & Extensions** *(reuse contract)* | `FRACTIONAL_DELAY` (Farrow, Thiran, WLS all-pass, O-MOMS5), `ACOUSTIC_WORKBENCH` (FIR banks & multi-way crossovers), `IIR_SYNTHESIS` (polar SOS / Cytomic TPT SVF + `IIRFixedPointAudit`), `WARPED_FIR` (Bark/ERB $A_\lambda(z)$), `PsychoacousticNoiseShaper` (PCM error-feedback only; 1-bit $\Sigma\Delta$/DSD out of scope) | Same TOML front-end and `BigFloat(256)` / `Int128` verification; Farrow and acoustic FIR banks share the `0 LSB` Rust/RTL lowering, while recursive, warped, and spline extensions emit Rust / WAV / JSON / LaTeX outside the default FIR-RTL continuous-bound pipeline |
 
 ## Quick Start
 
@@ -57,7 +57,6 @@ Every push runs `Pkg.test` (`--check-bounds=yes`), 18 schema-validated recipes, 
 | `half_band_decimator.toml` | `Q1.23`, exact half-band zeros | Continuous stopband: `-57.31 dB` nominal / **`-57.28 dB` outward upper bound**; Yosys `xc7`: `8 DSP48E1`, `91 LUTs`, `526 FFs` |
 | `cic_compensation_ddc.toml` | `Q1.17`, `R = 8`, `N_cic = 4` | `0 LSB` parity (`iverilog`, Amaranth, `rustc`); Yosys `xc7`: `16 DSP48E1`, `132 LUTs`, `491 FFs` |
 | `ExportGate` adversarial (`Q1.7` vs. `-60 dB`) | Intentionally coarse taps | **Blocked (`ProductionExportBlockedError`)**: `-27.87 dB` continuous upper bound, zero bytes emitted |
-| Rust Double-Single (`f32+f32`, `-C opt-level=3`) | Dekker/Knuth/Joldes `no_std` | `-282.74 dB` RMS vs. `BigFloat(256)` (`145.45 dB` below `f32`, max error `7.60e-15`) |
 
 ## Validation Status & Known Boundaries
 
