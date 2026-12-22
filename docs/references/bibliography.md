@@ -129,6 +129,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Chang, T.-L. (1981). Suppression of limit cycles in digital filters designed with one magnitude-truncation quantizer. *IEEE Trans. Circuits Syst.*, 28(2), 107–111. DOI `10.1109/TCS.1981.1084956`.
 * Cockburn, A. (2005). *Hexagonal Architecture (Ports and Adapters)*. Technical article.
 * Davis, P. J. (1975). *Interpolation and Approximation*. Dover Publications (reprint of 1963 Blaisdell ed.). ISBN 978-0-486-62495-2.
+* de Dinechin, F., & Pasca, B. (2011). Designing custom arithmetic data paths with FloPoCo. *IEEE Design & Test of Computers*, 28(4), 18–27. DOI `10.1109/MDT.2011.44`.
 * Dekker, T. J. (1971). A floating-point technique for extending the available precision. *Numerische Mathematik*, 18(3), 224–242. DOI `10.1007/BF01397083`.
 * Gerzon, M. A., & Craven, P. G. (1989). Optimal noise shaping and dither of digital signals. In *Proc. 87th Audio Engineering Society (AES) Convention*, New York, NY, Oct. 1989, Preprint 2822.
 * Glasberg, B. R., & Moore, B. C. J. (1990). Derivation of auditory filter shapes from notched-noise data. *Hearing Research*, 47(1–2), 103–138. DOI `10.1016/0378-5955(90)90170-T`.
@@ -154,8 +155,11 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Ousterhout, J. (2018). *A Philosophy of Software Design*. Yaknyam Press.
 * Parnas, D. L. (1972). On the criteria to be used in decomposing systems into modules. *Commun. ACM*, 15(12), 1053–1058. DOI `10.1145/361598.361623`.
 * Rump, S. M. (2010). Verification methods: Rigorous results using floating-point arithmetic. *Acta Numerica*, 19, 287–449. DOI `10.1017/S096249291000005X`.
+* Schatzman, J. C. (1996). Accuracy of the discrete Fourier transform and the fast Fourier transform. *SIAM J. Sci. Comput.*, 17(5), 1150–1166. DOI `10.1137/S1064827593247023`.
 * Steele, G. L., Lea, D., & Flood, C. H. (2014). Fast splittable pseudorandom number generators. In *Proc. 2014 ACM Int. Conf. Object Oriented Programming Systems Languages & Applications (OOPSLA '14)*, pp. 453–472, ACM. DOI `10.1145/2660193.2660195`.
 * Trefethen, L. N., & Weideman, J. A. C. (2014). The exponentially convergent trapezoidal rule. *SIAM Review*, 56(3), 385–458. DOI `10.1137/130932132`.
+* Volkova, A., Hilaire, T., & Lauter, C. (2020). Arithmetic approaches for rigorous design of reliable fixed-point LTI filters. *IEEE Transactions on Computers*, 69(4), 489–504. DOI `10.1109/TC.2019.2950658`.
+* Volkova, A., Lauter, C., & Hilaire, T. (2017). Reliable verification of digital implemented filters against frequency specifications. In *Proc. 2017 IEEE 24th Symposium on Computer Arithmetic (ARITH)*, pp. 180–187. DOI `10.1109/ARITH.2017.9`.
 * Wannamaker, R. A. (1992). Psychoacoustically optimal noise shaping. *J. Audio Eng. Soc.*, 40(7/8), 611–620.
 
 ## Core Software & Scientific Dependencies

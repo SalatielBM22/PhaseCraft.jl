@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
-# Low-delay almost-linear-phase lowpass (Wu, Gao & Teo 2013 SOCP): 61 taps at 18 samples of group
+# Low-delay almost-linear-phase lowpass (Lobo et al. 1998 / Lu & Hinamoto 2003 complex SOCP): 61 taps at 18 samples of group
 # delay instead of the 30 of a linear-phase design; ripple, attenuation and group-delay error are measured on
 # the quantized taps.
 # Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/low_delay_socp_lowpass.toml --out ./out_ld
