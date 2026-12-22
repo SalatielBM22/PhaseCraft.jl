@@ -22,7 +22,8 @@ using ..Contracts: CodegenTargetFormat, CODEGEN_RUST_FIR, CODEGEN_RUST_FIR_DS32,
     REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII
 using ..ManifestV0Exporter: write_manifest_v0
 using ..CodegenCommon: validate_spdx_license, sanitize_snake_ident
-using ..ExportGate: assert_export_allowed, certify_manifest_continuous_stopband, export_codegen_bundle, export_rephase_bundle
+using ..ExportGate: assert_export_allowed, certify_manifest_continuous_passband, certify_manifest_continuous_stopband,
+    export_codegen_bundle, export_rephase_bundle
 using ..GlobalExporter: canonicalize_export_targets, check_export_capabilities, export_global_targets
 
 export load_recipe_dict,

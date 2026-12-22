@@ -6,7 +6,8 @@ using Random
 using PhaseCraft
 using PhaseCraft.ContinuousBounds
 using PhaseCraft.Contracts: ProductionExportBlockedError
-using PhaseCraft.ExportGate: assert_export_allowed, certify_manifest_continuous_stopband
+using PhaseCraft.ExportGate: assert_export_allowed, certify_manifest_continuous_passband,
+    certify_manifest_continuous_stopband
 using PhaseCraft.FilipRemez: RemezBand, design_filip_remez
 using PhaseCraft.FixedPoint: QFormatSpec, compute_l1_acc_bits
 using PhaseCraft.ManifestV0Exporter: ManifestBankSpec, OracleProvenanceSpec, ParhiFoldedEdge,
@@ -151,6 +152,35 @@ end
     @test_throws ArgumentError bound_fir_band_continuous(Float64[1.0, 0.5], 2.0, 1.0)
     @test_throws ArgumentError summarize_continuous_bound(b_zero; digits=-1)
 
+    # 8b. Analytic fp_pad: grows with N and log2(M), dominates the actual FFTL node error, and
+    # exact_nodes=true (BigFloat(128) nodes, no FFT) agrees with the default envelope
+    pad = PhaseCraft.ContinuousBounds._fp_pad
+    @test issorted([pad(n, 4096, 1.0) for n in (31, 63, 127, 255, 511)]; lt=<=)
+    @test issorted([pad(63, 1 << m, 1.0) for m in 12:18]; lt=<=)
+    @test pad(63, 4096, 0.0) == 0.0
+    for h_t in (h_lp, h_asym), M_t in (1024, 4096)
+        ws_t = SpectralWorkspace(M_t)
+        H_t = eval_freq_response!(Vector{ComplexF64}(undef, ws_t.n_rfft), ws_t, h_t)
+        err = setprecision(BigFloat, 256) do
+            maximum(1:97:(ws_t.n_rfft)) do k
+                z = cispi(-BigFloat(2 * (k - 1)) / M_t)
+                Float64(abs(evalpoly(z, BigFloat.(h_t)) - H_t[k]))
+            end
+        end
+        @test err <= pad(length(h_t), M_t, sum(abs, h_t))
+    end
+    for (w_lo, w_hi) in ((0.0, 0.20 * π), (0.35 * π, Float64(π)))
+        b_fft = bound_fir_band_continuous(h_lp, w_lo, w_hi; n_fft=1024)
+        b_ex = bound_fir_band_continuous(h_lp, w_lo, w_hi; n_fft=1024, exact_nodes=true)
+        @test b_ex.n_fft == b_fft.n_fft
+        @test isapprox(b_ex.continuous_upper_mag, b_fft.continuous_upper_mag; atol=1e-12)
+        @test isapprox(b_ex.continuous_lower_mag, b_fft.continuous_lower_mag; atol=1e-12)
+        @test b_ex.margin_2nd_order < b_fft.margin_2nd_order # no FFT term in the pad
+        w_in = range(w_lo, w_hi; length=301)
+        @test b_ex.continuous_upper_mag >= maximum(w -> abs(_exact_fir_eval(h_lp, w)), w_in)
+        @test b_ex.continuous_lower_mag <= minimum(w -> abs(_exact_fir_eval(h_lp, w)), w_in)
+    end
+
     # 9. ExportGate certify_manifest_continuous_stopband on quantized manifest taps (h_Q)
     function _cb_test_manifest(taps_f64::Vector{Float64}, q_c::QFormatSpec, id::String)
         taps_int = quantize_taps_to_int64(taps_f64, q_c)
@@ -201,6 +231,55 @@ end
     @test !isdir(blocked_dir)
     @info "ExportGate Q1.7 fail-closed stopband" nominal_db = cert_q7.nominal_worst_db upper_db = cert_q7.worst_upper_bound_db margin_db = cert_q7.inter_sample_margin_db
 
+    # Without a target there is no pass/fail verdict: telemetry only, never a vacuous `true`
+    @test cert_q23.passed === true && cert_q23.status === :certified_pass
+    @test cert_q7.passed === false && cert_q7.status === :certified_fail
+    cert_tel = certify_manifest_continuous_stopband(m_q23, [(0.35 * π, Float64(π))]; fail_closed=true)
+    @test cert_tel.passed === nothing && cert_tel.status === :telemetry_only
+
+    # 10. Continuous passband-ripple certificate on h_Q
+    pb = [(0.0, 0.18 * π)]
+    pb_q23 = certify_manifest_continuous_passband(m_q23, pb; max_passband_ripple_db=0.1, fail_closed=true)
+    @test pb_q23.passed === true && pb_q23.status === :certified_pass
+    @test pb_q23.nominal_ripple_db <= pb_q23.worst_ripple_upper_db <= 0.1
+    pb_tel = certify_manifest_continuous_passband(m_q23, pb)
+    @test pb_tel.passed === nothing && pb_tel.status === :telemetry_only
+    pb_q7 = certify_manifest_continuous_passband(m_q7, pb; max_passband_ripple_db=0.1)
+    @test pb_q7.passed === false && pb_q7.status === :certified_fail
+    @test_throws ProductionExportBlockedError certify_manifest_continuous_passband(m_q7, pb; max_passband_ripple_db=0.1, fail_closed=true)
+    @test_throws ArgumentError certify_manifest_continuous_passband(m_q23, Tuple{Float64, Float64}[])
+    @test assert_export_allowed(m_q23; passbands_rad=pb, max_passband_ripple_db=0.1) === nothing
+    @test_throws ProductionExportBlockedError assert_export_allowed(m_q7; passbands_rad=pb, max_passband_ripple_db=0.1)
+    # A limit without its band (or the reverse) must not silently skip the gate
+    @test_throws ArgumentError assert_export_allowed(m_q23; max_passband_ripple_db=0.1)
+
+    # CLI: a passband limit gates all three single-stage handlers before any byte is written
+    function _pb_recipe(dir, tag, body, limit)
+        path = joinpath(dir, "$(tag).toml")
+        write(path, "schemaVersion = \"0.2.0\"\nname = \"$(tag)\"\n$(body)\n[constraints]\nfs_hz = 48000.0\n$(limit)\n")
+        return path
+    end
+    lp_edges_toml = "[advanced_fir]\npassband_edge = 0.2\nstopband_edge = 0.35\n"
+    pb_cases = (
+        ("pb_hb", "workflow = \"MULTIRATE_FIR\"\nn_taps = 31\n[multirate]\ntopology = \"half_band\"\npassband_edge = 0.4\ncoeff_format = \"Q1.17\""),
+        ("pb_wls", "workflow = \"FIR_SYNTHESIS\"\nn_taps = 41\n[solver]\nmethod = \"wls_qr\"\n" * lp_edges_toml),
+        ("pb_phase", "workflow = \"FIR_SYNTHESIS\"\nn_taps = 63\n[phase]\npolicy = \"linear\"\n" * lp_edges_toml),
+    )
+    tmp_pb = mktempdir()
+    for (tag, body) in pb_cases
+        ok = run_recipe(_pb_recipe(tmp_pb, tag, body, "max_band_error_db = 1.0"), joinpath(tmp_pb, tag * "_ok"); render_plots=false)
+        d = JSON3.read(read(ok.report_path, String), Dict{String, Any})["continuous_passband_bound"]
+        @test d["status"] == "certified_pass" && d["passed"] === true
+        @test d["nominal_ripple_db"] <= d["ripple_upper_bound_db"] <= 1.0
+        tel = run_recipe(_pb_recipe(tmp_pb, tag, body, ""), joinpath(tmp_pb, tag * "_tel"); render_plots=false)
+        dt = JSON3.read(read(tel.report_path, String), Dict{String, Any})["continuous_passband_bound"]
+        @test dt["status"] == "telemetry_only" && dt["passed"] === nothing
+        blocked = joinpath(tmp_pb, tag * "_blocked")
+        @test_throws ProductionExportBlockedError run_recipe(
+            _pb_recipe(tmp_pb, tag, body, "max_band_error_db = 1e-7"), blocked; render_plots=false)
+        @test !isdir(blocked) || isempty(readdir(blocked))
+    end
+
     # CLI report integration for low_delay_socp_lowpass.toml and half_band_decimator.toml
     tmp_cb = mktempdir()
     cb_recipes = normpath(joinpath(@__DIR__, "..", "examples", "recipes"))
@@ -211,9 +290,16 @@ end
         @test haskey(rep, "continuous_post_quantization_bound")
         cb = rep["continuous_post_quantization_bound"]
         @test cb["certified_on"] == "quantized_manifest_taps"
+        @test cb["status"] == "certified_pass" && cb["passed"] === true
         @test cb["worst_upper_bound_db"] >= cb["nominal_worst_db"]
         @test cb["inter_sample_margin_db"] >= 0.0
         @test cb["min_acc_bits_l1_bound"] == r.manifest["payload"]["bitGrowthAndGain"]["minAccBitsL1Bound"]
         @info "CLI continuous_post_quantization_bound" recipe = fname nominal_db = cb["nominal_worst_db"] upper_db = cb["worst_upper_bound_db"] margin_db = cb["inter_sample_margin_db"]
     end
+
+    # The isolated CIC compensator has no stopband target of its own: telemetry, not a pass
+    r_cic = run_recipe(joinpath(cb_recipes, "cic_compensation_ddc.toml"), joinpath(tmp_cb, "cic"); render_plots=false)
+    cb_cic = JSON3.read(read(r_cic.report_path, String), Dict{String, Any})["continuous_post_quantization_bound"]
+    @test haskey(cb_cic, "passed") && cb_cic["passed"] === nothing
+    @test cb_cic["status"] == "telemetry_only"
 end

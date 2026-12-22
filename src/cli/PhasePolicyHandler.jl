@@ -327,6 +327,8 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     req_sb = (lp_edges !== nothing && haskey(c, "min_stopband_atten_db")) ? Float64(c["min_stopband_atten_db"]) : 0.0
     sb_bands = req_sb > 0.0 ? [(lp_edges[2], Float64(π))] : nothing
     sb_max = req_sb > 0.0 ? -req_sb : nothing
+    pb_bands = lp_edges === nothing ? nothing : [(0.0, lp_edges[1])]
+    pb_max = lp_edges === nothing ? nothing : _passband_limit_db(recipe)
     bundle = emit_manifest_v0_bundle(
         recipe, out_dir, name;
         topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
@@ -338,7 +340,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         ripple_db=maximum(abs, mag_err_db), atten_db=something(sb_atten_db, 0.0),
         schur_ref=(sc_cert !== nothing && sc_cert.status == :strictly_minimum_phase) ? sc_cert.max_reflection_coeff : nothing,
         targets=targets, spdx=spdx, families=_families(_block(recipe, "advanced_fir")),
-        stopbands_rad=sb_bands, max_stopband_db=sb_max,
+        stopbands_rad=sb_bands, max_stopband_db=sb_max, passbands_rad=pb_bands, max_passband_ripple_db=pb_max,
     )
     manifest, mpath = bundle.manifest, bundle.manifest_path
     cb = lp_edges === nothing ? nothing : certify_manifest_continuous_stopband(manifest, [(lp_edges[2], Float64(π))];
@@ -368,6 +370,8 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         "solver_warnings" => get(get(recipe, "solver", Dict{String, Any}()), "warnings", String[]),
     )
     cb !== nothing && (rep["continuous_post_quantization_bound"] = _continuous_bound_report_dict(cb))
+    pb_bands !== nothing && (rep["continuous_passband_bound"] = _continuous_passband_report_dict(
+        certify_manifest_continuous_passband(manifest, pb_bands; max_passband_ripple_db=pb_max)))
     ret = (
         workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
         phase_policy=policy, taps_f64=h_f64, taps_q=h_q, taps_int=taps_int,

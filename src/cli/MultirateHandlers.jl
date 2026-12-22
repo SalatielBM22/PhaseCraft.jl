@@ -81,6 +81,8 @@ function emit_manifest_v0_bundle(
     families::Vector{String}=String["XC7A50T"], quantization_method::AbstractString="ROUND_HALF_TO_EVEN",
     stopbands_rad::Union{Nothing, AbstractVector{<:Tuple{Real, Real}}}=nothing,
     max_stopband_db::Union{Nothing, Real}=nothing,
+    passbands_rad::Union{Nothing, AbstractVector{<:Tuple{Real, Real}}}=nothing,
+    max_passband_ripple_db::Union{Nothing, Real}=nothing,
 )
     ulps = 0.0
     for b in banks
@@ -110,8 +112,9 @@ function emit_manifest_v0_bundle(
         rounding_mode="CONVERGENT_HALF_TO_EVEN", overflow_policy="SYMMETRIC_SATURATE",
         parhi_schedule=parhi, banks=banks,
     )
-    # Fail-closed continuous stopband gate BEFORE creating directories or writing any artifact bytes.
-    assert_export_allowed(manifest; stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db)
+    # Fail-closed continuous stopband/passband gate BEFORE creating directories or writing any artifact bytes.
+    assert_export_allowed(manifest; stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db,
+        passbands_rad=passbands_rad, max_passband_ripple_db=max_passband_ripple_db)
     mkpath(out_dir)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), manifest)
     mem = export_verilog_memh(manifest, joinpath(out_dir, "$(name).mem"))
@@ -126,6 +129,7 @@ end
 function _continuous_bound_report_dict(cert)::Dict{String, Any}
     return Dict{String, Any}(
         "certified_on" => "quantized_manifest_taps",
+        "status" => String(cert.status),
         "passed" => cert.passed,
         "worst_upper_bound_db" => cert.worst_upper_bound_db,
         "nominal_worst_db" => cert.nominal_worst_db,
@@ -144,6 +148,30 @@ function _continuous_bound_report_dict(cert)::Dict{String, Any}
     )
 end
 
+# Peak-to-peak passband ripple limit (dB) from a recipe, or nothing (telemetry only).
+# advanced_fir.passband_ripple_db is a +-r tolerance in ConvexAutocorr, i.e. 2r peak to peak;
+# constraints.max_band_error_db is applied as is, the stricter reading.
+function _passband_limit_db(recipe::AbstractDict)::Union{Nothing, Float64}
+    c, a = _block(recipe, "constraints"), _block(recipe, "advanced_fir")
+    limits = Float64[]
+    haskey(c, "max_band_error_db") && push!(limits, Float64(c["max_band_error_db"]))
+    haskey(a, "passband_ripple_db") && push!(limits, 2.0 * Float64(a["passband_ripple_db"]))
+    return isempty(limits) ? nothing : minimum(limits)
+end
+
+function _continuous_passband_report_dict(cert)::Dict{String, Any}
+    finite(x) = isfinite(x) ? x : nothing # JSON has no Inf (band containing a null)
+    return Dict{String, Any}(
+        "certified_on" => "quantized_manifest_taps",
+        "status" => String(cert.status),
+        "passed" => cert.passed,
+        "nominal_ripple_db" => finite(cert.nominal_ripple_db),
+        "ripple_upper_bound_db" => finite(cert.worst_ripple_upper_db),
+        "max_passband_ripple_db" => cert.max_passband_ripple_db,
+        "bands_rad" => [[b.w_lo_rad, b.w_hi_rad] for b in cert.bands],
+    )
+end
+
 # Shared tail for lowpass FIR workflows (IFIR/FRM, SOCP, CSD/FWL)
 function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp, ws; synthesis, report,
         quantization_method="ROUND_HALF_TO_EVEN", schur_ref::Union{Nothing, Float64}=nothing)
@@ -154,6 +182,7 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
     req_sb = Float64(get(_block(recipe, "constraints"), "min_stopband_atten_db", 0.0))
     sb_bands = req_sb > 0.0 ? [(ws, Float64(π))] : nothing
     sb_max = req_sb > 0.0 ? -req_sb : nothing
+    pb_bands, pb_max = [(0.0, wp)], _passband_limit_db(recipe)
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
     fs = _fs_in(recipe)
     out = emit_manifest_v0_bundle(recipe, out_dir, name; topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
@@ -161,14 +190,16 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
         q_in=_parse_qformat(get(a, "input_format", "Q1.23")), q_coeff=q_coeff,
         q_out=_parse_qformat(get(a, "output_format", "Q1.23")), banks=[ManifestBankSpec("$(lowercase(wf))_main", sym, taps_int)],
         ripple_db=m.ripple_db, atten_db=m.atten_db, schur_ref=schur_ref, targets=targets, spdx=spdx, families=_families(a),
-        stopbands_rad=sb_bands, max_stopband_db=sb_max)
+        stopbands_rad=sb_bands, max_stopband_db=sb_max, passbands_rad=pb_bands, max_passband_ripple_db=pb_max)
+    cp = certify_manifest_continuous_passband(out.manifest, pb_bands; max_passband_ripple_db=pb_max)
     cb = certify_manifest_continuous_stopband(out.manifest, [(ws, Float64(π))];
         target_stopband_db=sb_max, fail_closed=(sb_max !== nothing))
     rep = merge(Dict{String, Any}(
         "workflow" => wf, "canonical_workflow" => wf,
         "n_taps" => length(taps_int), "coeff_format" => get(a, "coeff_format", "Q1.23"),
         "quantized_passband_ripple_db" => m.ripple_db, "quantized_stopband_atten_db" => m.atten_db,
-        "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb)), report)
+        "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb),
+        "continuous_passband_bound" => _continuous_passband_report_dict(cp)), report)
     ret = merge((workflow=wf, canonical_workflow=wf,
         realized=m, continuous_bound=cb,
         report_path=_write_json(joinpath(out_dir, "$(name)_report.json"), rep)), out)
@@ -237,6 +268,7 @@ function _run_half_band_recipe(recipe::AbstractDict, out_dir::AbstractString, ta
     req_sb = Float64(get(_block(recipe, "constraints"), "min_stopband_atten_db", 0.0))
     sb_bands = req_sb > 0.0 ? [(Float64(π) - wp, Float64(π))] : nothing
     sb_max = req_sb > 0.0 ? -req_sb : nothing
+    pb_bands, pb_max = [(0.0, wp)], _passband_limit_db(recipe)
     fs_in = _fs_in(recipe)
     out = emit_manifest_v0_bundle(
         recipe, out_dir, name; topology="FIR_HALF_BAND", synthesis="VAIDYANATHAN_NGUYEN_HALF_BAND",
@@ -245,8 +277,9 @@ function _run_half_band_recipe(recipe::AbstractDict, out_dir::AbstractString, ta
         q_out=_parse_qformat(get(mr, "output_format", "Q1.23")),
         banks=[ManifestBankSpec("hb_main", "HALF_BAND_SYMMETRIC", taps_int)],
         ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(mr),
-        stopbands_rad=sb_bands, max_stopband_db=sb_max,
+        stopbands_rad=sb_bands, max_stopband_db=sb_max, passbands_rad=pb_bands, max_passband_ripple_db=pb_max,
     )
+    cp = certify_manifest_continuous_passband(out.manifest, pb_bands; max_passband_ripple_db=pb_max)
     cb = certify_manifest_continuous_stopband(out.manifest, [(Float64(π) - wp, Float64(π))];
         target_stopband_db=sb_max, fail_closed=(sb_max !== nothing))
     rep = Dict{String, Any}(
@@ -254,6 +287,7 @@ function _run_half_band_recipe(recipe::AbstractDict, out_dir::AbstractString, ta
         "topology" => "half_band", "n_taps" => length(taps_int),
         "quantized_passband_ripple_db" => m.ripple_db, "quantized_stopband_atten_db" => m.atten_db,
         "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb),
+        "continuous_passband_bound" => _continuous_passband_report_dict(cp),
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     ret = merge((workflow="MULTIRATE_FIR", canonical_workflow="MULTIRATE_FIR",

@@ -21,6 +21,7 @@ using ..CodegenAmaranth: export_amaranth_coeffs, export_amaranth_fir
 export RePhaseExportReceipt,
     CodegenExportReceipt,
     assert_export_allowed,
+    certify_manifest_continuous_passband,
     certify_manifest_continuous_stopband,
     export_rephase_artifact,
     export_rephase_bundle,
@@ -85,6 +86,7 @@ Verify continuous-frequency stopband envelopes (`ContinuousBounds`) directly on 
 integer taps reconstructed from a verified `v0.1.0` manifest (`h_q = tapsInt * 2^-fracBits`).
 When `fail_closed=true` and `target_stopband_db !== nothing`, throws `ProductionExportBlockedError`
 if any stopband upper bound exceeds `target_stopband_db` (dB gain, e.g. `-60.0`).
+Without a target nothing is judged: `passed === nothing` and `status === :telemetry_only`.
 """
 function certify_manifest_continuous_stopband(
     manifest::AbstractDict,
@@ -137,8 +139,8 @@ function certify_manifest_continuous_stopband(
             summary=summarize_continuous_bound(b; digits=4),
         ))
     end
-    passed = req_db === nothing ? true : (worst_upper_db <= req_db)
-    if fail_closed && req_db !== nothing && !passed
+    passed = req_db === nothing ? nothing : (worst_upper_db <= req_db)
+    if fail_closed && passed === false
         throw(ProductionExportBlockedError(
             "Production export blocked: quantized manifest bank $(banks[bank_index]["bankId"]) " *
             "violated continuous stopband bound in [$(round(bad_band[1]; digits=4)), $(round(bad_band[2]; digits=4))] rad/sample: " *
@@ -148,6 +150,7 @@ function certify_manifest_continuous_stopband(
     end
     return (
         passed=passed,
+        status=_certificate_status(passed),
         worst_upper_bound_db=worst_upper_db,
         nominal_worst_db=nominal_worst_db,
         inter_sample_margin_db=max(0.0, worst_upper_db - nominal_worst_db),
@@ -157,19 +160,75 @@ function certify_manifest_continuous_stopband(
     )
 end
 
+_certificate_status(passed::Union{Nothing,Bool})::Symbol =
+    passed === nothing ? :telemetry_only : (passed ? :certified_pass : :certified_fail)
+
+"""
+    certify_manifest_continuous_passband(manifest, passbands_rad; bank_index=1,
+                                         max_passband_ripple_db=nothing, fail_closed=false,
+                                         schema_path=DEFAULT_MANIFEST_SCHEMA_PATH) -> NamedTuple
+
+Passband counterpart of `certify_manifest_continuous_stopband`: bounds the peak-to-peak ripple
+`20*log10(max|H| / min|H|)` of the quantized taps over every `ω` of each band. The ratio is
+gain-invariant, so an overall gain offset is not detected. With `fail_closed=true` and a limit,
+throws `ProductionExportBlockedError` if any ripple upper bound exceeds `max_passband_ripple_db`.
+"""
+function certify_manifest_continuous_passband(
+    manifest::AbstractDict,
+    passbands_rad::AbstractVector{<:Tuple{Real,Real}};
+    bank_index::Int=1,
+    max_passband_ripple_db::Union{Nothing,Real}=nothing,
+    fail_closed::Bool=false,
+    schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
+)
+    verify_manifest_v0(manifest; schema_path=schema_path)
+    isempty(passbands_rad) && throw(ArgumentError("passbands_rad must contain at least one (w_lo, w_hi) band"))
+    h_q, _, bank_id = _extract_manifest_bank(manifest, bank_index)
+    bands = map(passbands_rad) do (w_lo, w_hi)
+        # 64N grid: the Peano margin falls as 1/n_fft^2, keeping it far below usual ripple limits
+        b = bound_fir_band_continuous(h_q, w_lo, w_hi; n_fft=max(16_384, 64 * length(h_q)))
+        nom_db = b.grid_min_mag > 0.0 ? 20.0 * log10(b.grid_max_mag / b.grid_min_mag) : Inf
+        (w_lo_rad=Float64(w_lo), w_hi_rad=Float64(w_hi), n_fft=b.n_fft,
+            nominal_ripple_db=nom_db, ripple_upper_db=b.continuous_passband_ripple_db)
+    end
+    worst = argmax(b -> b.ripple_upper_db, bands)
+    limit = max_passband_ripple_db === nothing ? nothing : Float64(max_passband_ripple_db)
+    passed = limit === nothing ? nothing : worst.ripple_upper_db <= limit
+    if fail_closed && passed === false
+        throw(ProductionExportBlockedError(
+            "Production export blocked: quantized manifest bank $bank_id violated continuous passband ripple in " *
+            "[$(round(worst.w_lo_rad; digits=4)), $(round(worst.w_hi_rad; digits=4))] rad/sample: " *
+            "upper bound $(round(worst.ripple_upper_db; sigdigits=4)) dB > max allowed $limit dB",
+            ["CONTINUOUS_PASSBAND_VIOLATION"],
+        ))
+    end
+    return (
+        passed=passed,
+        status=_certificate_status(passed),
+        worst_ripple_upper_db=worst.ripple_upper_db,
+        nominal_ripple_db=maximum(b.nominal_ripple_db for b in bands),
+        max_passband_ripple_db=limit,
+        bands=bands,
+    )
+end
+
 """
     assert_export_allowed(manifest::AbstractDict; schema_path=DEFAULT_MANIFEST_SCHEMA_PATH,
-                          stopbands_rad=nothing, max_stopband_db=nothing, bank_index=1) -> Nothing
+                          stopbands_rad=nothing, max_stopband_db=nothing,
+                          passbands_rad=nothing, max_passband_ripple_db=nothing, bank_index=1) -> Nothing
 
 Fail-closed export gate for verified `dsp-coeff-manifest.schema.json` (v0.1.0) manifests.
 When both `stopbands_rad` and `max_stopband_db` are provided, also enforces continuous
-post-quantization stopband bounds via `certify_manifest_continuous_stopband`.
+post-quantization stopband bounds via `certify_manifest_continuous_stopband`. A
+`max_passband_ripple_db` limit is likewise enforced over `passbands_rad`, which it requires.
 """
 function assert_export_allowed(
     manifest::AbstractDict;
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
     stopbands_rad::Union{Nothing,AbstractVector{<:Tuple{Real,Real}}}=nothing,
     max_stopband_db::Union{Nothing,Real}=nothing,
+    passbands_rad::Union{Nothing,AbstractVector{<:Tuple{Real,Real}}}=nothing,
+    max_passband_ripple_db::Union{Nothing,Real}=nothing,
     bank_index::Int=1,
 )::Nothing
     verify_manifest_v0(manifest; schema_path=schema_path)
@@ -177,6 +236,14 @@ function assert_export_allowed(
         certify_manifest_continuous_stopband(
             manifest, stopbands_rad;
             bank_index=bank_index, target_stopband_db=max_stopband_db,
+            fail_closed=true, schema_path=schema_path,
+        )
+    end
+    if max_passband_ripple_db !== nothing
+        passbands_rad === nothing && throw(ArgumentError("max_passband_ripple_db requires passbands_rad"))
+        certify_manifest_continuous_passband(
+            manifest, passbands_rad;
+            bank_index=bank_index, max_passband_ripple_db=max_passband_ripple_db,
             fail_closed=true, schema_path=schema_path,
         )
     end

@@ -27,7 +27,8 @@ Combines:
    and `c_2` is the `|h|`-weighted centroid;
 3. Conservative IEEE Std 754-2019 floating-point error padding and directed outward rounding
    (`γ_k = k*u/(1 - k*u)` summation inflation per Higham, 2002, Ch. 3–4; `nextfloat`/`prevfloat`
-   outward bounds per Rump, 2010; FFTL error margin per Knopp, 2026).
+   outward bounds per Rump, 2010; a-priori FFT forward-error term per Higham, 2002, §24.1, and
+   Schatzman, 1996; see `_fp_pad`).
 
 For exact semi-infinite non-negativity of trigonometric polynomials without grid sampling,
 contrast with KYP-SDP / Gram-matrix formulations in `ConvexAutocorr.jl` (Dumitrescu, 2017).
@@ -189,8 +190,39 @@ end
     return ComplexF64(re, im)
 end
 
+# Interior nodes evaluated directly in BigFloat(128) and rounded once to Float64; no FFT involved.
+function _eval_fir_nodes_exact(h::Vector{Float64}, nodes_w::Vector{Float64})::Vector{ComplexF64}
+    return setprecision(BigFloat, 128) do
+        hb = BigFloat.(h)
+        ComplexF64[ComplexF64(evalpoly(cis(-BigFloat(w)), hb)) for w in nodes_w]
+    end
+end
+
 """
-    bound_fir_band_continuous(h, w_lo_rad, w_hi_rad; n_fft=0) -> ContinuousBandBound
+    _fp_pad(N, M, l1_norm; exact_nodes=false) -> Float64
+
+A-priori (not measured) bound on the floating-point error of every node value and its phase
+rotation, `max(64, 8N + 8*log2(M)) * eps * ||h||_1`, to first order in `u = eps/2`:
+
+- **FFT, `<= 5.9*log2(M)*eps*||h||_1`.** Each of the `log2(M)` radix-2 levels multiplies a path from
+  `h[n]` to `H[k]` by one twiddle and one addition: `sqrt(2)*γ_2 + μ + u <= 5.9u` for twiddles with
+  `μ <= 2u` (Higham, 2002, Lemma 3.5 and §24.1; Schatzman, 1996). Summing `|h[n]|` over the paths gives
+  `||h||_1`; the real-input split step at most doubles it. This is the componentwise counterpart of
+  Higham's normwise Theorem 24.2. It assumes a Cooley-Tukey/Stockham power-of-two FFT with directly
+  evaluated twiddles, which `FFTL.jl` is (`cispi` tables, radices 2/4/8/16).
+- **Everything else, `<= 8N*eps*||h||_1`.** Direct endpoint sums (`~2.1N*eps`), or node rounding plus the
+  `cis(w*c2)` rotation (`~4.8N*eps`), plus `Float64.(h)` conversion (`<= 0.5*eps`).
+
+`exact_nodes=true` drops the FFT term.
+"""
+function _fp_pad(N::Int, M::Int, l1_norm::Float64; exact_nodes::Bool=false)::Float64
+    l1_norm > 0.0 || return 0.0
+    log2M = exact_nodes ? 0.0 : ceil(Float64, log2(Float64(M)))
+    return nextfloat(max(64.0, 8.0 * Float64(N) + 8.0 * log2M) * eps(Float64) * l1_norm)
+end
+
+"""
+    bound_fir_band_continuous(h, w_lo_rad, w_hi_rad; n_fft=0, exact_nodes=false) -> ContinuousBandBound
 
 Compute mathematically guaranteed continuous-frequency upper and lower magnitude bounds
 over every `ω ∈ [w_lo_rad, w_hi_rad] ⊆ [0, π]` for real causal FIR `h`.
@@ -202,12 +234,17 @@ Soundness applies to `Float64.(h)` (exact with 0 conversion error for fixed-poin
 conversion error is strictly absorbed by `fp_pad`). Internal arithmetic uses directed outward
 rounding (`nextfloat`/`prevfloat`; Rump, 2010); use `summarize_continuous_bound` for single-pass
 decimal reporting combining ABNT NBR 5891:2014 (nominal fields) with outward rounding (bounds).
+
+By default the interior nodes come from `FFTL.jl` and are covered by the a-priori FFT error term of
+`_fp_pad`. `exact_nodes=true` evaluates them directly in `BigFloat(128)` on the same grid, with no FFT
+library in the trusted base (`O(N*n_fft)`; for external audits).
 """
 function bound_fir_band_continuous(
     h::AbstractVector{<:Real},
     w_lo_rad::Real,
     w_hi_rad::Real;
     n_fft::Int=0,
+    exact_nodes::Bool=false,
 )::ContinuousBandBound
     w_lo = Float64(w_lo_rad)
     w_hi = Float64(w_hi_rad)
@@ -221,35 +258,28 @@ function bound_fir_band_continuous(
     lc = fir_lipschitz_constants(h64)
     dw = 2.0 * Float64(π) / Float64(M)
 
-    ws = SpectralWorkspace(M)
-    H_grid = eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, h64)
-
     # Assemble exact ordered nodes: w_lo, all interior grid points w_k ∈ (w_lo, w_hi), and w_hi
     k_first = floor(Int, w_lo / dw) + 1
     k_last = ceil(Int, w_hi / dw) - 1
     k_first = max(k_first, 1)
-    k_last = min(k_last, ws.n_rfft - 2) # 0-based index -> Julia k+1
+    k_last = min(k_last, (M >> 1) - 1)
 
-    nodes_w = Float64[w_lo]
-    nodes_H = ComplexF64[_eval_fir_single_omega(h64, w_lo)]
-    for k0 in k_first:k_last
-        wk = Float64(k0) * dw
-        if wk > w_lo + 1e-14 && wk < w_hi - 1e-14
-            push!(nodes_w, wk)
-            push!(nodes_H, H_grid[k0 + 1])
-        end
+    k_in = [k0 for k0 in k_first:k_last if w_lo + 1e-14 < Float64(k0) * dw < w_hi - 1e-14]
+    nodes_w = Float64.(k_in) .* dw
+    nodes_H = if exact_nodes
+        _eval_fir_nodes_exact(h64, nodes_w)
+    else
+        ws = SpectralWorkspace(M)
+        eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, h64)[k_in .+ 1]
     end
+    pushfirst!(nodes_w, w_lo)
+    pushfirst!(nodes_H, _eval_fir_single_omega(h64, w_lo))
     if w_hi > w_lo
         push!(nodes_w, w_hi)
         push!(nodes_H, _eval_fir_single_omega(h64, w_hi))
     end
 
-    # IEEE-754 floating-point error pad (Higham, 2002, Ch. 3-4; Rump, 2010):
-    # Theoretical factor 8*N*eps dominates direct endpoint trig+summation (~3.85*N*eps),
-    # cis(w*c2) phase rotation, chord projection, conversion error (<=0.5*eps), and
-    # empirical FFTL forward error (<=7.3*eps observed in Knopp, 2026).
-    fp_pad = lc.l1_norm > 0.0 ?
-        nextfloat(max(64.0, 8.0 * Float64(N)) * eps(Float64) * lc.l1_norm) : 0.0
+    fp_pad = _fp_pad(N, M, lc.l1_norm; exact_nodes=exact_nodes)
 
     grid_max = 0.0
     grid_min = Inf
