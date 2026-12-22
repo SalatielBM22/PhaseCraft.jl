@@ -69,6 +69,7 @@ function _audit_taps_q23(
         "inter_sample_margin_db" => max(0.0, up_sb_db - nom_sb_db),
         "stopband_atten_lower_db" => summarize_continuous_bound(b_sb; digits=4).continuous_stopband_atten_db,
         "passband_ripple_upper_db" => b_pb.continuous_passband_ripple_db,
+        "taps_q1_23_int" => taps_int,
     )
     synth_median_ms !== nothing && (d["synth_median_ms"] = synth_median_ms)
     if check_minphase
@@ -154,6 +155,14 @@ function audit_external_json(path::AbstractString)
     for raw in data["cases"]
         nm = String(raw["case"])
         haskey(_CASE_SPECS, nm) || continue
+        if haskey(raw, "error") || !haskey(raw, "taps_f64")
+            push!(audited, Dict{String, Any}(
+                "case" => nm,
+                "status" => "external_solver_error",
+                "error" => String(get(raw, "error", "missing taps_f64")),
+            ))
+            continue
+        end
         spec = _CASE_SPECS[nm]
         taps_int = haskey(raw, "taps_q1_23_int") ? Int64.(raw["taps_q1_23_int"]) : nothing
         taps_f64 = Float64.(raw["taps_f64"])

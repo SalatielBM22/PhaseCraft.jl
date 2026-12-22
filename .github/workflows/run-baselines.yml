@@ -1,0 +1,153 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: Apache-2.0
+name: run-baselines
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baselines:
+    name: External Baselines (PhaseCraft.jl vs. scipy.signal)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        with:
+          version: '1.11'
+      - uses: julia-actions/cache@v3
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Install Python baseline dependencies (numpy + scipy)
+        run: |
+          python -m pip install --upgrade pip numpy scipy
+          python -c "import numpy, scipy; print('numpy:', numpy.__version__, 'scipy:', scipy.__version__)"
+      - name: Instantiate Julia project
+        run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
+      - name: Run PhaseCraft.jl baselines (Q1.23 + ContinuousBounds + BigFloat(256) Schur-Cohn)
+        run: julia --project=. experiments/baselines/run_phasecraft_baselines.jl
+      - name: Run scipy.signal baselines (same specs, Q1.23 round-half-to-even)
+        run: python3 experiments/baselines/run_scipy_baselines.py
+      - name: Audit SciPy quantized Q1.23 taps under PhaseCraft ContinuousBounds + Schur-Cohn
+        run: |
+          julia --project=. experiments/baselines/run_phasecraft_baselines.jl \
+            --audit-external experiments/baselines/results/scipy_baselines.json
+      - name: Independent NumPy rfft cross-check & Markdown summary
+        run: |
+          python3 - <<'EOF'
+          import json, math, os, pathlib, platform
+          import numpy as np
+
+          res_dir = pathlib.Path("experiments/baselines/results")
+          pc_doc = json.loads((res_dir / "phasecraft_baselines.json").read_text(encoding="utf-8"))
+          sp_raw = json.loads((res_dir / "scipy_baselines.json").read_text(encoding="utf-8"))
+          sp_aud = json.loads((res_dir / "external_audit.json").read_text(encoding="utf-8"))
+
+          pc_map = {c["case"]: c for c in pc_doc["cases"]}
+          sp_map = {c["case"]: c for c in sp_aud["cases"]}
+          sp_raw_map = {c["case"]: c for c in sp_raw["cases"]}
+
+          def numpy_rfft_stopband_db(taps_int, n_fft, w_lo, w_hi):
+              h_q = np.asarray(taps_int, dtype=np.float64) / float(1 << 23)
+              H = np.fft.rfft(h_q, n=n_fft)
+              dw = 2.0 * math.pi / n_fft
+              k_first = max(1, int(math.floor(w_lo / dw)) + 1)
+              k_last = min(len(H) - 2, int(math.ceil(w_hi / dw)) - 1)
+              mags = [abs(np.sum(h_q * np.exp(-1j * w_lo * np.arange(len(h_q)))))]
+              for k0 in range(k_first, k_last + 1):
+                  wk = k0 * dw
+                  if w_lo + 1e-14 < wk < w_hi - 1e-14:
+                      mags.append(abs(H[k0]))
+              if w_hi > w_lo:
+                  mags.append(abs(np.sum(h_q * np.exp(-1j * w_hi * np.arange(len(h_q))))))
+              gmax = max(mags)
+              return 20.0 * math.log10(gmax) if gmax > 1e-15 else -300.0
+
+          lines = [
+              "## External Baselines: PhaseCraft.jl vs. `scipy.signal` (`Q1.23`)",
+              "",
+              f"- **Environment:** `{platform.system()} {platform.machine()}` (`ubuntu-latest`)",
+              f"- **PhaseCraft.jl:** `v{pc_doc['version']}` (Julia `{pc_doc['julia_version']}`)",
+              f"- **scipy.signal:** `v{sp_raw['version']}` (NumPy `{sp_raw['numpy_version']}`, Python `{sp_raw['python_version']}`)",
+              "",
+              "| Case | PhaseCraft Nom / Upper (dB) | SciPy Nom / Upper (dB) | PB Ripple PC / SciPy (dB) | Time PC / SciPy (ms) | minAcc PC / SciPy | Structural / Stability / NumPy-rfft Δ |",
+              "| :--- | ---: | ---: | ---: | ---: | ---: | :--- |",
+          ]
+
+          compact = {"meta": {
+              "os": platform.system(), "arch": platform.machine(),
+              "julia": pc_doc["julia_version"], "scipy": sp_raw["version"],
+              "numpy": sp_raw["numpy_version"], "python": sp_raw["python_version"],
+          }, "cases": []}
+
+          max_np_delta = 0.0
+          for nm, pc in pc_map.items():
+              w_lo, w_hi = pc["stopband_rad"]
+              np_db = numpy_rfft_stopband_db(pc["taps_q1_23_int"], int(pc["n_fft_cert"]), w_lo, w_hi)
+              np_delta = abs(np_db - pc["stopband_nominal_db"])
+              max_np_delta = max(max_np_delta, np_delta)
+
+              pc_sb = f"{pc['stopband_nominal_db']:.2f} / **{pc['stopband_upper_bound_db']:.2f}**"
+              sp = sp_map.get(nm, {})
+              if sp.get("status") == "external_solver_error" or "stopband_upper_bound_db" not in sp:
+                  err = sp.get("error") or sp_raw_map.get(nm, {}).get("error", "failed")
+                  sp_sb = f"FAIL (`{err[:42]}`)"
+                  pb_col = f"{pc['passband_ripple_upper_db']:.4f} / —"
+                  t_col = f"{pc['synth_median_ms']:.2f} / —"
+                  acc_col = f"{pc['min_acc_bits_l1_bound']} / —"
+                  notes = [f"PC {pc.get('remez_precision_bits', 53)}-bit ({pc.get('remez_iters', '?')} iters)"]
+              else:
+                  sp_sb = f"{sp['stopband_nominal_db']:.2f} / **{sp['stopband_upper_bound_db']:.2f}**"
+                  pb_col = f"{pc['passband_ripple_upper_db']:.4f} / {sp['passband_ripple_upper_db']:.4f}"
+                  t_col = f"{pc['synth_median_ms']:.2f} / {sp['synth_median_ms']:.2f}"
+                  acc_col = f"{pc['min_acc_bits_l1_bound']} / {sp['min_acc_bits_l1_bound']}"
+                  notes = []
+                  if "schur_cohn_status" in pc:
+                      notes.append(
+                          f"SC PC=`{pc['schur_cohn_status']}` ({pc['schur_cohn_max_k']:.4f}) vs SciPy=`{sp['schur_cohn_status']}` ({sp['schur_cohn_max_k']:.4f})"
+                      )
+                  if "exact_structural_zeros" in pc:
+                      notes.append(
+                          f"HB zeros PC={pc['exact_structural_zeros']}/{pc['expected_structural_zeros']} vs SciPy={sp['exact_structural_zeros']}/{sp['expected_structural_zeros']}"
+                      )
+                  if "remez_precision_bits" in pc:
+                      notes.append(f"PC {pc['remez_precision_bits']}-bit ({pc['remez_iters']} iters)")
+              notes.append(f"NumPy Δ={np_delta:.2e} dB")
+              lines.append(f"| `{nm}` | {pc_sb} | {sp_sb} | {pb_col} | {t_col} | {acc_col} | {'; '.join(notes)} |")
+
+              pc_clean = {k: v for k, v in pc.items() if k != "taps_q1_23_int"}
+              sp_clean = {k: v for k, v in sp.items() if k != "taps_q1_23_int"}
+              compact["cases"].append({"case": nm, "phasecraft": pc_clean, "scipy_audited": sp_clean, "numpy_rfft_delta_db": np_delta})
+
+          lines.extend([
+              "",
+              f"**Independent NumPy (`pocketfft`) vs. `FFTL.jl` max stopband discrepancy across all 5 `Q1.23` cases:** `{max_np_delta:.3e} dB`.",
+              "",
+          ])
+          assert max_np_delta < 1e-10, f"NumPy vs FFTL.jl cross-check exceeded 1e-10 dB: {max_np_delta}"
+
+          md = "\n".join(lines)
+          print("=== BASELINES_MARKDOWN_BEGIN ===")
+          print(md)
+          print("=== BASELINES_MARKDOWN_END ===")
+          print("=== BASELINES_COMPACT_JSON_BEGIN ===")
+          print(json.dumps(compact, indent=2))
+          print("=== BASELINES_COMPACT_JSON_END ===")
+
+          summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_path:
+              with open(summary_path, "a", encoding="utf-8") as sf:
+                  sf.write(md)
+          (res_dir / "comparison_summary.md").write_text(md, encoding="utf-8")
+          (res_dir / "comparison_compact.json").write_text(json.dumps(compact, indent=2) + "\n", encoding="utf-8")
+          EOF
+      - name: Upload baseline JSON & Markdown results
+        uses: actions/upload-artifact@v4
+        with:
+          name: phasecraft-external-baselines
+          path: experiments/baselines/results/
+          retention-days: 30
