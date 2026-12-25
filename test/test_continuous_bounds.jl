@@ -307,12 +307,20 @@ end
     @test haskey(cb_cic, "passed") && cb_cic["passed"] === nothing
     @test cb_cic["status"] == "telemetry_only"
 
-    # A passband limit the CIC cascade cannot certify is rejected, never silently dropped
-    cic_toml = read(joinpath(cb_recipes, "cic_compensation_ddc.toml"), String)
-    cic_limited = joinpath(tmp_cb, "cic_limited.toml")
-    write(cic_limited, replace(cic_toml, "[constraints]\n" => "[constraints]\nmax_band_error_db = 0.5\n"))
-    cic_blocked = joinpath(tmp_cb, "cic_blocked")
-    err = @test_throws ArgumentError run_recipe(cic_limited, cic_blocked; render_plots=false)
-    @test occursin("max_band_error_db", err.value.msg)
-    @test !isdir(cic_blocked) || isempty(readdir(cic_blocked))
+    # A passband limit these topologies cannot certify is rejected, never silently dropped
+    rational_toml = "schemaVersion = \"0.2.0\"\nname = \"rational\"\nworkflow = \"MULTIRATE_FIR\"\n" *
+        "[constraints]\nfs_hz = 44100.0\nmin_stopband_atten_db = 90.0\n" *
+        "[multirate]\ntopology = \"rational_sinc\"\noutput_sample_rate_hz = 48000\ntransition_ratio = 0.25\n"
+    for (topo, toml) in (
+        ("cic_comp", read(joinpath(cb_recipes, "cic_compensation_ddc.toml"), String)),
+        ("multistage", read(joinpath(cb_recipes, "multistage_decimator_8x_ds32_shaped.toml"), String)),
+        ("rational_sinc", rational_toml),
+    )
+        limited = joinpath(tmp_cb, "$(topo)_limited.toml")
+        write(limited, replace(toml, "[constraints]\n" => "[constraints]\nmax_band_error_db = 0.5\n"))
+        blocked = joinpath(tmp_cb, "$(topo)_blocked")
+        err = @test_throws ArgumentError run_recipe(limited, blocked; render_plots=false)
+        @test occursin("($topo)", err.value.msg) && occursin("max_band_error_db", err.value.msg)
+        @test !isdir(blocked) || isempty(readdir(blocked))
+    end
 end

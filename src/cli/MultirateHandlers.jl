@@ -159,6 +159,14 @@ function _passband_limit_db(recipe::AbstractDict)::Union{Nothing, Float64}
     return isempty(limits) ? nothing : minimum(limits)
 end
 
+# Topologies without a continuous passband certificate must refuse the limit before writing anything
+function _reject_passband_limit(recipe::AbstractDict, topology::AbstractString, audit::AbstractString)
+    _passband_limit_db(recipe) === nothing || throw(ArgumentError(
+        "MULTIRATE_FIR ($topology) $audit and has no fail-closed continuous passband certificate; " *
+        "remove constraints.max_band_error_db"
+    ))
+end
+
 function _continuous_passband_report_dict(cert)::Dict{String, Any}
     finite(x) = isfinite(x) ? x : nothing # JSON has no Inf (band containing a null)
     return Dict{String, Any}(
@@ -209,10 +217,7 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
 end
 
 function _run_cic_comp_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
-    _passband_limit_db(recipe) === nothing || throw(ArgumentError(
-        "MULTIRATE_FIR (cic_comp) evaluates the CIC+FIR cascade on a discrete Float64 grid and has no fail-closed " *
-        "continuous passband certificate; remove constraints.max_band_error_db"
-    ))
+    _reject_passband_limit(recipe, "cic_comp", "evaluates the CIC+FIR cascade on a discrete Float64 grid")
     mr = _mr(recipe)
     name = String(recipe["name"])
     cic = CICSpec(
@@ -327,6 +332,7 @@ function _run_narrowband_recipe(recipe::AbstractDict, base_dir, out_dir, targets
 end
 
 function _run_rational_sinc_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
+    _reject_passband_limit(recipe, "rational_sinc", "certifies only the prototype stopband")
     mkpath(out_dir)
     mr = _mr(recipe)
     name = String(recipe["name"])
@@ -367,6 +373,7 @@ function _run_rational_sinc_recipe(recipe::AbstractDict, out_dir::AbstractString
 end
 
 function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
+    _reject_passband_limit(recipe, "multistage", "audits the design taps of the cascade on a discrete BigFloat(256) grid")
     mkpath(out_dir)
     mr = _mr(recipe)
     rep_cfg = get(recipe, "representation", Dict{String, Any}())
