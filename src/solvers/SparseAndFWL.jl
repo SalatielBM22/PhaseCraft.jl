@@ -91,8 +91,9 @@ end
     design_sparse_fir_reweighted_l1_lp(n_taps, wp, ws; delta_p=0.02, delta_s=0.01,
                                        reweight_iters=4, prune_tol=1e-4, n_grid=0) -> SparseLPResult
 
-Baran, Wei & Oppenheim (2010, IEEE TSP) iterative reweighted-L1 sparse linear-phase Type-I FIR LP
-solved over `JuMP + HiGHS` (with automatic `Clarabel` LP fallback). Minimizes weighted L1 norm of
+Iterative reweighted-L1 (Candès, Wakin & Boyd, 2008) sparse linear-phase Type-I FIR, posed as an LP
+after the 1-norm sparse-filter LPs of Baran, Wei & Oppenheim (2010, IEEE TSP), solved
+over `JuMP + HiGHS` (with automatic `Clarabel` LP fallback). Minimizes weighted L1 norm of
 taps subject to exact Chebyshev passband/stopband error bounds, followed by active-support refit
 and dense-grid realization verification.
 """

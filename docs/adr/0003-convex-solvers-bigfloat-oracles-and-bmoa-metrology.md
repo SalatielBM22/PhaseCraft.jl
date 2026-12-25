@@ -6,7 +6,7 @@
 * **Status:** Accepted
 * **Date:** 2026-12-15
 * **Deciders:** SalatielBM22 (`PhaseCraft`)
-* **References:** Wu, Boyd & Vandenberghe (*IEEE CDC* 1996 / *ACCSC* 1999); Filip (*ACM TOMS* 43(1), 2016); Olivier & Barnard (*IET Signal Process.* 17(1), 2022, DOI `10.1049/sil2.12166`); Orchard & Willson (*IEEE TCAS-I* 50(3), 2003); Baran, Wei & Oppenheim (*IEEE TSP* 58(3), 2010); Kodek (*IEEE TASSP*, 1980; *Digital Signal Process.* 144, 2024); Joldes, Muller & Popescu (*ACM TOMS* 44(2), 2017); Jiang et al. (2026, BMOA `<B, M, O>`).
+* **References:** Wu, Boyd & Vandenberghe (*IEEE CDC* 1996 / *ACCSC* 1999); Filip (*ACM TOMS* 43(1), 2016); Olivier & Barnard (*IET Signal Process.* 17(1), 2022, DOI `10.1049/sil2.12166`); Orchard & Willson (*IEEE TCAS-I* 50(3), 2003); Baran, Wei & Oppenheim (*IEEE TSP* 58(3), 2010); Kodek (*IEEE TASSP*, 1980; *Digital Signal Process.* 144, 2024, related work); Joldes, Muller & Popescu (*ACM TOMS* 44(2), 2017); Jiang et al. (2026, BMOA `<B, M, O>`).
 
 ## Context
 
@@ -16,7 +16,7 @@ Hand-written optimization loops (plain FISTA, grid-search Remez) cannot prove gl
 
 1. **Verified Permissive Conic/MILP Solvers via `JuMP`:**
    * **`Clarabel.jl`** (`Apache-2.0`): Primary interior-point solver for LP, SOCP, and KYP-SDP in `ConvexAutocorr.jl`, `FarrowAndSplines.jl`, and LP/SOCP fallbacks in `SparseAndFWL.jl` (supporting both `Float64` and arbitrary-precision `BigFloat` arithmetic).
-   * **`HiGHS.jl`** (`MIT`): Primary LP and MILP solver for Baran (2010) reweighted $L_1$ sparse FIR and Kodek (1980, 2024) FWL MILP optimization in `SparseAndFWL.jl`, with deterministic time/node budgets and clean `Clarabel` continuous fallback.
+   * **`HiGHS.jl`** (`MIT`): Primary LP and MILP solver for reweighted $L_1$ sparse FIR (Candès, Wakin & Boyd, 2008; LP design after Baran, Wei & Oppenheim, 2010) and Kodek (1980) FWL MILP optimization in `SparseAndFWL.jl`, with deterministic time/node budgets and clean `Clarabel` continuous fallback.
    * **`FFTL.jl` + `DoubleFloats.jl`:** Permissively licensed (`MIT`) numerical building blocks supporting `Float64`, `Double64` (106-bit intermediate), and `BigFloat(256)` (`>128-bit` golden oracle) paths. *Update:* `GenericFFT.jl` and `DSP.jl` were dropped because both pull GPL-2.0 `FFTW_jll` (and `MKL_jll`). The independent FFT oracle is now the butterfly-free `OracleBMOA.direct_bigfloat_dft`.
 2. **Angular $\omega$ Barycentric Remez Adaptation Inspired by Filip (2016):** Implement second-form barycentric Lagrange evaluation directly in angular $\omega$ (inspired by Filip, 2016 and Pachón & Trefethen, 2009; without Chebyshev colleague-matrix rootfinding or Clenshaw recurrence recovery), using dense-grid extrema search with safeguarded parabolic/golden-section refinement, deterministic 2-cycle single-point exchange fallback, and staged precision promotion (`Float64` → `BigFloat(128)` → `BigFloat(256)`) on narrow transitions, deep stopbands ($\delta_s < 10^{-8}$ / $> 140\text{ dB}$), or exchange stalls.
 3. **Separate Problems A/B/C, No DC Normalization:** Separate magnitude-to-phase (Problem A, cross-checked against zero-FFT composite Simpson 1/3), same-length conversion (Problem B: Pei–Lin / Mian–Nainer), and direct equiripple/convex minimum-phase design (Problem C: Herrmann–Schüssler / Convex Autocorrelation + Olivier–Barnard PD Cholesky + Orchard–Willson + `BigFloat(256)` Schur–Cohn).

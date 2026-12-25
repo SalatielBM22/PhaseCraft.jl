@@ -166,8 +166,8 @@ end
 """
     compile_multiway_crossover(spec::MultiWayCrossoverSpec) -> MultiWayCrossoverResult
 
-Synthesize coordinated FIR filters for 2, 3, or 4 ways with exact Linkwitz (1976) all-pass
-tree compensation for `:minimum` Linkwitz-Riley (including automatic odd-`m` polarity inversion
+Synthesize coordinated FIR filters for 2, 3, or 4 ways with exact all-pass tree compensation
+(D'Appolito, 1987) for `:minimum` Linkwitz-Riley (Linkwitz, 1976; including automatic odd-`m` polarity inversion
 for LR2/LR6/LR10), shared causal delay with fractional acoustic-delay alignment, per-way
 `RealizationDataset` + `BigFloat(256)` BMOA audits, and quantized `AcousticSumAudit`.
 """
@@ -196,7 +196,7 @@ function compile_multiway_crossover(spec::MultiWayCrossoverSpec)::MultiWayCrosso
         A_ap[j] = H_lp[j] .+ Float64(s_pol[j]) .* H_hp[j]
     end
 
-    # Exact Linkwitz (1976) telescoping all-pass tree (also exact unity sum for linear-phase families where A_j == 1)
+    # Exact D'Appolito (1987) telescoping all-pass tree (also exact unity sum for linear-phase families where A_j == 1)
     win = build_window(spec.window_kind, spec.n_taps; beta=spec.window_beta, alpha=spec.window_alpha)
     d_shared = 0.5 * (spec.n_taps - 1)
     max_d_ms = maximum(w.acoustic_delay_ms for w in spec.ways)
@@ -309,7 +309,7 @@ function multiway_to_manifest_v0(
         for f in silicon_families]
     parhi = ParhiScheduleSpec("UNFOLDED_PARALLEL", 1, 1, nothing, 2, fold, false, ParhiFoldedEdge[], budgets)
     ulps = maximum(max(cw.bmoa.worst_direct_ulps, cw.bmoa.worst_fma_ulps) for cw in res.ways)
-    # Frozen v0.1.0 schema enum mapping (see spec/README.md); realized via windowed Linkwitz (1976) tree.
+    # Frozen v0.1.0 schema enum mapping (see spec/README.md); realized via windowed D'Appolito (1987) tree.
     prov = OracleProvenanceSpec(
         "JULIA_BIGFLOAT", "PhaseCraft 0.1.0", 256, "HOUSEHOLDER_QR_WLS", "ROUND_HALF_TO_EVEN",
         max(8, res.spec.n_fft ÷ res.spec.n_taps), Int(res.spec.seed),

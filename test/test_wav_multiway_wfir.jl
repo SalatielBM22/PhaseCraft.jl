@@ -93,7 +93,7 @@ const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
         @test res_3lin.sum_audit.is_allpass_sum && !res_3lin.sum_audit.passband_null_detected
         @test res_3lin.sum_audit.max_sum_gd_spread_ms < 0.05
 
-        # 2. 3-way LR4 :minimum with Linkwitz (1976) exact all-pass tree
+        # 2. 3-way LR4 :minimum with exact D'Appolito (1987) all-pass tree
         spec_3min = MultiWayCrossoverSpec(
             "lr4_3way_min"; fs_hz=fs, n_taps=1025, crossover_freqs_hz=[300.0, 3000.0],
             family=:linkwitz_riley, order=4, phase_mode=:minimum, window_kind=:tukey, window_alpha=0.25,

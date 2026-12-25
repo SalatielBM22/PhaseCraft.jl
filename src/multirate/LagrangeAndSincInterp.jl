@@ -20,7 +20,7 @@ export LagrangeFDResult,
     LagrangeFDResult
 
 Closed-form polynomial Lagrange fractional-delay FIR of order `N` (`N + 1` taps) and delay `D`
-computed in `BigFloat(bigfloat_bits)` (Laakso et al., 1996, §II-B).
+computed in `BigFloat(bigfloat_bits)` (Laakso et al., 1996).
 """
 struct LagrangeFDResult
     order_N::Int; delay_D::Float64; taps_f64::Vector{Float64}

@@ -246,7 +246,7 @@ end
 """
     fractional_ulp_error(val::Float64, ref::BigFloat) -> Float64
 
-Muller et al. (2018, Ch. 2, Def. 2.5) fractional ULP distance `|BigFloat(val) - ref| / ulp_f64(ref)`
+Muller et al. (2018, Ch. 2) fractional ULP distance `|BigFloat(val) - ref| / ulp_f64(ref)`
 with `ulp_f64(0) = 2^-1074` and exponent computed directly in `BigFloat` (no `Float64(ref)` rounding).
 """
 function fractional_ulp_error(val::Float64, ref::BigFloat)::Float64

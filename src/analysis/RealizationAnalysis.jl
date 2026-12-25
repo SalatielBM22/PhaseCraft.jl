@@ -40,7 +40,7 @@ struct ImpulseAnalysis
     l2_energy::Float64
 end
 
-"""Pole-zero analysis with order-guarded root computation (Chen & Parks 1986)."""
+"""Pole-zero analysis with order-guarded root computation."""
 struct PoleZeroAnalysis
     zeros::Vector{ComplexF64}
     poles::Vector{ComplexF64}

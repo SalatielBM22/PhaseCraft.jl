@@ -149,7 +149,7 @@ end
     design_thiran_allpass(N, D; bigfloat_bits=256, wp_rad=0.75π, n_grid=512) -> ThiranAllpassResult
 
 Synthesize a maximally flat order-`N` Thiran all-pass fractional-delay filter with DC group delay `D`
-(Thiran, 1971, DOI `10.1109/TCT.1971.1083363`; Laakso et al., 1996, eq. 68).
+(Thiran, 1971, DOI `10.1109/TCT.1971.1083363`; Laakso et al., 1996).
 
 Computed in `BigFloat(bigfloat_bits)` to prevent catastrophic cancellation at higher orders (`N <= 16`).
 Throws `ArgumentError` for `D <= N - 1` (exact Thiran stability boundary). Optimal ripple/flatness
@@ -208,7 +208,7 @@ end
     design_wls_allpass_fd(N, D, wp; n_grid=256, max_iter=20, tol=1e-11, bigfloat_bits=256) -> WlsAllpassResult
 
 Design a wideband weighted least-squares (WLS) fractional-delay all-pass filter of order `N` and
-target delay `D` over `[0, wp]` (Laakso et al., 1996, §III-B) using iterative equation-error
+target delay `D` over `[0, wp]` (Laakso et al., 1996) using iterative equation-error
 reweighting (`w_i = 1 / |A^{(t-1)}(e^{jω_i})|`) initialized from Thiran.
 
 Every linear subproblem is solved strictly via **Householder QR** (`qr(J) \\ r`), never normal

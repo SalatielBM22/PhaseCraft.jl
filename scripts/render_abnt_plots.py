@@ -432,7 +432,7 @@ def render_step_response(data, out_dir, prefix):
 
 def _compute_fir_zeros_safely(h):
     """Compute FIR zeros using Chebyshev colleague matrix for symmetric Type-I/II filters (up to N=513)
-    and companion eigenvalues for general filters (up to N=257), guarding against Chen & Parks (1986) breakdown."""
+    and companion eigenvalues for general filters (up to N=257), guarding against root-finding ill-conditioning."""
     nz = np.flatnonzero(np.abs(h) > 1e-15 * max(float(np.max(np.abs(h))), 1e-30))
     if nz.size < 2:
         return np.array([], dtype=np.complex128), 0, "trivial"
@@ -506,7 +506,7 @@ def render_pole_zero(data, out_dir, prefix):
     elif policy == "skipped_high_order_chen_parks":
         ax.text(
             0.5, 0.16,
-            f"Ra\u00edzes omitidas (N = {len(h)} > limite de condicionamento;\nChen & Parks, 1986; certifica\u00e7\u00e3o: {mp_status})",
+            f"Ra\u00edzes omitidas (N = {len(h)} > limite da extra\u00e7\u00e3o de ra\u00edzes;\ncertifica\u00e7\u00e3o: {mp_status})",
             transform=ax.transAxes, ha="center", va="bottom", fontsize=7.2,
             bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="#CCCCCC", alpha=0.92),
         )

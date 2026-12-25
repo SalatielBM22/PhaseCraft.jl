@@ -47,6 +47,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Chen, X., & Parks, T. W. (1986). Design of optimal minimum phase FIR filters by direct factorization. *Signal Processing*, 10(4), 369–383. DOI [`10.1016/0165-1684(86)90045-9`](https://doi.org/10.1016/0165-1684%2886%2990045-9).
 * Cohn, A. (1922). Über die Anzahl der Wurzeln einer algebraischen Gleichung in einem Kreise. *Mathematische Zeitschrift*, 14(1), 110–148. DOI [`10.1007/BF01215894`](https://doi.org/10.1007/BF01215894).
 * Craven, P. G. (2004). Antialias filters and system transient response at high sample rates. *J. Audio Eng. Soc.*, 52(3), 216–242. AES E-Library ID `12992`.
+* D'Appolito, J. A. (1987). Active realization of multiway all-pass crossover systems. *J. Audio Eng. Soc.*, 35(4), 239–245. AES E-Library ID `5213`.
 * Damera-Venkata, N., Evans, B. L., & McCaslin, S. R. (2000). Design of optimal minimum-phase digital FIR filters using discrete Hilbert transforms. *IEEE Trans. Signal Process.*, 48(5), 1491–1495. DOI [`10.1109/78.840000`](https://doi.org/10.1109/78.840000).
 * Härmä, A., Karjalainen, M., Savioja, L., Välimäki, V., Laine, U. K., & Huopaniemi, J. (2000). Frequency-warped signal processing for audio applications. *J. Audio Eng. Soc.*, 48(11), 1011–1031.
 * Hatziantoniou, P. D., & Mourjopoulos, J. N. (2000). Generalized fractional-octave smoothing of audio and acoustic responses. *J. Audio Eng. Soc.*, 48(4), 259–280.

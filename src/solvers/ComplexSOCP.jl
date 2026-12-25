@@ -53,7 +53,7 @@ end
     design_low_delay_fir_socp(n_taps, (wp, ws), target_delay; pb_weight=1.0, sb_weight=1.0, n_grid=0)
 
 Low-delay almost-linear-phase real FIR via complex minimax SOCP (Lobo, Vandenberghe, Boyd & Lebret 1998;
-Lu & Hinamoto 2003; contrast Wu, Gao & Teo 2013 nonconvex canonical-duality magnitude/group-delay method):
+see also Lu & Hinamoto 2003 for FRM filters; contrast the Wu, Gao & Teo 2013 direct low-group-delay method):
 minimize the weighted minimax complex error `max_k W_k |H(e^{jw_k}) - M_k e^{-j w_k d}|` as an SOCP over
 `JuMP + Clarabel`, with a prescribed (possibly fractional) group delay `0 < d <= (n_taps - 1)/2`. `bands` lists
 `(w_lo, w_hi, magnitude, weight)` in rad/sample over `[0, pi]` (magnitude 0 marks a stopband); the `(wp, ws)`
@@ -128,7 +128,7 @@ end
     design_complex_fir_socp(n_taps, omegas, desired_complex, weights; n_dense=0) -> ComplexFIRResult
 
 Complex-coefficient FIR `h = h_R + j h_I` via convex minimax SOCP (Lobo, Vandenberghe, Boyd & Lebret 1998;
-Lu & Hinamoto 2003; contrast Karam & McClellan 1995 complex Remez) for asymmetric I/Q responses over the full
+contrast Karam & McClellan 1995 complex Remez) for asymmetric I/Q responses over the full
 band `[-pi, pi]` (SSB, analytic bandpass, complex equalization):
 `Re H = sum h_R cos(nw) + h_I sin(nw)`, `Im H = sum h_I cos(nw) - h_R sin(nw)`, minimizing the weighted
 minimax complex error with `JuMP + Clarabel`. `desired_complex` / `weights` are vectors aligned with `omegas`

@@ -49,7 +49,7 @@ end
     elseif mode === :truncate
         return v >> shift
     elseif mode === :magnitude_truncation
-        # Truncation toward zero: |Q(v)| <= |v| (Chang 1981 limit-cycle suppression)
+        # Truncation toward zero: |Q(v)| <= |v| (the quantizer of Chang 1981)
         return v >= 0 ? (v >> shift) : -((-v) >> shift)
     else # :tpdf_dither (exact 2-LSB peak-to-peak integer TPDF before convergent rounding)
         u_max = (UInt128(1) << shift) - UInt128(1)
