@@ -13,6 +13,8 @@ n_taps = 31
 [constraints]
 fs_hz = 96000.0
 min_stopband_atten_db = 50.0
+# Measured continuous peak-to-peak ripple bound on h_Q: 0.0236 dB; ceiling with >4x headroom
+max_band_error_db = 0.1
 
 [multirate]
 topology = "half_band"

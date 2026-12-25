@@ -57,6 +57,18 @@ UNICODE_IN_MATH_CHARS = {
     "×": r"\times",
 }
 
+# GitHub renders "The following macros are not allowed: ..." instead of the formula.
+GITHUB_BLOCKED_MACRO_RE = re.compile(r"\\operatorname(?![A-Za-z])")
+
+# Markdown consumes the backslash of `\,` `\{` `\|` ... inside `$...$` / `$$...$$` before MathJax sees it.
+MARKDOWN_ESCAPE_IN_MATH_RE = re.compile(r"\\[!-/:-@\[-`{-~]")
+MARKDOWN_ESCAPE_REPLACEMENT = {
+    r"\{": r"\lbrace",
+    r"\}": r"\rbrace",
+    r"\,": r"\thinspace",
+    r"\|": r"\lVert ... \rVert (or \lvert ... \rvert)",
+}
+
 MERMAID_DIRECTIVES = (
     "flowchart",
     "graph",
@@ -159,6 +171,30 @@ def extract_code_spans(line: str) -> tuple[str, list[tuple[int, int, str]]]:
     return "".join(out), spans
 
 
+def check_github_math(rel_path: str, lineno: int, math_body: str) -> list[Violation]:
+    """Constructs that are valid LaTeX but that GitHub blocks or silently alters."""
+    violations = [
+        Violation(
+            rel_path,
+            lineno,
+            "GITHUB_BLOCKED_MACRO",
+            f"GitHub rejects {m.group(0)!r} in math; use '\\mathrm{{...}}' or plain LaTeX",
+        )
+        for m in GITHUB_BLOCKED_MACRO_RE.finditer(math_body)
+    ]
+    for m in MARKDOWN_ESCAPE_IN_MATH_RE.finditer(math_body):
+        repl = MARKDOWN_ESCAPE_REPLACEMENT.get(m.group(0), "a named macro or a ```math fence")
+        violations.append(
+            Violation(
+                rel_path,
+                lineno,
+                "MARKDOWN_ESCAPE_IN_MATH",
+                f"Markdown strips the backslash of {m.group(0)!r} in math; use {repl}",
+            )
+        )
+    return violations
+
+
 def find_unescaped_dollars(text: str) -> list[tuple[int, int]]:
     """Return list of (index, count) for runs of unescaped '$' in text."""
     runs: list[tuple[int, int]] = []
@@ -179,13 +215,13 @@ def find_unescaped_dollars(text: str) -> list[tuple[int, int]]:
     return runs
 
 
-def count_table_columns(masked_line: str) -> int:
-    """Count GFM table columns on a code-span-masked line.
+def count_table_columns(line: str) -> int:
+    """Count GFM table columns on a raw (unmasked) line.
 
-    Escaped pipes `\\|` do not split columns; raw `|` (even inside `$...$`) do,
-    matching GitHub's GFM parser behavior.
+    Escaped pipes `\\|` do not split columns; raw `|` do, even inside `$...$` or a
+    code span, matching GitHub's GFM parser behavior.
     """
-    s = masked_line.strip()
+    s = line.strip()
     if s.startswith("|"):
         s = s[1:]
     # Strip trailing unescaped pipe
@@ -443,6 +479,7 @@ def lint_file(root: Path, file_path: Path) -> list[Violation]:
                     )
                 in_display_math = False
             else:
+                violations.extend(check_github_math(rel_path, lineno, line))
                 for ch, repl in UNICODE_IN_MATH_CHARS.items():
                     if ch in line:
                         violations.append(
@@ -494,7 +531,7 @@ def lint_file(root: Path, file_path: Path) -> list[Violation]:
         # Rule 2: Track Markdown table blocks
         is_table_row = masked.lstrip().startswith("|")
         if is_table_row:
-            cols = count_table_columns(masked)
+            cols = count_table_columns(line)
             table_rows.append((lineno, cols, is_table_separator(masked)))
         else:
             flush_table()
@@ -588,6 +625,8 @@ def lint_file(root: Path, file_path: Path) -> list[Violation]:
                         f"Dangling trailing operator inside inline math '${math_body}$'",
                     )
                 )
+
+            violations.extend(check_github_math(rel_path, lineno, math_body))
 
             for ch, repl in UNICODE_IN_MATH_CHARS.items():
                 if ch in math_body:

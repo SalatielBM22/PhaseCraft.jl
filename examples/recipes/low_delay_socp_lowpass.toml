@@ -25,6 +25,8 @@ output_format = "Q1.23"
 [constraints]
 fs_hz = 48000.0
 min_stopband_atten_db = 45.0
+# Measured continuous peak-to-peak ripple bound on h_Q: 0.0408 dB; smallest round ceiling with >2x headroom
+max_band_error_db = 0.1
 
 [advanced_fir]
 passband_edge = 0.25

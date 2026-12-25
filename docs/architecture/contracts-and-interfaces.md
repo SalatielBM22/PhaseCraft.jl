@@ -86,7 +86,7 @@ All 6 canonical workflows run via `bin/phasecraft.jl --recipe <file.toml> --out 
 | :--- | :--- | :--- |
 | **`FIR_SYNTHESIS`** | `[spec].target_mode = "single" \| "multipoint"`; `[solver].method = "auto" \| "sobol_qmc" \| "sobol_refine" \| "convex_socp" \| "milp" \| "csd_local_search" \| "kyp_sdp" \| "adjoint_grad"`; `[representation].sparsity` (target-agnostic!) | `demo_harman_eq`, `kz_sparse_fpga`, `kz_hires_sparse_fpga`, `sparse_fir_rust_nostd`, `low_delay_socp_lowpass`, `csd_multiplierless_lowpass`, `multipoint_room_ddsp` |
 | **`IIR_SYNTHESIS`** | Cytomic TPT SVF / polar SOS + optional `fixed_point_state_audit` | `cytomic_svf_peq_iir` |
-| **`MULTIRATE_FIR`** | `[multirate].topology = "auto" \| "cic_comp" \| "half_band" \| "ifir" \| "frm" \| "rational_sinc" \| "multistage"`, `direction = "upsample" \| "downsample"`, `rate_factor = 2\|4\|8\|16\|32` | `cic_compensation_ddc`, `half_band_decimator`, `ifir_narrowband_lowpass`, `frm_narrowband_lowpass`, `multistage_decimator_8x_ds32_shaped` |
+| **`MULTIRATE_FIR`** | `[multirate].topology = "auto" \| "cic_comp" \| "half_band" \| "ifir" \| "frm" \| "rational_sinc" \| "multistage"`, `direction = "upsample" \| "downsample"`, `rate_factor = 2\|4\|8\|16\|32`. `[constraints].max_band_error_db` is a fail-closed continuous passband gate for `half_band`, `ifir` and `frm`; `cic_comp`, `rational_sinc` and `multistage` reject it (`ArgumentError`) | `cic_compensation_ddc`, `half_band_decimator`, `ifir_narrowband_lowpass`, `frm_narrowband_lowpass`, `multistage_decimator_8x_ds32_shaped` |
 | **`FRACTIONAL_DELAY`** | `[multirate].method = "modified_farrow" \| "transposed_farrow" \| "lagrange_farrow" \| "thiran_allpass" \| "wls_allpass" \| "omoms5"` | `farrow_asrc_140db` |
 | **`WARPED_FIR`** | Bark bilinear or custom $\lambda$ with dual quantization | `bark_wfir_room_eq` |
 | **`ACOUSTIC_WORKBENCH`** | `[spec].ways = 1..4` (PEQ, pure-phase EQ, crossovers, Linkwitz transform, Operator C) | `loudspeaker_lr24_linkwitz`, `pure_phase_and_magnitude_eq`, `three_way_lr24_crossover` |
@@ -108,11 +108,11 @@ Extrema search and safeguarded parabolic/golden-section peak refinement operate 
 
 | Solver | `auto` Ceiling | Explicit Ceiling (warn above) | Physical Guard (`allow_large_order=true`) | Routing / Fallback |
 | :--- | ---: | ---: | ---: | :--- |
-| `adjoint_grad` | $65\,536$, $O(N\log N)$ | Uncapped | None | `auto` selects for $N > 2049$ EQ/complex/low-delay or multipoint |
-| `remez` | $8\,193$ | $16\,385$ (`> 8193`) | `> 16385` | Auto `BigFloat` on narrow transitions / `> 140 dB` |
-| `wls_qr` | $2\,049$ | $8\,193$ (`> 4097`) | `> 8193` | Householder QR (zero normal equations) |
-| `convex_lp` | $2\,049$ | $8\,193$ (`> 2049`) | `> 8193` | Adaptive cosine-clustered transition grid |
-| `convex_socp` | $1\,025$ | $4\,097$ (`> 1025`) | `> 4097` | Adaptive grid; `auto` routes `> 1025` to `adjoint_grad` |
+| `adjoint_grad` | $65536$, $O(N\log N)$ | Uncapped | None | `auto` selects for $N > 2049$ EQ/complex/low-delay or multipoint |
+| `remez` | $8193$ | $16385$ (`> 8193`) | `> 16385` | Auto `BigFloat` on narrow transitions / `> 140 dB` |
+| `wls_qr` | $2049$ | $8193$ (`> 4097`) | `> 8193` | Householder QR (zero normal equations) |
+| `convex_lp` | $2049$ | $8193$ (`> 2049`) | `> 8193` | Adaptive cosine-clustered transition grid |
+| `convex_socp` | $1025$ | $4097$ (`> 1025`) | `> 4097` | Adaptive grid; `auto` routes `> 1025` to `adjoint_grad` |
 | `milp` (HiGHS) | $81$ (`<= 61` fast) | $255$ (`> 81`) | `> 255` | `time_limit_s = 60.0`; fallback `convex_lp+csd_local_search` |
 | `kyp_sdp` | $129$ | $257$ (`> 129`) | `> 320` (OOM guard) | `ContinuousBounds.jl` certifies $[0, \pi]$ for all other solvers |
 

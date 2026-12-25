@@ -294,6 +294,10 @@ end
         @test cb["worst_upper_bound_db"] >= cb["nominal_worst_db"]
         @test cb["inter_sample_margin_db"] >= 0.0
         @test cb["min_acc_bits_l1_bound"] == r.manifest["payload"]["bitGrowthAndGain"]["minAccBitsL1Bound"]
+        @test haskey(rep, "continuous_passband_bound")
+        cp = rep["continuous_passband_bound"]
+        @test cp["status"] == "certified_pass" && cp["passed"] === true
+        @test cp["nominal_ripple_db"] <= cp["ripple_upper_bound_db"] <= cp["max_passband_ripple_db"]
         @info "CLI continuous_post_quantization_bound" recipe = fname nominal_db = cb["nominal_worst_db"] upper_db = cb["worst_upper_bound_db"] margin_db = cb["inter_sample_margin_db"]
     end
 
@@ -302,4 +306,21 @@ end
     cb_cic = JSON3.read(read(r_cic.report_path, String), Dict{String, Any})["continuous_post_quantization_bound"]
     @test haskey(cb_cic, "passed") && cb_cic["passed"] === nothing
     @test cb_cic["status"] == "telemetry_only"
+
+    # A passband limit these topologies cannot certify is rejected, never silently dropped
+    rational_toml = "schemaVersion = \"0.2.0\"\nname = \"rational\"\nworkflow = \"MULTIRATE_FIR\"\n" *
+        "[constraints]\nfs_hz = 44100.0\nmin_stopband_atten_db = 90.0\n" *
+        "[multirate]\ntopology = \"rational_sinc\"\noutput_sample_rate_hz = 48000\ntransition_ratio = 0.25\n"
+    for (topo, toml) in (
+        ("cic_comp", read(joinpath(cb_recipes, "cic_compensation_ddc.toml"), String)),
+        ("multistage", read(joinpath(cb_recipes, "multistage_decimator_8x_ds32_shaped.toml"), String)),
+        ("rational_sinc", rational_toml),
+    )
+        limited = joinpath(tmp_cb, "$(topo)_limited.toml")
+        write(limited, replace(toml, "[constraints]\n" => "[constraints]\nmax_band_error_db = 0.5\n"))
+        blocked = joinpath(tmp_cb, "$(topo)_blocked")
+        err = @test_throws ArgumentError run_recipe(limited, blocked; render_plots=false)
+        @test occursin("($topo)", err.value.msg) && occursin("max_band_error_db", err.value.msg)
+        @test !isdir(blocked) || isempty(readdir(blocked))
+    end
 end

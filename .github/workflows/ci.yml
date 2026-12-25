@@ -30,11 +30,15 @@ jobs:
       - name: SPDX headers, REUSE.toml and zero (A)GPL-licensed files
         run: |
           python3 -c "import tomllib; d = tomllib.load(open('REUSE.toml', 'rb')); assert d['version'] == 1 and d['annotations']"
+          # REUSE-IgnoreStart
           missing=$(git ls-files 'src/*.jl' 'src/**/*.jl' 'test/*.jl' 'bin/*' 'scripts/*' 'examples/**/*.toml' 'experiments/**/scripts/*' | xargs grep -L "SPDX-License-Identifier" || true)
           if [ -n "$missing" ]; then echo "::error::Missing SPDX-License-Identifier: $missing"; exit 1; fi
           missing_cr=$(git ls-files 'src/*.jl' 'src/**/*.jl' 'test/*.jl' 'bin/*' 'scripts/*' 'examples/**/*.toml' 'experiments/**/scripts/*' | xargs grep -L "SPDX-FileCopyrightText" || true)
           if [ -n "$missing_cr" ]; then echo "::error::Missing SPDX-FileCopyrightText: $missing_cr"; exit 1; fi
           if git ls-files | xargs grep -l -E "SPDX-License-Identifier: *A?GPL"; then echo "::error::(A)GPL-licensed file in repository"; exit 1; fi
+          # REUSE-IgnoreEnd
+      - name: REUSE 3.3 compliance (license texts, headers, SPDX expressions)
+        run: pipx run reuse==6.3.0 lint
       - name: Zero FFTW policy (no FFTW / FFTW_jll / MKL_jll in Project.toml or Manifest.toml)
         run: |
           if grep -n -w -E "FFTW|FFTW_jll|MKL_jll" Project.toml Manifest.toml; then

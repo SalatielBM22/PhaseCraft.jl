@@ -3,18 +3,20 @@
 
 # Licensing
 
-`PhaseCraft.jl` contains no `GPL` or `AGPL` code. It uses two licenses, assigned per directory in `REUSE.toml`.
+`PhaseCraft.jl` contains no `GPL` or `AGPL` code. It uses two licenses, assigned per directory in `REUSE.toml`, with the full texts in [`LICENSES/`](LICENSES/). CI runs `reuse lint` (REUSE 3.3) on every push.
 
 ## 1. Which License Applies Where
 
 | License (SPDX) | Applies to | Why | Text |
 | :--- | :--- | :--- | :--- |
-| **`MPL-2.0`** (code) | `src/`, `bin/`, `scripts/`, `test/`, `Project.toml` | File-level copyleft: changes to the solvers, factorization engines, multirate builders and verification code stay open, while the package can still be combined with permissive or `GPL` projects (MPL-2.0, section 3.3). | `https://www.mozilla.org/en-US/MPL/2.0/` |
-| **`Apache-2.0`** (schemas, docs, recipes, governance) | `spec/`, `docs/`, `examples/`, `README.md`, `LICENSING.md`, `CLA.md`, `CONTRIBUTING.md`, `CITATION.cff`, `REUSE.toml`, `.gitignore`, `.github/` | Permissive with an explicit patent grant, so firmware, HDL and tools in any language can implement `spec/dsp-coeff-manifest.schema.json` and reuse the recipes freely. | `https://www.apache.org/licenses/LICENSE-2.0` |
+| **`MPL-2.0`** (code) | `src/`, `bin/`, `scripts/`, `test/`, `Project.toml`, `Manifest.toml` | File-level copyleft: changes to the solvers, factorization engines, multirate builders and verification code stay open, while the package can still be combined with permissive or `GPL` projects (MPL-2.0, section 3.3). | [`LICENSES/MPL-2.0.txt`](LICENSES/MPL-2.0.txt) |
+| **`Apache-2.0`** (schemas, docs, recipes, governance) | `spec/`, `docs/`, `examples/`, `README.md`, `LICENSING.md`, `CLA.md`, `CONTRIBUTING.md`, `CITATION.cff`, `REUSE.toml`, `.gitignore`, `.github/` | Permissive with an explicit patent grant, so firmware, HDL and tools in any language can implement `spec/dsp-coeff-manifest.schema.json` and reuse the recipes freely. | [`LICENSES/Apache-2.0.txt`](LICENSES/Apache-2.0.txt) |
 
 ## 2. SPDX File Headers
 
 Every authored file declares an SPDX header that matches `REUSE.toml`:
+
+<!-- REUSE-IgnoreStart -->
 
 * **Julia / Python / Shell source, CLI, scripts, tests (`MPL-2.0`):**
   `# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22`  
@@ -22,6 +24,8 @@ Every authored file declares an SPDX header that matches `REUSE.toml`:
 * **Markdown docs, schemas, TOML recipes, YAML / CFF, governance (`Apache-2.0`):**
   `<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->`  
   `<!-- SPDX-License-Identifier: Apache-2.0 -->` (or `# SPDX-FileCopyrightText:` / `# SPDX-License-Identifier:` in TOML / YAML / CFF)
+
+<!-- REUSE-IgnoreEnd -->
 
 ## 3. Dependencies
 

@@ -24,5 +24,7 @@ experiments/esp32p4_hil/generated/
 experiments/esp32p4_hil/firmware/target/
 experiments/esp32p4_hil/protocol/target/
 
-# External baseline generated JSON outputs
-experiments/baselines/results/
+# External baseline generated JSON outputs (version only published summaries)
+experiments/baselines/results/*
+!experiments/baselines/results/certification_600_summary.json
+!experiments/baselines/results/comparison_compact.json
