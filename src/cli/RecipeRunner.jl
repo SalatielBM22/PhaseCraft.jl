@@ -24,7 +24,7 @@ using ..ManifestV0Exporter: verify_manifest_v0, write_manifest_v0
 using ..CodegenCommon: validate_spdx_license, sanitize_snake_ident
 using ..ExportGate: assert_export_allowed, certify_manifest_continuous_passband, certify_manifest_continuous_stopband,
     export_codegen_bundle, export_rephase_bundle
-using ..GlobalExporter: canonicalize_export_targets, check_export_capabilities, export_global_targets
+using ..GlobalExporter: EXPORT_CAPABILITY_MATRIX, canonicalize_export_targets, check_export_capabilities, export_global_targets
 
 export load_recipe_dict,
     parse_recipe_codegen_config,

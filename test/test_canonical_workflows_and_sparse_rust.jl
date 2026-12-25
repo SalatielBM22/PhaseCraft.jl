@@ -178,6 +178,12 @@ end
         @test rr.workflow == "MULTIRATE_FIR" && rr.topology == :rational_sinc
         @test rr.design.spec.L == 160 && rr.design.spec.M == 147
         @test rr.global_exports !== nothing && isfile(rr.global_exports[:manifest][1])
+        # the whole prototype is delivered, and the limit holds for its quantized taps
+        @test length(rr.manifest["payload"]["banks"][1]["tapsInt"]) == rr.design.n_proto_taps
+        @test 90.0 <= rr.realized.atten_db == rr.manifest["oracleProvenance"]["verifiedMetrics"]["stopbandAttenuationDb"]
+        write(rs_rec, replace(read(rs_rec, String), "Q1.23" => "Q1.15"))
+        @test_throws r"Quantized realization stopband" compile_recipe(rs_rec, joinpath(tmp, "rat_q15"))
+        @test !isdir(joinpath(tmp, "rat_q15"))
 
         th_rec = joinpath(tmp, "thiran_fd.toml")
         write(th_rec, """

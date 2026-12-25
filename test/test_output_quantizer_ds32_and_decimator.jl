@@ -132,6 +132,14 @@ end
         @test isfile(rs_shaper)
         @info "output_quantizer 16-bit @ 48 kHz" ntf_peak_db=oq["ntf_peak_db"] snr_gain_db=oq["psychoacoustic_snr_gain_db"] schur_max_k=oq["schur_cohn_max_k"]
 
+        # the samples are requantized at the output rate, also where the class has no manifest
+        shaped(name, body) = (p = joinpath(tmp, "$name.toml"); write(p, body * "\n[quantization.output_quantizer]\npolicy = \"tpdf_dither\"\n");
+            compile_recipe(p, joinpath(tmp, name); render_plots=false).global_exports[:output_quantizer][1])
+        cic = read(joinpath(dirname(OQ_RECIPE_8X), "cic_compensation_ddc.toml"), String)
+        @test JSON3.read(read(shaped("cic_dither", cic), String))["fs_out_hz"] == 48_000.0
+        @test isfile(shaped("omoms_dither", "schemaVersion = \"0.3.0\"\nname = \"om\"\nworkflow = \"FRACTIONAL_DELAY\"\n" *
+            "[specification]\nfs_hz = 48000.0\n[design]\nmethod = \"omoms5\"\n"))
+
         if _has_rustc()
             _check_rustc_lib(rs_shaper)
             # 0 LSB bit-exact parity against requantize_pcm_shaped
@@ -306,6 +314,15 @@ end
         @test abs(r.report["total_dc_gain"] - 1.0) < 1e-14
         @test occursin("DsF32", read(r.global_exports[:rust_no_std][1], String))
         @test isfile(r.global_exports[:pcm_shaper][1])
+        # Q1.23 coefficients cannot hold the 215 dB of the recipe; at 120 dB the report measures the quantized cascade
+        q23(name, atten) = (p = joinpath(tmp, "$name.toml");
+            write(p, replace(read(OQ_RECIPE_8X, String), "\"DS32\"" => "\"Q1.23\"", "atten_db = 215.0" => "atten_db = $atten"));
+            compile_recipe(p, joinpath(tmp, name); render_plots=false))
+        @test_throws r"Quantized realization stopband" q23("deep", 215.0)
+        @test !isdir(joinpath(tmp, "deep"))
+        rq = q23("shallow", 120.0)
+        @test all(s -> s.taps_f64 == round.(s.taps_f64 .* 2^23) ./ 2^23, rq.design.stages)
+        @test rq.report["composite_worst_alias_atten_db"] >= 120.0
         @info "÷8 DS32 + 16-bit shaper recipe" stage_taps=r.report["stage_taps"] alias_db=r.report["composite_worst_alias_atten_db"] pb_ripple_db=r.report["composite_passband_ripple_db"] snr_gain_db=r.report["output_quantizer"]["psychoacoustic_snr_gain_db"]
         if _has_rustc()
             _check_rustc_lib(r.global_exports[:rust_no_std][1])

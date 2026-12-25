@@ -356,7 +356,7 @@ end
         @test p_milp.fallback_method == "convex_lp+csd_local_search"
 
         # Auto routing above thresholds
-        @test plan_solver_budget("auto", 2_049; low_delay=true).resolved_method == "adjoint_grad"
+        @test_throws r"refuses n_taps" plan_solver_budget("auto", 4_098; low_delay=true)
         @test plan_solver_budget("auto", 513; low_delay=true).resolved_method == "convex_socp"
         @test plan_solver_budget("auto", 4_097).resolved_method == "adjoint_grad"
 
@@ -370,6 +370,7 @@ end
         n_ok = normalize_recipe(Dict{String, Any}(
             "schemaVersion" => "0.3.0", "name" => "kyp_ov", "workflow" => "FIR_SYNTHESIS",
             "design" => Dict{String, Any}("n_taps" => 321, "method" => "kyp_sdp", "allow_large_order" => true),
+            "specification" => Dict{String, Any}("passband_edge" => 0.2, "stopband_edge" => 0.3),
         ))
         @test n_ok["design"]["resolved_method"] == "kyp_sdp"
         @test n_ok["design"]["budget_band"] == "override"

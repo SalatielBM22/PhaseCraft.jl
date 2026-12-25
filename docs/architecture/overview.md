@@ -34,7 +34,8 @@ Layers are stacked: each one may use any layer below it and none uses a layer ab
 The response audit of the certified core depends on the topology:
 
 * **Single-stage FIR, half-band, and the equivalent single-stage FIR of IFIR/FRM:** continuous stopband and passband bounds on the quantized taps $h_Q$ (`ContinuousBounds.jl` via `ExportGate.jl`).
-* **Multistage cascades:** composite `BigFloat(256)` response on a discrete grid, computed from the design taps before quantization.
+* **Multistage cascades:** composite `BigFloat(256)` response on a discrete grid, computed from the quantized taps (with `DS32`, from the design taps, which the generated Rust keeps to about 48 bits).
+* **Rational sinc:** stopband of the full quantized prototype, by continuous bound or, where that bound is too loose for the length, by dense grid and `BigFloat(256)` sweep at the band edge.
 * **CIC + compensation:** composite `Float64`-grid response on the quantized taps; the continuous report of the isolated compensation FIR is `telemetry_only`.
 
 `cic_comp`, `rational_sinc` and `multistage` have no continuous passband certificate of the full chain, so a recipe that sets `max_passband_ripple_db` for them is rejected with `ArgumentError`.

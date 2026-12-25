@@ -17,7 +17,7 @@ Every boundary between modules, and between this compiler and the code that cons
 
 * **From → to:** a TOML / JSON file (`examples/recipes/*.toml`) → `bin/phasecraft.jl` → `src/cli/RecipeNormalizer.jl` → `src/cli/RecipeRunner.jl` (dispatching `PhasePolicyHandler.jl`, `FirIirHandlers.jl`, `MultirateHandlers.jl`, `FractionalDelayHandlers.jl`, and `AcousticWarpedHandlers.jl`).
 * **Contract:** [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.3.0`). A recipe names one of the 6 workflows and has four blocks, in the order of the engineering work:
-  * `[specification]`: what the filter must do (sample rates, bands, target response, delay, hard limits). `[specification.measurement]` holds measured data and `[specification.phase]` the phase policy (`linear | minimum | maximum | natural | mixed_tfs | apodizing | low_delay`).
+  * `[specification]`: what the filter must do (sample rates, bands, target response, delay, hard limits, and the CIC decimator to compensate in `[specification.cic]`). `[specification.measurement]` holds measured data and `[specification.phase]` the phase policy (`linear | minimum | maximum | natural | mixed_tfs | apodizing | low_delay`).
   * `[design]`: how the filter is found (`method` or `topology`, length, search budget).
   * `[quantization]`: number formats of the coefficients and samples, `[quantization.sparsity]` and `[quantization.output_quantizer]`.
   * `[export]`: what is written (`targets`, RTL architecture, Rust layout, license, LaTeX style).
@@ -91,7 +91,7 @@ All 6 workflows run via `bin/phasecraft.jl compile <file.toml> --out <dir>` unde
 
 | Workflow | Main Options | Official Recipes |
 | :--- | :--- | :--- |
-| **`FIR_SYNTHESIS`** | `[design].method = "auto" \| "sobol_qmc" \| "sobol_refine" \| "adjoint_grad" \| "convex_socp" \| "convex_lp" \| "kyp_sdp" \| "wls_qr" \| "milp" \| "csd_local_search"`, or `[specification.phase]` (optionally with `"remez"`); `[quantization.sparsity]` with `sobol_qmc`/`sobol_refine`, for any export target and any `Qm.n` format: `min_zeros` is a hard limit, `threshold_db` fixes the pruning threshold | `demo_harman_eq`, `sparse_fir_sv_parallel`, `sparse_fir_sv_tdm`, `sparse_fir_rust_nostd`, `low_delay_socp_lowpass`, `csd_multiplierless_lowpass`, `multipoint_room_ddsp` |
+| **`FIR_SYNTHESIS`** | `[design].method = "auto" \| "sobol_qmc" \| "sobol_refine" \| "adjoint_grad" \| "convex_socp" \| "convex_lp" \| "kyp_sdp" \| "wls_qr" \| "milp" \| "csd_local_search"`, or `[specification.phase]` (optionally with `"remez"`); `[quantization.sparsity]` with `sobol_qmc`/`sobol_refine`, for any export target and any `Qm.n` format: `min_zeros` is a hard limit, `threshold_db` fixes the pruning threshold, and the design is always minimum phase | `demo_harman_eq`, `sparse_fir_sv_parallel`, `sparse_fir_sv_tdm`, `sparse_fir_rust_nostd`, `low_delay_socp_lowpass`, `csd_multiplierless_lowpass`, `multipoint_room_ddsp` |
 | **`IIR_SYNTHESIS`** | Cytomic TPT SVF / polar SOS + optional `fixed_point_state_audit` | `cytomic_svf_peq_iir` |
 | **`MULTIRATE_FIR`** | `[design].topology = "auto" \| "cic_comp" \| "half_band" \| "ifir" \| "frm" \| "rational_sinc" \| "multistage"`, `[specification]` `direction = "upsample" \| "downsample"` and `rate_factor = 2\|4\|8\|16\|32` for `multistage`. `max_passband_ripple_db` is a fail-closed continuous passband gate for `half_band`, `ifir` and `frm`; `cic_comp`, `rational_sinc` and `multistage` reject it (`ArgumentError`) | `cic_compensation_ddc`, `half_band_decimator`, `ifir_narrowband_lowpass`, `frm_narrowband_lowpass`, `multistage_decimator_8x_ds32_shaped` |
 | **`FRACTIONAL_DELAY`** | `[design].method = "modified_farrow" \| "transposed_farrow" \| "lagrange_farrow" \| "thiran_allpass" \| "wls_allpass" \| "omoms5"` | `farrow_asrc_140db` |
@@ -111,7 +111,7 @@ Extrema search and safeguarded parabolic/golden-section peak refinement operate 
 
 **Method Choice and Length Limits (`AutoPlanner.plan_solver_budget`):**
 
-With `method = "auto"`, `FIR_SYNTHESIS` uses `adjoint_grad` for several positions, `convex_socp` when `target_delay_samples` is given (`adjoint_grad` above 1025 taps), `adjoint_grad` above 2049 taps, and `sobol_qmc` otherwise. The choice depends only on the recipe and is not claimed to be optimal. A method named in the recipe is kept, within the limits below.
+With `method = "auto"`, `FIR_SYNTHESIS` uses `adjoint_grad` for several positions, `convex_socp` when `target_delay_samples` is given, `adjoint_grad` above 2049 taps, and `sobol_qmc` otherwise. The choice depends only on the recipe and is not claimed to be optimal. A method named in the recipe is kept, within the limits below.
 
 | Method | Recommended Length | Accepted Length (warning above) | Refused (`allow_large_order = true` overrides) | Notes |
 | :--- | ---: | ---: | ---: | :--- |

@@ -9,7 +9,7 @@ using ..ParametricEQ: EQGainAlgorithm, EQ_CONSTANT_Q, EQ_PROPORTIONAL_Q, EQ_CONS
     ParametricEQBand, eval_eq_bank_response
 using ..ParametricPhaseEQ: PhaseBandKind, PHASE_BELL, PHASE_SHELF, GROUP_DELAY_BELL, ParametricPhaseBand
 using ..CrossoversAndPhase: CrossoverSpec, AllpassSection, LinkwitzTransformSpec
-using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0
+using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0, _active_band_mask
 using ..AutoPlanner: AutoPlanConfig, estimate_auto_f_res, plan_filter_dimensions, compile_multirate_set
 using ..MultiWayCrossover: CrossoverWaySpec, MultiWayCrossoverSpec, compile_multiway_crossover,
     multiway_to_manifest_v0, export_multiway_rephase
@@ -132,17 +132,26 @@ function _run_parametric_workbench_recipe(recipe::AbstractDict, base_dir::Abstra
     res = compile_parametric_workbench(wb)
     scope = uppercase(String(get(rexp, "project_scope", "SHARED")))
     tgts, spdx = parse_recipe_codegen_config(recipe)
+    q_c = _parse_qformat(String(get(rqnt, "coeff_format", "Q4.20")))
     function emit(r, stem)
-        m = workbench_to_manifest_v0(r; manifest_id="$(stem)_v0", project_scope=scope,
-            coeff_format=_parse_qformat(String(get(rqnt, "coeff_format", "Q4.20"))))
+        m = workbench_to_manifest_v0(r; manifest_id="$(stem)_v0", project_scope=scope, coeff_format=q_c)
         p = write_manifest_v0(joinpath(out_dir, "$(stem).manifest.json"), m)
         rp = export_rephase_bundle(m, out_dir, stem; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
         cg = isempty(tgts) ? nothing : export_codegen_bundle(m, out_dir, stem; targets=tgts, spdx_license=spdx)
         return (manifest=m, manifest_path=p, rephase=rp, codegen=cg)
     end
-    main = emit(res, name)
     rates = get(rspec, "target_sample_rates_hz", nothing)
-    rate_set = rates === nothing ? nothing : map(compile_multirate_set(wb, Float64.(rates); auto_plan=ap)) do e
+    others = rates === nothing ? nothing : compile_multirate_set(wb, Float64.(rates); auto_plan=ap)
+    for r in (res, (e.result for e in something(others, ()))...)
+        gd_ms === nothing && break
+        ws = SpectralWorkspace(r.spec.n_fft)
+        gd = group_delay_samples!(Vector{Float64}(undef, ws.n_rfft), ws, _dequantize(quantize_taps_to_int64(r.taps_f64, q_c), q_c))
+        worst = 1000.0 * maximum(abs, gd[_active_band_mask(r.spec, r.freqs_hz, r.H_target)]; init=0.0) / r.spec.fs_hz
+        worst <= gd_ms || throw(ArgumentError(
+            "Group delay $(round(worst; digits=3)) ms at $(r.spec.fs_hz) Hz > max_group_delay_ms = $gd_ms"))
+    end
+    main = emit(res, name)
+    rate_set = others === nothing ? nothing : map(others) do e
         merge((fs_hz=e.fs_hz, plan=e.plan, result=e.result), emit(e.result, "$(name)_$(round(Int, e.fs_hz))hz"))
     end
     ret = (workflow="ACOUSTIC_WORKBENCH", ways=1,
@@ -220,7 +229,7 @@ function _run_multiway_recipe(recipe, base_dir, out_dir, targets, spdx)
 end
 
 function _wfir_target_db(recipe, base_dir, f)
-    rspec, rdes = _block(recipe, "specification"), _block(recipe, "design")
+    rspec = _block(recipe, "specification")
     bands = _parse_eq_bands(rspec)
     if !isempty(bands)
         H = eval_eq_bank_response(bands, f; preamp_db=Float64(get(rspec, "preamp_db", 0.0)))
@@ -230,8 +239,7 @@ function _wfir_target_db(recipe, base_dir, f)
     if mf !== nothing && !isempty(String(mf))
         m = load_measurement_auto(_resolve(base_dir, mf)).response
         e = _target_db(recipe, base_dir, f) .- makima_interp(m.freqs_hz, m.mag_db, f)
-        eq = _block(rdes, "eq_policy")
-        return clamp.(e .- sum(e) / length(e), Float64(get(eq, "max_cut_db", -12.0)), Float64(get(eq, "max_boost_db", 6.0)))
+        return clamp.(e .- sum(e) / length(e), Float64(get(rspec, "max_cut_db", -12.0)), Float64(get(rspec, "max_boost_db", 6.0)))
     end
     return _target_db(recipe, base_dir, f)
 end

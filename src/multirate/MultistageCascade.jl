@@ -104,6 +104,9 @@ struct MultistageCascadeResult
     oracle_bits::Int
 end
 
+# Taps as delivered: every metric of a cascade is measured on them
+_as_delivered(h, q) = q === nothing ? h : quantize_taps_to_int64(h, q) ./ exp2(q.frac_bits)
+
 function _bessel_i0_bigfloat(x::BigFloat)::BigFloat
     half_x2 = (x * x) / BigFloat(4)
     term, acc, k = one(BigFloat), one(BigFloat), 1
@@ -246,10 +249,11 @@ Compile and independently certify a multistage upsampling cascade (`×2..×32`):
 2. Certifies each individual stage's stopband via `ContinuousBounds`.
 3. Evaluates the composite response across the passband, base stopband, and every spectral image
    band `[m*fs_in - f_pass, m*fs_in + f_pass]` (`m = 1..L/2`) in `BigFloat(oracle_bits)`.
+With `coeff_format`, the taps are quantized first and steps 2 and 3 measure the quantized cascade.
 """
 function design_multistage_upsampler(
     spec::MultistageUpsamplerSpec;
-    oracle_bits::Int=256,
+    oracle_bits::Int=256, coeff_format::Union{Nothing, QFormatSpec}=nothing,
 )::MultistageCascadeResult
     fs_in, L = spec.fs_in_hz, spec.upsample_factor
     n_hb = trailing_zeros(L)
@@ -276,6 +280,7 @@ function design_multistage_upsampler(
         prec = spec.target_stopband_db > 130.0 ? oracle_bits : 0
         design_filip_remez(n0, [RemezBand(0.0, wp0, 1.0, 1.0), RemezBand(ws0, Float64(π), 0.0, 10.0)]; precision_bits=prec).taps_f64
     end
+    h0 = _as_delivered(h0, coeff_format)
     sb0 = bound_fir_band_continuous_hz(h0, spec.f_stop_stage0_hz, 0.5 * fs_in, fs_in)
     stages = CascadeStageResult[
         CascadeStageResult(0, :stage0_base, fs_in, fs_in, h0, length(h0), count(!=(0.0), h0), sb0),
@@ -291,6 +296,7 @@ function design_multistage_upsampler(
             raw = ceil(Int, (spec.target_stopband_db - 8.0) / (2.285 * (Float64(π) - 2.0 * wp_rad))) + 1
             design_halfband_vaidyanathan_nguyen(4 * max(2, cld(raw + 1, 4)) - 1, wp_rad).taps
         end
+        h_hb = _as_delivered(h_hb, coeff_format)
         sb_s = bound_fir_band_continuous_hz(h_hb, f_sb_lo, 0.5 * r_out, r_out)
         push!(stages, CascadeStageResult(s, :halfband_x2, r_in, r_out, h_hb, length(h_hb), count(!=(0.0), h_hb), sb_s))
     end

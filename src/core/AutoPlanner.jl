@@ -368,7 +368,7 @@ function plan_solver_budget(
         chosen = if multipoint
             "adjoint_grad"
         elseif low_delay
-            (n_taps !== nothing && n_taps > 1_025) ? "adjoint_grad" : "convex_socp"
+            return plan_solver_budget("convex_socp", n_taps; allow_large_order=allow_large_order, time_limit_s=time_limit_s)
         elseif n_taps !== nothing && n_taps > 2_049
             "adjoint_grad"
         else
@@ -377,9 +377,6 @@ function plan_solver_budget(
         b = get(SOLVER_ORDER_BUDGETS, chosen, nothing)
         tl = time_limit_s === nothing ? (b === nothing ? nothing : b.default_time_limit_s) : Float64(time_limit_s)
         fb = b === nothing ? nothing : b.fallback_method
-        if chosen == "adjoint_grad" && low_delay && n_taps !== nothing && n_taps > 1_025
-            push!(warnings, "auto routed n_taps=$n_taps (>1025) complex/low-delay FIR to adjoint_grad with pre-ringing penalty")
-        end
         return SolverBudgetPlan(chosen, :auto, warnings, fb, tl, cert_note)
     end
 

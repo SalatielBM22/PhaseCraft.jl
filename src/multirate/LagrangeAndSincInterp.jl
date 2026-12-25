@@ -296,6 +296,16 @@ function _bigfloat_stopband_atten_db(h_f64::Vector{Float64}, ws_rad::Float64, bi
     end
 end
 
+# Stopband attenuation of the prototype: continuous bound, or a BigFloat sweep where the bound is too loose
+function _certify_sinc_stopband(h::Vector{Float64}, ws_rad::Float64, adb::Float64, bits::Int)
+    adb > 180.0 && return (_bigfloat_stopband_atten_db(h, ws_rad, bits), :bigfloat_256, nothing)
+    cb = certify_fir_stopband_continuous(h, ws_rad, Float64(π), adb; max_n_fft=524_288).bound
+    cb.continuous_stopband_atten_db >= adb && return (cb.continuous_stopband_atten_db, :continuous_bounds, cb)
+    # On very long prototypes (e.g. 160/147 -> 26k taps), capped FFT m2 dominates the bound; keep `cb` for inspection
+    grid_sb = -20.0 * log10(max(cb.grid_max_mag, 1e-16))
+    return (min(grid_sb, _bigfloat_stopband_atten_db(h, ws_rad, bits)), :continuous_bound_plus_bf256_edge, cb)
+end
+
 """
     design_rational_polyphase_sinc(L, M; window=:kaiser, target_stopband_db=120.0,
                                    transition_ratio=0.1, fs_in_hz=44_100.0,
@@ -378,26 +388,7 @@ function design_rational_polyphase_sinc(
         (h_norm_all, br_out, dc_err)
     end
 
-    cb = nothing
-    cert_method = :continuous_bounds
-    sb_atten_db = NaN
-    if adb <= 180.0
-        res_cb = certify_fir_stopband_continuous(h_proto_f64, ws_rad, Float64(π), adb; max_n_fft=524_288)
-        cb = res_cb.bound
-        # On very long prototypes (e.g. 160/147 -> 26k taps), capped FFT m2 dominates grid_max_mag;
-        # keep `cb` for inspection and certify actual stopband floor via BigFloat(256) dense edge sweep.
-        if cb.continuous_stopband_atten_db >= adb
-            sb_atten_db = cb.continuous_stopband_atten_db
-        else
-            grid_sb = -20.0 * log10(max(cb.grid_max_mag, 1e-16))
-            sb_atten_db = min(grid_sb, _bigfloat_stopband_atten_db(h_proto_f64, ws_rad, bigfloat_bits))
-            cert_method = :continuous_bound_plus_bf256_edge
-        end
-    else
-        cert_method = :bigfloat_256
-        sb_atten_db = _bigfloat_stopband_atten_db(h_proto_f64, ws_rad, bigfloat_bits)
-    end
-
+    sb_atten_db, cert_method, cb = _certify_sinc_stopband(h_proto_f64, ws_rad, adb, bigfloat_bits)
     gd_hi = 0.5 * Float64(n_proto - 1)
     spec = RationalPolyphaseSpec(L, M, Lr, Mr, window, adb, tr, fs, fs * Float64(Lr) / Float64(Mr), beta, alb_ord)
     return RationalPolyphaseResult(

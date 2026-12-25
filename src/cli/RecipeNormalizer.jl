@@ -148,6 +148,17 @@ function _check_single_response(spec::AbstractDict, route::Symbol)
         "[specification] does not say which response the filter must have" :
         "[specification] gives more than one desired response: $(join(given, ", ")). Keep one"))
     given == ["target"] && route !== :warped && throw(ArgumentError("[specification].target needs measurement.file here"))
+    haskey(spec, "passband_edge") == haskey(spec, "stopband_edge") || throw(ArgumentError(
+        "[specification] needs passband_edge and stopband_edge together"))
+    # Options that belong to one kind of response
+    for (from, keys) in (
+        ("measurement.file", ("max_boost_db", "max_cut_db", "align_band_hz")),
+        ("parametric_eq", ("preamp_db",)),
+        ("passband_edge", ("max_passband_ripple_db", "min_stopband_atten_db")))
+        from in given || (from == "parametric_eq" && "rew_filters_file" in given) && continue
+        idle = filter(k -> haskey(spec, k), collect(keys))
+        isempty(idle) || throw(ArgumentError("[specification].$(join(idle, ", ")) needs $from; the desired response here is $(given[1])"))
+    end
 end
 
 function _check_phase(phase::Dict{String, Any}, spec::AbstractDict, method::String)
@@ -155,16 +166,26 @@ function _check_phase(phase::Dict{String, Any}, spec::AbstractDict, method::Stri
     policy in PHASE_POLICIES || throw(ArgumentError(
         "Unsupported [specification.phase].policy '$policy' (allowed: $(join(PHASE_POLICIES, ", ")))"))
     phase["policy"] = policy
+    from_iir = policy == "natural" && haskey(phase, "reference_iir_prototype")
+    allowed = from_iir ? ("blend_alpha",) : get(_PHASE_OPTIONS, policy, ())
     unused = ["[specification.phase].$k" for k in keys(phase)
-        if !(k in ("policy", "reference_iir_prototype")) && !(k in get(_PHASE_OPTIONS, policy, ()))]
+        if !(k in ("policy", "reference_iir_prototype")) && !(k in allowed)]
     haskey(spec, "target_delay_samples") && policy != "low_delay" && push!(unused, "[specification].target_delay_samples")
     isempty(unused) || throw(ArgumentError("Phase policy \"$policy\" does not use $(join(sort!(unused), ", "))"))
     lift = get(phase, "pd_lift_db", -100.0)
     (isfinite(lift) && lift <= -40.0) || throw(ArgumentError(
         "[specification.phase].pd_lift_db must be finite and <= -40.0 dB (got $lift)"))
-    method == "auto" || (method == "remez" && haskey(spec, "passband_edge") && policy in ("linear", "minimum", "maximum", "natural")) ||
+    method == "auto" || (method == "remez" && haskey(spec, "passband_edge") && !from_iir && policy in ("linear", "minimum", "maximum", "natural")) ||
         throw(ArgumentError("[specification.phase] chooses the design method. Leave out [design].method = \"$method\"; " *
-            "only \"remez\" is accepted, with band edges and policy linear, minimum, maximum or natural"))
+            "only \"remez\" is accepted, with band edges and policy linear, minimum, maximum or natural (without reference_iir_prototype)"))
+end
+
+function _check_search(des::AbstractDict, route::Symbol)
+    lo, hi = Int(get(des, "n_min", 63)), Int(get(des, "n_max", 511))
+    lo <= hi || throw(ArgumentError("[design].n_min = $lo is above [design].n_max = $hi"))
+    n_obj = route === :sparse ? 4 : Int(get(des, "n_objectives", 3))
+    w = get(des, "mcdm_weights", nothing)
+    w === nothing || length(w) == n_obj || throw(ArgumentError("[design].mcdm_weights needs $n_obj values, one per objective, got $(length(w))"))
 end
 
 """
@@ -207,17 +228,25 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
         route === :phase_policy ? "$wf with a phase policy" : method == "auto" ? wf : "$wf with method \"$method\""
     route === :sparse && (label = "Sparse $label")
     _refuse_unused_options(d, route, label)
+    _check_required_options(d, route, label)
     _check_single_response(spec, route)
 
     quant["sparsity"] = merge(Dict{String, Any}("mode" => "none"), _block(quant, "sparsity"))
     _normalize_output_quantizer!(quant, get(des, "seed", 20260401))
     targets = haskey(exp_d, "targets") ? unique(lowercase.(String.(exp_d["targets"]))) : String[]
     haskey(exp_d, "targets") && (exp_d["targets"] = targets)
-    route === :sparse && get!(quant, "coeff_format", "Q1.23")
+    route in (:sobol, :sparse) && get!(quant, "coeff_format", "Q1.23")
     haskey(quant, "coeff_format") && _check_coeff_format(String(quant["coeff_format"]), route, label, targets)
+    route in (:sobol, :sparse) && _check_search(des, route)
+    route === :multiway && !(method in ("auto", "windowed")) && throw(ArgumentError(
+        "$label: a multi-way crossover supports only [design].method = \"windowed\""))
+    route in (:multiway, :warped) && get(des, "phase_mode", "minimum") == "mixed" && throw(ArgumentError(
+        "$label supports [design].phase_mode linear or minimum, not mixed"))
     if route === :sparse
-        any(p -> !startswith(String(p), "MINIMUM"), get(des, "phase_classes", String[])) && throw(ArgumentError(
-            "Sparse FIR design supports only MINIMUM_* in [design].phase_classes"))
+        q = _parse_qformat(quant["coeff_format"])
+        # sticky bit of the RTL rounding needs 2 fractional bits; the Q1.17 x coefficient accumulator holds at most 47
+        (2 <= q.frac_bits <= 30 && q.total_bits <= 48) || throw(ArgumentError("Sparse FIR needs [quantization].coeff_format " *
+            "with 2 to 30 fractional bits and at most 48 bits in total, got $(quant["coeff_format"])"))
         rtl_only = [k for k in ("rtl_architecture", "module_name") if haskey(exp_d, k)]
         isempty(rtl_only) || "systemverilog" in targets || throw(ArgumentError(
             "[export].$(join(rtl_only, ", ")) needs the systemverilog target"))

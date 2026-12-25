@@ -324,7 +324,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         fs_in=fs_i, fs_out=fs_i,
         q_in=q_io, q_coeff=q_coeff, q_out=q_io,
         banks=[ManifestBankSpec("$(name)_$(policy)", sym, taps_int)],
-        ripple_db=maximum(abs, mag_err_db), atten_db=something(sb_atten_db, 0.0),
+        ripple_db=maximum(mag_err_db) - minimum(mag_err_db), atten_db=something(sb_atten_db, 0.0),
         schur_ref=(sc_cert !== nothing && sc_cert.status == :strictly_minimum_phase) ? sc_cert.max_reflection_coeff : nothing,
         targets=targets, spdx=spdx, families=_families(recipe),
         stopbands_rad=sb_bands, max_stopband_db=sb_max, passbands_rad=pb_bands, max_passband_ripple_db=pb_max,

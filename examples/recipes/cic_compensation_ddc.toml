@@ -12,13 +12,15 @@ passband_edge = 0.25
 stopband_edge = 0.45
 min_stopband_atten_db = 40.0
 
+[specification.cic]
+stages = 5
+rate_change = 16
+diff_delay = 1
+input_bits = 16
+
 [design]
 topology = "cic_comp"
 n_taps = 31
-cic_stages = 5
-cic_rate_change = 16
-cic_diff_delay = 1
-cic_input_bits = 16
 pb_weight = 4.0
 sb_weight = 1.0
 seed = 20260401

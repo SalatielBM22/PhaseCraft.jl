@@ -47,7 +47,7 @@ function _run_farrow_asrc_recipe(recipe::AbstractDict, out_dir::AbstractString, 
     ret = merge((workflow="FRACTIONAL_DELAY",
         method=transposed ? :transposed_farrow : :modified_farrow, design=far, realized=aud), out)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:farrow_bank, spdx=spdx,
-        fs_hz=Float64(fs_in), manifest=out.manifest, recipe_result=ret)
+        fs_hz=Float64(fs_in), fs_out_hz=Float64(fs_out), manifest=out.manifest, recipe_result=ret)
     return merge(ret, (global_exports=gx,))
 end
 
@@ -84,7 +84,7 @@ function _run_lagrange_farrow_recipe(recipe::AbstractDict, out_dir::AbstractStri
     ret = merge((workflow="FRACTIONAL_DELAY",
         method=:lagrange_farrow, design=lf, report_path=rpath), out)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:farrow_bank, spdx=spdx,
-        fs_hz=Float64(fs_in), manifest=out.manifest, recipe_result=ret)
+        fs_hz=Float64(fs_in), fs_out_hz=Float64(fs_out), manifest=out.manifest, recipe_result=ret)
     return merge(ret, (global_exports=gx,))
 end
 

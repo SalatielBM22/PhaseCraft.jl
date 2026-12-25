@@ -71,6 +71,8 @@ end
             max_group_delay_ms = 6.0
             max_preringing_db = -20.0
             max_true_peak_dbtp = -1.0
+            max_boost_db = 6.0
+            max_cut_db = -12.0
 
             [specification.measurement]
             file = "meas.csv"
@@ -85,8 +87,6 @@ end
             smoothing_mode = "ERB"
             smoothing_fraction = 3.0
             fdw_cycles = 15.0
-            max_boost_db = 6.0
-            max_cut_db = -12.0
             kirkeby_beta_inband = 0.001
             kirkeby_beta_outband = 0.05
             ref_level_dbfs = -18.0

@@ -242,7 +242,7 @@ function export_global_targets(
         ))
     end
     spdx = validate_spdx_license(spdx_license)
-    isempty(targets) && return Dict{Symbol, Vector{String}}()
+    isempty(targets) && output_quantizer === nothing && return Dict{Symbol, Vector{String}}()
     mkpath(out_dir)
     emitted = Dict{Symbol, Vector{String}}()
     if ir_class in (:fir_single, :fir_multibank, :farrow_bank)

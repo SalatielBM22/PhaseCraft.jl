@@ -5,7 +5,7 @@ module MultistageDecimator
 using Printf
 using ..FixedPoint: QFormatSpec, compute_l1_acc_bits, estimate_dsp_slices
 using ..ContinuousBounds: bound_fir_band_continuous_hz
-using ..MultistageCascade: CascadeStageResult, _kaiser_beta_from_db, _design_kaiser_lpf_bf,
+using ..MultistageCascade: CascadeStageResult, _as_delivered, _kaiser_beta_from_db, _design_kaiser_lpf_bf,
     design_kaiser_halfband_high_precision, _eval_real_fir_bf
 using ..ManifestV0Exporter: DEFAULT_MANIFEST_SCHEMA_PATH, ParhiScheduleSpec, ParhiFoldedEdge,
     SiliconResourceBudget, ManifestBankSpec, OracleProvenanceSpec, quantize_taps_to_int64, build_manifest_v0
@@ -113,11 +113,11 @@ Synthesize and certify a `÷2..÷32` multistage decimator in reversed noble-iden
 relaxed half-band `÷2` stages first at high rate, sharpest half-band at `2× fs_out -> fs_out`,
 and optional narrow-transition shaping filter at `1× fs_out`. Verifies DC gain `1.0`, passband
 ripple, and worst-case aliasing rejection across every folded band `[m*fs_out - f_pass, m*fs_out + f_pass]`
-in `BigFloat(oracle_bits)`.
+in `BigFloat(oracle_bits)`. With `coeff_format`, the taps are quantized first and the checks measure the quantized cascade.
 """
 function design_multistage_decimator(
     spec::MultistageDecimatorSpec;
-    oracle_bits::Int=256,
+    oracle_bits::Int=256, coeff_format::Union{Nothing, QFormatSpec}=nothing,
 )::MultistageDecimatorResult
     fs_in, M = spec.fs_in_hz, spec.decim_factor
     n_hb = trailing_zeros(M)
@@ -129,7 +129,7 @@ function design_multistage_decimator(
         r_out = r_in * 0.5
         wp_rad = 2π * spec.f_pass_hz / r_in
         f_sb_lo = 0.5 * r_in - spec.f_pass_hz
-        h_hb = design_kaiser_halfband_high_precision(wp_rad, spec.target_stopband_db; bits=oracle_bits)
+        h_hb = _as_delivered(design_kaiser_halfband_high_precision(wp_rad, spec.target_stopband_db; bits=oracle_bits), coeff_format)
         sb_s = bound_fir_band_continuous_hz(h_hb, f_sb_lo, 0.5 * r_in, r_in)
         push!(stages, CascadeStageResult(s, :halfband_div2, r_in, r_out, h_hb, length(h_hb), count(!=(0.0), h_hb), sb_s))
     end
@@ -146,6 +146,7 @@ function design_multistage_decimator(
             n_f = stages[end].n_taps + 2
         end
         h_f = _design_kaiser_lpf_bf(n_f, 0.5 * (spec.f_pass_hz + spec.f_stop_final_hz) / fs_out, _kaiser_beta_from_db(a_des); bits=oracle_bits)
+        h_f = _as_delivered(h_f, coeff_format)
         sb_f = bound_fir_band_continuous_hz(h_f, spec.f_stop_final_hz, 0.5 * fs_out, fs_out)
         push!(stages, CascadeStageResult(n_hb + 1, :final_base, fs_out, fs_out, h_f, length(h_f), count(!=(0.0), h_f), sb_f))
     end

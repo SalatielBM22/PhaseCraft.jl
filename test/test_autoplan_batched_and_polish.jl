@@ -179,6 +179,11 @@ end
         @test [e.fs_hz for e in res.rate_set] == [44_100.0, 96_000.0]
         @test all(e -> isfile(e.manifest_path) && e.result.spec.fs_hz == e.fs_hz, res.rate_set)
         @test isfile(joinpath(tmp, "auto", "loudspeaker_lr24_linkwitz_96000hz.manifest.json"))
+        r["design"]["auto_taps"] = false # 1025 linear-phase taps or more: over 10 ms at 48 kHz
+        r["specification"]["max_group_delay_ms"] = 1.0
+        open(io -> TOML.print(io, r), path, "w")
+        @test_throws r"max_group_delay_ms" compile_recipe(path, joinpath(tmp, "late"))
+        @test !isdir(joinpath(tmp, "late"))
         q = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "demo_harman_eq.toml"))
         q["specification"]["max_preringing_db"] = -1.0
         merge!(q["design"], Dict("n_max" => 127, "phase_classes" => ["LINEAR"], "pop_size" => 8, "f_calls_limit" => 16,

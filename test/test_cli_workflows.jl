@@ -69,9 +69,14 @@ end
 
         # `check` refuses what `compile` would ignore or refuse
         edges = spec48 * "passband_edge = 0.2\nstopband_edge = 0.3\n"
+        peq = "max_passband_ripple_db = 0.1\nparametric_eq = [{kind = \"peaking\", fc_hz = 1000.0, gain_db = 3.0, q = 1.0}]\n"
+        two_way = "[specification.multiway_crossover]\ncrossover_freqs_hz = [2000.0]\n"
         for (i, (wf, body, msg)) in enumerate((
             ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"convex_lp\"\nn_taps = 41\nmax_spt = 3\n", r"does not use \[design\].max_spt"),
             ("FIR_SYNTHESIS", edges, r"\"sobol_qmc\" does not use \[specification\].passband_edge, \[specification\].stopband_edge"),
+            ("FIR_SYNTHESIS", spec48 * "[design]\nmethod = \"wls_qr\"\n", r"needs \[specification\].passband_edge, \[specification\].stopband_edge, \[design\].n_taps"),
+            ("FIR_SYNTHESIS", spec48 * "[design]\nmethod = \"adjoint_grad\"\n", r"needs \[specification.measurement\].files"),
+            ("MULTIRATE_FIR", edges * "[design]\ntopology = \"cic_comp\"\nn_taps = 31\n", r"needs \[specification\].cic"),
             ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"windowed\"\n", r"does not support \[design\].method"),
             ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"remez\"\nn_taps = 41\n", r"needs \[specification.phase\]"),
             ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization]\ncoeff_format = \"FLOAT32\"\n", r"as Qm.n, not FLOAT32"),
@@ -79,6 +84,22 @@ end
             ("FIR_SYNTHESIS", edges * "[specification.phase]\npolicy = \"linear\"\npd_lift_db = -90.0\n", r"does not use \[specification.phase\].pd_lift_db"),
             ("IIR_SYNTHESIS", spec48 * "rew_filters_file = \"a.txt\"\n[specification.measurement]\nfile = \"b.csv\"\n", r"more than one desired response"),
             ("IIR_SYNTHESIS", spec48 * "rew_filters_file = \"a.txt\"\n[quantization]\ncoeff_format = \"Q1.23\"\n", r"supports .*Q2.30, not Q1.23"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization.sparsity]\nmode = \"l1_reweighted\"\n", r"does not use \[quantization.sparsity\]|does not use \[quantization\].sparsity"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"milp\"\nn_taps = 41\nmax_spt = 3\n", r"does not use \[design\].max_spt"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"csd_local_search\"\nn_taps = 41\ntime_limit_s = 3.0\n", r"does not use \[design\].time_limit_s"),
+            ("FIR_SYNTHESIS", edges * "target_delay_samples = 300.0\n[design]\nn_taps = 4201\n", r"convex_socp.*refuses n_taps=4201"),
+            ("FIR_SYNTHESIS", spec48 * "[design]\nn_min = 300\nn_max = 100\n", r"n_min = 300 is above"),
+            ("FIR_SYNTHESIS", spec48 * "[design]\nn_objectives = 4\nmcdm_weights = [0.5, 0.2, 0.3]\n", r"needs 4 values"),
+            ("FIR_SYNTHESIS", spec48 * "[design]\nn_objectives = 2\n", r"violates"),
+            ("FIR_SYNTHESIS", spec48 * "[quantization]\ncoeff_format = \"Q1.31\"\n[quantization.sparsity]\nmode = \"l1_reweighted\"\n", r"2 to 30 fractional bits"),
+            ("FIR_SYNTHESIS", spec48 * "[export]\nmodule_name = \"../../x\"\n", r"violates"),
+            ("FIR_SYNTHESIS", spec48 * "passband_edge = 0.2\n[specification.phase]\npolicy = \"linear\"\n", r"passband_edge and stopband_edge together"),
+            ("FIR_SYNTHESIS", spec48 * peq * "[specification.phase]\npolicy = \"linear\"\n", r"max_passband_ripple_db needs passband_edge"),
+            ("FIR_SYNTHESIS", edges * "max_boost_db = 3.0\n[specification.phase]\npolicy = \"linear\"\n", r"max_boost_db needs measurement.file"),
+            ("FIR_SYNTHESIS", spec48 * "[specification.phase]\npolicy = \"natural\"\npd_lift_db = -90.0\nreference_iir_prototype = {family = \"linkwitz_riley\", order = 4, fc_hz = 1000.0}\n", r"does not use \[specification.phase\].pd_lift_db"),
+            ("ACOUSTIC_WORKBENCH", spec48 * two_way * "[design]\nphase_mode = \"mixed\"\n", r"linear or minimum, not mixed"),
+            ("ACOUSTIC_WORKBENCH", spec48 * two_way * "[design]\nmethod = \"minphase_kolmogorov\"\n", r"supports only .*windowed"),
+            ("ACOUSTIC_WORKBENCH", spec48 * two_way * "[[specification.multiway_crossover.ways]]\nname = \"../x\"\n", r"violates"),
             ("MULTIRATE_FIR", edges, r"missing required key 'topology'"),
             ("MULTIRATE_FIR", edges * "[design]\ntopology = \"frm\"\nmethod = \"remez\"\n", r"does not support \[design\].method"),
         ))
@@ -238,6 +259,9 @@ end
             max_preringing_db = -30.0
             max_true_peak_dbtp = -1.0
 
+            schroeder_hz = 250.0
+            max_modal_boost_db = 0.0
+
             [specification.measurement]
             synthetic_positions = 3
 
@@ -248,8 +272,6 @@ end
             n_fft = 4096
             n_outer = 2
             iterations = 80
-            schroeder_hz = 250.0
-            max_modal_boost_db = 0.0
 
             [quantization]
             coeff_format = "Q1.23"

@@ -365,7 +365,6 @@ end
 
         [design]
         method = "sobol_qmc"
-        phase_classes = ["MINIMUM_KOLMOGOROV"]
         n_min = 15
         n_max = 48
         pop_size = 8

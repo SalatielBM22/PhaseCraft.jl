@@ -16,10 +16,11 @@ min_stopband_atten_db = 0.0
 max_group_delay_ms = 3.0
 max_preringing_db = -1.0
 max_true_peak_dbtp = -1.0
+max_boost_db = 14.0
+max_cut_db = -20.0
 
 [design]
 method = "sobol_qmc"
-phase_classes = ["MINIMUM_KOLMOGOROV"]
 n_min = 15
 n_max = 64
 pop_size = 24
@@ -30,8 +31,6 @@ seed = 20260401
 smoothing_mode = "ERB"
 smoothing_fraction = 6.0
 fdw_cycles = 15.0
-max_boost_db = 14.0
-max_cut_db = -20.0
 kirkeby_beta_inband = 0.0001
 kirkeby_beta_outband = 0.08
 ref_level_dbfs = -18.0

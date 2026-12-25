@@ -34,7 +34,19 @@
         "output_sample_rate_hz": {
           "type": "integer",
           "exclusiveMinimum": 0,
-          "description": "Output sample rate. Defaults: fs/R (cic_comp), fs/2 (half_band). Required by rational_sinc and by the Farrow methods, where an output rate below the input rate selects the transposed structure."
+          "description": "Output sample rate. Defaults: fs/R (cic_comp), fs/2 (half_band), fs_hz (lagrange_farrow). Required by rational_sinc and by modified_farrow and transposed_farrow; an output rate below the input rate selects the transposed structure."
+        },
+        "cic": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["stages", "rate_change"],
+          "description": "cic_comp: the CIC decimator that the FIR compensates.",
+          "properties": {
+            "stages": {"type": "integer", "minimum": 1, "description": "Number of integrator-comb stages."},
+            "rate_change": {"type": "integer", "minimum": 2, "description": "Decimation factor R."},
+            "diff_delay": {"type": "integer", "enum": [1, 2], "description": "Differential delay of the combs (default 1)."},
+            "input_bits": {"type": "integer", "minimum": 2, "description": "Input word length (default 16)."}
+          }
         },
         "target_sample_rates_hz": {
           "type": "array",
@@ -95,11 +107,28 @@
           "description": "Stopband attenuation of the quantized filter (default 35 in the Sobol search, 120 in rational_sinc, 215 in multistage)."
         },
         "max_imaging_db": {"type": "number", "maximum": 0.0, "description": "Farrow: worst imaging of the quantized filter (default -60)."},
-        "max_sum_ripple_db": {"type": "number", "exclusiveMinimum": 0.0, "description": "Multi-way crossover: ripple of the quantized acoustic sum."},
+        "max_sum_ripple_db": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "Multi-way crossover: largest deviation of the quantized acoustic sum from 0 dB."
+        },
         "max_group_delay_ms": {"type": "number", "exclusiveMinimum": 0.0, "description": "Default 6 in the Sobol search."},
         "max_induced_gd_ms": {"type": "number", "exclusiveMinimum": 0.0, "description": "ACOUSTIC_WORKBENCH: group delay added by the phase EQ."},
         "max_preringing_db": {"type": "number", "maximum": 0.0, "description": "Default -24 in the Sobol search."},
         "max_true_peak_dbtp": {"type": "number", "maximum": 0.0, "description": "Default -1 in the Sobol search."},
+        "max_boost_db": {"type": "number", "minimum": 0.0, "description": "Largest boost the correction may apply (default 6)."},
+        "max_cut_db": {"type": "number", "maximum": 0.0, "description": "Largest cut the correction may apply, as a negative number (default -12)."},
+        "schroeder_hz": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "Schroeder frequency of the room: below it the boost is limited to max_modal_boost_db."
+        },
+        "max_modal_boost_db": {"type": "number", "description": "Largest boost below schroeder_hz."},
+        "excursion_hpf_hz": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "No boost below this frequency, to protect the driver from over-excursion."
+        },
         "measurement": {
           "type": "object",
           "additionalProperties": false,
@@ -180,7 +209,8 @@
               "phase_mode": {"type": "string", "enum": ["linear", "minimum"]},
               "enabled": {"type": "boolean"}
             }
-          }
+          },
+          "minItems": 1
         },
         "parametric_phase": {
           "type": "array",
@@ -274,7 +304,7 @@
                 "additionalProperties": false,
                 "required": ["name"],
                 "properties": {
-                  "name": {"type": "string", "minLength": 1},
+                  "name": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$", "description": "Used in the names of the output files."},
                   "gain_db": {"type": "number"},
                   "acoustic_delay_ms": {"type": "number", "minimum": 0.0},
                   "polarity_invert": {"type": "boolean"},
@@ -336,11 +366,11 @@
           "type": "array",
           "minItems": 1,
           "items": {"type": "string", "enum": ["LINEAR", "MINIMUM_KOLMOGOROV", "MINIMUM_DHCT", "MIXED_KIRKEBY", "APODIZING"]},
-          "description": "Sobol search: phase classes to try (default all; sparse design uses only MINIMUM_*)."
+          "description": "Dense Sobol search: phase classes to try (default all). A sparse design is always minimum phase."
         },
         "n_taps": {"type": "integer", "minimum": 7, "maximum": 131071, "description": "Filter length."},
-        "n_min": {"type": "integer", "minimum": 3, "description": "Sobol search: shortest filter to try (default 63)."},
-        "n_max": {"type": "integer", "minimum": 3, "maximum": 131071, "description": "Sobol search: longest filter to try (default 511)."},
+        "n_min": {"type": "integer", "minimum": 15, "description": "Sobol search: shortest filter to try (default 63)."},
+        "n_max": {"type": "integer", "minimum": 15, "maximum": 131071, "description": "Sobol search: longest filter to try (default 511)."},
         "auto_taps": {
           "type": "boolean",
           "description": "ACOUSTIC_WORKBENCH: choose n_taps from the resolution, the group-delay limit and the phase class."
@@ -353,13 +383,13 @@
         },
         "pop_size": {"type": "integer", "minimum": 4, "description": "Sobol search: designs per generation."},
         "f_calls_limit": {"type": "integer", "minimum": 8, "description": "Sobol search: designs evaluated in total."},
-        "n_objectives": {"type": "integer", "minimum": 2, "maximum": 4, "description": "Dense Sobol search: number of objectives (default 3)."},
+        "n_objectives": {"type": "integer", "minimum": 3, "maximum": 4, "description": "Dense Sobol search: number of objectives (default 3)."},
         "mcdm_weights": {
           "type": "array",
-          "minItems": 2,
+          "minItems": 3,
           "maxItems": 4,
           "items": {"type": "number", "minimum": 0.0},
-          "description": "Sobol search: weights of the objectives when one design is chosen from the Pareto front."
+          "description": "Sobol search: weights of the objectives when one design is chosen from the Pareto front, one per objective (n_objectives, or 4 for a sparse design)."
         },
         "spectral_backend": {
           "type": "string",
@@ -371,7 +401,7 @@
           "description": "FIR_SYNTHESIS (sobol_qmc/sobol_refine): locally polish the Pareto winner (WLS-QR or convex Gauss-Newton + Orchard-Willson); accepted only if every hard constraint holds and the ERB error decreases."
         },
         "allow_large_order": {"type": "boolean", "description": "Unlock physical OOM/runtime guards (e.g. kyp_sdp > 320, remez > 16385, milp > 255)."},
-        "time_limit_s": {"type": "number", "exclusiveMinimum": 0.0, "description": "milp and csd_local_search: time limit in seconds (default 60)."},
+        "time_limit_s": {"type": "number", "exclusiveMinimum": 0.0, "description": "milp: time limit in seconds (default 60)."},
         "seed": {"type": "integer", "minimum": 0, "description": "Seed of every search and of the dither."},
         "window": {
           "type": "object",
@@ -392,14 +422,12 @@
             "smoothing_mode": {"type": "string", "enum": ["NONE", "FRAC_OCTAVE", "ERB", "FDW"]},
             "smoothing_fraction": {"type": "number", "exclusiveMinimum": 0.0},
             "fdw_cycles": {"type": "number", "exclusiveMinimum": 0.0},
-            "max_boost_db": {"type": "number", "minimum": 0.0},
-            "max_cut_db": {"type": "number", "maximum": 0.0},
             "kirkeby_beta_inband": {"type": "number", "exclusiveMinimum": 0.0},
             "kirkeby_beta_outband": {"type": "number", "exclusiveMinimum": 0.0},
             "ref_level_dbfs": {"type": "number"},
             "headroom_db": {"type": "number", "minimum": 0.0}
           },
-          "description": "Smoothing, boost and cut limits and regularization of the correction curve."
+          "description": "Smoothing, target level and regularization of the correction curve."
         },
         "delta_p": {"type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "IFIR / FRM: linear passband deviation."},
         "delta_s": {"type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "IFIR / FRM: linear stopband deviation."},
@@ -421,10 +449,6 @@
         "transition_ratio": {"type": "number", "exclusiveMinimum": 0.0, "maximum": 0.6},
         "taps_per_phase": {"type": "integer", "minimum": 0},
         "order": {"type": "integer", "minimum": 1, "description": "All-pass fractional delay: filter order (default 4)."},
-        "cic_stages": {"type": "integer", "minimum": 1},
-        "cic_rate_change": {"type": "integer", "minimum": 2},
-        "cic_diff_delay": {"type": "integer", "enum": [1, 2]},
-        "cic_input_bits": {"type": "integer", "minimum": 2},
         "farrow_degree": {"type": "integer", "minimum": 1},
         "farrow_n_images": {"type": "integer", "minimum": 1},
         "n_fft": {
@@ -434,11 +458,8 @@
         },
         "n_outer": {"type": "integer", "minimum": 1},
         "iterations": {"type": "integer", "minimum": 1},
-        "schroeder_hz": {"type": "number", "exclusiveMinimum": 0.0},
-        "max_modal_boost_db": {"type": "number"},
         "spatial_variance_weight": {"type": "number", "minimum": 0.0},
         "peak_anchor_index": {"type": "integer", "minimum": 1},
-        "excursion_hpf_hz": {"type": "number", "exclusiveMinimum": 0.0},
         "parametrization": {
           "type": "string",
           "enum": ["pole_zero_polar", "cytomic_svf"],
@@ -498,7 +519,7 @@
             "policy": {"type": "string", "enum": ["round_half_to_even", "tpdf_dither", "psychoacoustic_noise_shaper"]},
             "target_bits": {"type": "integer", "minimum": 8, "maximum": 24},
             "ntf_order": {"type": "integer", "minimum": 1, "maximum": 12},
-            "max_ntf_gain_db": {"type": "number", "exclusiveMinimum": 0.0, "maximum": 30.0},
+            "max_ntf_gain_db": {"type": "number", "minimum": 1.0, "maximum": 30.0},
             "dither": {"type": "boolean"},
             "seed": {"type": "integer", "minimum": 0}
           }
@@ -541,7 +562,11 @@
           "enum": ["PARALLEL", "TDM"],
           "description": "Sparse FIR SystemVerilog: one multiplier per non-zero coefficient (PARALLEL) or one shared multiplier (TDM)."
         },
-        "module_name": {"type": "string", "minLength": 1},
+        "module_name": {
+          "type": "string",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "description": "Sparse FIR: SystemVerilog module and file name (default <name>_fir)."
+        },
         "fabric_clock_hz": {"type": "integer", "exclusiveMinimum": 0, "description": "FPGA clock recorded in the manifest (default 98304000)."},
         "silicon_families": {
           "type": "array",

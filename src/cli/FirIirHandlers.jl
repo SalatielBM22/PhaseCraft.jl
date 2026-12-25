@@ -46,9 +46,6 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     rdes, rqnt, rexp = _block(recipe, "design"), _block(recipe, "quantization"), _block(recipe, "export")
     sparsity = rqnt["sparsity"]
     q_coeff = _parse_qformat(String(rqnt["coeff_format"]))
-    # sticky bit of the RTL rounding needs 2 fractional bits; the Q1.17 x coefficient accumulator holds at most 47
-    (2 <= q_coeff.frac_bits <= 30 && q_coeff.total_bits <= 48) || throw(ArgumentError(
-        "Sparse FIR needs [quantization].coeff_format with 2 to 30 fractional bits and at most 48 bits in total, got $(rqnt["coeff_format"])"))
     min_zeros = Float64(get(sparsity, "min_zeros", 0.0))
     threshold_db = haskey(sparsity, "threshold_db") ? Float64(sparsity["threshold_db"]) : nothing
     alg = Symbol(uppercase(rdes["resolved_method"]))
@@ -161,7 +158,7 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
     mf = nothing
     tgts, spdx = parse_recipe_codegen_config(recipe)
     if !isempty(raw_targets) || oq_cfg !== nothing # the manifest goes first: its export gate can still refuse the filter
-        rep_str = uppercase(String(get(rqnt, "coeff_format", string(spec.constraints.quantization))))
+        rep_str = uppercase(String(rqnt["coeff_format"]))
         q_coeff = rep_str in ("FLOAT64", "Q1.31", "DS32") ? QFormatSpec(1, 31) :
             (rep_str in ("FLOAT32", "Q1.23") ? QFormatSpec(1, 23) : _parse_qformat(rep_str))
         q_io = q_coeff.frac_bits > 24 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
@@ -214,9 +211,6 @@ end
 
 function _run_convex_autocorr_recipe(recipe, out_dir, targets, spdx, sm::String)
     rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
-    (haskey(rspec, "passband_edge") && haskey(rspec, "stopband_edge")) || throw(ArgumentError(
-        "FIR_SYNTHESIS with design.method='$sm' requires [specification] passband_edge and stopband_edge"
-    ))
     wp, ws = _edges(recipe)
     n_taps = Int(_req(rdes, "n_taps", "design"))
     q = _parse_qformat(String(get(rqnt, "coeff_format", "Q1.23")))
@@ -236,9 +230,6 @@ end
 
 function _run_wls_qr_recipe(recipe, out_dir, targets, spdx)
     rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
-    (haskey(rspec, "passband_edge") && haskey(rspec, "stopband_edge")) || throw(ArgumentError(
-        "FIR_SYNTHESIS with design.method='wls_qr' requires [specification] passband_edge and stopband_edge"
-    ))
     wp, ws = _edges(recipe)
     n_taps = Int(_req(rdes, "n_taps", "design"))
     fs = Float64(_fs_in(recipe))
@@ -265,7 +256,7 @@ function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
     tl = Float64(get(rdes, "time_limit_s", 60.0))
     sm = String(get(rdes, "resolved_method", "csd_local_search"))
     n_taps = Int(_req(rdes, "n_taps", "design"))
-    max_spt_arg = (sm == "milp" && !haskey(rdes, "max_spt")) ? nothing : Int(get(rdes, "max_spt", 3))
+    max_spt_arg = sm == "milp" ? nothing : Int(get(rdes, "max_spt", 3))
     r = design_fwl_auto(n_taps, wp, ws, q;
         milp_max_taps=(sm == "milp" ? max(n_taps, 81) : 81),
         max_spt=max_spt_arg,
@@ -281,11 +272,7 @@ function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
             synthesis="FWL_MILP", quantization_method="FWL_MILP_OPTIMAL", report=rep), (design=r, solver_method=sm))
     end
     r isa CSDFWLResult || throw(ArgumentError("Unexpected FWL solver result type: $(typeof(r))"))
-    fb_used = sm == "milp" && (n_taps > 81 || haskey(rdes, "max_spt"))
-    rep = Dict{String, Any}("solver_method" => sm, "solver_used" => "convex_lp+csd_local_search", "time_limit_s" => tl,
-        "fallback_used" => fb_used,
-        "fallback_method" => fb_used ? get(rdes, "fallback_method", "convex_lp+csd_local_search") : nothing,
-        "milp_bypass_reason" => (sm == "milp" && haskey(rdes, "max_spt")) ? "max_spt constraint routes to CSD local search" : nothing,
+    rep = Dict{String, Any}("solver_method" => sm, "solver_used" => "convex_lp+csd_local_search",
         "max_spt" => r.max_spt, "total_spt_terms" => r.total_spt_terms,
         "adders_estimate" => r.adders_estimate, "scale_alpha" => r.scale_alpha,
         "csd_stopband_atten_db_rel_alpha" => r.stopband_atten_db,
@@ -323,7 +310,7 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
     name = String(recipe["name"])
     fs = Float64(_req(rspec, "fs_hz", "specification"))
     tf = exp.(range(log(20.0), log(0.49 * fs); length=512))
-    given = merge(rspec, rdes, _block(rdes, "eq_policy"), _block(rspec, "measurement"))
+    given = merge(rspec, rdes, _block(rspec, "measurement"))
     kw = Dict{Symbol, Any}(k => given[String(k)] for k in _DIFF_FIR_KEYS if haskey(given, String(k)))
     contract = DiffFIRContract(; fs_hz=fs, n_taps=Int(get(rdes, "n_taps", 511)), n_fft=Int(get(rdes, "n_fft", 8192)),
         observations=_observations(recipe, base_dir), target_freqs_hz=tf, target_mag_db=_target_db(recipe, base_dir, tf),
@@ -390,7 +377,7 @@ function _iir_fp_audit_dict(a::IIRFixedPointAuditResult)::Dict{String, Any}
 end
 
 function _iir_target(recipe, base_dir, f)
-    rspec, rdes = _block(recipe, "specification"), _block(recipe, "design")
+    rspec = _block(recipe, "specification")
     rew = get(rspec, "rew_filters_file", nothing)
     bands = rew !== nothing && !isempty(String(rew)) ? from_rew_filter_bank(load_rew_filters(_resolve(base_dir, rew))) :
         _parse_eq_bands(rspec)
@@ -402,8 +389,7 @@ function _iir_target(recipe, base_dir, f)
     mf === nothing && throw(ArgumentError("IIR_SYNTHESIS needs [specification] rew_filters_file, parametric_eq or measurement.file"))
     m = load_measurement_auto(_resolve(base_dir, mf)).response
     e = _target_db(recipe, base_dir, f) .- makima_interp(m.freqs_hz, m.mag_db, f)
-    eq = _block(rdes, "eq_policy")
-    return clamp.(e .- sum(e) / length(e), Float64(get(eq, "max_cut_db", -12.0)), Float64(get(eq, "max_boost_db", 6.0))), nothing
+    return clamp.(e .- sum(e) / length(e), Float64(get(rspec, "max_cut_db", -12.0)), Float64(get(rspec, "max_boost_db", 6.0))), nothing
 end
 
 function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
