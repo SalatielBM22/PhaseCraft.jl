@@ -196,13 +196,12 @@ function _refuse_idle_options(d::AbstractDict, route::Symbol, targets)
     route === :wls_qr && haskey(des, "lp") && get(des, "irls_iters", 0) == 0 && refuse("[design].lp", "it needs irls_iters above 0")
     if route === :workbench
         measured || isempty(measurement) || refuse("[specification.measurement].$(first(keys(measurement)))", "it needs file")
-        planned = get(des, "auto_taps", false) || get(des, "auto_fft", false)
-        haskey(des, "f_res_hz") && !planned && !haskey(spec, "target_sample_rates_hz") &&
-            refuse("[design].f_res_hz", "it needs auto_taps, auto_fft or target_sample_rates_hz")
+        planned = get(des, "auto_taps", false) || get(des, "auto_fft", false) || haskey(spec, "target_sample_rates_hz")
+        haskey(des, "f_res_hz") && !planned && refuse("[design].f_res_hz", "it needs auto_taps, auto_fft or target_sample_rates_hz")
         haskey(des, "window") && !planned && !(get(des, "method", "auto") in ("auto", "windowed")) &&
             refuse("[design.window]", "only method \"windowed\" uses it")
     end
-    rust = isempty(targets) || :rust_no_std in canonicalize_export_targets(targets)
+    rust = :rust_no_std in canonicalize_export_targets(targets)
     haskey(exp_d, "rust_layout") && (!rust || get(quant, "coeff_format", "") == "DS32") &&
         refuse("[export].rust_layout", "it needs the rust_no_std target and a coeff_format other than DS32")
 end

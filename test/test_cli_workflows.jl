@@ -105,6 +105,7 @@ end
             ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization]\ncoeff_format = \"Q1.31\"\n", r"47 fractional bits"),
             ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\nlp = 6.0\n", r"lp has no effect.*irls_iters"),
             ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[export]\ntargets = [\"systemverilog\"]\nrust_layout = \"dense\"\n", r"rust_layout has no effect"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[export]\nrust_layout = \"dense\"\n", r"rust_layout has no effect"),
             ("IIR_SYNTHESIS", spec48 * "[specification.measurement]\nfile = \"m.csv\"\n[design]\nphase_weight = 0.5\n", r"phase_weight has no effect"),
             ("ACOUSTIC_WORKBENCH", spec48 * "[specification.measurement]\nmin_coherence = 0.95\n", r"min_coherence has no effect"),
             ("ACOUSTIC_WORKBENCH", spec48 * "[design]\nf_res_hz = 5.0\n", r"f_res_hz has no effect"),
@@ -126,7 +127,8 @@ end
         # and accepts the options that belong to the given response
         phase = "[specification.phase]\npolicy = \"linear\"\n"
         for (wf, body) in (("FIR_SYNTHESIS", edges * "[design]\nmethod = \"milp\"\nn_taps = 41\n[quantization]\ninput_format = \"Q1.31\"\n"),
-            ("MULTIRATE_FIR", spec48 * "passband_edge = 0.4\n[design]\ntopology = \"half_band\"\nn_taps = 31\n[quantization]\ninput_format = \"Q1.30\"\n"))
+            ("MULTIRATE_FIR", spec48 * "passband_edge = 0.4\n[design]\ntopology = \"half_band\"\nn_taps = 31\n[quantization]\ninput_format = \"Q1.30\"\n"),
+            ("ACOUSTIC_WORKBENCH", spec48 * "target_sample_rates_hz = [96000.0]\n[design]\nmethod = \"minphase_dhct\"\nwindow = {kind = \"kaiser\"}\n"))
             @test check_recipe(_cli_write_recipe(tmp, "accepted_$(lowercase(wf))", "workflow = \"$wf\"\n" * body)) isa AbstractDict
         end
         for (i, body) in enumerate((edges * "max_passband_ripple_db = 0.1\nmin_stopband_atten_db = 40.0\n",

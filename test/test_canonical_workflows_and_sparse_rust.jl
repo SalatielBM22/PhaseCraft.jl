@@ -185,12 +185,12 @@ end
         @test_throws r"Quantized realization stopband" compile_recipe(rs_rec, joinpath(tmp, "rat_q15"))
         @test !isdir(joinpath(tmp, "rat_q15"))
         # the certificate never exceeds the true attenuation, with the tight bound and with the BigFloat sweep
-        for (coeff, atten) in (("Q1.15", 60.0), ("Q1.15", 100.0), ("Q1.31", 185.0))
+        for (coeff, atten) in (("Q1.15", 60.0), ("Q1.15", 185.0), ("Q1.31", 185.0))
             r = PhaseCraft.LagrangeAndSincInterp.design_rational_polyphase_sinc(2, 1; target_stopband_db=atten, transition_ratio=0.3)
             h = round.(r.prototype_f64 .* exp2(parse(Int, coeff[4:5]))) ./ exp2(parse(Int, coeff[4:5]))
             claimed, how, _ = PhaseCraft.LagrangeAndSincInterp._certify_sinc_stopband(h, π / 2, atten, 256)
             truth = -20 * log10(maximum(w -> abs(evalpoly(cis(-w), h)), range(π / 2, π; length=100_001)))
-            @test truth - 1.0 < claimed <= truth + 1e-6 && (how === :continuous_bounds) == (atten < 180)
+            @test truth - 1.0 < claimed <= truth + 1e-6 && (how === :continuous_bounds) == (coeff == "Q1.15")
         end
         # without a limit in the recipe, 80 dB is the target and the limit
         for (topo, more) in (("rational_sinc", "output_sample_rate_hz = 96000\n"), ("multistage", "rate_factor = 2\n"))
