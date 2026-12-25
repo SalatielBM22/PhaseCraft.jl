@@ -12,7 +12,8 @@ Reproducible, *apples-to-apples* comparison harness evaluating both **`PhaseCraf
 | `lpf_minimax_65` | Classical minimax LPF | 65 | $f_p = 0.20\,f_s$, $f_s^{\text{stop}} = 0.26\,f_s$ | Continuous stopband/passband bounds + median synthesis time |
 | `hpf_narrow_257` | Narrow audio HPF | 257 | `25 → 45 Hz @ 48 kHz` | `FilipRemez` precision ladder vs. `scipy.signal.remez` convergence |
 | `hpf_narrow_1025` | Very narrow audio HPF | 1 025 | `25 → 45 Hz @ 48 kHz` | `FilipRemez` precision ladder vs. `scipy.signal.remez` convergence |
-| `minphase_pd_63` | Minimum-phase LPF ($\ge 60\text{ dB}$) | 63 | $f_p = 0.20\,f_s$, $f_s^{\text{stop}} = 0.28\,f_s$ | `BigFloat(256)` Schur–Cohn (`status`, `max_k`) + continuous bounds |
+| `minphase_pd_63` | Minimum-phase LPF ($\ge 60\text{ dB}$) | 63 | $f_p = 0.20\,f_s$, $f_s^{\text{stop}} = 0.28\,f_s$ | `BigFloat(256)` Schur–Cohn (`status`, `max_k`), `max_zero_radius` + continuous bounds |
+| `minphase_pd_63_lifted` | Same as `minphase_pd_63`, with the `-100 dB` PD lift also applied in SciPy | 63 | same bands | Same checks; compared against the `PhaseCraft.jl` result of `minphase_pd_63` |
 | `halfband_decim_31` | Half-band decimator | 31 | $f_p = 0.20\,f_s$, $f_s^{\text{stop}} = 0.30\,f_s$ | Exact post-quantization structural zeros + `minAccBitsL1Bound` |
 
 ## Measured Results ([run `50939706641`](https://github.com/SalatielBM22/PhaseCraft.jl/actions/runs/50939706641))
@@ -31,29 +32,44 @@ GitHub Actions `ubuntu-latest` (Linux x86_64), commit `251a9ea`: `PhaseCraft.jl 
 * **SciPy synthesizes faster in every case**, and its `minphase_pd_63` stopband is about 1 dB deeper. The `PhaseCraft.jl` differences are the post-quantization structure (strict minimum phase, exact half-band zeros) and the certificate.
 * **Independent FFT check:** NumPy (`pocketfft`) and `FFTL.jl` agree on the nominal stopband peak within `1.654e-11 dB` over all 5 cases.
 
+### Minimum-Phase Parity (With and Without the PD Lift)
+
+`PhaseCraft.jl` factors the lifted spectrum $P(\omega) = |H_{\text{proto}}(\omega)|^2 + 10^{-10}$ (`pd_lift_db = -100.0`). The two SciPy cases separate the effect of that lift from the effect of the tool:
+
+* **`minphase_pd_63` (no PD lift; default SciPy):** `minimum_phase(h_proto, half=False)` keeps the equiripple zeros at $|z| = 1$. `Q1.23` rounding pushes them out by only about 0.1%, which still breaks strict Schur–Cohn.
+* **`minphase_pd_63_lifted`:** SciPy receives the same `-100 dB` lift on the prototype autocorrelation, then `minimum_phase(p, half=True)`.
+
+| `Q1.23` taps | PD lift | Schur–Cohn | `max_k` | `max_zero_radius` | Stopband (dB) |
+| :--- | :--- | :--- | ---: | ---: | ---: |
+| `PhaseCraft.jl` | `-100 dB` | `strictly_minimum_phase` | 0.7692 | 0.997755 | -93.30 / -93.04 |
+| SciPy `minphase_pd_63` | none | `non_minimum_phase` | 1.7801 | 1.001101 | -94.35 / -94.04 |
+| SciPy `minphase_pd_63_lifted` | `-100 dB` | `strictly_minimum_phase` | 0.7691 | 0.997811 | -93.29 / -93.03 |
+
+The structural difference in this case therefore comes from the lift, not from the factorization: with the same lift the two tools agree. These values come from a local run of this harness (Linux x86_64, Julia `1.11.9`, `scipy.signal v1.18.1`, NumPy `2.5.5`), after the CI run cited above, which predates the lifted case. `max_zero_radius` is the largest eigenvalue modulus of the `Float64` companion matrix, a diagnostic; the Schur–Cohn status is the verdict.
+
 ## Certification Benchmark (600 Filters)
 
 [`run_certification_benchmark.jl`](run_certification_benchmark.jl) asks how often a discrete grid misses the real stopband peak, and whether the continuous envelope ever does. It draws 600 deterministic designs (`MersenneTwister(20261222)`): 5 orders × 3 formats (`Q1.15`, `Q1.17`, `Q1.23`) × 5 families (Remez lowpass, Remez highpass, Kaiser/Albrecht windowed, half-band, minimum-phase PD) × 8 repetitions. For each quantized filter it compares:
 
-* the peak over the in-band bins of an `8N`-point FFT (rounded up to a power of two);
+* the peak over the in-band bins of an `8N`-point FFT (rounded up to a power of two) plus the exact band edges;
 * the "true" peak: a 65 536-point grid ($\ge 128N$) plus golden-section search around its 3 largest local maxima and the exact band edges;
 * `bound_fir_band_continuous` on a fixed `16N` grid, and `certify_fir_stopband_continuous` with its adaptive grid. The script asserts zero violations of either.
 
-Measured on 2026-12-22 (UTC), Android/Termux aarch64, Julia `1.11.4`, single thread confined by Android to the efficiency cores (`cortex-a55`), so the times are pessimistic: an earlier run with the performance cores available was about 4–5 times faster at every order, with identical dB results. Slack is the upper bound minus the true peak, median / p95. Times are single runs per filter, median per order, and include FFT planning.
+Measured on 2026-12-25 (UTC) at commit `92be06b`, Android/Termux aarch64, Julia `1.11.4`, single thread, not pinned, with all 8 cores (performance and efficiency) available to the scheduler, so the times are indicative. The `cpu` field of the JSON (`cortex-a55`) is Julia's host detection, not necessarily the core used. Slack is the upper bound minus the true peak, median / p95. Times are single runs per filter, median per order, and include FFT planning. Raw summary: [`certification_600_summary.json`](results/certification_600_summary.json).
 
-| $N$ | Envelope violations | `8N` grid below true peak | ... by > 0.1 dB | Worst miss (dB) | Worst miss, grid + edges (dB) | Slack, `16N` (dB) | Slack, adaptive (dB) | Time, `16N` (ms) | Time, adaptive (ms) |
-| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 31 | 0/120 | 96 | 19 | 2.78 | 0.62 | 3.24 / 17.25 | 0.061 / 0.288 | 1.92 | 9.24 |
-| 63 | 0/120 | 111 | 14 | 2.33 | 0.38 | 3.40 / 14.87 | 0.156 / 0.392 | 3.20 | 11.54 |
-| 127 | 0/120 | 112 | 8 | 0.50 | 0.13 | 4.08 / 19.46 | 0.247 / 0.394 | 5.98 | 28.64 |
-| 255 | 0/120 | 110 | 13 | 0.67 | 0.15 | 3.42 / 18.46 | 0.212 / 0.374 | 11.16 | 50.48 |
-| 511 | 0/120 | 113 | 9 | 0.69 | 0.26 | 2.81 / 17.38 | 0.200 / 0.399 | 21.24 | 84.38 |
-| **All** | 0/600 | 542 | 63 | 2.78 | 0.62 | 3.40 / 17.46 | 0.188 / 0.388 | 5.56 | 24.53 |
+| $N$ | Envelope violations | `8N` grid + edges below true peak | ... by > 0.1 dB | Worst miss (dB) | Slack, `16N` (dB) | Slack, adaptive (dB) | Time, `16N` (ms) | Time, adaptive (ms) |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 31 | 0/120 | 80 | 13 | 0.62 | 3.24 / 17.25 | 0.061 / 0.288 | 0.50 | 1.82 |
+| 63 | 0/120 | 101 | 10 | 0.38 | 3.40 / 14.87 | 0.156 / 0.392 | 0.78 | 2.18 |
+| 127 | 0/120 | 108 | 6 | 0.13 | 4.08 / 19.46 | 0.247 / 0.394 | 1.27 | 4.92 |
+| 255 | 0/120 | 106 | 12 | 0.15 | 3.42 / 18.46 | 0.212 / 0.374 | 2.53 | 9.88 |
+| 511 | 0/120 | 112 | 8 | 0.26 | 2.81 / 17.38 | 0.200 / 0.399 | 4.74 | 18.35 |
+| **All** | 0/600 | 507 | 49 | 0.62 | 3.40 / 17.46 | 0.188 / 0.388 | 1.30 | 4.88 |
 
 How to read it:
 
-* The grid was low in 542 of 600 filters, but usually by little: the median miss is 0.011 dB. Misses below `1e-6 dB` are treated as `Float64` noise and not counted.
-* The largest misses come from the band edge falling between bins. Adding the exact band edges to the grid still leaves 507 filters low, 49 of them by more than 0.1 dB, with a worst case of 0.62 dB.
+* Even with the exact band edges added, the `8N` grid was low in **507/600** filters, 49 of them by more than 0.1 dB, with a worst case of 0.62 dB. Misses below `1e-6 dB` are treated as `Float64` noise and not counted.
+* *Edge effect:* we report the edge-inclusive count because it is the stricter comparison and the less favorable one to us. The plain `8N` bins, without the band edges, are low in 542/600 (63 by more than 0.1 dB, worst case 2.78 dB), because the largest misses occur when a band edge falls between bins.
 * The fixed `16N` envelope is sound but loose on deep stopbands. The adaptive grid, which `ExportGate` uses, is what makes the bound tight.
 * The true peak is itself numerical, so zero violations is supporting evidence. The guarantee comes from the analytic bound.
 
@@ -75,4 +91,4 @@ julia --project=. experiments/baselines/run_phasecraft_baselines.jl \
 julia --project=. experiments/baselines/run_certification_benchmark.jl
 ```
 
-If `scipy` is absent in a constrained local environment (for example Termux on Android), `run_scipy_baselines.py` exits with code `2` and prints `pip install numpy scipy` without fabricating any output. Generated JSON artifacts under `results/` are git-ignored; external comparison tables belong in publications only after executing both runners and `--audit-external` in a clean Linux/WSL2 environment with `scipy` (and optionally `DSP.jl`) installed.
+If `scipy` is absent in a constrained local environment (for example Termux on Android), `run_scipy_baselines.py` exits with code `2` and prints `pip install numpy scipy` without fabricating any output. Generated files under `results/` are git-ignored, except the published summaries `certification_600_summary.json` and `comparison_compact.json` (the latter is added once the `run-baselines` workflow has produced it); external comparison tables belong in publications only after executing both runners and `--audit-external` in a clean Linux/WSL2 environment with `scipy` (and optionally `DSP.jl`) installed.
