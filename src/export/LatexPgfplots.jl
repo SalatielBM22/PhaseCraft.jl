@@ -213,20 +213,20 @@ function _write_pgfplots_fragment(
 
     # Panel (b): wrapped phase (left) + group delay (right)
     pb = """
-    \\begin{axis}[width=0.87\\linewidth, height=4.4cm, $(f_axis), axis y line*=left, xlabel={$(lbl_freq)}, ylabel={$(lbl_phase)}, ylabel style={pcBlue}, ymin=-185, ymax=185, title={$(t_b)}, grid=major, major grid style={black!15}]
+    \\begin{axis}[width=0.85\\linewidth, height=4.4cm, $(f_axis), axis y line*=left, xlabel={$(lbl_freq)}, ylabel={$(lbl_phase)}, ylabel style={pcBlue}, ymin=-185, ymax=185, title={$(t_b)}, grid=major, major grid style={black!15}]
       \\addplot[pcBlue, semithick, no markers] table[x=freq_hz, y=phase_deg] {$(bode_file)};
     \\end{axis}
-    \\begin{axis}[width=0.87\\linewidth, height=4.4cm, $(f_axis), axis y line*=right, axis x line=none, ylabel={$(lbl_gd)}, ylabel style={pcVermilion}, ymin=$(gd_bounds[1]), ymax=$(gd_bounds[2])]
+    \\begin{axis}[width=0.85\\linewidth, height=4.4cm, $(f_axis), axis y line*=right, axis x line=none, ylabel={$(lbl_gd)}, ylabel style={pcVermilion}, ymin=$(gd_bounds[1]), ymax=$(gd_bounds[2])]
       \\addplot[pcVermilion, thick, dashed, no markers] table[x=freq_hz, y=gd_ms] {$(bode_file)};
     \\end{axis}
     """
 
     # Panel (c): impulse (left) + ETC in dB (right)
     pc = """
-    \\begin{axis}[width=0.87\\linewidth, height=4.4cm, $(t_axis), axis y line*=left, xlabel={$(lbl_time)}, ylabel={$(lbl_imp)}, ylabel style={pcBlue}, title={$(t_c)}, grid=major, major grid style={black!15}]
+    \\begin{axis}[width=0.85\\linewidth, height=4.4cm, $(t_axis), axis y line*=left, xlabel={$(lbl_time)}, ylabel={$(lbl_imp)}, ylabel style={pcBlue}, title={$(t_c)}, grid=major, major grid style={black!15}]
       \\addplot[pcBlue, thick, no markers] table[x=time_ms, y=impulse] {$(imp_file)};
     \\end{axis}
-    \\begin{axis}[width=0.87\\linewidth, height=4.4cm, $(t_axis), axis y line*=right, axis x line=none, ylabel={$(lbl_etc)}, ylabel style={pcGreen}, ymin=-140, ymax=5]
+    \\begin{axis}[width=0.85\\linewidth, height=4.4cm, $(t_axis), axis y line*=right, axis x line=none, ylabel={$(lbl_etc)}, ylabel style={pcGreen}, ymin=-140, ymax=5]
       \\addplot[pcGreen, semithick, densely dotted, no markers] table[x=time_ms, y=etc_db] {$(imp_file)};
     \\end{axis}
     """
@@ -242,13 +242,14 @@ function _write_pgfplots_fragment(
 
     if pz_file !== nothing
         rl = round(pz_lim; digits=3)
-        mult = join("  \\node[pcVermilion, font=\\tiny, anchor=south west] at (axis cs:$(round(real(p); digits=4)),$(round(imag(p); digits=4))) {\$\\times $(m)\$};\n"
-            for (p, m) in group_multiplicity(ds.pz.poles) if m > 1)
+        mults = unique(m for (_, m) in group_multiplicity(ds.pz.poles) if m > 1)
+        # In the axis label, because zeros can cover a note placed next to the pole.
+        note = isempty(mults) ? "" : " ($(pt ? "polo" : "pole") $(join(("\$\\times $(m)\$" for m in mults), ", ")))"
         push!(panels, """
-        \\begin{axis}[width=\\linewidth, height=4.4cm, axis equal image, xmin=-$(rl), xmax=$(rl), ymin=-$(rl), ymax=$(rl), xlabel={$(lbl_re)}, ylabel={$(lbl_im)}, title={$(letter()) $(pt ? "Plano-\$z\$ (polos e zeros)" : "\$z\$-Plane Poles and Zeros")}, grid=major, major grid style={black!15}]
+        \\begin{axis}[width=\\linewidth, height=4.4cm, axis equal image, xmin=-$(rl), xmax=$(rl), ymin=-$(rl), ymax=$(rl), xlabel={$(lbl_re)$(note)}, ylabel={$(lbl_im)}, title={$(letter()) $(pt ? "Plano-\$z\$ (polos e zeros)" : "\$z\$-Plane Poles and Zeros")}, grid=major, major grid style={black!15}]
           \\draw[black!55, dashed] (axis cs:0,0) circle[radius=1];
           \\addplot[only marks, scatter, scatter src=explicit symbolic, scatter/classes={zero={mark=o,draw=pcBlue,thick,mark size=$(length(ds.pz.zeros) > 80 ? 0.9 : 2.1)pt},pole={mark=x,draw=pcVermilion,thick,mark size=2.6pt}}] table[x=re, y=im, meta=kind] {$(pz_file)};
-        $(mult)\\end{axis}
+        \\end{axis}
         """)
     end
     if sparsity_file !== nothing
@@ -324,7 +325,7 @@ function _write_standalone_tex(
         println(io, "\\pgfplotsset{compat=1.18}")
         println(io, "\\input{$(metrics_base)}")
         println(io, "\\begin{document}")
-        println(io, "\\section*{$(title_str): \\texttt{$(_tex_escape(ds.name))}}")
+        println(io, "\\section*{$(title_str):\\\\ \\texttt{$(_tex_escape(ds.name))}}")
         println(io, "\\input{$(datasheet_base)}")
         println(io, "\\subsection*{$(sec_model)}")
         println(io, "\\input{$(model_eq_base)}")
