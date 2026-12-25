@@ -10,7 +10,7 @@ All dependencies of `PhaseCraft` are permissively licensed (`MIT`, `Apache-2.0`,
 | Toolchain | Version / Profile | Role | Notes |
 | :--- | :--- | :--- | :--- |
 | **Julia** | `1.11.4+` (`aarch64-linux-gnu` / `x86_64-linux-gnu`) | Offline FIR compiler, conic/MILP solvers, `BigFloat(256)` golden oracles, MOO/MCDM, `ManifestV0Exporter` | On Termux/Android glibc hosts, run via `JULIA_NUM_PRECOMPILE_TASKS=1` (unset `LD_PRELOAD`) to avoid Android LMKD OOM kills during parallel precompilation. |
-| **Python 3** | `3.11+` (`jsonschema`, `numpy`, `matplotlib`, `amaranth`) | Cross-language `dsp-coeff-manifest.schema.json` verification (`scripts/verify_manifest_python.py`), recipe schema validation, Amaranth HDL codegen (`CodegenAmaranth.jl`), and ABNT NBR 14724 vector plotting (`scripts/render_abnt_*.py`) | Guarantees byte-for-byte SHA-256 parity (`ensure_ascii=True`) between the Julia exporter and Python / Amaranth readers of the manifest. **CI-enforced:** `amaranth` is installed in CI and the generated Amaranth FIR is simulated against the Julia `0 LSB` reference. |
+| **Python 3** | `3.11+` (`jsonschema`, `amaranth`; `numpy` for the bench scripts) | Cross-language `dsp-coeff-manifest.schema.json` verification (`scripts/verify_manifest_python.py`), recipe schema validation, and Amaranth HDL codegen (`CodegenAmaranth.jl`) | Guarantees byte-for-byte SHA-256 parity (`ensure_ascii=True`) between the Julia exporter and Python / Amaranth readers of the manifest. **CI-enforced:** `amaranth` is installed in CI and the generated Amaranth FIR is simulated against the Julia `0 LSB` reference. |
 | **Rust (`rustc`)** | Edition `2024` (MSRV $\ge 1.93$, `#![no_std]`, `#![forbid(unsafe_code)]`) | Drop-in fixed-point FIR/Farrow & coefficient crate generation (`CodegenRust.jl`) and Direct DDSP SOS / Cytomic SVF modules (`DiffIIRBiquads.export_sos_rust_const`) | Verified via `rustc --edition=2024 --crate-type=lib -D warnings` (tests and every CI recipe output) and `0 LSB` fixed-point harness parity against Julia `Int128`. |
 | **SystemVerilog** | IEEE Std `1800-2017` (vendor-neutral, strict sync reset) | Drop-in `package` & pipelined FIR/Farrow RTL (`CodegenSystemVerilog.jl`, `:valid_ready` and `:axi4_stream`) plus `.mem`/`.coe` ROMs (`FPGARomExporters.jl`) | Zero vendor primitives (`DSP48E1`/`MULT18X18D`/`EHXPLLL`). **CI-enforced:** `verilator --lint-only -Wall` on every generated module (warnings fail the build) and Icarus Verilog simulation of the FIR against the manifest. |
 
@@ -34,6 +34,7 @@ All dependencies of `PhaseCraft` are permissively licensed (`MIT`, `Apache-2.0`,
 | `JSON3.jl` | `MIT` | Fast JSON parsing and emission |
 | `JSONSchema.jl` | `MIT` | Draft 2020-12 JSON Schema validation directly inside Julia tests and exporters |
 | `WAV.jl` | `MIT` | IEEE `Float32`/`Float64` and TPDF-dithered `PCM16`/`PCM24`/`PCM32` WAV artifact emission, mono or stereo (rePhase-compatible `RePhaseWriters.jl`) |
+| `CairoMakie.jl` (weak dependency, `plots/` environment) | `MIT` | ABNT NBR 14724 figures in PDF, SVG and PNG (`ext/PhaseCraftCairoMakieExt.jl`); see `LICENSING.md` for the libraries it downloads |
 | `SHA`, `TOML`, `LinearAlgebra`, `Statistics`, `Random`, `Printf`, `Dates`, `Test` | `MIT` (Julia stdlib) | Cryptographic SHA-256, TOML recipes, Householder QR / Cholesky / Eigen, testing |
 
 ## 3. Where the Output Goes

@@ -31,6 +31,7 @@ include("multirate/IfirAndFrm.jl")
 # Layer 2: Multi-Objective Optimization & MCDM
 include("optimize/MCDM.jl")
 include("optimize/OptimizationMOO.jl")
+include("analysis/PolynomialRoots.jl")
 include("optimize/SparseConvexFIR.jl")
 
 # Layer 3: Independent Verification & Certification
@@ -68,6 +69,7 @@ include("solvers/WarpedFIR.jl")
 include("solvers/MultiWayCrossover.jl")
 include("multirate/PulseShapingAndPFB.jl")
 include("verify/IIRFixedPointAudit.jl")
+include("export/RealizedDatasets.jl")
 include("export/LatexExport.jl")
 include("export/PlotsABNT.jl")
 include("export/GlobalExporter.jl")
@@ -99,6 +101,7 @@ using .FarrowAndSplines
 using .IfirAndFrm
 using .MCDM
 using .OptimizationMOO
+using .PolynomialRoots
 using .SparseConvexFIR
 using .OracleBMOA
 using .PlantValidation
@@ -129,6 +132,7 @@ using .WarpedFIR
 using .MultiWayCrossover
 using .PulseShapingAndPFB
 using .IIRFixedPointAudit
+using .RealizedDatasets
 using .LatexExport
 using .GlobalExporter
 using .Doctor
@@ -156,6 +160,7 @@ export Spec,
     IfirAndFrm,
     MCDM,
     OptimizationMOO,
+    PolynomialRoots,
     SparseConvexFIR,
     OracleBMOA,
     PlantValidation,
@@ -186,6 +191,7 @@ export Spec,
     MultiWayCrossover,
     PulseShapingAndPFB,
     IIRFixedPointAudit,
+    RealizedDatasets,
     LatexExport,
     GlobalExporter,
     Doctor,
@@ -195,9 +201,9 @@ export Spec,
 
 """
     compile_fir_pipeline(spec, out_dir; algorithm=:SOBOL_QMC, pop_size=40, f_calls_limit=320,
-                         n_objectives=3, seed=spec.seed, run_bigfloat_oracle=true) -> NamedTuple
+                         n_objectives=3, seed=spec.seed, run_bigfloat_oracle=true, render_plots=true) -> NamedTuple
 
-End-to-end offline constraint-based FIR compiler pipeline.
+End-to-end offline constraint-based FIR compiler pipeline. `render_plots=true` needs CairoMakie to be loaded.
 """
 function compile_fir_pipeline(
     spec::FIRDesignSpec,
@@ -208,8 +214,10 @@ function compile_fir_pipeline(
     n_objectives::Int=3,
     seed::UInt64=spec.seed,
     run_bigfloat_oracle::Bool=true,
+    render_plots::Bool=true,
 )
     validate_spec(spec)
+    render_plots && require_plot_renderer()
     mkpath(out_dir)
 
     moo = run_moo_compiler(
@@ -234,7 +242,7 @@ function compile_fir_pipeline(
     end
 
     exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
-    plots = generate_abnt_plots(spec, moo, out_dir; prefix=spec.name)
+    plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
 
     return (
         spec=spec,

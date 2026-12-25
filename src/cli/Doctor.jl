@@ -19,11 +19,11 @@ const _CORE_SOLVERS = (
     ("HiGHS", HiGHS),
     ("JuMP", JuMP),
 )
-const _PY_MODULES = ("jsonschema", "matplotlib", "amaranth")
+const _PY_MODULES = ("jsonschema", "amaranth")
 const _CLI_TOOLS = ("rustc", "verilator", "iverilog", "python3", "pdflatex", "tectonic")
 const _TOOL_DISPLAY_ORDER = (
     "rustc", "verilator", "iverilog", "python3",
-    "jsonschema", "matplotlib", "amaranth", "pdflatex", "tectonic",
+    "jsonschema", "amaranth", "CairoMakie", "pdflatex", "tectonic",
 )
 
 function _repo_root()::String
@@ -65,7 +65,7 @@ end
 function _probe_python_modules(has_python::Bool)::Dict{String, String}
     res = Dict{String, String}(m => "optional-missing" for m in _PY_MODULES)
     has_python || return res
-    code = "import importlib.util; print(','.join(m for m in ('jsonschema','matplotlib','amaranth') if importlib.util.find_spec(m) is not None))"
+    code = "import importlib.util; print(','.join(m for m in ('jsonschema','amaranth') if importlib.util.find_spec(m) is not None))"
     try
         found = split(strip(read(`python3 -c $code`, String)), ','; keepempty=false)
         for m in found
@@ -102,6 +102,7 @@ function run_doctor(; project_root::AbstractString=_repo_root())::Dict{String, A
         opt[t] = Sys.which(t) !== nothing ? "pass" : "optional-missing"
     end
     merge!(opt, _probe_python_modules(opt["python3"] == "pass"))
+    opt["CairoMakie"] = Base.find_package("CairoMakie") !== nothing ? "pass" : "optional-missing"
 
     all_ok = julia_ok && solvers_ok && tmp_ok
     return Dict{String, Any}(

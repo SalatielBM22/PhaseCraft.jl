@@ -771,7 +771,6 @@ def write_outputs(
     board_label: str,
     codec_label: str,
     instrument_label: str,
-    render_mpl: bool = True,
 ) -> dict[str, str]:
     out_dir.mkdir(parents=True, exist_ok=True)
     s = res["summary"]
@@ -914,12 +913,19 @@ def write_outputs(
         io.write(
             f"\\begin{{axis}}[at={{(ax1.below south west)}}, anchor=above north west, yshift=-0.2cm, "
             f"width=0.92\\linewidth, height=3.2cm, xmode=log, xmin={f_min_p:.4g}, xmax={f_max_p:.4g}, "
-            "xlabel={Frequência (Hz)}, ylabel={Erro $\\Delta|H|$ (dB)}, grid=both, major grid style={black!18}, minor grid style={black!8}]\n"
+            "name=ax2, xticklabels={}, ylabel={Erro $\\Delta|H|$ (dB)}, grid=both, major grid style={black!18}, minor grid style={black!8}]\n"
         )
         io.write(f"  \\addplot[black!45, thin, no markers] coordinates {{({f_min_p:.4g},0) ({f_max_p:.4g},0)}};\n")
         io.write(f"  \\addplot[pcVermilion, thick, no markers] table[x=freq_hz, y=err_db] {{{dat_path.name}}};\n")
         io.write(f"  \\addplot[pcBlue!65, thin, dashed, no markers] table[x=freq_hz, y=err_hi_db] {{{dat_path.name}}};\n")
         io.write(f"  \\addplot[pcBlue!65, thin, dashed, no markers] table[x=freq_hz, y=err_lo_db] {{{dat_path.name}}};\n")
+        io.write("\\end{axis}\n")
+        io.write(
+            f"\\begin{{axis}}[at={{(ax2.below south west)}}, anchor=above north west, yshift=-0.2cm, "
+            f"width=0.92\\linewidth, height=3.2cm, xmode=log, xmin={f_min_p:.4g}, xmax={f_max_p:.4g}, "
+            "xlabel={Frequência (Hz)}, ylabel={Erro de fase ($^\\circ$)}, grid=both, major grid style={black!18}, minor grid style={black!8}]\n"
+        )
+        io.write(f"  \\addplot[pcGreen, thick, no markers] table[x=freq_hz, y=ph_err_deg] {{{dat_path.name}}};\n")
         io.write("\\end{axis}\n\\end{tikzpicture}\n\\par\\vspace{2pt}\n")
         io.write(
             "{\\footnotesize Fonte: Elaborado pelo autor (paleta Okabe--Ito; faixa tracejada = incerteza expandida GUM 95\\% "
@@ -947,94 +953,6 @@ def write_outputs(
         "pgfplots_tex": str(frag_path),
         "standalone_tex": str(stand_path),
     }
-
-    if render_mpl:
-        try:
-            import matplotlib as mpl
-            mpl.use("Agg")
-            import matplotlib.pyplot as plt
-            from matplotlib.ticker import FuncFormatter
-
-            width_in = 160.0 / 25.4
-            mpl.rcParams.update({
-                "figure.figsize": (width_in, width_in * 0.72),
-                "figure.constrained_layout.use": True,
-                "font.size": 9.5,
-                "axes.titlesize": 9.5,
-                "axes.labelsize": 9.0,
-                "xtick.labelsize": 8.5,
-                "ytick.labelsize": 8.5,
-                "legend.fontsize": 8.0,
-                "axes.spines.top": False,
-                "axes.spines.right": False,
-                "axes.grid": True,
-                "grid.alpha": 0.28,
-                "grid.linestyle": "--",
-                "axes.unicode_minus": True,
-                "pdf.fonttype": 42,
-                "svg.fonttype": "none",
-            })
-            ptbr_fmt = FuncFormatter(lambda x, _: f"{x:g}".replace("-", "\u2212").replace(".", ","))
-
-            fig, (ax1, ax2, ax3) = plt.subplots(
-                3, 1, sharex=True, gridspec_kw={"height_ratios": [2.2, 1.0, 1.0]}
-            )
-            title_top = (
-                f"Gráfico 1 – Validação acústica em malha fechada ({board_label} + {codec_label})"
-                if is_ac else
-                f"Gráfico 1 – Função de transferência em FPGA ({board_label}) vs. oráculo 265 bits"
-            )
-            fig.suptitle(title_top, fontsize=9.8, fontweight="bold")
-
-            if is_ac:
-                ax1.semilogx(f, res["byp_mag_db"], color=OKABE_ITO["green"], ls=":", lw=1.2, label="Sem EQ (Bypass)")
-            ax1.semilogx(f, res["ref_mag_db"], color=OKABE_ITO["blue"], ls="-", lw=1.5,
-                         label="Previsão (Bypass × H_orac)" if is_ac else "Oráculo 265 bits (H_q)")
-            ax1.semilogx(f, res["meas_mag_db"], color=OKABE_ITO["vermilion"], ls="--", lw=1.4,
-                         label="Medido na FPGA")
-            ax1.fill_between(
-                f, res["meas_mag_db"] - res["U_mag_db"], res["meas_mag_db"] + res["U_mag_db"],
-                color=OKABE_ITO["sky"], alpha=0.28, label=f"Incerteza GUM 95% (k = {fmt_unicode_num(s['gum_k95_median'], 2)})"
-            )
-            ax1.set_ylabel("Magnitude (dB)")
-            ax1.yaxis.set_major_formatter(ptbr_fmt)
-            ax1.legend(loc="best", frameon=True, framealpha=0.88)
-
-            ax2.axhline(0.0, color="#666666", lw=0.8)
-            ax2.semilogx(f, res["mag_err_db"], color=OKABE_ITO["vermilion"], lw=1.3)
-            ax2.fill_between(
-                f, res["mag_err_db"] - res["U_mag_db"], res["mag_err_db"] + res["U_mag_db"],
-                color=OKABE_ITO["sky"], alpha=0.25
-            )
-            ax2.set_ylabel("Erro mag. (dB)")
-            ax2.yaxis.set_major_formatter(ptbr_fmt)
-
-            ax3.axhline(0.0, color="#666666", lw=0.8)
-            ax3.semilogx(f, res["ph_err_deg"], color=OKABE_ITO["purple"], lw=1.2)
-            ax3.fill_between(
-                f, res["ph_err_deg"] - res["U_ph_deg"], res["ph_err_deg"] + res["U_ph_deg"],
-                color=OKABE_ITO["purple"], alpha=0.18
-            )
-            ax3.set_ylabel("Erro fase (°)")
-            ax3.set_xlabel("Frequência (Hz)")
-            ax3.yaxis.set_major_formatter(ptbr_fmt)
-            ax3.xaxis.set_major_formatter(ptbr_fmt)
-            ax3.set_xlim(f_min_p, f_max_p)
-
-            fig.text(
-                0.01, -0.02,
-                f"Fonte: Elaborado pelo autor (PhaseCraft.jl; {instrument_label}; ABNT NBR 14724:2024 e JCGM 100:2008).",
-                fontsize=7.8, ha="left", va="top",
-            )
-            pdf_path = out_dir / f"{stem}_bench_plot.pdf"
-            svg_path = out_dir / f"{stem}_bench_plot.svg"
-            fig.savefig(pdf_path, bbox_inches="tight")
-            fig.savefig(svg_path, bbox_inches="tight")
-            plt.close(fig)
-            outputs["pdf"] = str(pdf_path)
-            outputs["svg"] = str(svg_path)
-        except ImportError:
-            pass
 
     return outputs
 
@@ -1110,7 +1028,7 @@ def run_self_test() -> int:
         outs = write_outputs(
             res, minfo, root / "out", "selftest_xc7a50t", dut_files, byp_files, m_path,
             "Muse Lab Colorlight i9+ (XC7A50T-FGG484)", "PCM1808 + PCM5102A (24-bit I2S)",
-            "OpenSoundMeter + Minipa", render_mpl=True,
+            "OpenSoundMeter + Minipa",
         )
 
         t = np.linspace(0.0, 0.005, 2000, endpoint=False)
@@ -1155,7 +1073,6 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--instruments", default="OpenSoundMeter (EAP M6s) / Minipa")
     ap.add_argument("--stem", default="fpga_bench")
     ap.add_argument("--out", type=pathlib.Path, default=pathlib.Path("out_bench"))
-    ap.add_argument("--no-mpl", action="store_true", help="Skip Matplotlib PDF/SVG generation")
     args = ap.parse_args(argv)
 
     if args.self_test:
@@ -1188,7 +1105,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     outs = write_outputs(
         res, minfo, args.out, args.stem, args.dut, args.bypass, args.manifest,
-        args.board, args.codec, args.instruments, render_mpl=not args.no_mpl,
+        args.board, args.codec, args.instruments,
     )
     print(json.dumps({"summary": res["summary"], "outputs": outs}, indent=2, ensure_ascii=False))
     return 0

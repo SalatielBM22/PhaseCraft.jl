@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Demonstrates target-agnostic sparse FIR synthesis: FIR_SYNTHESIS + [representation.sparsity]
 # exported directly to #![no_std] Rust (layout = "auto") and WAV, with zero FPGA dependency.
-# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/sparse_fir_rust_nostd.toml --out ./out_sparse_rust
+# Execute via: julia --project=plots bin/phasecraft.jl --recipe examples/recipes/sparse_fir_rust_nostd.toml --out ./out_sparse_rust
 
 schemaVersion = "0.2.0"
 name = "sparse_fir_rust_nostd"

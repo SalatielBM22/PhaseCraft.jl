@@ -117,12 +117,16 @@ end
     run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
 
 Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`) on one of the
-6 canonical domain-contract workflows (`CANONICAL_WORKFLOWS`).
+6 canonical domain-contract workflows (`CANONICAL_WORKFLOWS`). Figures need CairoMakie to be loaded;
+`render_plots=false` skips them, including the `"plots"` export target.
 """
 function run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots::Bool=true)
     recipe = normalize_recipe(load_recipe_dict(recipe_path))
     workflow = String(recipe["canonical_workflow"])
     base_dir = dirname(abspath(recipe_path))
+    if "plots" in lowercase.(String.(get(get(recipe, "export", Dict{String, Any}()), "targets", String[])))
+        render_plots ? require_plot_renderer() : filter!(t -> lowercase(String(t)) != "plots", recipe["export"]["targets"])
+    end
     tgts, spdx = parse_recipe_codegen_config(recipe)
 
     if workflow == "ACOUSTIC_WORKBENCH"

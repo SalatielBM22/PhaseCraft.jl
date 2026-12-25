@@ -39,10 +39,13 @@ jobs:
           # REUSE-IgnoreEnd
       - name: REUSE 3.3 compliance (license texts, headers, SPDX expressions)
         run: pipx run reuse==6.3.0 lint
-      - name: Zero FFTW policy (no FFTW / FFTW_jll / MKL_jll in Project.toml or Manifest.toml)
+      - name: Zero FFTW policy (no FFTW / FFTW_jll / MKL_jll) and no plotting stack in the core manifest
         run: |
-          if grep -n -w -E "FFTW|FFTW_jll|MKL_jll" Project.toml Manifest.toml; then
+          if grep -n -w -E "FFTW|FFTW_jll|MKL_jll" Project.toml Manifest.toml plots/Project.toml; then
             echo "::error::FFTW/FFTW_jll (GPL-2.0) or MKL_jll found; all FFTs must run on FFTL.jl"; exit 1
+          fi
+          if grep -n -E "^\[\[deps\.(CairoMakie|Makie|FFMPEG_jll|x264_jll|x265_jll)\]\]" Manifest.toml; then
+            echo "::error::CairoMakie is a weak dependency: it belongs to plots/, never to the core Manifest.toml"; exit 1
           fi
       - name: Markdown, GFM MathJax & Mermaid lint
         run: python3 scripts/lint_markdown_math.py
@@ -63,9 +66,9 @@ jobs:
         with:
           python-version: '3.12'
       - uses: dtolnay/rust-toolchain@stable
-      - name: Python deps (manifest verifier, ABNT plots, Amaranth 0-LSB sim), Icarus Verilog & Verilator
+      - name: Python deps (manifest verifier, Amaranth 0-LSB sim), Icarus Verilog & Verilator
         run: |
-          python -m pip install --upgrade pip jsonschema numpy matplotlib amaranth
+          python -m pip install --upgrade pip jsonschema amaranth
           sudo apt-get update && sudo apt-get install -y iverilog verilator yosys
           iverilog -V 2>&1 | head -n 1
           verilator --version
@@ -97,15 +100,19 @@ jobs:
               bad += 1
           sys.exit(1 if bad else 0)
           EOF
-      - name: Run official deterministic recipes through the CLI
+      - name: Run official deterministic recipes through the CLI (with CairoMakie figures)
         run: |
+          julia --project=plots --check-bounds=yes -e 'using Pkg; Pkg.instantiate()'
+          if grep -n -E "^\[\[deps\.(FFTW|FFTW_jll|MKL_jll)\]\]" plots/Manifest.toml; then
+            echo "::error::the plots environment resolved FFTW or MKL"; exit 1
+          fi
           for r in cic_compensation_ddc half_band_decimator farrow_asrc_140db \
                    loudspeaker_lr24_linkwitz pure_phase_and_magnitude_eq \
                    three_way_lr24_crossover bark_wfir_room_eq \
                    ifir_narrowband_lowpass frm_narrowband_lowpass low_delay_socp_lowpass \
                    csd_multiplierless_lowpass multipoint_room_ddsp cytomic_svf_peq_iir \
                    sparse_fir_rust_nostd multistage_decimator_8x_ds32_shaped; do
-            julia --project=. --check-bounds=yes bin/phasecraft.jl --recipe "examples/recipes/$r.toml" --out "out_ci/$r"
+            julia --project=plots --check-bounds=yes bin/phasecraft.jl --recipe "examples/recipes/$r.toml" --out "out_ci/$r"
           done
       - name: Verify manifests (JSON Schema 2020-12 + payload/taps SHA-256 parity)
         run: |

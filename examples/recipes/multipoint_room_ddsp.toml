@@ -3,7 +3,7 @@
 # Direct DDSP multi-position room EQ: 3 synthetic listening positions (position 3 includes an incoherent
 # modal null below the 250 Hz Schroeder frequency), minimum-phase 255-tap FIR optimized via L-BFGS +
 # augmented Lagrangian on exact FFTL VJPs and certified on quantized Q1.23 taps before emission.
-# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/multipoint_room_ddsp.toml --out ./out_ddsp
+# Execute via: julia --project=plots bin/phasecraft.jl --recipe examples/recipes/multipoint_room_ddsp.toml --out ./out_ddsp
 
 schemaVersion = "0.2.0"
 name = "multipoint_room_ddsp"

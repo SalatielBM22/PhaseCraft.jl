@@ -31,6 +31,10 @@ julia --project=. -e 'using Pkg; Pkg.instantiate()'
 julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/low_delay_socp_lowpass.toml
 julia --project=. bin/phasecraft.jl --recipe examples/recipes/low_delay_socp_lowpass.toml --out out_demo --no-plots
 
+# With figures (Bode, frequency response, impulse/ETC, step, poles and zeros, sparsity, Pareto) in PDF, SVG and PNG
+julia --project=plots -e 'using Pkg; Pkg.instantiate()'
+julia --project=plots bin/phasecraft.jl --recipe examples/recipes/low_delay_socp_lowpass.toml --out out_demo
+
 # 2. Independently verify the SHA-256 manifest, L1 accumulator bound, and emitted Rust
 python3 scripts/verify_manifest_python.py out_demo/low_delay_socp_lowpass.manifest.json spec/dsp-coeff-manifest.schema.json
 rustc --edition=2024 --crate-type=lib -D warnings -o out_demo/fir.rlib out_demo/low_delay_socp_lowpass_fir.rs

@@ -16,7 +16,7 @@
    * `verilator --lint-only -Wall` on every generated SystemVerilog package + FIR module (any warning fails the build).
    * `scripts/audit_yosys_xc7.py` (`yosys synth_xilinx -flatten -family xc7`) on representative generated FIR RTL modules (`cic_compensation_ddc_fir.sv`, `half_band_decimator_fir.sv`, `low_delay_socp_lowpass_fir.sv`), reporting real post-synthesis Artix-7 `DSP48E1`, `LUT`, `FD*`, and `CARRY4` counts to the Job Summary (note: place-and-route timing closure $F_{\max}$ / WNS / WHS still requires Vivado or `openXC7`).
    * `rustc --edition=2024 -D warnings` on every generated Rust drop-in, including the `no_std` SOS / Cytomic SVF module.
-   * Runner facts: `ubuntu-latest` is Ubuntu 26.04 (`iverilog`, `verilator`, `yosys`); `numpy` + `matplotlib` are required by `scripts/render_abnt_plots.py` in the ABNT plot tests; `amaranth` (BSD-2-Clause) by the Amaranth simulation.
+   * Runner facts: `ubuntu-latest` is Ubuntu 26.04 (`iverilog`, `verilator`, `yosys`); `amaranth` (BSD-2-Clause) is required by the Amaranth simulation. The figure tests use `CairoMakie`, which `Pkg.test` installs from `[targets]` and the recipe step takes from the `plots/` environment; it needs no display server.
 
 ## On-Demand Compilation Workflow (`.github/workflows/compile-filter.yml`)
 
@@ -24,7 +24,7 @@
 
 1. **Inputs:** `recipe_preset` (all 18 official recipes from `examples/recipes/*.toml` plus `custom_toml`), `custom_recipe_toml`, `emit_latex` (default `true`), `latex_style` (`ieee_en` / `abnt_ptbr`), `compile_latex_pdf` (default `false`; downloads `tectonic` to build `*_standalone.pdf`), and `render_plots` (default `true`).
 2. **Pre-execution security and schema gate:** when `custom_toml` is chosen, Python enforces a `65536`-byte cap, validates against `spec/compiler-recipe.schema.json` (Draft 2020-12), and rejects any path field (`measured_csv`, `measurement_file`, `rew_filters_file`, `direct_ddsp.measurement_files`, or non-builtin `target`) containing `..`, leading `/`, `~`, `\`, or `://`. All user inputs are passed strictly via step `env:` variables.
-3. **Build, cross-verification and download:** executes `bin/phasecraft.jl --recipe ... --out out_build` (plus `--latex --latex-style ...` and `--no-plots` as requested), runs `scripts/verify_manifest_python.py`, `verilator --lint-only -Wall` and `rustc --edition=2024 -D warnings` on generated outputs, writes a metrics + SHA-256 Job Summary to `$GITHUB_STEP_SUMMARY`, and publishes `phasecraft-<recipe_name>-artifacts` via `actions/upload-artifact@v4` (14-day retention).
+3. **Build, cross-verification and download:** executes `bin/phasecraft.jl --recipe ... --out out_build` (plus `--latex --latex-style ...` and either the `plots/` environment or `--no-plots`, as requested), runs `scripts/verify_manifest_python.py`, `verilator --lint-only -Wall` and `rustc --edition=2024 -D warnings` on generated outputs, writes a metrics + SHA-256 Job Summary to `$GITHUB_STEP_SUMMARY`, and publishes `phasecraft-<recipe_name>-artifacts` via `actions/upload-artifact@v4` (14-day retention).
 
 ## On-Demand External Baselines (`.github/workflows/run-baselines.yml`)
 

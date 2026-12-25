@@ -6,15 +6,16 @@
 #   julia --project=. bin/phasecraft.jl --doctor [--json]
 #   julia --project=. bin/phasecraft.jl --list-workflows
 #   julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/frm_narrowband_lowpass.toml
-#   julia --project=. bin/phasecraft.jl --recipe examples/recipes/cic_compensation_ddc.toml --out ./out_cic [--latex --latex-style ieee_en]
-#   julia --project=. bin/phasecraft.jl --demo --out ./out_demo [--no-plots] [--latex --latex-style ieee_en]
+#   julia --project=plots bin/phasecraft.jl --recipe examples/recipes/cic_compensation_ddc.toml --out ./out_cic [--latex --latex-style ieee_en]
+#   julia --project=plots bin/phasecraft.jl --demo --out ./out_demo [--latex --latex-style ieee_en]
+# Figures need the `plots` environment (CairoMakie); with `--no-plots` the core environment (`--project=.`) is enough.
 
-using JSON3
 using Printf
 using PhaseCraft
 using PhaseCraft.Spec
 using PhaseCraft.LatexExport
 using PhaseCraft.PlotsABNT
+using PhaseCraft.PlotsABNT: JSON3 # not a direct dependency of the `plots` environment
 using PhaseCraft.Doctor
 using PhaseCraft.RecipeRunner
 
@@ -70,7 +71,7 @@ function parse_cli_args(args::Vector{String})
               --doctor [--json]          Check offline runtime environment and optional toolchains
               --demo                     Run built-in synthetic transducer + Harman target demo
               --out <dir>                Output directory (default: out_phasecraft)
-              --no-plots                 Skip Matplotlib ABNT plot rendering
+              --no-plots                 Skip the ABNT figures (they need --project=plots)
               --latex                    Emit LaTeX + PGFPlots documentation bundle under <out>/latex/
               --latex-style <style>      LaTeX style: ieee_en | abnt_ptbr (default: ieee_en)
               -h, --help                 Show this help message and exit
@@ -99,8 +100,7 @@ function build_demo_spec(seed::UInt64)::FIRDesignSpec
     )
 end
 
-function main()
-    opts = parse_cli_args(ARGS)
+function main(opts::Dict{String, String})
     out_dir = opts["out"]
 
     if opts["mode"] == "doctor"
@@ -144,7 +144,7 @@ function main()
         res = run_recipe(opts["recipe"], out_dir; render_plots=do_plots)
         if do_plots && !(hasproperty(res, :plots) && res.plots !== nothing)
             plots = generate_abnt_plots_from_recipe_result(res, out_dir, stem)
-            println("ABNT plots (PDF/SVG/PNG): Bode, Impulse+ETC, Step, Pole-Zero" * (plots.pareto_png !== nothing ? ", Pareto" : ""))
+            println("ABNT figures (PDF/SVG/PNG): ", join((basename(p) for (k, p) in pairs(plots) if p !== nothing && endswith(String(k), "_pdf")), ", "))
         end
         println("=== PhaseCraft Recipe ($(res.workflow)) ===")
         println("Output: $(abspath(out_dir))")
@@ -176,6 +176,7 @@ function main()
         n_objectives=3,
         seed=seed,
         run_bigfloat_oracle=true,
+        render_plots=opts["no-plots"] != "true",
     )
 
     w = res.moo.winner
@@ -192,4 +193,8 @@ function main()
     println("Artifacts exported to: $(abspath(out_dir))")
 end
 
-main()
+const OPTS = parse_cli_args(ARGS)
+if OPTS["mode"] in ("demo", "recipe") && OPTS["no-plots"] != "true" && Base.find_package("CairoMakie") !== nothing
+    @eval import CairoMakie # loads PhaseCraftCairoMakieExt; when it is missing, PlotsABNT stops with instructions
+end
+main(OPTS)

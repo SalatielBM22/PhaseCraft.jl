@@ -340,6 +340,7 @@ end
 using PhaseCraft.MetrologyExport
 using PhaseCraft.PlotsABNT
 using JSON3
+import CairoMakie # loads the figure renderer (PhaseCraftCairoMakieExt)
 using WAV
 
 @testset "Metrology, ABNT Plots & End-to-End Pipeline" begin
@@ -377,9 +378,11 @@ using WAV
             res.exports.wav64, res.exports.wav24, res.exports.csv,
             res.exports.json, res.exports.ibge_md, res.exports.ibge_tex,
             res.plots.bode_pdf, res.plots.bode_svg, res.plots.bode_png,
+            res.plots.freq_pdf, res.plots.freq_svg, res.plots.freq_png,
             res.plots.impulse_pdf, res.plots.impulse_svg, res.plots.impulse_png,
             res.plots.step_pdf, res.plots.step_svg, res.plots.step_png,
             res.plots.pz_pdf, res.plots.pz_svg, res.plots.pz_png,
+            res.plots.sparsity_pdf, res.plots.sparsity_svg, res.plots.sparsity_png,
             res.plots.pareto_pdf, res.plots.pareto_svg, res.plots.pareto_png,
         )
             @test isfile(p)

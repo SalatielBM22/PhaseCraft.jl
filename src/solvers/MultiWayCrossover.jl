@@ -238,7 +238,7 @@ function compile_multiway_crossover(spec::MultiWayCrossoverSpec)::MultiWayCrosso
         H_ways_q[w_idx] = copy(eval_freq_response!(Vector{ComplexF64}(undef, nf), ws, taps_q))
         an = analyze_realization(taps_q, spec.fs_hz; name="$(spec.name)_$(wspec.name)",
             topology=taps_int == reverse(taps_int) ? "FIR_SYMMETRIC_FOLDED" : "FIR_TRANSPOSED",
-            n_fft=spec.n_fft, band_low_hz=spec.band_low_hz, band_high_hz=spec.band_high_hz)
+            n_fft=spec.n_fft, band_low_hz=spec.band_low_hz, band_high_hz=spec.band_high_hz, max_root_order=128)
         bmoa = run_bmoa_audit(taps_q; n_samples=max(128, spec.n_taps + 128), bits=256)
         compiled[w_idx] = CompiledWay(wspec, w_idx, delta_d_ms, auto_sign, Hw, taps_f64, taps_q, taps_int, an, bmoa)
     end

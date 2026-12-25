@@ -5,12 +5,13 @@ module LatexExport
 using JSON3
 using Printf
 using ..RealizationAnalysis: FrequencyAnalysis, ImpulseAnalysis, PoleZeroAnalysis, RealizationDataset,
-    analyze_realization, analyze_sos_realization, decimate_log_minmax
+    analyze_realization, analyze_sos_realization, decimate_log_minmax, etc_envelope, group_multiplicity
+using ..RealizedDatasets: manifest_prototype, sampled_ir_dataset, warped_fir_dataset
 using ..SpectralFFTL: unwrap_phase!, group_delay_samples!, hilbert_analytic!
 using ..MetrologyExport: abnt_round, fmt_ptbr
 using ..ManifestV0Exporter: verify_manifest_v0
 using ..DiffIIRBiquads: BiquadSection, CytomicSVFSection, SOSFitResult, SOSCertification
-using ..WarpedFIR: WFIRDesignResult, WFIRCertification, eval_wfir_freq_response, eval_wfir_time_domain
+using ..WarpedFIR: WFIRDesignResult, WFIRCertification
 using ..MultiWayCrossover: MultiWayCrossoverResult
 using ..IIRFixedPointAudit: IIRFixedPointAuditResult
 
@@ -26,8 +27,10 @@ struct LatexBundle
     pgfplots_fragment_path::String
     pgfplots_standalone_path::String
     bode_dat_path::String
+    freq_dat_path::String
     impulse_dat_path::String
     pz_dat_path::Union{Nothing, String}
+    sparsity_dat_path::Union{Nothing, String}
     style::Symbol
 end
 
@@ -245,13 +248,16 @@ function _emit_bundle(
         mw_p, mw_names, f_bounds = _write_multiway_dat(joinpath(out_dir, "$(stem)_multiway.dat"), mw_res)
         mw_file = basename(mw_p)
     end
+    freq_p = _write_freq_dat(joinpath(out_dir, "$(stem)_freq.dat"), ds)
     pz_p, pz_lim = _write_pz_dat(joinpath(out_dir, "$(stem)_pz.dat"), ds)
+    sp_p = _write_sparsity_dat(joinpath(out_dir, "$(stem)_sparsity.dat"), ds)
+    _base(p) = p === nothing ? nothing : basename(p)
     frag_p = _write_pgfplots_fragment(joinpath(out_dir, "$(stem)_pgfplots_fragment.tex"), ds,
-        basename(bode_p), basename(imp_p), pz_p === nothing ? nothing : basename(pz_p), f_bounds, t_bounds, pz_lim, style;
+        basename(bode_p), basename(freq_p), basename(imp_p), _base(pz_p), _base(sp_p), f_bounds, t_bounds, pz_lim, style;
         multiway_file=mw_file, multiway_names=mw_names)
     stand_p = _write_standalone_tex(joinpath(out_dir, "$(stem)_standalone.tex"), ds,
         basename(metrics_p), basename(datasheet_p), basename(model_p), basename(frag_p), style)
-    return LatexBundle(metrics_p, datasheet_p, model_p, frag_p, stand_p, bode_p, imp_p, pz_p, style)
+    return LatexBundle(metrics_p, datasheet_p, model_p, frag_p, stand_p, bode_p, freq_p, imp_p, pz_p, sp_p, style)
 end
 
 _max_inband_gd_ms(ds::RealizationDataset) = maximum(
@@ -302,20 +308,7 @@ function export_latex_bundle(
     vm, fp, bg, clk, ps = prov["verifiedMetrics"], payload["fixedPoint"], payload["bitGrowthAndGain"], payload["clocking"], payload["parhiSchedule"]
     banks, topo = payload["banks"], String(payload["topology"])
     cf = fp["coeffFormat"]; frac = Int(cf["fracBits"])
-    taps_q = if topo == "FIR_POLYPHASE" && length(banks) > 1
-        M_b, K_b = length(banks), length(banks[1]["tapsInt"])
-        p = zeros(Float64, M_b * K_b)
-        for m in 1:M_b, r in 0:(K_b - 1)
-            p[r * M_b + m] = Float64(banks[m]["tapsInt"][r + 1]) / exp2(frac)
-        end
-        p
-    elseif mw_res !== nothing
-        sum(w.taps_q for w in mw_res.ways)
-    else
-        Float64[Float64(t) / exp2(frac) for t in banks[1]["tapsInt"]]
-    end
-    fs_in, fs_out = Float64(clk["inputSampleRateHz"]), Float64(clk["outputSampleRateHz"])
-    fs_filter = (topo == "FIR_SYMMETRIC_FOLDED" && fs_in > fs_out) ? fs_out : fs_in
+    taps_q, fs_filter, _ = manifest_prototype(manifest; ways=mw_res === nothing ? nothing : mw_res.ways)
 
     ds = analyze_realization(taps_q, fs_filter; name=stem, topology=topo, target_H=target_H)
     budgets = get(ps, "targetResourceBudgets", Any[])
@@ -378,9 +371,7 @@ function export_latex_bundle(
 )::LatexBundle
     _validate_style(style)
     fs = wfir_res.fs_hz
-    imp_in = zeros(Float64, 2048); imp_in[1] = 1.0
-    h_imp = eval_wfir_time_domain(cert.weights_q, cert.lambda_q, imp_in; T=Float64)
-    ds = analyze_realization(h_imp, fs; name=stem, topology="WARPED_FIR", max_root_order=128)
+    ds = warped_fir_dataset(wfir_res, cert, stem)
     pt = style === :abnt_ptbr
     nw = length(wfir_res.weights)
     rep_d = report isa AbstractDict ? merge(Dict{String, Any}("n_taps" => nw), report) :
@@ -441,13 +432,9 @@ function export_latex_bundle_from_recipe_result(res, out_dir::AbstractString, st
         )
         return _emit_bundle(ds, meta, out_dir, stem, style; report=rep)
     elseif hasproperty(res, :sampled_ir) && res.sampled_ir !== nothing
-        ir_s = Float64.(res.sampled_ir)
-        fs_s = hasproperty(res, :fs_hz) ? Float64(res.fs_hz) :
-            (hasproperty(res, :design) && hasproperty(res.design, :fs_hz) ? Float64(res.design.fs_hz) : 48_000.0)
-        topo_s = hasproperty(res, :method) ? uppercase(String(res.method)) : wf
-        ds = analyze_realization(ir_s, fs_s; name=stem, topology=topo_s)
-        meta = (name=String(stem), workflow=wf, topology=topo_s, fs_hz=fs_s,
-            length_str="$(length(ir_s)) samples", n_banks=1, coeff_format="Float64",
+        ds = sampled_ir_dataset(res, wf, stem)
+        meta = (name=String(stem), workflow=wf, topology=ds.topology, fs_hz=ds.fs_hz,
+            length_str="$(ds.n_taps_or_sections) samples", n_banks=1, coeff_format="Float64",
             min_acc_bits="---", dsp_slices="---", ripple_db=nothing, stopband_db=nothing,
             max_gd_ms=_max_inband_gd_ms(ds), preringing_db=ds.time.preringing_db,
             true_peak_dbtp=ds.time.true_peak_4x_dbtp, oracle_ulps=nothing,

@@ -259,41 +259,22 @@ end
 """
     compute_fir_zeros_and_poles(h::AbstractVector{Float64}) -> NamedTuple
 
-Compute the `(N_eff - 1)` finite zeros of `H(z)` via companion matrix eigenvalues (for compact orders)
-and root-free 256-bit `BigFloat` Schur-Cohn certification.
+Finite zeros of `H(z)` (`PolynomialRoots.fir_zeros`), their position relative to the unit circle, and
+root-free 256-bit `BigFloat` Schur-Cohn certification.
 """
 function compute_fir_zeros_and_poles(h::AbstractVector{Float64})
-    last_nz = findlast(x -> abs(x) > 1e-15, h)
-    first_nz = findfirst(x -> abs(x) > 1e-15, h)
-    (last_nz === nothing || first_nz === nothing || last_nz <= first_nz) &&
+    r = fir_zeros(h)
+    isempty(r.zeros) &&
         return (zeros=ComplexF64[], n_poles_origin=0, n_zeros_inside=0, n_zeros_on=0, n_zeros_outside=0, max_zero_radius=0.0, schur_status=:trivial, schur_max_k=0.0)
-
-    hc = Float64.(h[first_nz:last_nz])
-    deg = length(hc) - 1
-    c = hc[2:end] ./ hc[1]
-    C = zeros(Float64, deg, deg)
-    @inbounds begin
-        for i in 1:(deg - 1)
-            C[i + 1, i] = 1.0
-        end
-        for i in 1:deg
-            C[1, i] = -c[i]
-        end
-    end
-    z_roots = ComplexF64.(eigvals(C))
-    n_in = count(z -> abs(z) < 1.0 - 1e-7, z_roots)
-    n_on = count(z -> abs(abs(z) - 1.0) <= 1e-7, z_roots)
-    n_out = count(z -> abs(z) > 1.0 + 1e-7, z_roots)
-    max_r = isempty(z_roots) ? 0.0 : maximum(abs.(z_roots))
-
+    hc = h[(r.n_poles_origin - length(r.zeros) + 1):(r.n_poles_origin + 1)]
     sc_status, sc_max_k = certify_minphase_schur_cohn(hc; bits=256)
     return (
-        zeros=z_roots,
-        n_poles_origin=deg + (first_nz - 1),
-        n_zeros_inside=n_in,
-        n_zeros_on=n_on,
-        n_zeros_outside=n_out,
-        max_zero_radius=max_r,
+        zeros=r.zeros,
+        n_poles_origin=r.n_poles_origin,
+        n_zeros_inside=count(z -> abs(z) < 1.0 - 1e-7, r.zeros),
+        n_zeros_on=count(z -> abs(abs(z) - 1.0) <= 1e-7, r.zeros),
+        n_zeros_outside=count(z -> abs(z) > 1.0 + 1e-7, r.zeros),
+        max_zero_radius=maximum(abs, r.zeros),
         schur_status=sc_status,
         schur_max_k=sc_max_k,
     )

@@ -5,6 +5,7 @@ using JSON3
 using LinearAlgebra
 using Random
 using PhaseCraft
+import CairoMakie # loads the figure renderer (PhaseCraftCairoMakieExt)
 using PhaseCraft.Contracts: NumericalValidity, NUM_VALID, NUM_FLOOR
 using PhaseCraft.SpectralFFTL: SpectralWorkspace, next_pow2, eval_freq_response!
 using PhaseCraft.OptimizationMOO: EvalWorkerBuffer, compute_true_peak_4x_dbtp!
@@ -12,14 +13,18 @@ using PhaseCraft.ParametricEQ: ParametricEQBand, BAND_PEAKING, eval_eq_bank_resp
 using PhaseCraft.CrossoversAndPhase: CrossoverSpec, AllpassSection, eval_crossover_response, eval_allpass_response
 using PhaseCraft.Synthesis: synthesize_linear_windowed
 using PhaseCraft.DiffIIRBiquads: fit_sos_ddsp, eval_svf_time_domain
+using PhaseCraft.PolynomialRoots: fir_zeros
+using PhaseCraft.PlotsABNT: generate_abnt_plots_from_dataset
 using PhaseCraft.RealizationAnalysis
+using PhaseCraft.DiffIIRBiquads: BiquadSection
+using PhaseCraft.WarpedFIR: eval_wfir_freq_response
 using PhaseCraft.LatexExport
 using PhaseCraft.Doctor: run_doctor, format_doctor_report
 using PhaseCraft.RecipeRunner: run_recipe
 
 const AN_ROOT = normpath(joinpath(@__DIR__, ".."))
 const AN_RECIPES = joinpath(AN_ROOT, "examples", "recipes")
-const AN_CLI = `$(Base.julia_cmd()) --project=$AN_ROOT $(joinpath(AN_ROOT, "bin", "phasecraft.jl"))`
+const AN_CLI = `$(Base.julia_cmd()) --project=$(Base.active_project()) $(joinpath(AN_ROOT, "bin", "phasecraft.jl"))`
 
 function _braces_balanced(tex::AbstractString)::Bool
     depth = 0
@@ -60,6 +65,8 @@ function _assert_latex_bundle(lb::LatexBundle, style::Symbol; expect_pz::Union{N
     end
     _assert_clean_dat(lb.bode_dat_path)
     _assert_clean_dat(lb.impulse_dat_path)
+    _assert_clean_dat(lb.freq_dat_path)
+    lb.sparsity_dat_path === nothing || _assert_clean_dat(lb.sparsity_dat_path)
     if expect_pz === true
         @test lb.pz_dat_path !== nothing
         _assert_clean_dat(lb.pz_dat_path)
@@ -106,7 +113,7 @@ end
 
 @testset "RealizationAnalysis, LaTeX/PGFPlots Export, CLI --doctor & On-Demand Workflow" begin
     @testset "RealizationAnalysis: FIR, 4x True Peak parity, root order policy, SOS & decomposition" begin
-        # 1a. Alternating Nyquist impulse & 33-tap HPF: exact 4x True Peak parity (< 1e-12 dB) + :companion_exact
+        # 1a. Alternating Nyquist impulse & 33-tap HPF: exact 4x True Peak parity (< 1e-12 dB) + :aberth_certified
         fs = 48_000.0
         h_alt = Float64[1.0, -1.0, 1.0, -1.0] ./ 4.0
         ds_alt = analyze_realization(h_alt, fs; name="nyq_alt", n_fft=256)
@@ -114,7 +121,7 @@ end
         eval_freq_response!(buf_alt.H_buf, buf_alt.ws, h_alt)
         tp_hm_alt = compute_true_peak_4x_dbtp!(buf_alt, h_alt, -Inf)
         @test abs(ds_alt.time.true_peak_4x_dbtp - tp_hm_alt) < 1e-12
-        @test ds_alt.pz.roots_policy == :companion_exact
+        @test ds_alt.pz.roots_policy == :aberth_certified
         @test length(ds_alt.pz.zeros) == 3 && ds_alt.pz.max_pole_radius == 0.0
 
         ws_hp = SpectralWorkspace(2048)
@@ -125,13 +132,14 @@ end
         buf33 = EvalWorkerBuffer(2048, 8192)
         eval_freq_response!(buf33.H_buf, buf33.ws, h33)
         @test abs(ds33.time.true_peak_4x_dbtp - compute_true_peak_4x_dbtp!(buf33, h33, -Inf)) < 1e-12
-        @test ds33.pz.roots_policy == :companion_exact && length(ds33.pz.zeros) == 32
+        @test ds33.pz.roots_policy == :aberth_certified && length(ds33.pz.zeros) == 32
         @test maximum(ds33.time.etc_db) ≈ 0.0 atol = 1e-9
         @test minimum(ds33.time.etc_db) >= -180.0
 
-        # 1b. High-order FIR (N = 255 > 128) skips companion roots cleanly and populates minphase_status
+        # 1b. High-order FIR (N = 255) keeps certified roots; above max_root_order they are skipped cleanly
         h255 = synthesize_linear_windowed(mag_hp, ws_hp, 255; window_type=:kaiser, kaiser_beta=6.0)
-        ds255 = analyze_realization(h255, fs; name="hpf255")
+        @test analyze_realization(h255, fs).pz.roots_policy == :aberth_certified
+        ds255 = analyze_realization(h255, fs; name="hpf255", max_root_order=128)
         @test ds255.pz.roots_policy == :skipped_high_order
         @test isempty(ds255.pz.zeros) && isempty(ds255.pz.poles)
         @test ds255.pz.minphase_status isa Symbol
@@ -195,15 +203,65 @@ end
         @test maximum(vd) >= 11.99
     end
 
+    @testset "Certified FIR zeros, sparsity of any FIR and pole-zero sets of warped / all-pass structures" begin
+        taps(N) = round.([exp(-3n / N) * cos(0.7n) + 0.1 * sin(2.1n + 1) for n in 0:(N - 1)] .* 2.0^23) ./ 2.0^23
+        evalpoly_h(h, z) = sum(h[k] * z^(1 - k) for k in eachindex(h))
+        for N in (12, 255, 511)
+            h = taps(N)
+            r = fir_zeros(h)
+            @test length(r.zeros) == N - 1 && r.n_poles_origin == N - 1 && r.max_radius < 1e-12
+            # |H| rebuilt from the zeros matches the coefficients on the unit circle
+            for w in (0.0, 0.3, 1.7, 3.0)
+                z = cis(w)
+                H = sum(log(abs(1 - q / z)) for q in r.zeros) + log(abs(h[1]))
+                @test H ≈ log(abs(evalpoly_h(h, z))) atol = 1e-9
+            end
+        end
+        lead = fir_zeros([0.0, 0.0, 1.0, -0.5, 0.0]) # z^-2 - 0.5 z^-3: one zero at 0.5, three poles at the origin
+        @test lead.zeros ≈ [0.5] && lead.n_poles_origin == 3
+        @test isempty(fir_zeros([0.0, 1.0]).zeros)
+        dbl = fir_zeros([1.0, -2.0, 1.0]) # double zero at z = 1
+        @test all(isfinite, dbl.zeros) && all(z -> abs(z - 1) < 1e-7, dbl.zeros)
+
+        s = analyze_sparsity([0.0, 0.5, 0.0, 0.0, 1.0, 1e-17, 0.0, 0.5, 0.0])
+        @test (s.n_active, s.longest_zero_run, s.symmetry, s.multiplies_per_sample) == (3, 2, :even, 2)
+        @test s.zero_ratio ≈ 6 / 9
+        @test analyze_sparsity([1.0, 0.0, -1.0]).symmetry == :odd
+        s = analyze_sparsity([1.0, 0.5, 0.0]) # dense/float design, no symmetry: one multiply per active tap
+        @test (s.symmetry, s.multiplies_per_sample) == (:none, 2)
+        @test_throws ArgumentError analyze_sparsity(Float64[])
+
+        w_f, lam, f = taps(12), 0.76, [100.0, 3_000.0, 15_000.0]
+        pw = warped_pole_zero(w_f, lam, :minimum)
+        @test length(pw.zeros) == 11 && pw.poles == fill(complex(lam), 11)
+        zpk(pz, w) = prod(cis(w) .- pz.zeros) / prod(cis(w) .- pz.poles)
+        Hw = eval_wfir_freq_response(w_f, lam, f, 48_000.0)
+        Hz = zpk.(Ref(pw), 2π .* f ./ 48_000.0)
+        @test abs.(Hz ./ Hz[1]) ≈ abs.(Hw ./ Hw[1]) rtol = 1e-10
+        pa = allpass_pole_zero([1.0, -0.4, 0.2], :non_minimum_phase)
+        @test pa.max_pole_radius < 1.0 && pa.zeros ≈ inv.(conj.(pa.poles))
+        @test group_multiplicity(ComplexF64[0, 0, 1]) == [(0.0 + 0im, 2), (1.0 + 0im, 1)]
+
+        # Figures: no Pareto data gives no Pareto figure and leaves no gap in the numbering
+        out = mktempdir()
+        p = generate_abnt_plots_from_dataset(analyze_realization([0.0, 0.1, 0.0, 0.5, 1.0, 0.5, 0.0, 0.1, 0.0], 3.072e6; topology="FIR_HALF_BAND"), out, "hb")
+        @test p.pareto_pdf === nothing && basename(p.sparsity_pdf) == "hb_fig6_sparsity_abnt.pdf"
+        @test all(filesize(joinpath(out, f)) > 0 for f in readdir(out)) && length(readdir(out)) == 1 + 3 * 6
+        data = JSON3.read(read(p.plot_data_json, String))
+        @test collect(data.sparsity.active_indices) == [1, 3, 4, 5, 7] && data.pole_zero.poles.multiplicity == [7]
+        iir = analyze_sos_realization([BiquadSection(1.0, 0.3, 0.1, -1.8, 0.82)], 1.0, 48_000.0; n_impulse=512)
+        @test generate_abnt_plots_from_dataset(iir, out, "iir").sparsity_pdf === nothing
+    end
+
     @testset "LatexExport (IEEE & ABNT) across 6 workflows + fail-closed checks" begin
         tmp = mktempdir()
         recipes = [
             ("cic_compensation_ddc.toml", "cic_comp", true, "H_{\\mathrm{CIC}}"),
             ("farrow_asrc_140db.toml", "farrow_asrc", true, "H(z, \\tilde{\\mu})"),
-            ("pure_phase_and_magnitude_eq.toml", "phase_eq", false, "\\sum_{n=0}"),
-            ("frm_narrowband_lowpass.toml", "frm_lp", false, "H_a(z^"),
+            ("pure_phase_and_magnitude_eq.toml", "phase_eq", true, "\\sum_{n=0}"),
+            ("frm_narrowband_lowpass.toml", "frm_lp", true, "H_a(z^"),
             ("csd_multiplierless_lowpass.toml", "csd_lp", true, "\\sum_{n=0}"),
-            ("multipoint_room_ddsp.toml", "ddsp_fir", false, "\\sum_{n=0}"),
+            ("multipoint_room_ddsp.toml", "ddsp_fir", true, "\\sum_{n=0}"),
             ("cytomic_svf_peq_iir.toml", "svf_iir", true, "\\prod_{s=1}"),
         ]
         for (fname, stem, expect_pz, eq_needle) in recipes
@@ -286,7 +344,7 @@ end
         @test rep["fftl_version"] == rep["solver_versions"]["FFTL"]
         @test rep["clarabel_version"] == rep["solver_versions"]["Clarabel"]
         @test rep["highs_version"] == rep["solver_versions"]["HiGHS"]
-        for t in ("rustc", "verilator", "iverilog", "python3", "jsonschema", "matplotlib", "amaranth", "pdflatex", "tectonic")
+        for t in ("rustc", "verilator", "iverilog", "python3", "jsonschema", "CairoMakie", "amaranth", "pdflatex", "tectonic")
             @test haskey(rep["optional_tools"], t)
         end
         @test !haskey(rep, "zero_fftw_policy")
@@ -347,7 +405,7 @@ end
         end
         tmp_cases = mktempdir()
         cases_script = joinpath(AN_ROOT, "scripts", "reproduce_case_studies.jl")
-        @test success(pipeline(`$(Base.julia_cmd()) --project=$AN_ROOT --check-bounds=yes $cases_script --out $tmp_cases --style abnt_ptbr --smoke`; stdout=devnull))
+        @test success(pipeline(`$(Base.julia_cmd()) --project=$(Base.active_project()) --check-bounds=yes $cases_script --out $tmp_cases --style abnt_ptbr --smoke`; stdout=devnull))
         for fname in ("doctor_environment.json", "case_studies_summary.json", "case_studies_master_table.tex", "case_studies_appendix_figures.tex", "phasecraft.bib")
             p = joinpath(tmp_cases, fname)
             @test isfile(p) && filesize(p) > 0

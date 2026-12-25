@@ -8,6 +8,7 @@ using Statistics
 using ..Spec
 using ..SpectralFFTL
 using ..FixedPoint: quantize_q1_17
+using ..PolynomialRoots: fir_zeros
 using ..Synthesis
 using ..MCDM
 using ..OptimizationMOO

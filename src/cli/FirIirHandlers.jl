@@ -114,6 +114,7 @@ function _run_sparse_fpga_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_
 end
 
 function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir::AbstractString; render_plots::Bool=true)
+    render_plots && require_plot_renderer()
     opt = get(recipe, "optimizer", Dict{String, Any}())
     alg = Symbol(uppercase(String(get(opt, "algorithm", get(recipe["solver"], "algorithm", "SOBOL_QMC")))))
     pop = Int(get(opt, "pop_size", get(recipe["solver"], "pop_size", 40)))
