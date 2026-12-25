@@ -9,28 +9,29 @@ Reproducible, *apples-to-apples* comparison harness evaluating both **`PhaseCraf
 
 | Case ID | Problem | Order $N$ | Band Spec | Dedicated Checks |
 | :--- | :--- | ---: | :--- | :--- |
-| `lpf_minimax_65` | Classical minimax LPF | 65 | $f_p = 0.20\,f_s$, $f_s^{\text{stop}} = 0.26\,f_s$ | Continuous stopband/passband bounds + median synthesis time |
+| `lpf_minimax_65` | Classical minimax LPF | 65 | $f_p = 0.20\thinspace f_s$, $f_s^{\text{stop}} = 0.26\thinspace f_s$ | Continuous stopband/passband bounds + median synthesis time |
 | `hpf_narrow_257` | Narrow audio HPF | 257 | `25 → 45 Hz @ 48 kHz` | `FilipRemez` precision ladder vs. `scipy.signal.remez` convergence |
 | `hpf_narrow_1025` | Very narrow audio HPF | 1 025 | `25 → 45 Hz @ 48 kHz` | `FilipRemez` precision ladder vs. `scipy.signal.remez` convergence |
-| `minphase_pd_63` | Minimum-phase LPF ($\ge 60\text{ dB}$) | 63 | $f_p = 0.20\,f_s$, $f_s^{\text{stop}} = 0.28\,f_s$ | `BigFloat(256)` Schur–Cohn (`status`, `max_k`), `max_zero_radius` + continuous bounds |
+| `minphase_pd_63` | Minimum-phase LPF ($\ge 60\text{ dB}$) | 63 | $f_p = 0.20\thinspace f_s$, $f_s^{\text{stop}} = 0.28\thinspace f_s$ | `BigFloat(256)` Schur–Cohn (`status`, `max_k`), `max_zero_radius` + continuous bounds |
 | `minphase_pd_63_lifted` | Same as `minphase_pd_63`, with the `-100 dB` PD lift also applied in SciPy | 63 | same bands | Same checks; compared against the `PhaseCraft.jl` result of `minphase_pd_63` |
-| `halfband_decim_31` | Half-band decimator | 31 | $f_p = 0.20\,f_s$, $f_s^{\text{stop}} = 0.30\,f_s$ | Exact post-quantization structural zeros + `minAccBitsL1Bound` |
+| `halfband_decim_31` | Half-band decimator | 31 | $f_p = 0.20\thinspace f_s$, $f_s^{\text{stop}} = 0.30\thinspace f_s$ | Exact post-quantization structural zeros + `minAccBitsL1Bound` |
 
-## Measured Results ([run `50939706641`](https://github.com/SalatielBM22/PhaseCraft.jl/actions/runs/50939706641))
+## Measured Results ([run `51711458935`](https://github.com/SalatielBM22/PhaseCraft.jl/actions/runs/51711458935))
 
-GitHub Actions `ubuntu-latest` (Linux x86_64), commit `251a9ea`: `PhaseCraft.jl v0.1.0` (Julia `1.11.9`) vs. `scipy.signal v1.18.1` (NumPy `2.5.5`, Python `3.12.16`). Both tap sets are `Q1.23` and audited by the same certifier. Stopband columns are nominal grid peak / continuous upper bound; passband ripple is the continuous upper bound.
+GitHub Actions `ubuntu-latest` (Linux x86_64), commit `4a2c376`: `PhaseCraft.jl v0.1.0` (Julia `1.11.9`) vs. `scipy.signal v1.18.1` (Virtanen et al., 2020; NumPy `2.5.5`, Python `3.12.16`). Both tap sets are `Q1.23` and audited by the same certifier. Stopband columns are nominal grid peak / continuous upper bound; passband ripple is the continuous upper bound. In the `_lifted` row, the `PhaseCraft.jl` columns repeat `minphase_pd_63`. Raw data: [`comparison_compact.json`](results/comparison_compact.json).
 
 | Case | `PhaseCraft.jl` stopband (dB) | `scipy.signal` stopband (dB) | Passband ripple PC / SciPy (dB) | Median time PC / SciPy (ms) | `minAcc` PC / SciPy | Structure | NumPy vs. `FFTL.jl` (dB) |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- | ---: |
-| `lpf_minimax_65` | -68.05 / -67.94 | -68.02 / -67.91 | 0.0070 / 0.0070 | 5.11 / 0.11 | 48 / 48 | — | 1.79e-12 |
-| `hpf_narrow_257` | -6.86 / -6.86 | -6.86 / -6.86 | 8.5090 / 8.5445 | 2 114.32 / 0.98 | 48 / 48 | PC used 128-bit Remez (8 iterations) | 3.55e-15 |
-| `hpf_narrow_1025` | -13.98 / -13.97 | -13.98 / -13.97 | 3.5245 / 3.5409 | 154.30 / 20.98 | 49 / 49 | PC used 53-bit Remez (7 iterations) | 8.88e-15 |
-| `minphase_pd_63` | -93.30 / -93.04 | -94.35 / -94.04 | 0.0033 / 0.0033 | 6.83 / 1.41 | 49 / 49 | PC `strictly_minimum_phase` (`max_k = 0.7692`); SciPy `non_minimum_phase` (`max_k = 1.7801`) | 1.65e-11 |
-| `halfband_decim_31` | -57.37 / -57.34 | -57.33 / -57.30 | 0.0236 / 0.0237 | 0.89 / 0.07 | 48 / 48 | exact zeros: PC 14/14, SciPy 0/14 | 0.00 |
+| `lpf_minimax_65` | -68.05 / -67.94 | -68.02 / -67.91 | 0.0070 / 0.0070 | 6.39 / 0.14 | 48 / 48 | — | 8.10e-13 |
+| `hpf_narrow_257` | -6.86 / -6.86 | -6.86 / -6.86 | 8.5090 / 8.5445 | 2 545.02 / 1.15 | 48 / 48 | PC used 128-bit Remez (8 iterations) | 3.55e-15 |
+| `hpf_narrow_1025` | -13.98 / -13.97 | -13.98 / -13.97 | 3.5245 / 3.5409 | 181.24 / 24.20 | 49 / 49 | PC used 53-bit Remez (7 iterations) | 8.88e-15 |
+| `minphase_pd_63` | -93.30 / -93.04 | -94.35 / -94.04 | 0.0033 / 0.0033 | 8.75 / 1.74 | 49 / 49 | PC `strictly_minimum_phase` (`max_k = 0.7692`); SciPy `non_minimum_phase` (`max_k = 1.7801`) | 4.56e-11 |
+| `minphase_pd_63_lifted` | -93.30 / -93.04 | -93.29 / -93.03 | 0.0033 / 0.0033 | 8.75 / 2.85 | 49 / 49 | Both `strictly_minimum_phase` (`max_k` 0.7692 / 0.7691) | 4.56e-11 |
+| `halfband_decim_31` | -57.37 / -57.34 | -57.33 / -57.30 | 0.0236 / 0.0237 | 1.13 / 0.09 | 48 / 48 | exact zeros: PC 14/14, SciPy 0/14 | 0.00 |
 
 * **Narrow HPFs are limited by physics, not by either solver.** With a 20 Hz transition at 48 kHz, $\Delta f \cdot N / f_s$ is only 0.11 (`N = 257`) and 0.43 (`N = 1025`), far below the several units a deep stopband needs. Both tools therefore reach the same `-6.86` and `-13.98 dB`; neither result is a usable high-pass.
 * **SciPy synthesizes faster in every case**, and its `minphase_pd_63` stopband is about 1 dB deeper. The `PhaseCraft.jl` differences are the post-quantization structure (strict minimum phase, exact half-band zeros) and the certificate.
-* **Independent FFT check:** NumPy (`pocketfft`) and `FFTL.jl` agree on the nominal stopband peak within `1.654e-11 dB` over all 5 cases.
+* **Independent FFT check:** NumPy (`pocketfft`) and `FFTL.jl` agree on the nominal stopband peak within `4.556e-11 dB` over the 5 `PhaseCraft.jl` designs.
 
 ### Minimum-Phase Parity (With and Without the PD Lift)
 
@@ -45,7 +46,7 @@ GitHub Actions `ubuntu-latest` (Linux x86_64), commit `251a9ea`: `PhaseCraft.jl 
 | SciPy `minphase_pd_63` | none | `non_minimum_phase` | 1.7801 | 1.001101 | -94.35 / -94.04 |
 | SciPy `minphase_pd_63_lifted` | `-100 dB` | `strictly_minimum_phase` | 0.7691 | 0.997811 | -93.29 / -93.03 |
 
-The structural difference in this case therefore comes from the lift, not from the factorization: with the same lift the two tools agree. These values come from a local run of this harness (Linux x86_64, Julia `1.11.9`, `scipy.signal v1.18.1`, NumPy `2.5.5`), after the CI run cited above, which predates the lifted case. `max_zero_radius` is the largest eigenvalue modulus of the `Float64` companion matrix, a diagnostic; the Schur–Cohn status is the verdict.
+The structural difference in this case therefore comes from the lift, not from the factorization: with the same lift the two tools agree. These values come from the same CI run as the table above. `max_zero_radius` is the largest eigenvalue modulus of the `Float64` companion matrix, a diagnostic; the Schur–Cohn status is the verdict.
 
 ## Certification Benchmark (600 Filters)
 
@@ -91,4 +92,4 @@ julia --project=. experiments/baselines/run_phasecraft_baselines.jl \
 julia --project=. experiments/baselines/run_certification_benchmark.jl
 ```
 
-If `scipy` is absent in a constrained local environment (for example Termux on Android), `run_scipy_baselines.py` exits with code `2` and prints `pip install numpy scipy` without fabricating any output. Generated files under `results/` are git-ignored, except the published summaries `certification_600_summary.json` and `comparison_compact.json` (the latter is added once the `run-baselines` workflow has produced it); external comparison tables belong in publications only after executing both runners and `--audit-external` in a clean Linux/WSL2 environment with `scipy` (and optionally `DSP.jl`) installed.
+If `scipy` is absent in a constrained local environment (for example Termux on Android), `run_scipy_baselines.py` exits with code `2` and prints `pip install numpy scipy` without fabricating any output. Generated files under `results/` are git-ignored, except the published summaries `certification_600_summary.json` and `comparison_compact.json`; external comparison tables belong in publications only after executing both runners and `--audit-external` in a clean Linux/WSL2 environment with `scipy` (and optionally `DSP.jl`) installed.

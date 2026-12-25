@@ -1,0 +1,324 @@
+{
+  "meta": {
+    "os": "Linux",
+    "arch": "x86_64",
+    "julia": "1.11.9",
+    "scipy": "1.18.1",
+    "numpy": "2.5.5",
+    "python": "3.12.16"
+  },
+  "cases": [
+    {
+      "case": "lpf_minimax_65",
+      "phasecraft": {
+        "stopband_rad": [
+          1.6336281798666925,
+          3.141592653589793
+        ],
+        "case": "lpf_minimax_65",
+        "quantized_l1_norm": 1.9400432109832764,
+        "min_acc_bits_l1_bound": 48,
+        "stopband_nominal_db": -68.04889376958634,
+        "stopband_atten_lower_db": 67.9397,
+        "n_fft_cert": 8192,
+        "passband_rad": [
+          0,
+          1.2566370614359172
+        ],
+        "synth_median_ms": 6.392428,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 0.006962074085676761,
+        "n_taps": 65,
+        "stopband_upper_bound_db": -67.93979082302407,
+        "inter_sample_margin_db": 0.10910294656227393
+      },
+      "scipy_audited": {
+        "stopband_rad": [
+          1.6336281798666925,
+          3.141592653589793
+        ],
+        "case": "lpf_minimax_65",
+        "quantized_l1_norm": 1.9400416612625122,
+        "min_acc_bits_l1_bound": 48,
+        "stopband_nominal_db": -68.01892147991691,
+        "stopband_atten_lower_db": 67.9101,
+        "n_fft_cert": 8192,
+        "passband_rad": [
+          0,
+          1.2566370614359172
+        ],
+        "synth_median_ms": 0.138367,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 0.006994110280960183,
+        "n_taps": 65,
+        "stopband_upper_bound_db": -67.91019352513686,
+        "inter_sample_margin_db": 0.1087279547800506
+      },
+      "numpy_rfft_delta_db": 8.100187187665142e-13
+    },
+    {
+      "case": "hpf_narrow_257",
+      "phasecraft": {
+        "stopband_rad": [
+          0,
+          0.003272492347489368
+        ],
+        "remez_iters": 8,
+        "case": "hpf_narrow_257",
+        "quantized_l1_norm": 1.5880918502807617,
+        "min_acc_bits_l1_bound": 48,
+        "stopband_nominal_db": -6.860445446918371,
+        "stopband_atten_lower_db": 6.8575,
+        "n_fft_cert": 16384,
+        "remez_precision_bits": 128,
+        "passband_rad": [
+          0.005890486225480863,
+          3.141592653589793
+        ],
+        "synth_median_ms": 2545.021227,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 8.508969035809896,
+        "n_taps": 257,
+        "stopband_upper_bound_db": -6.857574730652156,
+        "inter_sample_margin_db": 0.0028707162662149344
+      },
+      "scipy_audited": {
+        "stopband_rad": [
+          0,
+          0.003272492347489368
+        ],
+        "case": "hpf_narrow_257",
+        "quantized_l1_norm": 1.5882972478866577,
+        "min_acc_bits_l1_bound": 48,
+        "stopband_nominal_db": -6.861416831679543,
+        "stopband_atten_lower_db": 6.8585,
+        "n_fft_cert": 16384,
+        "passband_rad": [
+          0.005890486225480863,
+          3.141592653589793
+        ],
+        "synth_median_ms": 1.149452,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 8.544526160128212,
+        "n_taps": 257,
+        "stopband_upper_bound_db": -6.858542582701657,
+        "inter_sample_margin_db": 0.002874248977886573
+      },
+      "numpy_rfft_delta_db": 3.552713678800501e-15
+    },
+    {
+      "case": "hpf_narrow_1025",
+      "phasecraft": {
+        "stopband_rad": [
+          0,
+          0.003272492347489368
+        ],
+        "remez_iters": 7,
+        "case": "hpf_narrow_1025",
+        "quantized_l1_norm": 2.589746117591858,
+        "min_acc_bits_l1_bound": 49,
+        "stopband_nominal_db": -13.982328131576224,
+        "stopband_atten_lower_db": 13.973,
+        "n_fft_cert": 65536,
+        "remez_precision_bits": 53,
+        "passband_rad": [
+          0.005890486225480863,
+          3.141592653589793
+        ],
+        "synth_median_ms": 181.235429,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 3.5244864552382107,
+        "n_taps": 1025,
+        "stopband_upper_bound_db": -13.973020846519494,
+        "inter_sample_margin_db": 0.009307285056729953
+      },
+      "scipy_audited": {
+        "stopband_rad": [
+          0,
+          0.003272492347489368
+        ],
+        "case": "hpf_narrow_1025",
+        "quantized_l1_norm": 2.590275287628174,
+        "min_acc_bits_l1_bound": 49,
+        "stopband_nominal_db": -13.983915628397916,
+        "stopband_atten_lower_db": 13.9746,
+        "n_fft_cert": 65536,
+        "passband_rad": [
+          0.005890486225480863,
+          3.141592653589793
+        ],
+        "synth_median_ms": 24.196144,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 3.540932197168213,
+        "n_taps": 1025,
+        "stopband_upper_bound_db": -13.97460036919827,
+        "inter_sample_margin_db": 0.009315259199645709
+      },
+      "numpy_rfft_delta_db": 8.881784197001252e-15
+    },
+    {
+      "case": "minphase_pd_63",
+      "phasecraft": {
+        "stopband_rad": [
+          1.7592918860102844,
+          3.141592653589793
+        ],
+        "schur_cohn_max_k": 0.7692490344520213,
+        "case": "minphase_pd_63",
+        "quantized_l1_norm": 2.483823299407959,
+        "min_acc_bits_l1_bound": 49,
+        "stopband_nominal_db": -93.30326466290973,
+        "stopband_atten_lower_db": 93.038,
+        "schur_cohn_bits": 256,
+        "n_fft_cert": 32768,
+        "max_zero_radius": 0.9977554861376862,
+        "schur_cohn_status": "strictly_minimum_phase",
+        "passband_rad": [
+          0,
+          1.2566370614359172
+        ],
+        "synth_median_ms": 8.747573,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 0.003300246852829771,
+        "n_taps": 63,
+        "stopband_upper_bound_db": -93.03805532520428,
+        "inter_sample_margin_db": 0.26520933770544275
+      },
+      "scipy_audited": {
+        "stopband_rad": [
+          1.7592918860102844,
+          3.141592653589793
+        ],
+        "schur_cohn_max_k": 1.7800834712539533,
+        "case": "minphase_pd_63",
+        "quantized_l1_norm": 2.525050401687622,
+        "min_acc_bits_l1_bound": 49,
+        "stopband_nominal_db": -94.34693036034733,
+        "stopband_atten_lower_db": 94.0352,
+        "schur_cohn_bits": 256,
+        "n_fft_cert": 32768,
+        "max_zero_radius": 1.0011007389068567,
+        "schur_cohn_status": "non_minimum_phase",
+        "passband_rad": [
+          0,
+          1.2566370614359172
+        ],
+        "synth_median_ms": 1.735659,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 0.0033051485636580655,
+        "n_taps": 63,
+        "stopband_upper_bound_db": -94.03522279871002,
+        "inter_sample_margin_db": 0.31170756163730573
+      },
+      "numpy_rfft_delta_db": 4.5560000216937624e-11
+    },
+    {
+      "case": "halfband_decim_31",
+      "phasecraft": {
+        "stopband_rad": [
+          1.8849555921538759,
+          3.141592653589793
+        ],
+        "case": "halfband_decim_31",
+        "quantized_l1_norm": 1.5575671195983887,
+        "min_acc_bits_l1_bound": 48,
+        "stopband_nominal_db": -57.369290328354964,
+        "stopband_atten_lower_db": 57.3401,
+        "n_fft_cert": 4096,
+        "passband_rad": [
+          0,
+          1.2566370614359172
+        ],
+        "synth_median_ms": 1.132991,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 0.023594853561870414,
+        "n_taps": 31,
+        "stopband_upper_bound_db": -57.34011567322986,
+        "exact_structural_zeros": 14,
+        "expected_structural_zeros": 14,
+        "inter_sample_margin_db": 0.029174655125103754
+      },
+      "scipy_audited": {
+        "stopband_rad": [
+          1.8849555921538759,
+          3.141592653589793
+        ],
+        "case": "halfband_decim_31",
+        "quantized_l1_norm": 1.5575847625732422,
+        "min_acc_bits_l1_bound": 48,
+        "stopband_nominal_db": -57.33314209002331,
+        "stopband_atten_lower_db": 57.304,
+        "n_fft_cert": 4096,
+        "passband_rad": [
+          0,
+          1.2566370614359172
+        ],
+        "synth_median_ms": 0.086349,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 0.02367861173798617,
+        "n_taps": 31,
+        "stopband_upper_bound_db": -57.304089370930214,
+        "exact_structural_zeros": 0,
+        "expected_structural_zeros": 14,
+        "inter_sample_margin_db": 0.02905271909309448
+      },
+      "numpy_rfft_delta_db": 0.0
+    },
+    {
+      "case": "minphase_pd_63_lifted",
+      "phasecraft": {
+        "stopband_rad": [
+          1.7592918860102844,
+          3.141592653589793
+        ],
+        "schur_cohn_max_k": 0.7692490344520213,
+        "case": "minphase_pd_63",
+        "quantized_l1_norm": 2.483823299407959,
+        "min_acc_bits_l1_bound": 49,
+        "stopband_nominal_db": -93.30326466290973,
+        "stopband_atten_lower_db": 93.038,
+        "schur_cohn_bits": 256,
+        "n_fft_cert": 32768,
+        "max_zero_radius": 0.9977554861376862,
+        "schur_cohn_status": "strictly_minimum_phase",
+        "passband_rad": [
+          0,
+          1.2566370614359172
+        ],
+        "synth_median_ms": 8.747573,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 0.003300246852829771,
+        "n_taps": 63,
+        "stopband_upper_bound_db": -93.03805532520428,
+        "inter_sample_margin_db": 0.26520933770544275
+      },
+      "scipy_audited": {
+        "stopband_rad": [
+          1.7592918860102844,
+          3.141592653589793
+        ],
+        "schur_cohn_max_k": 0.7691224836021351,
+        "case": "minphase_pd_63_lifted",
+        "quantized_l1_norm": 2.483769655227661,
+        "min_acc_bits_l1_bound": 49,
+        "stopband_nominal_db": -93.29324521931463,
+        "stopband_atten_lower_db": 93.0283,
+        "schur_cohn_bits": 256,
+        "n_fft_cert": 32768,
+        "max_zero_radius": 0.9978105098834704,
+        "schur_cohn_status": "strictly_minimum_phase",
+        "passband_rad": [
+          0,
+          1.2566370614359172
+        ],
+        "synth_median_ms": 2.851969,
+        "coeff_format": "Q1.23",
+        "passband_ripple_upper_db": 0.0033047896719458464,
+        "n_taps": 63,
+        "stopband_upper_bound_db": -93.02839475156487,
+        "inter_sample_margin_db": 0.26485046774975274
+      },
+      "numpy_rfft_delta_db": 4.5560000216937624e-11
+    }
+  ]
+}
