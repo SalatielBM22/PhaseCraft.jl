@@ -26,7 +26,7 @@ All dependencies of `PhaseCraft` are permissively licensed (`MIT`, `Apache-2.0`,
 | `DoubleFloats.jl` | `MIT` | 106-bit `Double64` intermediate precision for BMOA attribution and conditioning audits |
 | `JuMP.jl` | `MPL-2.0` | Algebraic conic/LP/MILP modeling layer for `ConvexAutocorr`, `SparseAndFWL`, `ComplexSOCP` (low-delay and complex I/Q SOCP), and `FarrowAndSplines` |
 | `Clarabel.jl` | `Apache-2.0` | Interior-point LP/SOCP/SDP solver (supports both `Float64` and `BigFloat` arithmetic) |
-| `HiGHS.jl` | `MIT` | High-performance LP and MILP solver for Baran (2010) sparse LP and Kodek (1980, 2024) FWL MILP |
+| `HiGHS.jl` | `MIT` | High-performance LP and MILP solver for the reweighted $L_1$ sparse LP (Candès, Wakin & Boyd, 2008; Baran, Wei & Oppenheim, 2010) and the Kodek (1980) FWL MILP |
 | `AllocCheck.jl` | `MIT` | Static LLVM IR zero-allocation proof (`@check_allocs ignore_throw=false`) on hot kernels |
 | `Optim.jl` | `MIT` | L-BFGS (`m = 15`) for the Direct DDSP proposals (`DiffFIRMultiPoint`, `DiffIIRBiquads`); `Fminbox` available for box constraints |
 | `ForwardDiff.jl` | `MIT` | Pure-Julia forward-mode dual numbers for the exact SOS-cascade gradients in `DiffIIRBiquads` |

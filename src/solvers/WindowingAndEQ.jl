@@ -6,7 +6,7 @@
     makima_interp(x, y, xq) -> Vector{Float64}
 
 Modified Akima piecewise cubic Hermite interpolation (Akima 1970; Moler & Ionita 2019).
-Eliminates cubic-spline overshoot near flat plateaus and sharp spectral transitions with 0/0 guard.
+Avoids overshoot on flat plateaus (0/0 guard) and undulates less than a cubic spline elsewhere.
 """
 function makima_interp(
     x::AbstractVector{Float64},

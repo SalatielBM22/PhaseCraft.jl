@@ -186,7 +186,7 @@ end
 
 Compute worst-case 4x oversampled impulse True Peak (dBTP) via ideal 4x FFT zero-padded bandlimited
 sinc oversampling using pre-allocated `FFTL` `threads=1` plans (offline bandlimited counterpart to the
-4x oversampling floor of ITU-R BS.1770-5 Annex 2; does not substitute the 48-tap Table 2 real-time FIR).
+4x oversampling floor of ITU-R BS.1770-5 Annex 2; does not substitute its 48-tap real-time FIR).
 """
 function compute_true_peak_4x_dbtp!(
     buf::EvalWorkerBuffer,

@@ -175,8 +175,8 @@ function _write_model_eq_tex(path::AbstractString, meta::NamedTuple, ds::Realiza
             lam_s = (report isa AbstractDict && haskey(report, "lambda_q")) ? _fmt_num(report["lambda_q"], 5, style) : "\\lambda"
             ftp_s = (report isa AbstractDict && haskey(report, "turning_point_hz")) ? _fmt_num(report["turning_point_hz"], 1, style) : "---"
             println(io, "\\begin{equation}\n  H(z) = \\sum_{k=0}^{$(n_w - 1)} w_{q,k}\\,A(z)^k, \\quad A(z) = \\frac{z^{-1} - \\lambda}{1 - \\lambda z^{-1}}, \\quad \\lambda = $(lam_s)\n\\end{equation}")
-            println(io, "\\noindent ", pt ? "Ponto de inflexão espectral (turning point): \$f_{\\mathrm{tp}} = $(ftp_s)\$~Hz (Smith \\& Abel, 1999)." :
-                "Spectral turning point: \$f_{\\mathrm{tp}} = $(ftp_s)\$~Hz (Smith \\& Abel, 1999).")
+            println(io, "\\noindent ", pt ? "Ponto de inflexão espectral (turning point): \$f_{\\mathrm{tp}} = $(ftp_s)\$~Hz (\$\\cos\\omega_{\\mathrm{tp}} = \\lambda\$)." :
+                "Spectral turning point: \$f_{\\mathrm{tp}} = $(ftp_s)\$~Hz (\$\\cos\\omega_{\\mathrm{tp}} = \\lambda\$).")
         elseif method in ("thiran_allpass", "wls_allpass") || startswith(topo, "ALLPASS")
             ord = (report isa AbstractDict && haskey(report, "order")) ? Int(report["order"]) : max(ds.n_taps_or_sections, 1)
             d_s = (report isa AbstractDict && haskey(report, "delay_samples")) ? _fmt_num(report["delay_samples"], 4, style) : "D"

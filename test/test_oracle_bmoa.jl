@@ -89,7 +89,7 @@ using PhaseCraft.OracleBMOA
         @test par.rel_err_f64_vs_direct_dft_bf < 1e-14
         @test 7.3 * eps(Float64) < 1e-14
 
-        # F15 regression: Muller et al. (2018, Def. 2.5) ulp(0) = 2^-1074 and exact BigFloat exponent boundary
+        # F15 regression: Muller et al. (2018, Ch. 2) ulp(0) = 2^-1074 and exact BigFloat exponent boundary
         setprecision(BigFloat, 256) do
             @test fractional_ulp_error(0.0, BigFloat(0)) == 0.0
             @test fractional_ulp_error(Float64(ldexp(1.0, -1074)), BigFloat(0)) == 1.0
