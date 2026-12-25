@@ -184,6 +184,14 @@ end
         write(rs_rec, replace(read(rs_rec, String), "Q1.23" => "Q1.15"))
         @test_throws r"Quantized realization stopband" compile_recipe(rs_rec, joinpath(tmp, "rat_q15"))
         @test !isdir(joinpath(tmp, "rat_q15"))
+        # the certificate never exceeds the true attenuation, with the tight bound and with the BigFloat sweep
+        for (coeff, atten) in (("Q1.15", 60.0), ("Q1.31", 185.0))
+            r = PhaseCraft.LagrangeAndSincInterp.design_rational_polyphase_sinc(2, 1; target_stopband_db=atten, transition_ratio=0.3)
+            h = round.(r.prototype_f64 .* exp2(parse(Int, coeff[4:5]))) ./ exp2(parse(Int, coeff[4:5]))
+            claimed = PhaseCraft.LagrangeAndSincInterp._certify_sinc_stopband(h, π / 2, atten, 256)[1]
+            truth = -20 * log10(maximum(w -> abs(evalpoly(cis(-w), h)), range(π / 2, π; length=100_001)))
+            @test truth - 1.0 < claimed <= truth + 0.01
+        end
 
         th_rec = joinpath(tmp, "thiran_fd.toml")
         write(th_rec, """

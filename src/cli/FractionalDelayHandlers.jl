@@ -90,7 +90,6 @@ end
 
 function _run_allpass_fd_recipe(recipe::AbstractDict, out_dir::AbstractString, method::Symbol)
     rspec, rdes, rexp = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "export")
-    _check_targets(recipe, :allpass_iir)
     name = String(recipe["name"])
     fs_hz = Float64(_fs_in(recipe))
     N = Int(get(rdes, "order", get(rdes, "n_taps", 4)))
@@ -119,7 +118,6 @@ end
 
 function _run_omoms5_recipe(recipe::AbstractDict, out_dir::AbstractString)
     rexp = _block(recipe, "export")
-    _check_targets(recipe, :omoms_spline)
     name = String(recipe["name"])
     fs_hz = Float64(_fs_in(recipe))
     ts = range(-3.0, 3.0; length=257)

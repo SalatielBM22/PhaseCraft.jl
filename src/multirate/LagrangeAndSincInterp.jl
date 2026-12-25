@@ -298,10 +298,11 @@ end
 
 # Stopband attenuation of the prototype: continuous bound, or a BigFloat sweep where the bound is too loose
 function _certify_sinc_stopband(h::Vector{Float64}, ws_rad::Float64, adb::Float64, bits::Int)
-    adb > 180.0 && return (_bigfloat_stopband_atten_db(h, ws_rad, bits), :bigfloat_256, nothing)
-    cb = certify_fir_stopband_continuous(h, ws_rad, Float64(π), adb; max_n_fft=524_288).bound
-    cb.continuous_stopband_atten_db >= adb && return (cb.continuous_stopband_atten_db, :continuous_bounds, cb)
-    # On very long prototypes (e.g. 160/147 -> 26k taps), capped FFT m2 dominates the bound; keep `cb` for inspection
+    n_fft_max = 524_288
+    cb = certify_fir_stopband_continuous(h, ws_rad, Float64(π), adb; max_n_fft=n_fft_max).bound
+    (cb.continuous_stopband_atten_db >= adb || cb.n_fft < n_fft_max) &&
+        return (cb.continuous_stopband_atten_db, :continuous_bounds, cb)
+    # The FFT size cap leaves the bound too loose (e.g. 160/147 -> 26k taps, or above 180 dB); keep `cb` for inspection
     grid_sb = -20.0 * log10(max(cb.grid_max_mag, 1e-16))
     return (min(grid_sb, _bigfloat_stopband_atten_db(h, ws_rad, bits)), :continuous_bound_plus_bf256_edge, cb)
 end

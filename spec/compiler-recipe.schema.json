@@ -104,7 +104,7 @@
         "min_stopband_atten_db": {
           "type": "number",
           "minimum": 0.0,
-          "description": "Stopband attenuation of the quantized filter (default 35 in the Sobol search, 120 in rational_sinc, 215 in multistage)."
+          "description": "Stopband attenuation of the quantized filter (default 35 in the Sobol search, 80 in rational_sinc and multistage)."
         },
         "max_imaging_db": {"type": "number", "maximum": 0.0, "description": "Farrow: worst imaging of the quantized filter (default -60)."},
         "max_sum_ripple_db": {
@@ -445,7 +445,7 @@
           "minimum": 2.0,
           "description": "wls_qr: exponent of the Lp error norm approximated by the reweighting (default 4)."
         },
-        "max_spt": {"type": "integer", "minimum": 1, "description": "milp/csd_local_search: signed power-of-two terms per coefficient (default 3)."},
+        "max_spt": {"type": "integer", "minimum": 1, "description": "csd_local_search: signed power-of-two terms per coefficient (default 3)."},
         "transition_ratio": {"type": "number", "exclusiveMinimum": 0.0, "maximum": 0.6},
         "taps_per_phase": {"type": "integer", "minimum": 0},
         "order": {"type": "integer", "minimum": 1, "description": "All-pass fractional delay: filter order (default 4)."},

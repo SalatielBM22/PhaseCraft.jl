@@ -99,11 +99,29 @@ end
             ("FIR_SYNTHESIS", spec48 * "[specification.phase]\npolicy = \"natural\"\npd_lift_db = -90.0\nreference_iir_prototype = {family = \"linkwitz_riley\", order = 4, fc_hz = 1000.0}\n", r"does not use \[specification.phase\].pd_lift_db"),
             ("ACOUSTIC_WORKBENCH", spec48 * two_way * "[design]\nphase_mode = \"mixed\"\n", r"linear or minimum, not mixed"),
             ("ACOUSTIC_WORKBENCH", spec48 * two_way * "[design]\nmethod = \"minphase_kolmogorov\"\n", r"supports only .*windowed"),
-            ("ACOUSTIC_WORKBENCH", spec48 * two_way * "[[specification.multiway_crossover.ways]]\nname = \"../x\"\n", r"violates"),
+            ("ACOUSTIC_WORKBENCH", spec48 * two_way * "[[specification.multiway_crossover.ways]]\nname = \"../x\"\n", r"violates[\s\S]*pattern"),
+            ("FIR_SYNTHESIS", spec48 * "passband_edge = 0.4\nstopband_edge = 0.2\n[design]\nmethod = \"wls_qr\"\nn_taps = 41\n", r"must be below"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization]\ncoeff_format = \"Q0.23\"\n", r"int_bits"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization]\ncoeff_format = \"Q1.31\"\n", r"47 fractional bits"),
+            ("FIR_SYNTHESIS", edges * "[specification.phase]\npolicy = \"linear\"\n[design.eq_policy]\nsmoothing_mode = \"ERB\"\n", r"eq_policy\] needs"),
+            ("FIR_SYNTHESIS", edges * "band_low_hz = 100.0\n[specification.phase]\npolicy = \"linear\"\n", r"band_low_hz.*do not apply"),
+            ("FIR_SYNTHESIS", spec48 * "[specification.measurement]\nsynthetic_positions = 3\nweights = [1.0, 1.0, 1.0]\n[design]\nmethod = \"adjoint_grad\"\nn_taps = 63\n", r"one value per entry of files"),
+            ("WARPED_FIR", spec48 * "target = \"HARMAN\"\n[design]\nn_taps = 31\n[export]\ntargets = [\"systemverilog\"]\n", r"incompatible with IR class"),
+            ("FRACTIONAL_DELAY", spec48 * "[design]\nmethod = \"omoms5\"\n[export]\ntargets = [\"manifest\"]\n", r"incompatible with IR class"),
+            ("FRACTIONAL_DELAY", spec48 * "[design]\nmethod = \"lagrange_farrow\"\nfarrow_degree = 6\n", r"farrow_degree 1 to 5"),
+            ("MULTIRATE_FIR", spec48 * "passband_edge = 0.4\n[design]\ntopology = \"half_band\"\nn_taps = 33\n", r"4K - 1"),
+            ("MULTIRATE_FIR", edges * "[specification.cic]\nstages = 3\nrate_change = 7\n[design]\ntopology = \"cic_comp\"\nn_taps = 41\n", r"does not divide"),
             ("MULTIRATE_FIR", edges, r"missing required key 'topology'"),
             ("MULTIRATE_FIR", edges * "[design]\ntopology = \"frm\"\nmethod = \"remez\"\n", r"does not support \[design\].method"),
         ))
             @test_throws msg check_recipe(_cli_write_recipe(tmp, "refused_$i", "workflow = \"$wf\"\n" * body))
+        end
+        # and accepts the options that belong to the given response
+        phase = "[specification.phase]\npolicy = \"linear\"\n"
+        for (i, body) in enumerate((edges * "max_passband_ripple_db = 0.1\nmin_stopband_atten_db = 40.0\n",
+            spec48 * "preamp_db = -3.0\nparametric_eq = [{kind = \"peaking\", fc_hz = 1000.0, gain_db = 3.0, q = 1.0}]\n",
+            spec48 * "max_boost_db = 3.0\nalign_band_hz = [100.0, 4000.0]\nmeasurement = {file = \"m.csv\"}\n"))
+            @test check_recipe(_cli_write_recipe(tmp, "accepted_$i", "workflow = \"FIR_SYNTHESIS\"\n" * body * phase)) isa AbstractDict
         end
         warped = replace(read(joinpath(CLI_RECIPES, "bark_wfir_room_eq.toml"), String), "[export]" => "[export]\ntargets = [\"systemverilog\"]")
         no_rtl = joinpath(tmp, "warped_rtl.toml")

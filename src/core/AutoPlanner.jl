@@ -329,7 +329,7 @@ const SOLVER_ORDER_BUDGETS = Dict{String, SolverOrderBudget}(
     "convex_lp" => SolverOrderBudget(2_049, 2_049, 8_193, nothing, nothing,
         "Adaptive cosine-clustered transition grid for large N"),
     "convex_socp" => SolverOrderBudget(1_025, 1_025, 4_097, nothing, "adjoint_grad",
-        "Adaptive grid; auto routes N > 1025 to complex adjoint_grad + pre-ringing penalty"),
+        "Adaptive grid; the only method that takes target_delay_samples"),
     "milp" => SolverOrderBudget(81, 81, 255, 60.0, "convex_lp+csd_local_search",
         "HiGHS Type-I MILP (<= 61 taps interactive fast range, 81 hard auto ceiling / 41 free vars); falls back to convex_lp + csd_local_search on timeout"),
     "kyp_sdp" => SolverOrderBudget(129, 129, 320, nothing, "ContinuousBounds",

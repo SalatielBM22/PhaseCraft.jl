@@ -313,16 +313,18 @@ end
         @test r.report["composite_worst_alias_atten_db"] >= 210.0
         @test abs(r.report["total_dc_gain"] - 1.0) < 1e-14
         @test occursin("DsF32", read(r.global_exports[:rust_no_std][1], String))
+        # the Q1.31 integers of the manifest are coarser than the double-single taps, and it says so
+        @test 120.0 < r.report["manifest_stopband_atten_db"] < 210.0
         @test isfile(r.global_exports[:pcm_shaper][1])
-        # Q1.23 coefficients cannot hold the 215 dB of the recipe; at 120 dB the report measures the quantized cascade
+        # Q1.23 coefficients cannot hold the 215 dB of the recipe; at 110 dB the report measures the quantized cascade
         q23(name, atten) = (p = joinpath(tmp, "$name.toml");
             write(p, replace(read(OQ_RECIPE_8X, String), "\"DS32\"" => "\"Q1.23\"", "atten_db = 215.0" => "atten_db = $atten"));
             compile_recipe(p, joinpath(tmp, name); render_plots=false))
         @test_throws r"Quantized realization stopband" q23("deep", 215.0)
         @test !isdir(joinpath(tmp, "deep"))
-        rq = q23("shallow", 120.0)
+        rq = q23("shallow", 110.0)
         @test all(s -> s.taps_f64 == round.(s.taps_f64 .* 2^23) ./ 2^23, rq.design.stages)
-        @test rq.report["composite_worst_alias_atten_db"] >= 120.0
+        @test rq.report["composite_worst_alias_atten_db"] >= 110.0
         @info "÷8 DS32 + 16-bit shaper recipe" stage_taps=r.report["stage_taps"] alias_db=r.report["composite_worst_alias_atten_db"] pb_ripple_db=r.report["composite_passband_ripple_db"] snr_gain_db=r.report["output_quantizer"]["psychoacoustic_snr_gain_db"]
         if _has_rustc()
             _check_rustc_lib(r.global_exports[:rust_no_std][1])

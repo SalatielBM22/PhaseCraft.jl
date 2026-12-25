@@ -246,7 +246,6 @@ end
 
 function _run_wfir_recipe(recipe, base_dir, out_dir, targets, spdx)
     rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
-    _check_targets(recipe, :warped_fir)
     name = String(recipe["name"])
     fs = Float64(_req(rspec, "fs_hz", "specification"))
     lo, hi = Float64(get(rspec, "band_low_hz", 20.0)), min(Float64(get(rspec, "band_high_hz", 20_000.0)), 0.48 * fs)

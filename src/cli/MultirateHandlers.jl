@@ -8,6 +8,7 @@ using ..FixedPoint: compute_l1_acc_bits, estimate_dsp_slices
 using ..PhaseEngine: certify_minphase_auto
 using ..HalfBandAndCIC: CICSpec, cic_magnitude_response, design_cic_compensation_fir, design_halfband_vaidyanathan_nguyen
 using ..IfirAndFrm: select_narrowband_topology, design_ifir, design_frm
+using ..ContinuousBounds: bound_fir_band_continuous
 using ..LagrangeAndSincInterp: design_rational_polyphase_sinc, _certify_sinc_stopband
 using ..MultistageCascade: MultistageUpsamplerSpec, design_multistage_upsampler, cascade_to_manifest_v0
 using ..MultistageDecimator: MultistageDecimatorSpec, design_multistage_decimator, cascade_decimator_to_manifest_v0
@@ -16,13 +17,6 @@ using ..ManifestV0Exporter: ParhiScheduleSpec, ParhiFoldedEdge, SiliconResourceB
     OracleProvenanceSpec, quantize_taps_to_int64, build_manifest_v0, export_verilog_memh, export_xilinx_coe
 
 const _FOLDABLE_SYMMETRIES = ("EVEN_SYMMETRIC", "HALF_BAND_SYMMETRIC", "ODD_ANTISYMMETRIC")
-
-# Refuses targets the realization cannot produce, before the design and before any file is written
-function _check_targets(recipe::AbstractDict, ir_class::Symbol)
-    rexp = _block(recipe, "export")
-    raw = get(rexp, "targets", String[])
-    isempty(raw) || check_export_capabilities(ir_class, canonicalize_export_targets(raw))
-end
 
 function _apply_global_export(recipe::AbstractDict, artifact, out_dir::AbstractString;
     stem::AbstractString, ir_class::Symbol, spdx::AbstractString, fs_hz::Float64=48_000.0,
@@ -62,9 +56,9 @@ function _measure_lowpass_db(h::Vector{Float64}, wp::Float64, ws::Float64; plant
     return (ripple_db=20.0 * log10(hi / max(lo, 1e-15)), atten_db=-20.0 * log10(max(sb, 1e-15)))
 end
 
-function _check_min_atten(recipe::AbstractDict, atten_db::Float64)
+function _check_min_atten(recipe::AbstractDict, atten_db::Float64; default::Float64=0.0)
     rspec = _block(recipe, "specification")
-    req = Float64(get(rspec, "min_stopband_atten_db", 0.0))
+    req = Float64(get(rspec, "min_stopband_atten_db", default))
     atten_db >= req || throw(ArgumentError(
         "Quantized realization stopband attenuation $(round(atten_db; digits=2)) dB < required $(req) dB"
     ))
@@ -332,7 +326,7 @@ function _run_rational_sinc_recipe(recipe::AbstractDict, out_dir::AbstractString
     L = Int(get(rspec, "interp_factor", round(Int, fs_out)))
     M = Int(get(rspec, "decim_factor", round(Int, fs_in)))
     win = Symbol(lowercase(String(get(_block(rdes, "window"), "kind", "kaiser"))))
-    adb = Float64(get(rspec, "min_stopband_atten_db", 120.0))
+    adb = Float64(get(rspec, "min_stopband_atten_db", 80.0))
     tr = Float64(get(rdes, "transition_ratio", 0.1))
     kp = Int(get(rdes, "taps_per_phase", 0))
     res = design_rational_polyphase_sinc(L, M; window=win, target_stopband_db=adb, transition_ratio=tr, fs_in_hz=fs_in, taps_per_phase=kp)
@@ -340,25 +334,27 @@ function _run_rational_sinc_recipe(recipe::AbstractDict, out_dir::AbstractString
     q_in = _parse_qformat(String(get(rqnt, "input_format", "Q1.23")))
     q_out = _parse_qformat(String(get(rqnt, "output_format", "Q1.23")))
     taps_int = quantize_taps_to_int64(res.prototype_f64, q_c)
-    atten_db, cert_method, _ = _certify_sinc_stopband(_dequantize(taps_int, q_c), π / max(res.spec.L, res.spec.M), adb, 256)
-    _check_min_atten(recipe, atten_db)
+    h_q, ws = _dequantize(taps_int, q_c), π / max(res.spec.L, res.spec.M)
+    atten_db, cert_method, _ = _certify_sinc_stopband(h_q, ws, adb, 256)
+    _check_min_atten(recipe, atten_db; default=adb)
+    ripple_db = bound_fir_band_continuous(h_q, 0.0, (1.0 - tr) * ws).continuous_passband_ripple_db
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
     out = emit_manifest_v0_bundle(
         recipe, out_dir, name; topology=sym == "NONE" ? "FIR_POLYPHASE" : "FIR_SYMMETRIC_FOLDED",
         synthesis="FILIP_REMEZ", fs_in=round(Int, fs_in), fs_out=round(Int, fs_out),
         q_in=q_in, q_coeff=q_c, q_out=q_out, banks=[ManifestBankSpec("sinc_main", sym, taps_int)],
-        ripple_db=0.0, atten_db=atten_db, targets=targets, spdx=spdx, families=_families(recipe),
+        ripple_db=ripple_db, atten_db=atten_db, targets=targets, spdx=spdx, families=_families(recipe),
     )
     rep = Dict{String, Any}(
         "workflow" => "MULTIRATE_FIR",
         "topology" => "rational_sinc", "L" => res.spec.L, "M" => res.spec.M, "window" => String(res.spec.window),
         "n_proto_taps" => res.n_proto_taps, "taps_per_phase" => res.taps_per_phase,
-        "max_phase_dc_err" => res.max_phase_dc_err, "quantized_stopband_atten_db" => atten_db,
+        "max_phase_dc_err" => res.max_phase_dc_err, "quantized_stopband_atten_db" => atten_db, "quantized_passband_ripple_db" => ripple_db,
         "certification_method" => String(cert_method),
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     ret = merge((workflow="MULTIRATE_FIR",
-        topology=:rational_sinc, design=res, realized=(atten_db=atten_db, ripple_db=0.0), report_path=rpath), out)
+        topology=:rational_sinc, design=res, realized=(atten_db=atten_db, ripple_db=ripple_db), report_path=rpath), out)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
         fs_hz=fs_in, fs_out_hz=Float64(fs_out), manifest=out.manifest, recipe_result=ret)
     return merge(ret, (global_exports=gx,))
@@ -371,7 +367,7 @@ function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, t
     fs_in = Float64(_fs_in(recipe))
     direction = lowercase(String(get(rspec, "direction", "upsample")))
     direction in ("upsample", "downsample") || throw(ArgumentError("[specification].direction must be 'upsample' or 'downsample' (got '$direction')"))
-    adb = Float64(get(rspec, "min_stopband_atten_db", 215.0))
+    adb = Float64(get(rspec, "min_stopband_atten_db", 80.0))
     q_c = rep_fmt == "DS32" ? QFormatSpec(1, 31) : _parse_qformat(rep_fmt)
     q_design = rep_fmt == "DS32" ? nothing : q_c # double-single Rust keeps the design taps to about 48 bits
 
@@ -379,9 +375,10 @@ function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, t
     fac = Int(get(rspec, "rate_factor", 4))
     res = is_down ? design_multistage_decimator(MultistageDecimatorSpec(fs_in, fac; target_stopband_db=adb); coeff_format=q_design) :
         design_multistage_upsampler(MultistageUpsamplerSpec(fs_in, fac; target_stopband_db=adb); coeff_format=q_design)
-    _check_min_atten(recipe, min(res.composite_base_stopband_atten_db, is_down ? res.composite_worst_alias_atten_db : res.composite_worst_image_atten_db))
-    m = is_down ? cascade_decimator_to_manifest_v0(res; manifest_id="$(name)_v0", coeff_format=q_c) :
-        cascade_to_manifest_v0(res; manifest_id="$(name)_v0", coeff_format=q_c)
+    _check_min_atten(recipe, min(res.composite_base_stopband_atten_db, is_down ? res.composite_worst_alias_atten_db : res.composite_worst_image_atten_db); default=adb)
+    scope = uppercase(String(get(_block(recipe, "export"), "project_scope", "SHARED")))
+    m = is_down ? cascade_decimator_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=scope, coeff_format=q_c) :
+        cascade_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=scope, coeff_format=q_c)
     assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write (composite stopband certified in BigFloat(256) above)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
     rep = Dict{String, Any}(
@@ -391,6 +388,7 @@ function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, t
         "coeff_format" => rep_fmt, "n_stages" => length(res.stages),
         "stage_taps" => [s.n_taps for s in res.stages],
         "composite_base_stopband_atten_db" => res.composite_base_stopband_atten_db,
+        "manifest_stopband_atten_db" => m["oracleProvenance"]["verifiedMetrics"]["stopbandAttenuationDb"],
         "oracle_bits" => res.oracle_bits,
     )
     if is_down

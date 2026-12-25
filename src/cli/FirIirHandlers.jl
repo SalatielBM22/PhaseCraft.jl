@@ -394,7 +394,6 @@ end
 
 function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
     rspec, rdes = _block(recipe, "specification"), _block(recipe, "design")
-    _check_targets(recipe, :iir_sos)
     name = String(recipe["name"])
     fs = Float64(_req(rspec, "fs_hz", "specification"))
     lo, hi = Float64(get(rspec, "band_low_hz", 20.0)), min(Float64(get(rspec, "band_high_hz", 20_000.0)), 0.45 * fs)
