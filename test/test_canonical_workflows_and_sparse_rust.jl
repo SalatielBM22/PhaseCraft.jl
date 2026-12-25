@@ -335,7 +335,7 @@ end
             specification=Dict{String, Any}("phase" => Dict{String, Any}("policy" => "linear"))))
 
         tmp = mktempdir()
-        base = read(joinpath(CW_RECIPES, "sparse_fir_rust_nostd.toml"), String)
+        base = replace(read(joinpath(CW_RECIPES, "sparse_fir_rust_nostd.toml"), String), "rust_layout = \"auto\"\n" => "")
         run_variant(name, subs...) = (p = joinpath(tmp, "$name.toml"); write(p, replace(base, subs...)); compile_recipe(p, joinpath(tmp, name); render_plots=false))
         @test_throws r"min_zeros" run_variant("too_sparse", "min_zeros = 0.25" => "min_zeros = 0.95")
         # a design outside the recipe limits, dense or sparse, writes nothing; a recipe outside the schema does not run
