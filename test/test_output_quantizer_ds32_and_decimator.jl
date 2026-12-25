@@ -314,7 +314,13 @@ end
         @test abs(r.report["total_dc_gain"] - 1.0) < 1e-14
         @test occursin("DsF32", read(r.global_exports[:rust_no_std][1], String))
         # the Q1.31 integers of the manifest are coarser than the double-single taps, and it says so
-        @test 120.0 < r.report["manifest_stopband_atten_db"] < 210.0
+        ints = [Float64.(b["tapsInt"]) ./ 2.0^31 for b in r.manifest["payload"]["banks"]]
+        H(f) = prod(abs(evalpoly(cis(-2π * f / s.rate_in_hz), h)) for (h, s) in zip(ints, r.design.stages))
+        fs_low, fp, fs = r.design.fs_out_hz, r.design.spec.f_pass_hz, r.design.spec.f_stop_final_hz
+        worst = maximum(maximum(H, range(max(fs_low / 2, m * fs_low - fp), min(4 * fs_low, m * fs_low + fp); length=20_001)) for m in 1:4)
+        worst = max(worst, maximum(H, range(fs, fs_low / 2; length=20_001)))
+        @test r.report["manifest_stopband_atten_db"] ≈ -20 * log10(worst) atol = 0.3
+        @test r.report["manifest_stopband_atten_db"] < 210.0
         @test isfile(r.global_exports[:pcm_shaper][1])
         # Q1.23 coefficients cannot hold the 215 dB of the recipe; at 110 dB the report measures the quantized cascade
         q23(name, atten) = (p = joinpath(tmp, "$name.toml");

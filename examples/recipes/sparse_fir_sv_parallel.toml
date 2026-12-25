@@ -46,6 +46,5 @@ mode = "l1_reweighted"
 
 [export]
 targets = ["manifest", "systemverilog"]
-rust_layout = "auto"
 rtl_architecture = "PARALLEL"
 module_name = "sparse_fir"

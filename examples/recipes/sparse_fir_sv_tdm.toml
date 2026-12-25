@@ -46,6 +46,5 @@ mode = "l1_reweighted"
 
 [export]
 targets = ["manifest", "wav", "systemverilog"]
-rust_layout = "auto"
 rtl_architecture = "TDM"
 module_name = "sparse_fir_tdm"

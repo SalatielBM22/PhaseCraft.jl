@@ -95,6 +95,10 @@ const _REQUIRED = Dict{Symbol, Tuple{Vararg{String}}}(
     :farrow => ("specification.passband_edge", "specification.output_sample_rate_hz", "design.n_taps", "design.farrow_degree"),
 )
 
+# Coefficient format of the routes that do not use Q1.23 when the recipe gives none, and of the searches that judge it
+const _DEFAULT_COEFF = Dict(:sobol => "Q1.23", :sparse => "Q1.23", :milp => "Q1.15", :csd_local_search => "Q1.15",
+    :cic_comp => "Q2.16", :half_band => "Q1.17", :farrow => "Q5.23", :lagrange_farrow => "Q5.23", :workbench => "Q4.20")
+
 const _METHODS = Dict(
     "FIR_SYNTHESIS" => ("auto", "sobol_qmc", "sobol_refine", "adjoint_grad", "convex_socp", "convex_lp", "kyp_sdp", "wls_qr",
         "remez", "milp", "csd_local_search"),

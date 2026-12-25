@@ -184,6 +184,29 @@ function _check_phase(phase::Dict{String, Any}, spec::AbstractDict, method::Stri
             "only \"remez\" is accepted, with band edges and policy linear, minimum, maximum or natural (without reference_iir_prototype)"))
 end
 
+# Options that the route reads only together with another one
+function _refuse_idle_options(d::AbstractDict, route::Symbol, targets)
+    spec, des, quant, exp_d = (d[b] for b in RECIPE_BLOCKS)
+    refuse(idle, why) = throw(ArgumentError("$idle has no effect here: $why"))
+    measurement = _block(spec, "measurement")
+    measured = haskey(measurement, "file")
+    route === :phase_policy && haskey(des, "eq_policy") && !measured && refuse("[design.eq_policy]", "it needs [specification.measurement].file")
+    route === :iir && get(des, "phase_weight", 0.0) > 0 && measured &&
+        refuse("[design].phase_weight", "a measured response gives no target phase")
+    route === :wls_qr && haskey(des, "lp") && get(des, "irls_iters", 0) == 0 && refuse("[design].lp", "it needs irls_iters above 0")
+    if route === :workbench
+        measured || isempty(measurement) || refuse("[specification.measurement].$(first(keys(measurement)))", "it needs file")
+        planned = get(des, "auto_taps", false) || get(des, "auto_fft", false)
+        haskey(des, "f_res_hz") && !planned && !haskey(spec, "target_sample_rates_hz") &&
+            refuse("[design].f_res_hz", "it needs auto_taps, auto_fft or target_sample_rates_hz")
+        haskey(des, "window") && !planned && !(get(des, "method", "auto") in ("auto", "windowed")) &&
+            refuse("[design.window]", "only method \"windowed\" uses it")
+    end
+    rust = isempty(targets) || :rust_no_std in canonicalize_export_targets(targets)
+    haskey(exp_d, "rust_layout") && (!rust || get(quant, "coeff_format", "") == "DS32") &&
+        refuse("[export].rust_layout", "it needs the rust_no_std target and a coeff_format other than DS32")
+end
+
 # Sizes and rates that no design of the route accepts
 function _check_sizes(spec::AbstractDict, des::AbstractDict, route::Symbol)
     refuse(msg) = throw(ArgumentError(msg))
@@ -192,7 +215,7 @@ function _check_sizes(spec::AbstractDict, des::AbstractDict, route::Symbol)
     route === :half_band && des["n_taps"] % 4 != 3 && refuse("half_band needs [design].n_taps = 4K - 1, got $(des["n_taps"])")
     route === :lagrange_farrow && get(des, "farrow_degree", 3) > 5 && refuse("lagrange_farrow supports [design].farrow_degree 1 to 5")
     r = get(_block(spec, "cic"), "rate_change", 1)
-    round(Int, spec["fs_hz"]) % r == 0 || refuse("[specification.cic].rate_change = $r does not divide fs_hz = $(spec["fs_hz"])")
+    r == 1 || round(Int, spec["fs_hz"]) % r == 0 || refuse("[specification.cic].rate_change = $r does not divide fs_hz = $(spec["fs_hz"])")
     m = _block(spec, "measurement")
     haskey(m, "weights") && length(m["weights"]) != length(get(m, "files", ())) &&
         refuse("[specification.measurement].weights needs one value per entry of files")
@@ -253,22 +276,22 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     _normalize_output_quantizer!(quant, get(des, "seed", 20260401))
     targets = haskey(exp_d, "targets") ? unique(lowercase.(String.(exp_d["targets"]))) : String[]
     haskey(exp_d, "targets") && (exp_d["targets"] = targets)
-    route in (:sobol, :sparse) && get!(quant, "coeff_format", "Q1.23")
+    haskey(_DEFAULT_COEFF, route) && get!(quant, "coeff_format", _DEFAULT_COEFF[route])
     haskey(quant, "coeff_format") && _check_coeff_format(String(quant["coeff_format"]), route, label, targets)
     for k in ("coeff_format", "input_format", "output_format", "lambda_format")
         startswith(String(get(quant, k, "")), "Q") && _parse_qformat(String(quant[k]))
     end
-    if "input_format" in RECIPE_ROUTES[route]["quantization"] || (route === :multistage && get(quant, "coeff_format", "") != "DS32")
+    if get(quant, "coeff_format", "") != "DS32" &&
+        ("input_format" in RECIPE_ROUTES[route]["quantization"] || route in (:multistage, :workbench, :multiway))
         in16 = route in (:multistage, :cic_comp)
         q_c = _parse_qformat(String(get(quant, "coeff_format", "Q1.23")))
         q_in = _parse_qformat(String(get(quant, "input_format", in16 ? "Q1.15" : "Q1.23")))
-        q_c.frac_bits + q_in.frac_bits <= 47 || throw(ArgumentError("[quantization]: coeff_format and input_format (default $(in16 ? "Q1.15" : "Q1.23")) " *
-            "may have 47 fractional bits together, got $(q_c.frac_bits) + $(q_in.frac_bits)"))
+        q_c.frac_bits + q_in.frac_bits <= 47 || throw(ArgumentError("$label: the accumulator holds 47 fractional bits, but coefficients have " *
+            "$(q_c.frac_bits) and samples $(q_in.frac_bits) (Q1.$(q_in.frac_bits)). Choose a shorter format in [quantization]"))
     end
     check_export_capabilities(get(_ROUTE_IR_CLASS, route, :fir_single), canonicalize_export_targets(targets))
     _check_sizes(spec, des, route)
-    route === :phase_policy && haskey(des, "eq_policy") && !haskey(measurement, "file") &&
-        throw(ArgumentError("[design.eq_policy] needs [specification.measurement].file"))
+    _refuse_idle_options(d, route, targets)
     route in (:sobol, :sparse) && _check_search(des, route)
     route === :multiway && !(method in ("auto", "windowed")) && throw(ArgumentError(
         "$label: a multi-way crossover supports only [design].method = \"windowed\""))

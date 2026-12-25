@@ -103,7 +103,14 @@ end
             ("FIR_SYNTHESIS", spec48 * "passband_edge = 0.4\nstopband_edge = 0.2\n[design]\nmethod = \"wls_qr\"\nn_taps = 41\n", r"must be below"),
             ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization]\ncoeff_format = \"Q0.23\"\n", r"int_bits"),
             ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization]\ncoeff_format = \"Q1.31\"\n", r"47 fractional bits"),
-            ("FIR_SYNTHESIS", edges * "[specification.phase]\npolicy = \"linear\"\n[design.eq_policy]\nsmoothing_mode = \"ERB\"\n", r"eq_policy\] needs"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\nlp = 6.0\n", r"lp has no effect.*irls_iters"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[export]\ntargets = [\"systemverilog\"]\nrust_layout = \"dense\"\n", r"rust_layout has no effect"),
+            ("IIR_SYNTHESIS", spec48 * "[specification.measurement]\nfile = \"m.csv\"\n[design]\nphase_weight = 0.5\n", r"phase_weight has no effect"),
+            ("ACOUSTIC_WORKBENCH", spec48 * "[specification.measurement]\nmin_coherence = 0.95\n", r"min_coherence has no effect"),
+            ("ACOUSTIC_WORKBENCH", spec48 * "[design]\nf_res_hz = 5.0\n", r"f_res_hz has no effect"),
+            ("ACOUSTIC_WORKBENCH", spec48 * "[design]\nmethod = \"minphase_dhct\"\nwindow = {kind = \"kaiser\"}\n", r"window\] has no effect"),
+            ("ACOUSTIC_WORKBENCH", spec48 * "[quantization]\ncoeff_format = \"Q1.31\"\n", r"47 fractional bits"),
+            ("FIR_SYNTHESIS", edges * "[specification.phase]\npolicy = \"linear\"\n[design.eq_policy]\nsmoothing_mode = \"ERB\"\n", r"eq_policy\] has no effect"),
             ("FIR_SYNTHESIS", edges * "band_low_hz = 100.0\n[specification.phase]\npolicy = \"linear\"\n", r"band_low_hz.*do not apply"),
             ("FIR_SYNTHESIS", spec48 * "[specification.measurement]\nsynthetic_positions = 3\nweights = [1.0, 1.0, 1.0]\n[design]\nmethod = \"adjoint_grad\"\nn_taps = 63\n", r"one value per entry of files"),
             ("WARPED_FIR", spec48 * "target = \"HARMAN\"\n[design]\nn_taps = 31\n[export]\ntargets = [\"systemverilog\"]\n", r"incompatible with IR class"),
@@ -118,6 +125,10 @@ end
         end
         # and accepts the options that belong to the given response
         phase = "[specification.phase]\npolicy = \"linear\"\n"
+        for (wf, body) in (("FIR_SYNTHESIS", edges * "[design]\nmethod = \"milp\"\nn_taps = 41\n[quantization]\ninput_format = \"Q1.31\"\n"),
+            ("MULTIRATE_FIR", spec48 * "passband_edge = 0.4\n[design]\ntopology = \"half_band\"\nn_taps = 31\n[quantization]\ninput_format = \"Q1.30\"\n"))
+            @test check_recipe(_cli_write_recipe(tmp, "accepted_$(lowercase(wf))", "workflow = \"$wf\"\n" * body)) isa AbstractDict
+        end
         for (i, body) in enumerate((edges * "max_passband_ripple_db = 0.1\nmin_stopband_atten_db = 40.0\n",
             spec48 * "preamp_db = -3.0\nparametric_eq = [{kind = \"peaking\", fc_hz = 1000.0, gain_db = 3.0, q = 1.0}]\n",
             spec48 * "max_boost_db = 3.0\nalign_band_hz = [100.0, 4000.0]\nmeasurement = {file = \"m.csv\"}\n"))
