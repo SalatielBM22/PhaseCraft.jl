@@ -2,7 +2,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 """Synchronization and integrity checker for docs/references/phasecraft.bib
-against docs/references/bibliography.md.
+against docs/references/bibliography.md, and of author-year citations in the docs and `src/`.
 
 Pure Python 3.11+ standard library. Exits non-zero on any drift or malformed BibTeX.
 """
@@ -10,7 +10,9 @@ Pure Python 3.11+ standard library. Exits non-zero on any drift or malformed Bib
 from __future__ import annotations
 
 import re
+import subprocess
 import sys
+import unicodedata
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,10 +21,50 @@ BIB_PATH = ROOT / "docs" / "references" / "phasecraft.bib"
 
 ENTRY_START_RE = re.compile(r"^\s*@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
 FIELD_RE = re.compile(r"[ \t\r\n,]*([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*")
-MD_DOI_RE = re.compile(r"DOI\s+`([^`]+)`")
+MD_DOI_RE = re.compile(r"DOI\s+\[?`([^`]+)`")
 LATEX_CMD_RE = re.compile(r"\\[a-zA-Z]+")
 TOKEN_RE = re.compile(r"[a-z0-9]{3,}")
 STOP_WORDS = {"the", "and", "for", "with", "from", "using", "via", "into", "based", "over"}
+
+
+# Author-year citations in prose: "Filip (2016)", "(Wu, Boyd & Vandenberghe, 1996)", "Jiang et al., 2026".
+_NAME = r"[A-ZÀ-Ž][a-zß-ž'’]+(?:-[A-ZÀ-Ž][a-zß-ž]+)*"
+CITATION_RE = re.compile(
+    rf"(?<![\w`./-])({_NAME})((?:(?:, | & |, & |, and | and |–){_NAME})*)(?: et al\.)?(?:, | \(|, \()((?:18|19|20)\d\d)(?!\d)"
+)
+NOT_AUTHORS = {"edition", "schema", "draft", "rust"}  # "Edition 2024", "Draft 2020-12", ...
+
+
+def _fold(text: str) -> str:
+    text = unicodedata.normalize("NFKD", text).replace("’", "'")
+    return "".join(c for c in text if not unicodedata.combining(c)).lower()
+
+
+def check_citations(root: Path, md_items: list[str]) -> tuple[int, list[str]]:
+    """Every author-year citation in tracked Markdown and `src/` must have a bibliography.md entry."""
+    folded = [_fold(item) for item in md_items]
+    listed = subprocess.run(
+        ["git", "-C", str(root), "ls-files", "*.md", "src/*.jl"], check=True, capture_output=True, text=True
+    ).stdout.split()
+    count = 0
+    errors: list[str] = []
+    for rel in listed:
+        if root / rel == MD_PATH:
+            continue
+        for lineno, line in enumerate((root / rel).read_text(encoding="utf-8").splitlines(), 1):
+            for m in CITATION_RE.finditer(line):
+                names = [_fold(n) for n in re.findall(_NAME, m.group(1) + m.group(2))]
+                if names[-1] in NOT_AUTHORS:
+                    continue
+                count += 1
+                # Two trailing names suffice: prose such as "Linear Programming, Baran, 2010" may precede them.
+                # An eponym such as "Linkwitz-Riley (1976)" needs only one of its parts.
+                parts = ["|".join(re.escape(p) for p in n.split("-")) for n in names[-2:]]
+                if not any(
+                    m.group(3) in item and all(re.search(rf"\b(?:{p})(?!\w)", item) for p in parts) for item in folded
+                ):
+                    errors.append(f"{rel}:{lineno}: citation '{m.group(0)}' has no entry in {MD_PATH.name}")
+    return count, errors
 
 
 def _norm_tokens(text: str) -> set[str]:
@@ -266,13 +308,17 @@ def main() -> int:
                 f"(from year={{{bib_year_raw}}}) missing in bibliography.md line: {md_line[:90]}"
             )
 
+    n_citations, citation_errors = check_citations(ROOT, md_items)
+    errors.extend(citation_errors)
+
     if errors:
         for e in errors:
             print(f"ERROR: {e}", file=sys.stderr)
         return 1
 
     print(
-        f"Bibliography sync passed: {len(entries)} entries, {len(bib_dois)} DOIs, {year_checks} year checks matched 1-to-1 with 0 drift."
+        f"Bibliography sync passed: {len(entries)} entries, {len(bib_dois)} DOIs, {year_checks} year checks matched 1-to-1 with 0 drift; "
+        f"{n_citations} author-year citations resolved."
     )
     return 0
 
