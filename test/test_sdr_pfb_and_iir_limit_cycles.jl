@@ -206,21 +206,24 @@ end
         # IIR_SYNTHESIS with fixed_point_state_audit enabled -> JSON + LaTeX datasheet rows
         iir_p = joinpath(tmp, "iir_fp_audit.toml")
         write(iir_p, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "iir_fp_audit"
         workflow = "IIR_SYNTHESIS"
-        seed = 20260401
-        [constraints]
+
+        [specification]
         fs_hz = 48000.0
         band_low_hz = 25.0
         band_high_hz = 16000.0
-        [[parametric_eq]]
+        max_erb_rms_error_db = 0.5
+
+        [[specification.parametric_eq]]
         kind = "peaking"
         fc_hz = 120.0
         gain_db = 4.5
         q = 3.0
         phase_mode = "minimum"
-        [direct_ddsp]
+
+        [design]
         parametrization = "cytomic_svf"
         n_sections = 2
         minimum_phase = true
@@ -228,8 +231,9 @@ end
         n_grid = 256
         iterations = 250
         n_starts = 2
-        max_erb_err_db = 0.5
-        [direct_ddsp.fixed_point_state_audit]
+        seed = 20260401
+
+        [quantization.fixed_point_state_audit]
         q_state = "Q1.23"
         error_feedback = "second_order_exact"
         """)

@@ -299,11 +299,11 @@ end
         # F36 regression: omoms5 (:omoms_spline) supports :plots and :latex without ArgumentError,
         # and thiran_allpass emits rational all-pass equation (not Farrow H(z, \tilde{\mu}))
         for (name, body, eq_must, eq_must_not) in (
-            ("reg_omoms5", "[multirate]\nmethod = \"omoms5\"\n", "OMOMS5", "H(z, \\tilde{\\mu})"),
-            ("reg_thiran", "[multirate]\nmethod = \"thiran_allpass\"\norder = 4\ntarget_delay = 4.35\npassband_edge = 0.75\n", "A(z^{-1})", "H(z, \\tilde{\\mu})"),
+            ("reg_omoms5", "[design]\nmethod = \"omoms5\"\n", "OMOMS5", "H(z, \\tilde{\\mu})"),
+            ("reg_thiran", "target_delay_samples = 4.35\npassband_edge = 0.75\n[design]\nmethod = \"thiran_allpass\"\norder = 4\n", "A(z^{-1})", "H(z, \\tilde{\\mu})"),
         )
             rpath = joinpath(tmp, "$(name).toml")
-            write(rpath, "schemaVersion = \"0.2.0\"\nname = \"$(name)\"\nworkflow = \"FRACTIONAL_DELAY\"\n[constraints]\nfs_hz = 48000.0\n" * body * "[export]\ntargets = [\"plots\", \"latex\"]\n")
+            write(rpath, "schemaVersion = \"0.3.0\"\nname = \"$(name)\"\nworkflow = \"FRACTIONAL_DELAY\"\n[specification]\nfs_hz = 48000.0\n" * body * "[export]\ntargets = [\"plots\", \"latex\"]\n")
             res_fd = compile_recipe(rpath, joinpath(tmp, "out_$(name)"); render_plots=true)
             lb_fd = export_latex_bundle_from_recipe_result(res_fd, joinpath(tmp, "tex_$(name)"), name; style=:abnt_ptbr)
             @test isfile(lb_fd.model_eq_tex_path)

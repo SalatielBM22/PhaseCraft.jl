@@ -19,7 +19,8 @@ const _FOLDABLE_SYMMETRIES = ("EVEN_SYMMETRIC", "HALF_BAND_SYMMETRIC", "ODD_ANTI
 
 # Refuses targets the realization cannot produce, before the design and before any file is written
 function _check_targets(recipe::AbstractDict, ir_class::Symbol)
-    raw = get(_block(recipe, "export"), "targets", String[])
+    rexp = _block(recipe, "export")
+    raw = get(rexp, "targets", String[])
     isempty(raw) || check_export_capabilities(ir_class, canonicalize_export_targets(raw))
 end
 
@@ -27,15 +28,14 @@ function _apply_global_export(recipe::AbstractDict, artifact, out_dir::AbstractS
     stem::AbstractString, ir_class::Symbol, spdx::AbstractString, fs_hz::Float64=48_000.0,
     fs_out_hz::Float64=fs_hz, manifest=nothing, sampled_ir=nothing, recipe_result=nothing,
 )
-    exp_cfg = get(recipe, "export", Dict{String, Any}())
-    raw_targets = get(exp_cfg, "targets", String[])
-    rep_cfg = get(recipe, "representation", Dict{String, Any}())
-    oq_cfg = get(rep_cfg, "output_quantizer", nothing)
+    rqnt, rexp = _block(recipe, "quantization"), _block(recipe, "export")
+    raw_targets = get(rexp, "targets", String[])
+    oq_cfg = get(rqnt, "output_quantizer", nothing)
     (isempty(raw_targets) && oq_cfg === nothing) && return nothing
-    rust_layout = Symbol(lowercase(String(get(rep_cfg, "rust_layout", "auto"))))
-    latex_style = Symbol(lowercase(String(get(exp_cfg, "latex_style", "ieee_en"))))
-    rep_fmt = uppercase(String(get(rep_cfg, "format", "")))
-    scope = uppercase(String(get(recipe, "projectScope", "SHARED")))
+    rust_layout = Symbol(lowercase(String(get(rexp, "rust_layout", "auto"))))
+    latex_style = Symbol(lowercase(String(get(rexp, "latex_style", "ieee_en"))))
+    rep_fmt = uppercase(String(get(rqnt, "coeff_format", "Q1.23")))
+    scope = uppercase(String(get(rexp, "project_scope", "SHARED")))
     eff_targets = isempty(raw_targets) ? ["manifest"] : raw_targets
     return export_global_targets(
         artifact, eff_targets, out_dir;
@@ -63,8 +63,8 @@ function _measure_lowpass_db(h::Vector{Float64}, wp::Float64, ws::Float64; plant
 end
 
 function _check_min_atten(recipe::AbstractDict, atten_db::Float64)
-    c = get(recipe, "constraints", Dict{String, Any}())
-    req = Float64(get(c, "min_stopband_atten_db", 0.0))
+    rspec = _block(recipe, "specification")
+    req = Float64(get(rspec, "min_stopband_atten_db", 0.0))
     atten_db >= req || throw(ArgumentError(
         "Quantized realization stopband attenuation $(round(atten_db; digits=2)) dB < required $(req) dB"
     ))
@@ -90,6 +90,7 @@ function emit_manifest_v0_bundle(
     passbands_rad::Union{Nothing, AbstractVector{<:Tuple{Real, Real}}}=nothing,
     max_passband_ripple_db::Union{Nothing, Real}=nothing,
 )
+    rdes, rexp = _block(recipe, "design"), _block(recipe, "export")
     ulps = 0.0
     for b in banks
         a = run_bmoa_audit(_dequantize(b.taps_int, q_coeff); n_samples=max(128, length(b.taps_int) + 128), bits=256)
@@ -106,14 +107,13 @@ function emit_manifest_v0_bundle(
     parhi = ParhiScheduleSpec("UNFOLDED_PARALLEL", 1, 1, nothing, 2, fold, false, ParhiFoldedEdge[], budgets)
     prov = OracleProvenanceSpec(
         "JULIA_BIGFLOAT", "PhaseCraft 0.1.0", 256, String(synthesis), String(quantization_method), 16,
-        Int(get(recipe, "seed", 0)), ripple_db, atten_db, imaging_db, ulps, schur_ref,
+        Int(get(rdes, "seed", 0)), ripple_db, atten_db, imaging_db, ulps, schur_ref,
     )
-    mr = _mr(recipe)
     manifest = build_manifest_v0(
-        manifest_id="$(name)_v0", project_scope=uppercase(String(get(recipe, "projectScope", "SHARED"))),
+        manifest_id="$(name)_v0", project_scope=uppercase(String(get(rexp, "project_scope", "SHARED"))),
         provenance=prov, topology=String(topology),
         input_sample_rate_hz=fs_in, output_sample_rate_hz=fs_out,
-        fabric_clock_hz=Int(get(mr, "fabric_clock_hz", 98_304_000)),
+        fabric_clock_hz=Int(get(rexp, "fabric_clock_hz", 98_304_000)),
         input_format=q_in, coeff_format=q_coeff, accumulator_format=q_acc, output_format=q_out,
         rounding_mode="CONVERGENT_HALF_TO_EVEN", overflow_policy="SYMMETRIC_SATURATE",
         parhi_schedule=parhi, banks=banks,
@@ -154,23 +154,11 @@ function _continuous_bound_report_dict(cert)::Dict{String, Any}
     )
 end
 
-# Peak-to-peak passband ripple limit (dB) from a recipe, or nothing (telemetry only).
-# advanced_fir.passband_ripple_db is a +-r tolerance in ConvexAutocorr, i.e. 2r peak to peak;
-# constraints.max_band_error_db is applied as is, the stricter reading.
+# Peak-to-peak passband ripple limit (dB) from a recipe, or nothing (telemetry only)
 function _passband_limit_db(recipe::AbstractDict)::Union{Nothing, Float64}
-    c, a = _block(recipe, "constraints"), _block(recipe, "advanced_fir")
-    limits = Float64[]
-    haskey(c, "max_band_error_db") && push!(limits, Float64(c["max_band_error_db"]))
-    haskey(a, "passband_ripple_db") && push!(limits, 2.0 * Float64(a["passband_ripple_db"]))
-    return isempty(limits) ? nothing : minimum(limits)
-end
-
-# Topologies without a continuous passband certificate must refuse the limit before writing anything
-function _reject_passband_limit(recipe::AbstractDict, topology::AbstractString, audit::AbstractString)
-    _passband_limit_db(recipe) === nothing || throw(ArgumentError(
-        "MULTIRATE_FIR ($topology) $audit and has no fail-closed continuous passband certificate; " *
-        "remove constraints.max_band_error_db"
-    ))
+    rspec = _block(recipe, "specification")
+    v = get(rspec, "max_passband_ripple_db", nothing)
+    return v === nothing ? nothing : Float64(v)
 end
 
 function _continuous_passband_report_dict(cert)::Dict{String, Any}
@@ -189,11 +177,11 @@ end
 # Shared tail for lowpass FIR workflows (IFIR/FRM, SOCP, CSD/FWL)
 function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp, ws; synthesis, report,
         quantization_method="ROUND_HALF_TO_EVEN", schur_ref::Union{Nothing, Float64}=nothing)
-    a = _block(recipe, "advanced_fir")
+    rspec, rqnt = _block(recipe, "specification"), _block(recipe, "quantization")
     name = String(recipe["name"])
     m = _measure_lowpass_db(_dequantize(taps_int, q_coeff), wp, ws)
     _check_min_atten(recipe, m.atten_db)
-    req_sb = Float64(get(_block(recipe, "constraints"), "min_stopband_atten_db", 0.0))
+    req_sb = Float64(get(rspec, "min_stopband_atten_db", 0.0))
     sb_bands = req_sb > 0.0 ? [(ws, Float64(π))] : nothing
     sb_max = req_sb > 0.0 ? -req_sb : nothing
     pb_bands, pb_max = [(0.0, wp)], _passband_limit_db(recipe)
@@ -201,16 +189,16 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
     fs = _fs_in(recipe)
     out = emit_manifest_v0_bundle(recipe, out_dir, name; topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
         synthesis=synthesis, quantization_method=quantization_method, fs_in=fs, fs_out=fs,
-        q_in=_parse_qformat(get(a, "input_format", "Q1.23")), q_coeff=q_coeff,
-        q_out=_parse_qformat(get(a, "output_format", "Q1.23")), banks=[ManifestBankSpec("$(lowercase(wf))_main", sym, taps_int)],
-        ripple_db=m.ripple_db, atten_db=m.atten_db, schur_ref=schur_ref, targets=targets, spdx=spdx, families=_families(a),
+        q_in=_parse_qformat(get(rqnt, "input_format", "Q1.23")), q_coeff=q_coeff,
+        q_out=_parse_qformat(get(rqnt, "output_format", "Q1.23")), banks=[ManifestBankSpec("$(lowercase(wf))_main", sym, taps_int)],
+        ripple_db=m.ripple_db, atten_db=m.atten_db, schur_ref=schur_ref, targets=targets, spdx=spdx, families=_families(recipe),
         stopbands_rad=sb_bands, max_stopband_db=sb_max, passbands_rad=pb_bands, max_passband_ripple_db=pb_max)
     cp = certify_manifest_continuous_passband(out.manifest, pb_bands; max_passband_ripple_db=pb_max)
     cb = certify_manifest_continuous_stopband(out.manifest, [(ws, Float64(π))];
         target_stopband_db=sb_max, fail_closed=(sb_max !== nothing))
     rep = merge(Dict{String, Any}(
         "workflow" => wf,
-        "n_taps" => length(taps_int), "coeff_format" => get(a, "coeff_format", "Q1.23"),
+        "n_taps" => length(taps_int), "coeff_format" => "Q$(q_coeff.int_bits).$(q_coeff.frac_bits)",
         "quantized_passband_ripple_db" => m.ripple_db, "quantized_stopband_atten_db" => m.atten_db,
         "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb),
         "continuous_passband_bound" => _continuous_passband_report_dict(cp)), report)
@@ -223,33 +211,32 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
 end
 
 function _run_cic_comp_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
-    _reject_passband_limit(recipe, "cic_comp", "evaluates the CIC+FIR cascade on a discrete Float64 grid")
-    mr = _mr(recipe)
+    rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
     name = String(recipe["name"])
     cic = CICSpec(
-        Int(_mr_require(mr, "cic_stages")), Int(_mr_require(mr, "cic_rate_change")),
-        Int(get(mr, "cic_diff_delay", 1)), Int(get(mr, "cic_input_bits", 16)),
+        Int(_req(rdes, "cic_stages", "design")), Int(_req(rdes, "cic_rate_change", "design")),
+        Int(get(rdes, "cic_diff_delay", 1)), Int(get(rdes, "cic_input_bits", 16)),
     )
     fs_in = _fs_in(recipe)
-    fs_in % cic.rate_change_R == 0 || throw(ArgumentError("constraints.fs_hz must be divisible by cic_rate_change"))
-    wp = π * Float64(_mr_require(mr, "passband_edge"))
-    ws = π * Float64(_mr_require(mr, "stopband_edge"))
+    fs_in % cic.rate_change_R == 0 || throw(ArgumentError("[specification].fs_hz must be divisible by [design].cic_rate_change"))
+    wp = π * Float64(_req(rspec, "passband_edge", "specification"))
+    ws = π * Float64(_req(rspec, "stopband_edge", "specification"))
     comp = design_cic_compensation_fir(
-        cic, Int(_mr_require(recipe, "n_taps")), wp, ws; method=:remez,
-        pb_weight=Float64(get(mr, "pb_weight", 1.0)), sb_weight=Float64(get(mr, "sb_weight", 1.0)),
+        cic, Int(_req(rdes, "n_taps", "design")), wp, ws; method=:remez,
+        pb_weight=Float64(get(rdes, "pb_weight", 1.0)), sb_weight=Float64(get(rdes, "sb_weight", 1.0)),
     )
-    q_coeff = _parse_qformat(get(mr, "coeff_format", "Q2.16"))
+    q_coeff = _parse_qformat(get(rqnt, "coeff_format", "Q2.16"))
     taps_int = quantize_taps_to_int64(comp.taps, q_coeff)
     taps_int == reverse(taps_int) || throw(ArgumentError("Quantization broke Type-I symmetry of the compensation FIR"))
     m = _measure_lowpass_db(_dequantize(taps_int, q_coeff), wp, ws; plant=w -> cic_magnitude_response(cic, w))
     _check_min_atten(recipe, m.atten_db)
     out = emit_manifest_v0_bundle(
         recipe, out_dir, name; topology="FIR_SYMMETRIC_FOLDED", synthesis="FILIP_REMEZ",
-        fs_in=fs_in, fs_out=Int(get(mr, "output_sample_rate_hz", fs_in ÷ cic.rate_change_R)),
-        q_in=_parse_qformat(get(mr, "input_format", "Q1.15")), q_coeff=q_coeff,
-        q_out=_parse_qformat(get(mr, "output_format", "Q1.23")),
+        fs_in=fs_in, fs_out=Int(get(rspec, "output_sample_rate_hz", fs_in ÷ cic.rate_change_R)),
+        q_in=_parse_qformat(get(rqnt, "input_format", "Q1.15")), q_coeff=q_coeff,
+        q_out=_parse_qformat(get(rqnt, "output_format", "Q1.23")),
         banks=[ManifestBankSpec("comp_fir_main", "EVEN_SYMMETRIC", taps_int)],
-        ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(mr),
+        ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(recipe),
     )
     # h_comp is an inverse-sinc boost filter whose cascade stopband attenuation (with the CIC plant) is
     # gated fail-closed by _check_min_atten above; record FIR-only continuous stopband as diagnostic telemetry.
@@ -269,29 +256,29 @@ function _run_cic_comp_recipe(recipe::AbstractDict, out_dir::AbstractString, tar
 end
 
 function _run_half_band_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
-    mr = _mr(recipe)
+    rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
     name = String(recipe["name"])
-    wp = π * Float64(_mr_require(mr, "passband_edge"))
-    hb = design_halfband_vaidyanathan_nguyen(Int(_mr_require(recipe, "n_taps")), wp)
-    q_coeff = _parse_qformat(get(mr, "coeff_format", "Q1.17"))
+    wp = π * Float64(_req(rspec, "passband_edge", "specification"))
+    hb = design_halfband_vaidyanathan_nguyen(Int(_req(rdes, "n_taps", "design")), wp)
+    q_coeff = _parse_qformat(get(rqnt, "coeff_format", "Q1.17"))
     taps_int = quantize_taps_to_int64(hb.taps, q_coeff)
     all(taps_int[i] == 0 for i in eachindex(hb.taps) if hb.taps[i] == 0.0) ||
         throw(ArgumentError("Quantization did not preserve the exact half-band zero taps"))
     taps_int == reverse(taps_int) || throw(ArgumentError("Quantization broke half-band symmetry"))
     m = _measure_lowpass_db(_dequantize(taps_int, q_coeff), wp, π - wp)
     _check_min_atten(recipe, m.atten_db)
-    req_sb = Float64(get(_block(recipe, "constraints"), "min_stopband_atten_db", 0.0))
+    req_sb = Float64(get(rspec, "min_stopband_atten_db", 0.0))
     sb_bands = req_sb > 0.0 ? [(Float64(π) - wp, Float64(π))] : nothing
     sb_max = req_sb > 0.0 ? -req_sb : nothing
     pb_bands, pb_max = [(0.0, wp)], _passband_limit_db(recipe)
     fs_in = _fs_in(recipe)
     out = emit_manifest_v0_bundle(
         recipe, out_dir, name; topology="FIR_HALF_BAND", synthesis="VAIDYANATHAN_NGUYEN_HALF_BAND",
-        fs_in=fs_in, fs_out=Int(get(mr, "output_sample_rate_hz", fs_in ÷ 2)),
-        q_in=_parse_qformat(get(mr, "input_format", "Q1.23")), q_coeff=q_coeff,
-        q_out=_parse_qformat(get(mr, "output_format", "Q1.23")),
+        fs_in=fs_in, fs_out=Int(get(rspec, "output_sample_rate_hz", fs_in ÷ 2)),
+        q_in=_parse_qformat(get(rqnt, "input_format", "Q1.23")), q_coeff=q_coeff,
+        q_out=_parse_qformat(get(rqnt, "output_format", "Q1.23")),
         banks=[ManifestBankSpec("hb_main", "HALF_BAND_SYMMETRIC", taps_int)],
-        ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(mr),
+        ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(recipe),
         stopbands_rad=sb_bands, max_stopband_db=sb_max, passbands_rad=pb_bands, max_passband_ripple_db=pb_max,
     )
     cp = certify_manifest_continuous_passband(out.manifest, pb_bands; max_passband_ripple_db=pb_max)
@@ -313,15 +300,15 @@ function _run_half_band_recipe(recipe::AbstractDict, out_dir::AbstractString, ta
 end
 
 function _run_narrowband_recipe(recipe::AbstractDict, base_dir, out_dir, targets, spdx)
-    a = _block(recipe, "advanced_fir")
-    wp, ws = _edges(a)
-    dp, ds = Float64(_req(a, "delta_p", "advanced_fir")), Float64(_req(a, "delta_s", "advanced_fir"))
-    mode = lowercase(String(get(a, "mode", get(_mr(recipe), "topology", "auto"))))
+    rdes, rqnt = _block(recipe, "design"), _block(recipe, "quantization")
+    wp, ws = _edges(recipe)
+    dp, ds = Float64(_req(rdes, "delta_p", "design")), Float64(_req(rdes, "delta_s", "design"))
+    mode = lowercase(String(get(rdes, "topology", "auto")))
     topo = select_narrowband_topology(wp, ws; mode=mode)
     frm = topo === :frm
-    k = get(a, "interpolation_factor", nothing)
+    k = get(rdes, "interpolation_factor", nothing)
     r = frm ? design_frm(wp, ws, dp, ds; M=k) : design_ifir(wp, ws, dp, ds; L=k)
-    q = _parse_qformat(get(a, "coeff_format", "Q1.23"))
+    q = _parse_qformat(get(rqnt, "coeff_format", "Q1.23"))
     taps_int = quantize_taps_to_int64(0.5 .* (r.taps_eq .+ reverse(r.taps_eq)), q)
     st = frm ? Dict{String, Any}("M" => r.M, "case" => String(r.case), "prototype_taps" => r.prototype_taps,
         "mask_a_taps" => r.mask_a_taps, "mask_c_taps" => r.mask_c_taps, "n_multipliers_frm" => r.n_multipliers_frm) :
@@ -338,22 +325,21 @@ function _run_narrowband_recipe(recipe::AbstractDict, base_dir, out_dir, targets
 end
 
 function _run_rational_sinc_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
-    _reject_passband_limit(recipe, "rational_sinc", "certifies only the prototype stopband")
+    rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
     mkpath(out_dir)
-    mr = _mr(recipe)
     name = String(recipe["name"])
     fs_in = Float64(_fs_in(recipe))
-    fs_out = Float64(_mr_require(mr, "output_sample_rate_hz"))
-    L = Int(get(mr, "interp_factor", round(Int, fs_out)))
-    M = Int(get(mr, "decim_factor", round(Int, fs_in)))
-    win = Symbol(lowercase(String(get(mr, "window", "kaiser"))))
-    adb = Float64(get(get(recipe, "constraints", Dict{String, Any}()), "min_stopband_atten_db", 120.0))
-    tr = Float64(get(mr, "transition_ratio", 0.1))
-    kp = Int(get(mr, "taps_per_phase", 0))
+    fs_out = Float64(_req(rspec, "output_sample_rate_hz", "specification"))
+    L = Int(get(rspec, "interp_factor", round(Int, fs_out)))
+    M = Int(get(rspec, "decim_factor", round(Int, fs_in)))
+    win = Symbol(lowercase(String(get(_block(rdes, "window"), "kind", "kaiser"))))
+    adb = Float64(get(rspec, "min_stopband_atten_db", 120.0))
+    tr = Float64(get(rdes, "transition_ratio", 0.1))
+    kp = Int(get(rdes, "taps_per_phase", 0))
     res = design_rational_polyphase_sinc(L, M; window=win, target_stopband_db=adb, transition_ratio=tr, fs_in_hz=fs_in, taps_per_phase=kp)
-    q_c = _parse_qformat(String(get(mr, "coeff_format", "Q1.23")))
-    q_in = _parse_qformat(String(get(mr, "input_format", "Q1.23")))
-    q_out = _parse_qformat(String(get(mr, "output_format", "Q1.23")))
+    q_c = _parse_qformat(String(get(rqnt, "coeff_format", "Q1.23")))
+    q_in = _parse_qformat(String(get(rqnt, "input_format", "Q1.23")))
+    q_out = _parse_qformat(String(get(rqnt, "output_format", "Q1.23")))
     taps_m = res.n_proto_taps <= 2048 ? res.prototype_f64 : res.branches[1]
     taps_int = quantize_taps_to_int64(taps_m, q_c)
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
@@ -361,7 +347,7 @@ function _run_rational_sinc_recipe(recipe::AbstractDict, out_dir::AbstractString
         recipe, out_dir, name; topology=sym == "NONE" ? "FIR_POLYPHASE" : "FIR_SYMMETRIC_FOLDED",
         synthesis="FILIP_REMEZ", fs_in=round(Int, fs_in), fs_out=round(Int, fs_out),
         q_in=q_in, q_coeff=q_c, q_out=q_out, banks=[ManifestBankSpec("sinc_main", sym, taps_int)],
-        ripple_db=0.0, atten_db=res.stopband_atten_db, targets=targets, spdx=spdx, families=_families(mr),
+        ripple_db=0.0, atten_db=res.stopband_atten_db, targets=targets, spdx=spdx, families=_families(recipe),
     )
     rep = Dict{String, Any}(
         "workflow" => "MULTIRATE_FIR",
@@ -379,20 +365,17 @@ function _run_rational_sinc_recipe(recipe::AbstractDict, out_dir::AbstractString
 end
 
 function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
-    _reject_passband_limit(recipe, "multistage", "audits the design taps of the cascade on a discrete BigFloat(256) grid")
-    mkpath(out_dir)
-    mr = _mr(recipe)
-    rep_cfg = get(recipe, "representation", Dict{String, Any}())
-    rep_fmt = uppercase(String(get(rep_cfg, "format", "Q1.23")))
+    rspec, rqnt = _block(recipe, "specification"), _block(recipe, "quantization")
+    rep_fmt = uppercase(String(get(rqnt, "coeff_format", "Q1.23")))
     name = String(recipe["name"])
     fs_in = Float64(_fs_in(recipe))
-    direction = lowercase(String(get(mr, "direction", "upsample")))
-    direction in ("upsample", "downsample") || throw(ArgumentError("[multirate].direction must be 'upsample' or 'downsample' (got '$direction')"))
-    adb = Float64(get(get(recipe, "constraints", Dict{String, Any}()), "min_stopband_atten_db", 215.0))
-    q_c = rep_fmt == "DS32" ? QFormatSpec(1, 31) : _parse_qformat(String(get(mr, "coeff_format", rep_fmt in ("FLOAT64", "FLOAT32", "CSD") ? "Q1.23" : rep_fmt)))
+    direction = lowercase(String(get(rspec, "direction", "upsample")))
+    direction in ("upsample", "downsample") || throw(ArgumentError("[specification].direction must be 'upsample' or 'downsample' (got '$direction')"))
+    adb = Float64(get(rspec, "min_stopband_atten_db", 215.0))
+    q_c = rep_fmt == "DS32" ? QFormatSpec(1, 31) : _parse_qformat(rep_fmt in ("FLOAT64", "FLOAT32") ? "Q1.23" : rep_fmt)
 
     is_down = direction == "downsample"
-    fac = Int(get(mr, "rate_factor", get(mr, is_down ? "decim_factor" : "upsample_factor", 4)))
+    fac = Int(get(rspec, "rate_factor", 4))
     res = is_down ? design_multistage_decimator(MultistageDecimatorSpec(fs_in, fac; target_stopband_db=adb)) :
         design_multistage_upsampler(MultistageUpsamplerSpec(fs_in, fac; target_stopband_db=adb))
     m = is_down ? cascade_decimator_to_manifest_v0(res; manifest_id="$(name)_v0", coeff_format=q_c) :
@@ -403,7 +386,7 @@ function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, t
         "workflow" => "MULTIRATE_FIR",
         "topology" => "multistage", "direction" => direction, "rate_factor" => fac,
         (is_down ? "decim_factor" : "upsample_factor") => fac,
-        "representation_format" => rep_fmt, "n_stages" => length(res.stages),
+        "coeff_format" => rep_fmt, "n_stages" => length(res.stages),
         "stage_taps" => [s.n_taps for s in res.stages],
         "composite_base_stopband_atten_db" => res.composite_base_stopband_atten_db,
         "oracle_bits" => res.oracle_bits,
@@ -428,8 +411,7 @@ function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, t
 end
 
 function _run_multirate_fir_recipe(recipe::AbstractDict, base_dir, out_dir::AbstractString, targets, spdx)
-    mr = _mr(recipe)
-    topo = lowercase(String(get(mr, "topology", haskey(mr, "cic_stages") ? "cic_comp" : (haskey(_block(recipe, "advanced_fir"), "delta_p") ? "auto" : "half_band"))))
+    topo = recipe["design"]["topology"] # checked by normalize_recipe
     if topo == "cic_comp"
         return _run_cic_comp_recipe(recipe, out_dir, targets, spdx)
     elseif topo == "half_band"
@@ -438,9 +420,6 @@ function _run_multirate_fir_recipe(recipe::AbstractDict, base_dir, out_dir::Abst
         return _run_rational_sinc_recipe(recipe, out_dir, targets, spdx)
     elseif topo == "multistage"
         return _run_multistage_recipe(recipe, out_dir, targets, spdx)
-    elseif topo in ("auto", "ifir", "frm")
-        return _run_narrowband_recipe(recipe, base_dir, out_dir, targets, spdx)
-    else
-        throw(ArgumentError("Unsupported MULTIRATE_FIR topology '$topo' (expected auto, cic_comp, half_band, ifir, frm, rational_sinc, multistage)"))
     end
+    return _run_narrowband_recipe(recipe, base_dir, out_dir, targets, spdx) # auto, ifir, frm
 end

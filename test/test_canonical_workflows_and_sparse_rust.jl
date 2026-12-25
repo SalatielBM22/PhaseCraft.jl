@@ -7,7 +7,8 @@ using PhaseCraft
 using PhaseCraft.CodegenRust: export_rust_fir
 using PhaseCraft.GlobalExporter: EXPORT_CAPABILITY_MATRIX, export_global_targets
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
-using PhaseCraft.RecipeRunner: CANONICAL_WORKFLOWS, list_workflows, normalize_recipe, compile_recipe, check_recipe, validate_solver_feasibility
+using PhaseCraft.RecipeRunner: CANONICAL_WORKFLOWS, list_workflows, normalize_recipe, compile_recipe, check_recipe
+using PhaseCraft.AutoPlanner: plan_solver_budget
 
 const CW_ROOT = normpath(joinpath(@__DIR__, ".."))
 const CW_RECIPES = joinpath(CW_ROOT, "examples", "recipes")
@@ -56,7 +57,7 @@ end
             "PARAMETRIC_WORKBENCH", "MULTI_WAY_CROSSOVER",
         )
             err = try
-                normalize_recipe(Dict{String, Any}("schemaVersion" => "0.2.0", "name" => "reject_probe", "workflow" => old_wf))
+                normalize_recipe(Dict{String, Any}("schemaVersion" => "0.3.0", "name" => "reject_probe", "workflow" => old_wf))
                 nothing
             catch e
                 e
@@ -67,38 +68,34 @@ end
             end
         end
 
-        # Orthogonal [export] / [representation] / [solver] normalization on canonical workflows
+        # The four blocks reach the design unchanged, with the resolved method
         sp = normalize_recipe(Dict{String, Any}(
-            "schemaVersion" => "0.2.0", "name" => "sp_probe", "workflow" => "FIR_SYNTHESIS",
-            "solver" => Dict{String, Any}("method" => "sobol_qmc"),
-            "representation" => Dict{String, Any}("format" => "Q1.17", "sparsity" => Dict{String, Any}("mode" => "l1_reweighted")),
+            "schemaVersion" => "0.3.0", "name" => "sp_probe", "workflow" => "FIR_SYNTHESIS",
+            "design" => Dict{String, Any}("method" => "sobol_qmc"),
+            "quantization" => Dict{String, Any}("coeff_format" => "Q1.17", "sparsity" => Dict{String, Any}("mode" => "l1_reweighted")),
             "export" => Dict{String, Any}("rtl_architecture" => "TDM", "targets" => ["manifest", "systemverilog"]),
         ))
         @test sp["workflow"] == "FIR_SYNTHESIS"
-        @test !haskey(sp, "legacy_alias")
-        @test sp["representation"]["format"] == "Q1.17"
-        @test sp["representation"]["sparsity"]["mode"] == "l1_reweighted"
+        @test sp["quantization"]["coeff_format"] == "Q1.17"
+        @test sp["quantization"]["sparsity"]["mode"] == "l1_reweighted"
         @test sp["export"]["rtl_architecture"] == "TDM"
 
         df = normalize_recipe(Dict{String, Any}(
-            "schemaVersion" => "0.2.0", "name" => "df_probe", "workflow" => "FIR_SYNTHESIS",
-            "spec" => Dict{String, Any}("target_mode" => "multipoint"),
-            "solver" => Dict{String, Any}("method" => "adjoint_grad"),
+            "schemaVersion" => "0.3.0", "name" => "df_probe", "workflow" => "FIR_SYNTHESIS",
+            "specification" => Dict{String, Any}("measurement" => Dict{String, Any}("synthetic_positions" => 2)),
         ))
         @test df["workflow"] == "FIR_SYNTHESIS"
-        @test df["solver"]["resolved_method"] == "adjoint_grad"
-        @test df["spec"]["target_mode"] == "multipoint"
+        @test df["design"]["resolved_method"] == "adjoint_grad"
 
-        # Recalibrated 3-band solver order budgets (auto / explicit-warn / physical guard with allow_large_order)
-        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "kyp_sdp", 321)
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "kyp_sdp", 321; allow_large_order=true) == "kyp_sdp"
-        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "milp", 256)
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "convex_socp", 1025) == "convex_socp"
-        @test_throws ArgumentError validate_solver_feasibility("FIR_SYNTHESIS", "convex_socp", 4098)
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "kyp_sdp", 129) == "kyp_sdp"
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "milp", 81) == "milp"
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "auto", 99, "CSD") == "csd_local_search"
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "auto", 61, "CSD") == "milp"
+        # Filter length against the limit of each method
+        budget(method, n; kw...) = plan_solver_budget(method, n; kw...).resolved_method
+        @test_throws ArgumentError budget("kyp_sdp", 321)
+        @test budget("kyp_sdp", 321; allow_large_order=true) == "kyp_sdp"
+        @test_throws ArgumentError budget("milp", 256)
+        @test budget("convex_socp", 1025) == "convex_socp"
+        @test_throws ArgumentError budget("convex_socp", 4098)
+        @test budget("kyp_sdp", 129) == "kyp_sdp"
+        @test budget("milp", 81) == "milp"
     end
 
     @testset "Target-Agnostic Sparse FIR -> Rust no_std (0 LSB parity: dense / unrolled / indexed)" begin
@@ -154,18 +151,25 @@ end
         tmp = mktempdir()
         rs_rec = joinpath(tmp, "rat_sinc.toml")
         write(rs_rec, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "cli_rational_160_147"
         workflow = "MULTIRATE_FIR"
-        [constraints]
+
+        [specification]
         fs_hz = 44100.0
-        min_stopband_atten_db = 90.0
-        [multirate]
-        topology = "rational_sinc"
         output_sample_rate_hz = 48000
-        window = "kaiser"
+        min_stopband_atten_db = 90.0
+
+        [design]
+        topology = "rational_sinc"
         transition_ratio = 0.25
+
+        [design.window]
+        kind = "kaiser"
+
+        [quantization]
         coeff_format = "Q1.23"
+
         [export]
         targets = ["manifest", "wav"]
         """)
@@ -177,16 +181,19 @@ end
 
         th_rec = joinpath(tmp, "thiran_fd.toml")
         write(th_rec, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "cli_thiran_ap"
         workflow = "FRACTIONAL_DELAY"
-        [constraints]
+
+        [specification]
         fs_hz = 48000.0
-        [multirate]
+        passband_edge = 0.75
+        target_delay_samples = 4.35
+
+        [design]
         method = "thiran_allpass"
         order = 4
-        target_delay = 4.35
-        passband_edge = 0.75
+
         [export]
         targets = ["manifest", "wav", "rust_no_std"]
         """)
@@ -199,13 +206,16 @@ end
 
         om_rec = joinpath(tmp, "omoms5_fd.toml")
         write(om_rec, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "cli_omoms5"
         workflow = "FRACTIONAL_DELAY"
-        [constraints]
+
+        [specification]
         fs_hz = 48000.0
-        [multirate]
+
+        [design]
         method = "omoms5"
+
         [export]
         targets = ["wav"]
         """)
@@ -232,29 +242,33 @@ end
         # 2. FIR_SYNTHESIS multipoint adjoint_grad exporting rust_no_std + rust_ds32 + systemverilog + wav
         df_rec = joinpath(tmp, "df_global.toml")
         write(df_rec, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "df_global_test"
         workflow = "FIR_SYNTHESIS"
-        target = "FLAT"
-        n_taps = 63
-        [spec]
-        target_mode = "multipoint"
-        [solver]
-        method = "adjoint_grad"
-        [constraints]
+
+        [specification]
         fs_hz = 48000.0
+        target = "FLAT"
         band_low_hz = 40.0
         band_high_hz = 16000.0
         max_group_delay_ms = 12.0
         max_preringing_db = -20.0
         max_true_peak_dbtp = -1.0
-        quantization = "Q1.23"
-        [direct_ddsp]
+
+        [specification.measurement]
         synthetic_positions = 2
-        phase = "minimum"
+
+        [design]
+        method = "adjoint_grad"
+        phase_mode = "minimum"
+        n_taps = 63
         n_fft = 2048
         n_outer = 1
         iterations = 30
+
+        [quantization]
+        coeff_format = "Q1.23"
+
         [export]
         targets = ["rust_no_std", "rust_ds32", "systemverilog", "wav"]
         """)
@@ -285,36 +299,41 @@ end
     end
 
     @testset "Sparsity options: format, min_zeros, threshold_db and RTL bit-exactness" begin
-        fir(; rep=Dict{String, Any}(), kw...) = Dict{String, Any}("schemaVersion" => "0.2.0", "name" => "sp", "workflow" => "FIR_SYNTHESIS",
-            "solver" => Dict{String, Any}("method" => "sobol_qmc"), "representation" => rep, (String(k) => v for (k, v) in kw)...)
+        sobol = Dict{String, Any}("method" => "sobol_qmc")
+        fir(; design=sobol, kw...) = Dict{String, Any}("schemaVersion" => "0.3.0", "name" => "sp", "workflow" => "FIR_SYNTHESIS",
+            "design" => design, (String(k) => v for (k, v) in kw)...)
+        sparse = Dict{String, Any}("sparsity" => Dict{String, Any}("mode" => "l1_reweighted"))
         # options that would be ignored are rejected
-        @test_throws ArgumentError normalize_recipe(fir(rep=Dict{String, Any}("sparsity" => Dict{String, Any}("min_zeros" => 0.2))))
-        @test_throws ArgumentError normalize_recipe(fir(; :export => Dict{String, Any}("rtl_architecture" => "TDM")))
-        @test_throws ArgumentError normalize_recipe(fir(rep=Dict{String, Any}("sparsity" => Dict{String, Any}("mode" => "l1_reweighted")),
-            phase=Dict{String, Any}("policy" => "linear")))
+        @test_throws r"does not use \[quantization.sparsity\].min_zeros" normalize_recipe(
+            fir(quantization=Dict{String, Any}("sparsity" => Dict{String, Any}("min_zeros" => 0.2))))
+        @test_throws r"does not use \[export\].rtl_architecture" normalize_recipe(fir(; :export => Dict{String, Any}("rtl_architecture" => "TDM")))
+        @test_throws r"needs the systemverilog target" normalize_recipe(
+            fir(; quantization=sparse, :export => Dict{String, Any}("rtl_architecture" => "TDM")))
+        @test_throws r"does not use \[design\].memetic_polish" normalize_recipe(
+            fir(design=merge(sobol, Dict("memetic_polish" => true)), quantization=sparse))
+        @test_throws r"phase.*chooses the design method"i normalize_recipe(fir(quantization=sparse,
+            specification=Dict{String, Any}("phase" => Dict{String, Any}("policy" => "linear"))))
 
         tmp = mktempdir()
         base = read(joinpath(CW_RECIPES, "sparse_fir_rust_nostd.toml"), String)
         run_variant(name, subs...) = (p = joinpath(tmp, "$name.toml"); write(p, replace(base, subs...)); compile_recipe(p, joinpath(tmp, name); render_plots=false))
         @test_throws r"min_zeros" run_variant("too_sparse", "min_zeros = 0.25" => "min_zeros = 0.95")
         # a design outside the recipe limits, dense or sparse, writes nothing; a recipe outside the schema does not run
-        dense = ["[representation.sparsity]\nmode = \"l1_reweighted\"\nmin_zeros = 0.25\n" => "", "\"Q1.17\"" => "\"Q1.23\"", "max_band_error_db = 4.5" => "max_band_error_db = 0.01"]
-        @test_throws r"max_band_error_db" run_variant("dense_infeasible", dense...)
+        dense = ["[quantization.sparsity]\nmode = \"l1_reweighted\"\nmin_zeros = 0.25\n" => "", "\"Q1.17\"" => "\"Q1.23\"", "max_erb_rms_error_db = 4.5" => "max_erb_rms_error_db = 0.01"]
+        @test_throws r"max_erb_rms_error_db" run_variant("dense_infeasible", dense...)
         @test_throws r"compiler-recipe.schema.json" run_variant("unknown_key", "[export]" => "[export]\ntypo = 1")
         @test !any(isdir(joinpath(tmp, d)) for d in ("too_sparse", "dense_infeasible", "unknown_key"))
         @test_throws r"min_stopband_atten_db" run_variant("stopband", "min_stopband_atten_db = 0.0" => "min_stopband_atten_db = 200.0")
-        @test_throws r"fractional bits" run_variant("few_bits", "format = \"Q1.17\"" => "format = \"Q2.1\"", "quantization = \"Q1.17\"\n" => "")
-        @test_throws r"contradict" run_variant("two_formats", dense[1], "format = \"Q1.17\"" => "format = \"Q1.23\"")
+        @test_throws r"fractional bits" run_variant("few_bits", "\"Q1.17\"" => "\"Q2.1\"")
         @test_throws r"not Q1.17" run_variant("dense_q117", dense[1])
-        @test_throws r"contradict" normalize_recipe(fir(optimizer=Dict{String, Any}("algorithm" => "SOBOL_REFINE")))
-        @test normalize_recipe(fir(solver=Dict{String, Any}("method" => "sobol_refine")))["solver"]["algorithm"] == "SOBOL_REFINE"
+        @test normalize_recipe(fir(design=Dict{String, Any}("method" => "sobol_refine")))["design"]["resolved_method"] == "sobol_refine"
         @test_throws ArgumentError run_variant("float", "format = \"Q1.17\"" => "format = \"FLOAT32\"")
 
         zeros_at(name, subs...) = run_variant(name, subs...).moo.winner.sparse.zero_fraction
         @test zeros_at("pruned", "min_zeros = 0.25" => "min_zeros = 0.25\nthreshold_db = -14.0") > zeros_at("searched") # threshold_db is used
 
         for (arch, frac) in (("PARALLEL", 15), ("TDM", 30))
-            res = run_variant("sp_$arch", "format = \"Q1.17\"" => "format = \"Q1.$frac\"", "quantization = \"Q1.17\"\n" => "",
+            res = run_variant("sp_$arch", "\"Q1.17\"" => "\"Q1.$frac\"",
                 "\"rust_no_std\"]" => "\"systemverilog\"]\nrtl_architecture = \"$arch\"")
             sp = res.moo.winner.sparse
             @test occursin("K_ACTIVE", read(res.sv_path, String)) && count(endswith(".sv"), readdir(dirname(res.sv_path))) == 1

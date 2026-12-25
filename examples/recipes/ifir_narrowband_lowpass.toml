@@ -5,30 +5,28 @@
 # The manifest bank holds the equivalent single-stage response; model / masking stage taps and multiplier savings
 # of the cascaded IFIR structure are written to ifir_narrowband_lowpass_report.json.
 # Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/ifir_narrowband_lowpass.toml --out ./out_ifir
-
-schemaVersion = "0.2.0"
+schemaVersion = "0.3.0"
 name = "ifir_narrowband_lowpass"
 workflow = "MULTIRATE_FIR"
-seed = 20260401
 
-[constraints]
+[specification]
 fs_hz = 48000.0
-min_stopband_atten_db = 60.0
-
-[multirate]
-topology = "auto"
-
-[advanced_fir]
-mode = "auto"
 passband_edge = 0.04
 stopband_edge = 0.06
+min_stopband_atten_db = 60.0
+
+[design]
+topology = "auto"
 delta_p = 0.01
 delta_s = 0.001
-input_format = "Q1.15"
+seed = 20260401
+
+[quantization]
 coeff_format = "Q1.23"
+input_format = "Q1.15"
 output_format = "Q1.23"
-silicon_families = ["LFE5U_25F", "XC7A50T"]
 
 [export]
 targets = ["manifest", "rust_no_std", "systemverilog"]
+silicon_families = ["LFE5U_25F", "XC7A50T"]
 spdx_license = "MPL-2.0"

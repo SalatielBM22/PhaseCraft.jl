@@ -13,17 +13,17 @@ using ..ParametricEQ: from_rew_filter_bank
 using ..IIRFixedPointAudit: IIRFixedPointAuditResult, audit_iir_fixed_point
 
 const _DIFF_FIR_KEYS = (:min_coherence, :schroeder_hz, :max_modal_boost_db, :spatial_variance_weight, :max_boost_db,
-    :max_cut_db, :peak_anchor_index, :excursion_hpf_hz)
-const _DIFF_FIR_CONSTRAINT_KEYS = (:band_low_hz, :band_high_hz, :max_group_delay_ms, :max_preringing_db, :max_true_peak_dbtp)
+    :max_cut_db, :peak_anchor_index, :excursion_hpf_hz,
+    :band_low_hz, :band_high_hz, :max_group_delay_ms, :max_preringing_db, :max_true_peak_dbtp)
 
-const _RESPONSE_LIMITS = ("max_band_error_db", "max_group_delay_ms", "max_preringing_db", "max_true_peak_dbtp")
+const _RESPONSE_LIMITS = ("max_erb_rms_error_db", "max_group_delay_ms", "max_preringing_db", "max_true_peak_dbtp")
 
 # Nothing is written when no candidate meets the recipe: a filter outside its specification is not a deliverable.
 function _assert_design_limits(w, names)
     w.feasible && return nothing
     broken = ["$n (missed by $(abnt_round(g, 3)))" for (n, g) in zip(names, w.constraints) if g > 0.0]
     throw(ArgumentError("No design meets the recipe limits. Closest candidate fails: $(join(broken, ", ")). Relax these limits, " *
-        "raise constraints.n_max or increase the search budget (f_calls_limit)"))
+        "raise [design].n_max or increase the search budget ([design].f_calls_limit)"))
 end
 
 function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_dir::AbstractString, targets, spdx)
@@ -43,26 +43,24 @@ function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_
 end
 
 function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir::AbstractString; render_plots::Bool=true)
-    rep = recipe["representation"]
-    sparsity = rep["sparsity"]
-    q_coeff = _parse_qformat(String(rep["format"]))
+    rdes, rqnt, rexp = _block(recipe, "design"), _block(recipe, "quantization"), _block(recipe, "export")
+    sparsity = rqnt["sparsity"]
+    q_coeff = _parse_qformat(String(rqnt["coeff_format"]))
     # sticky bit of the RTL rounding needs 2 fractional bits; the Q1.17 x coefficient accumulator holds at most 47
     (2 <= q_coeff.frac_bits <= 30 && q_coeff.total_bits <= 48) || throw(ArgumentError(
-        "Sparse FIR needs [representation].format with 2 to 30 fractional bits and at most 48 bits in total, got $(rep["format"])"))
+        "Sparse FIR needs [quantization].coeff_format with 2 to 30 fractional bits and at most 48 bits in total, got $(rqnt["coeff_format"])"))
     min_zeros = Float64(get(sparsity, "min_zeros", 0.0))
     threshold_db = haskey(sparsity, "threshold_db") ? Float64(sparsity["threshold_db"]) : nothing
-    opt = get(recipe, "optimizer", Dict{String, Any}())
-    sol_d = get(recipe, "solver", Dict{String, Any}())
-    alg = Symbol(uppercase(String(get(opt, "algorithm", get(sol_d, "algorithm", "SOBOL_QMC")))))
-    pop_size = Int(get(opt, "pop_size", get(sol_d, "pop_size", 36)))
-    f_calls_limit = Int(get(opt, "f_calls_limit", get(sol_d, "f_calls_limit", 360)))
-    mcdm_weights = Float64[Float64(v) for v in get(opt, "mcdm_weights", [0.30, 0.30, 0.25, 0.15])]
+    alg = Symbol(uppercase(rdes["resolved_method"]))
+    pop_size = Int(get(rdes, "pop_size", 36))
+    f_calls_limit = Int(get(rdes, "f_calls_limit", 360))
+    mcdm_weights = Float64[Float64(v) for v in get(rdes, "mcdm_weights", [0.30, 0.30, 0.25, 0.15])]
 
     moo = run_sparse_fir_moo(spec; algorithm=alg, pop_size=pop_size, f_calls_limit=f_calls_limit,
         seed=spec.seed, mcdm_weights=mcdm_weights, coeff_format=q_coeff, min_zeros=min_zeros, threshold_db=threshold_db)
     w = moo.winner
     sp = w.sparse
-    _assert_design_limits(w, (_RESPONSE_LIMITS..., "minimum length", "[representation.sparsity].min_zeros", "min_stopband_atten_db"))
+    _assert_design_limits(w, (_RESPONSE_LIMITS..., "minimum length", "[quantization.sparsity].min_zeros", "min_stopband_atten_db"))
     pz = compute_fir_zeros_and_poles(sp.taps_q)
 
     n_fft_bf = next_pow2(max(sp.n_taps_effective, 256))
@@ -73,15 +71,14 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     H_ref = ComplexF64.(bigfloat_fft_oracle(padded; bits=256)[1:(ws_bf.n_rfft)])
     bf_rel_err = norm(H_f64_bf .- H_ref) / max(norm(H_ref), 1e-30)
 
-    exp_cfg = get(recipe, "export", Dict{String, Any}())
-    arch = uppercase(String(get(exp_cfg, "rtl_architecture", "PARALLEL")))
-    mod_name = String(get(exp_cfg, "module_name", "$(spec.name)_fir"))
-    exp_targets = lowercase.(String.(get(exp_cfg, "targets", String[])))
+    arch = uppercase(String(get(rexp, "rtl_architecture", "PARALLEL")))
+    mod_name = String(get(rexp, "module_name", "$(spec.name)_fir"))
+    exp_targets = lowercase.(String.(get(rexp, "targets", String[])))
     fs = spec.constraints.fs_hz
     # The sparse emitter below writes the only RTL; the generic exporters would add a dense one under the same name
-    generic = merge(recipe, Dict("export" => merge(exp_cfg, Dict("targets" => filter(!=("systemverilog"), exp_targets)))))
+    generic = merge(recipe, Dict("export" => merge(rexp, Dict("targets" => filter(!=("systemverilog"), exp_targets)))))
     tgts, spdx = parse_recipe_codegen_config(generic)
-    mf = !isempty(exp_targets) ? _emit_sparse_manifest(generic, sp, w, fs, out_dir, tgts, spdx) : nothing # its export gate runs first
+    mf = !isempty(exp_targets) || haskey(rqnt, "output_quantizer") ? _emit_sparse_manifest(generic, sp, w, fs, out_dir, tgts, spdx) : nothing # its export gate runs first
     mkpath(out_dir)
     sv_path = ""
     if "systemverilog" in exp_targets
@@ -110,7 +107,7 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     summary = Dict{String, Any}(
         "name" => stem, "workflow" => "FIR_SYNTHESIS",
         "solver_method" => lowercase(String(alg)), "sparsity_mode" => String(sparsity["mode"]),
-        "coeff_format" => String(rep["format"]), "zero_fraction" => abnt_round(sp.zero_fraction, 4),
+        "coeff_format" => String(rqnt["coeff_format"]), "zero_fraction" => abnt_round(sp.zero_fraction, 4),
         "rtl_architecture" => isempty(sv_path) ? nothing : arch, "fs_hz" => fs, "seed" => Int(spec.seed), "feasible" => w.feasible,
         "erb_rms_db" => abnt_round(w.erb_rms_err_db, 4), "max_gd_ms" => abnt_round(w.max_gd_ms, 4),
         "true_peak_dbtp" => abnt_round(w.true_peak_dbtp, 3), "n_nominal" => sp.n_taps_nominal,
@@ -135,19 +132,19 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
 end
 
 function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir::AbstractString; render_plots::Bool=true)
+    rdes, rqnt, rexp = _block(recipe, "design"), _block(recipe, "quantization"), _block(recipe, "export")
     render_plots && require_plot_renderer()
-    opt = get(recipe, "optimizer", Dict{String, Any}())
-    alg = Symbol(uppercase(String(get(opt, "algorithm", get(recipe["solver"], "algorithm", "SOBOL_QMC")))))
-    pop = Int(get(opt, "pop_size", get(recipe["solver"], "pop_size", 40)))
-    evals = Int(get(opt, "f_calls_limit", get(recipe["solver"], "f_calls_limit", 320)))
-    n_obj = Int(get(opt, "n_objectives", 3))
+    alg = Symbol(uppercase(rdes["resolved_method"]))
+    pop = Int(get(rdes, "pop_size", 40))
+    evals = Int(get(rdes, "f_calls_limit", 320))
+    n_obj = Int(get(rdes, "n_objectives", 3))
     moo = run_moo_compiler(
         spec; algorithm=alg, pop_size=pop, f_calls_limit=evals, n_objectives=n_obj, seed=spec.seed,
-        spectral_backend=Symbol(lowercase(String(get(opt, "spectral_backend", "threads")))),
-        mcdm_weights=haskey(opt, "mcdm_weights") ? Float64.(opt["mcdm_weights"]) : nothing,
+        spectral_backend=Symbol(lowercase(String(get(rdes, "spectral_backend", "threads")))),
+        mcdm_weights=haskey(rdes, "mcdm_weights") ? Float64.(rdes["mcdm_weights"]) : nothing,
     )
     polish = nothing
-    if Bool(get(recipe, "memetic_polish", false))
+    if Bool(get(rdes, "memetic_polish", false))
         polish = polish_pareto_winner(moo.winner, spec)
         polish.accepted && (moo = MOOResult((f == :winner ? polish.candidate : getfield(moo, f) for f in fieldnames(MOOResult))...))
     end
@@ -159,15 +156,14 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
     H_f64 = eval_freq_response!(Vector{ComplexF64}(undef, ws_bf.n_rfft), ws_bf, moo.winner.taps_q)
     H_ref = ComplexF64.(bigfloat_fft_oracle(padded; bits=256)[1:(ws_bf.n_rfft)])
     bf_rel_err = norm(H_f64 .- H_ref) / max(norm(H_ref), 1e-30)
-    exp_cfg = get(recipe, "export", Dict{String, Any}())
-    raw_targets = get(exp_cfg, "targets", String[])
-    oq_cfg = get(get(recipe, "representation", Dict{String, Any}()), "output_quantizer", nothing)
+    raw_targets = get(rexp, "targets", String[])
+    oq_cfg = get(rqnt, "output_quantizer", nothing)
     mf = nothing
     tgts, spdx = parse_recipe_codegen_config(recipe)
     if !isempty(raw_targets) || oq_cfg !== nothing # the manifest goes first: its export gate can still refuse the filter
-        rep_str = uppercase(String(get(get(recipe, "representation", Dict{String, Any}()), "format", string(spec.constraints.quantization))))
+        rep_str = uppercase(String(get(rqnt, "coeff_format", string(spec.constraints.quantization))))
         q_coeff = rep_str in ("FLOAT64", "Q1.31", "DS32") ? QFormatSpec(1, 31) :
-            (rep_str in ("FLOAT32", "CSD", "Q1.23") ? QFormatSpec(1, 23) : _parse_qformat(rep_str))
+            (rep_str in ("FLOAT32", "Q1.23") ? QFormatSpec(1, 23) : _parse_qformat(rep_str))
         q_io = q_coeff.frac_bits > 24 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
         taps_int = quantize_taps_to_int64(moo.winner.taps_q, q_coeff; saturate=true)
         sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
@@ -198,12 +194,12 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
 end
 
 function _run_low_delay_recipe(recipe, base_dir, out_dir, targets, spdx)
-    a = _block(recipe, "advanced_fir")
-    wp, ws = _edges(a)
-    N = Int(_req(recipe, "n_taps", "recipe"))
-    d = Float64(_req(a, "target_delay", "advanced_fir"))
-    r = design_low_delay_fir_socp(N, (wp, ws), d; pb_weight=Float64(get(a, "pb_weight", 1.0)), sb_weight=Float64(get(a, "sb_weight", 1.0)))
-    q = _parse_qformat(get(a, "coeff_format", "Q1.23"))
+    rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
+    wp, ws = _edges(recipe)
+    N = Int(_req(rdes, "n_taps", "design"))
+    d = Float64(_req(rspec, "target_delay_samples", "specification"))
+    r = design_low_delay_fir_socp(N, (wp, ws), d; pb_weight=Float64(get(rdes, "pb_weight", 1.0)), sb_weight=Float64(get(rdes, "sb_weight", 1.0)))
+    q = _parse_qformat(get(rqnt, "coeff_format", "Q1.23"))
     taps_int = quantize_taps_to_int64(r.taps, q)
     h = _dequantize(taps_int, q)
     H(w, g) = sum(g(n) * h[n] * cis(-w * (n - 1)) for n in eachindex(h))
@@ -217,17 +213,17 @@ function _run_low_delay_recipe(recipe, base_dir, out_dir, targets, spdx)
 end
 
 function _run_convex_autocorr_recipe(recipe, out_dir, targets, spdx, sm::String)
-    a = _block(recipe, "advanced_fir")
-    (haskey(a, "passband_edge") && haskey(a, "stopband_edge")) || throw(ArgumentError(
-        "FIR_SYNTHESIS with solver.method='$sm' requires [advanced_fir] passband_edge and stopband_edge"
+    rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
+    (haskey(rspec, "passband_edge") && haskey(rspec, "stopband_edge")) || throw(ArgumentError(
+        "FIR_SYNTHESIS with design.method='$sm' requires [specification] passband_edge and stopband_edge"
     ))
-    wp, ws = _edges(a)
-    n_taps = Int(_req(recipe, "n_taps", "recipe"))
-    q = _parse_qformat(String(get(a, "coeff_format", get(_block(recipe, "representation"), "format", "Q1.23"))))
+    wp, ws = _edges(recipe)
+    n_taps = Int(_req(rdes, "n_taps", "design"))
+    q = _parse_qformat(String(get(rqnt, "coeff_format", "Q1.23")))
     form = sm == "kyp_sdp" ? :kyp_sdp : :lp
     res = design_convex_minphase_fir(n_taps, wp, ws; formulation=form,
-        passband_ripple_db=Float64(get(a, "passband_ripple_db", 0.25)),
-        intersample_eps=Float64(get(a, "intersample_eps", form === :kyp_sdp ? 1e-7 : 1e-8)))
+        passband_ripple_db=0.5 * Float64(get(rspec, "max_passband_ripple_db", 0.5)), # +-r is 2r peak to peak
+        intersample_eps=Float64(get(rdes, "intersample_eps", form === :kyp_sdp ? 1e-7 : 1e-8)))
     taps_int = quantize_taps_to_int64(res.taps, q)
     sc = certify_minphase_auto(_dequantize(taps_int, q); bits=256)
     sr = sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing
@@ -239,22 +235,22 @@ function _run_convex_autocorr_recipe(recipe, out_dir, targets, spdx, sm::String)
 end
 
 function _run_wls_qr_recipe(recipe, out_dir, targets, spdx)
-    a = _block(recipe, "advanced_fir")
-    (haskey(a, "passband_edge") && haskey(a, "stopband_edge")) || throw(ArgumentError(
-        "FIR_SYNTHESIS with solver.method='wls_qr' requires [advanced_fir] passband_edge and stopband_edge"
+    rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
+    (haskey(rspec, "passband_edge") && haskey(rspec, "stopband_edge")) || throw(ArgumentError(
+        "FIR_SYNTHESIS with design.method='wls_qr' requires [specification] passband_edge and stopband_edge"
     ))
-    wp, ws = _edges(a)
-    n_taps = Int(_req(recipe, "n_taps", "recipe"))
+    wp, ws = _edges(recipe)
+    n_taps = Int(_req(rdes, "n_taps", "design"))
     fs = Float64(_fs_in(recipe))
-    q = _parse_qformat(String(get(a, "coeff_format", get(_block(recipe, "representation"), "format", "Q1.23"))))
+    q = _parse_qformat(String(get(rqnt, "coeff_format", "Q1.23")))
     n_grid = max(16 * n_taps, 512)
     f_pb = collect(range(0.0, wp * fs / (2π); length=max(32, n_grid ÷ 2)))
     f_sb = collect(range(ws * fs / (2π), 0.5 * fs; length=max(32, n_grid ÷ 2)))
     freqs = vcat(f_pb, f_sb)
     des = vcat(ones(length(f_pb)), zeros(length(f_sb)))
-    wts = vcat(fill(Float64(get(a, "pb_weight", 1.0)), length(f_pb)), fill(Float64(get(a, "sb_weight", 1.0)), length(f_sb)))
-    irls_it = Int(get(a, "irls_iters", 0))
-    lp_val = Float64(get(a, "lp", 4.0))
+    wts = vcat(fill(Float64(get(rdes, "pb_weight", 1.0)), length(f_pb)), fill(Float64(get(rdes, "sb_weight", 1.0)), length(f_sb)))
+    irls_it = Int(get(rdes, "irls_iters", 0))
+    lp_val = Float64(get(rdes, "lp", 4.0))
     h = synthesize_linear_wls_qr(freqs, des, wts, fs, n_taps; irls_iters=irls_it, lp=lp_val)
     taps_int = quantize_taps_to_int64(h, q)
     rep = Dict{String, Any}("solver_method" => "wls_qr", "irls_iters" => irls_it, "lp" => lp_val)
@@ -263,34 +259,33 @@ function _run_wls_qr_recipe(recipe, out_dir, targets, spdx)
 end
 
 function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
-    a = _block(recipe, "advanced_fir")
-    sol_d = _block(recipe, "solver")
-    wp, ws = _edges(a)
-    q = _parse_qformat(get(a, "coeff_format", "Q1.15"))
-    tl = Float64(get(sol_d, "time_limit_s", 60.0))
-    sm = String(get(sol_d, "resolved_method", "csd_local_search"))
-    n_taps = Int(_req(recipe, "n_taps", "recipe"))
-    max_spt_arg = (sm == "milp" && !haskey(a, "max_spt")) ? nothing : Int(get(a, "max_spt", 3))
+    rdes, rqnt = _block(recipe, "design"), _block(recipe, "quantization")
+    wp, ws = _edges(recipe)
+    q = _parse_qformat(get(rqnt, "coeff_format", "Q1.15"))
+    tl = Float64(get(rdes, "time_limit_s", 60.0))
+    sm = String(get(rdes, "resolved_method", "csd_local_search"))
+    n_taps = Int(_req(rdes, "n_taps", "design"))
+    max_spt_arg = (sm == "milp" && !haskey(rdes, "max_spt")) ? nothing : Int(get(rdes, "max_spt", 3))
     r = design_fwl_auto(n_taps, wp, ws, q;
         milp_max_taps=(sm == "milp" ? max(n_taps, 81) : 81),
         max_spt=max_spt_arg,
-        pb_weight=Float64(get(a, "pb_weight", 1.0)), sb_weight=Float64(get(a, "sb_weight", 1.0)),
+        pb_weight=Float64(get(rdes, "pb_weight", 1.0)), sb_weight=Float64(get(rdes, "sb_weight", 1.0)),
         time_limit_sec=tl)
     if r isa FWLMILPResult
         rep = Dict{String, Any}("solver_method" => sm, "time_limit_s" => tl,
             "solver_used" => String(r.solver_used), "termination_status" => r.termination_status,
             "fallback_used" => r.fallback_used,
-            "fallback_method" => r.fallback_used ? get(sol_d, "fallback_method", "convex_lp+csd_local_search") : nothing,
+            "fallback_method" => r.fallback_used ? get(rdes, "fallback_method", "convex_lp+csd_local_search") : nothing,
             "minimax_error" => r.minimax_error, "realized_pb_err" => r.realized_pb_err, "realized_sb_err" => r.realized_sb_err)
         return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FIR_SYNTHESIS", r.taps_int, q, wp, ws;
             synthesis="FWL_MILP", quantization_method="FWL_MILP_OPTIMAL", report=rep), (design=r, solver_method=sm))
     end
     r isa CSDFWLResult || throw(ArgumentError("Unexpected FWL solver result type: $(typeof(r))"))
-    fb_used = sm == "milp" && (n_taps > 81 || haskey(a, "max_spt"))
+    fb_used = sm == "milp" && (n_taps > 81 || haskey(rdes, "max_spt"))
     rep = Dict{String, Any}("solver_method" => sm, "solver_used" => "convex_lp+csd_local_search", "time_limit_s" => tl,
         "fallback_used" => fb_used,
-        "fallback_method" => fb_used ? get(sol_d, "fallback_method", "convex_lp+csd_local_search") : nothing,
-        "milp_bypass_reason" => (sm == "milp" && haskey(a, "max_spt")) ? "max_spt constraint routes to CSD local search" : nothing,
+        "fallback_method" => fb_used ? get(rdes, "fallback_method", "convex_lp+csd_local_search") : nothing,
+        "milp_bypass_reason" => (sm == "milp" && haskey(rdes, "max_spt")) ? "max_spt constraint routes to CSD local search" : nothing,
         "max_spt" => r.max_spt, "total_spt_terms" => r.total_spt_terms,
         "adders_estimate" => r.adders_estimate, "scale_alpha" => r.scale_alpha,
         "csd_stopband_atten_db_rel_alpha" => r.stopband_atten_db,
@@ -309,11 +304,13 @@ function _synthetic_positions(n::Int)
         [k == 3 && abs(log(x / 120.0)) < 0.15 ? 0.25 : 0.95 for x in f], 1.0) for k in 1:n]
 end
 
-function _observations(dd, base_dir)
-    files = get(dd, "measurement_files", Any[])
-    isempty(files) && return _synthetic_positions(Int(_req(dd, "synthetic_positions", "direct_ddsp")))
-    w = Float64.(get(dd, "measurement_weights", ones(length(files))))
-    length(w) == length(files) || throw(ArgumentError("[direct_ddsp] measurement_weights must match measurement_files"))
+function _observations(recipe, base_dir)
+    rspec = _block(recipe, "specification")
+    mea = _block(rspec, "measurement")
+    files = get(mea, "files", Any[])
+    isempty(files) && return _synthetic_positions(Int(_req(mea, "synthetic_positions", "specification.measurement")))
+    w = Float64.(get(mea, "weights", ones(length(files))))
+    length(w) == length(files) || throw(ArgumentError("[specification.measurement] weights must match files"))
     return map(enumerate(files)) do (i, p)
         m = load_measurement_auto(_resolve(base_dir, p))
         SpatialObservation(splitext(basename(String(p)))[1], m.response.freqs_hz, m.response.mag_db, m.response.phase_rad,
@@ -322,24 +319,24 @@ function _observations(dd, base_dir)
 end
 
 function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
-    dd, c = _block(recipe, "direct_ddsp"), _block(recipe, "constraints")
+    rspec, rdes, rqnt, rexp = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization"), _block(recipe, "export")
     name = String(recipe["name"])
-    fs = Float64(_req(c, "fs_hz", "constraints"))
+    fs = Float64(_req(rspec, "fs_hz", "specification"))
     tf = exp.(range(log(20.0), log(0.49 * fs); length=512))
-    kw = Dict{Symbol, Any}(k => dd[String(k)] for k in _DIFF_FIR_KEYS if haskey(dd, String(k)))
-    merge!(kw, Dict{Symbol, Any}(k => c[String(k)] for k in _DIFF_FIR_CONSTRAINT_KEYS if haskey(c, String(k))))
-    contract = DiffFIRContract(; fs_hz=fs, n_taps=Int(get(recipe, "n_taps", 511)), n_fft=Int(get(dd, "n_fft", 8192)),
-        observations=_observations(dd, base_dir), target_freqs_hz=tf, target_mag_db=_target_db(recipe, base_dir, tf),
-        quantization=Spec.parse_quantization_mode(String(get(c, "quantization", "Q1.23"))),
-        seed=UInt64(get(recipe, "seed", 20260401)), kw...)
-    res = optimize_fir_multipoint_ddsp(contract; phase=Symbol(lowercase(String(get(dd, "phase", "minimum")))),
-        n_outer=Int(get(dd, "n_outer", 4)), iterations=Int(get(dd, "iterations", 150)))
+    given = merge(rspec, rdes, _block(rdes, "eq_policy"), _block(rspec, "measurement"))
+    kw = Dict{Symbol, Any}(k => given[String(k)] for k in _DIFF_FIR_KEYS if haskey(given, String(k)))
+    contract = DiffFIRContract(; fs_hz=fs, n_taps=Int(get(rdes, "n_taps", 511)), n_fft=Int(get(rdes, "n_fft", 8192)),
+        observations=_observations(recipe, base_dir), target_freqs_hz=tf, target_mag_db=_target_db(recipe, base_dir, tf),
+        quantization=Spec.parse_quantization_mode(String(get(rqnt, "coeff_format", "Q1.23"))),
+        seed=UInt64(get(rdes, "seed", 20260401)), kw...)
+    res = optimize_fir_multipoint_ddsp(contract; phase=Symbol(lowercase(String(get(rdes, "phase_mode", "minimum")))),
+        n_outer=Int(get(rdes, "n_outer", 4)), iterations=Int(get(rdes, "iterations", 150)))
     sel = res.accepted ? res.opt : res.warm
-    sel.feasible || throw(ArgumentError("No design meets the recipe limits: $(join(res.diagnostics, "; ")). Relax the [constraints] or raise n_taps"))
+    sel.feasible || throw(ArgumentError("No design meets the recipe limits: $(join(res.diagnostics, "; ")). Relax the [specification] or raise [design].n_taps"))
     q31 = contract.quantization == Spec.QUANT_Q1_31 # normalize_recipe admits Q1.23 and Q1.31 here
     q_io = q31 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
     m = diff_fir_to_manifest_v0(res; manifest_id="$(name)_v0", input_format=q_io, output_format=q_io,
-        coeff_format=q31 ? QFormatSpec(1, 31) : QFormatSpec(1, 23), project_scope=uppercase(String(get(recipe, "projectScope", "SHARED"))))
+        coeff_format=q31 ? QFormatSpec(1, 31) : QFormatSpec(1, 23), project_scope=uppercase(String(get(rexp, "project_scope", "SHARED"))))
     assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write
     mkpath(out_dir)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
@@ -347,7 +344,7 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
     cert(x) = Dict{String, Any}(String(f) => getfield(x, f) for f in fieldnames(typeof(x)) if f != :taps_q)
     rep = Dict{String, Any}("workflow" => "FIR_SYNTHESIS",
-        "solver_method" => "adjoint_grad", "target_mode" => "multipoint", "phase" => String(res.phase),
+        "solver_method" => "adjoint_grad", "phase" => String(res.phase),
         "accepted" => res.accepted, "warm_start" => cert(res.warm), "proposal" => cert(res.opt),
         "diagnostics" => res.diagnostics, "lambdas" => res.lambdas,
         "plant_validation_status" => string(res.plant.status), "observations" => [o.id for o in contract.observations])
@@ -359,8 +356,9 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
     return merge(ret, (global_exports=gx,))
 end
 
-function _maybe_run_iir_fp_audit(dd::AbstractDict, res, fs::Float64)::Union{Nothing, IIRFixedPointAuditResult}
-    cfg = get(dd, "fixed_point_state_audit", nothing)
+function _maybe_run_iir_fp_audit(recipe::AbstractDict, res, fs::Float64)::Union{Nothing, IIRFixedPointAuditResult}
+    rqnt = _block(recipe, "quantization")
+    cfg = get(rqnt, "fixed_point_state_audit", nothing)
     (cfg === nothing || cfg === false) && return nothing
     (cfg isa AbstractDict && !Bool(get(cfg, "enabled", true))) && return nothing
     d = cfg isa AbstractDict ? cfg : Dict{String, Any}()
@@ -392,40 +390,41 @@ function _iir_fp_audit_dict(a::IIRFixedPointAuditResult)::Dict{String, Any}
 end
 
 function _iir_target(recipe, base_dir, f)
-    rew = get(recipe, "rew_filters_file", nothing)
+    rspec, rdes = _block(recipe, "specification"), _block(recipe, "design")
+    rew = get(rspec, "rew_filters_file", nothing)
     bands = rew !== nothing && !isempty(String(rew)) ? from_rew_filter_bank(load_rew_filters(_resolve(base_dir, rew))) :
-        _parse_eq_bands(recipe)
+        _parse_eq_bands(rspec)
     if !isempty(bands)
-        H = eval_eq_bank_response(bands, f; preamp_db=Float64(get(recipe, "preamp_db", 0.0)))
+        H = eval_eq_bank_response(bands, f; preamp_db=Float64(get(rspec, "preamp_db", 0.0)))
         return 20 .* log10.(abs.(H)), angle.(H)
     end
-    mf = get(recipe, "measurement_file", nothing)
-    mf === nothing && throw(ArgumentError("IIR_SYNTHESIS needs rew_filters_file, parametric_eq or measurement_file"))
+    mf = get(_block(rspec, "measurement"), "file", nothing)
+    mf === nothing && throw(ArgumentError("IIR_SYNTHESIS needs [specification] rew_filters_file, parametric_eq or measurement.file"))
     m = load_measurement_auto(_resolve(base_dir, mf)).response
     e = _target_db(recipe, base_dir, f) .- makima_interp(m.freqs_hz, m.mag_db, f)
-    eq = _block(recipe, "eq_policy")
+    eq = _block(rdes, "eq_policy")
     return clamp.(e .- sum(e) / length(e), Float64(get(eq, "max_cut_db", -12.0)), Float64(get(eq, "max_boost_db", 6.0))), nothing
 end
 
 function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
+    rspec, rdes = _block(recipe, "specification"), _block(recipe, "design")
     _check_targets(recipe, :iir_sos)
-    dd, c = _block(recipe, "direct_ddsp"), _block(recipe, "constraints")
     name = String(recipe["name"])
-    fs = Float64(_req(c, "fs_hz", "constraints"))
-    lo, hi = Float64(get(c, "band_low_hz", 20.0)), min(Float64(get(c, "band_high_hz", 20_000.0)), 0.45 * fs)
-    f = exp.(range(log(lo), log(hi); length=Int(get(dd, "n_grid", 512))))
+    fs = Float64(_req(rspec, "fs_hz", "specification"))
+    lo, hi = Float64(get(rspec, "band_low_hz", 20.0)), min(Float64(get(rspec, "band_high_hz", 20_000.0)), 0.45 * fs)
+    f = exp.(range(log(lo), log(hi); length=Int(get(rdes, "n_grid", 512))))
     T, phi = _iir_target(recipe, base_dir, f)
-    pw = Float64(get(dd, "phase_weight", 0.0))
+    pw = Float64(get(rdes, "phase_weight", 0.0))
     res = fit_sos_ddsp(f, T, fs; target_phase_rad=pw > 0 ? phi : nothing, band_low_hz=lo, band_high_hz=hi,
-        parametrization=Symbol(lowercase(String(get(dd, "parametrization", "pole_zero_polar")))),
-        n_sections=Int(get(dd, "n_sections", 4)), minimum_phase=Bool(get(dd, "minimum_phase", true)),
-        r_max=Float64(get(dd, "r_max", 0.998)), phase_weight=pw, iterations=Int(get(dd, "iterations", 800)),
-        n_starts=Int(get(dd, "n_starts", 3)), seed=UInt64(get(recipe, "seed", 20260401)))
+        parametrization=Symbol(lowercase(String(get(rdes, "parametrization", "pole_zero_polar")))),
+        n_sections=Int(get(rdes, "n_sections", 4)), minimum_phase=Bool(get(rdes, "minimum_phase", true)),
+        r_max=Float64(get(rdes, "r_max", 0.998)), phase_weight=pw, iterations=Int(get(rdes, "iterations", 800)),
+        n_starts=Int(get(rdes, "n_starts", 3)), seed=UInt64(get(rdes, "seed", 20260401)))
     cert = certify_sos(res, f, T; band_low_hz=lo, band_high_hz=hi)
     cert.pole_margin_ok || throw(ArgumentError("Fitted cascade pole radius $(cert.max_pole_radius) > r_max $(res.r_max)"))
-    max_err = Float64(get(dd, "max_erb_err_db", Inf))
-    cert.erb_err_q_db <= max_err || throw(ArgumentError("Q2.30 ERB error $(cert.erb_err_q_db) dB > max_erb_err_db $max_err"))
-    fp_aud = _maybe_run_iir_fp_audit(dd, res, fs)
+    max_err = Float64(get(rspec, "max_erb_rms_error_db", Inf))
+    cert.erb_err_q_db <= max_err || throw(ArgumentError("Q2.30 ERB error $(cert.erb_err_q_db) dB > max_erb_rms_error_db $max_err"))
+    fp_aud = _maybe_run_iir_fp_audit(recipe, res, fs)
     mkpath(out_dir)
     rs = export_sos_rust_const(res, joinpath(out_dir, sanitize_snake_ident(name; prefix="sos_") * ".rs");
         module_name=name, spdx_license=spdx)

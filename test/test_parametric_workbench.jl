@@ -568,19 +568,16 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         tmp = mktempdir()
         rec_path = joinpath(tmp, "mag_plus_phase.toml")
         write(rec_path, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "test_mag_plus_phase_eq"
         workflow = "ACOUSTIC_WORKBENCH"
-        n_taps = 1025
-        synthesis_method = "windowed"
-        [constraints]
+
+        [specification]
         fs_hz = 48000.0
         band_low_hz = 20.0
         band_high_hz = 20000.0
-        [window]
-        kind = "tukey"
-        alpha = 0.25
-        [[parametric_eq]]
+
+        [[specification.parametric_eq]]
         kind = "peaking"
         fc_hz = 1000.0
         gain_db = -3.0
@@ -588,20 +585,30 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         algorithm = "raised_cosine"
         phase_mode = "linear"
         enabled = true
-        [[parametric_phase]]
+
+        [[specification.parametric_phase]]
         kind = "phase_bell"
         fc_hz = 1000.0
         phase_deg = -90.0
         q = 2.0
         shape = "raised_cosine"
         enabled = true
-        [[parametric_phase]]
+
+        [[specification.parametric_phase]]
         kind = "group_delay_bell"
         fc_hz = 500.0
         delay_ms = 1.5
         q = 1.5
         shape = "raised_cosine"
         enabled = true
+
+        [design]
+        method = "windowed"
+        n_taps = 1025
+
+        [design.window]
+        kind = "tukey"
+        alpha = 0.25
         """)
         rschema = JSONSchema.Schema(JSON3.read(read(WB_RECIPE_SCHEMA, String), Dict{String, Any}))
         @test JSONSchema.validate(rschema, TOML.parsefile(rec_path)) === nothing

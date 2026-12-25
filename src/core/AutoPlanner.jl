@@ -346,58 +346,39 @@ struct SolverBudgetPlan
 end
 
 """
-    plan_solver_budget(workflow, requested_method, n_taps; rep_format="Q1.23", target_mode="single",
-                       has_complex_or_low_delay=false, allow_large_order=false, time_limit_s=nothing) -> SolverBudgetPlan
+    plan_solver_budget(requested_method, n_taps; multipoint=false, low_delay=false,
+                       allow_large_order=false, time_limit_s=nothing) -> SolverBudgetPlan
 
-3-band recalibrated solver selector and physical guard (`auto` / explicit with warning /
-physical OOM guard unlocked by `allow_large_order=true`).
+Choose the FIR design method for `"auto"` and check the filter length against the limits of the method. Above the hard
+limit it throws, unless `allow_large_order=true`.
 """
 function plan_solver_budget(
-    workflow::AbstractString,
     requested_method::AbstractString,
     n_taps::Union{Nothing, Int};
-    rep_format::AbstractString="Q1.23",
-    target_mode::AbstractString="single",
-    has_complex_or_low_delay::Bool=false,
+    multipoint::Bool=false,
+    low_delay::Bool=false,
     allow_large_order::Bool=false,
     time_limit_s::Union{Nothing, Real}=nothing,
 )::SolverBudgetPlan
-    wf = uppercase(String(workflow))
     sm = lowercase(String(requested_method))
-    tm = lowercase(String(target_mode))
-    rf = uppercase(String(rep_format))
     warnings = String[]
     cert_note = "ContinuousBounds.jl provides a posteriori [0, pi] certification for non-KYP solvers"
 
     if sm == "auto"
-        chosen = if wf == "FIR_SYNTHESIS"
-            if tm == "multipoint"
-                "adjoint_grad"
-            elseif rf == "CSD"
-                (n_taps !== nothing && n_taps > 81) ? "csd_local_search" : "milp"
-            elseif has_complex_or_low_delay
-                (n_taps !== nothing && n_taps > 1_025) ? "adjoint_grad" : "convex_socp"
-            elseif n_taps !== nothing && n_taps > 2_049
-                "adjoint_grad"
-            else
-                "sobol_qmc"
-            end
-        elseif wf == "IIR_SYNTHESIS"
+        chosen = if multipoint
             "adjoint_grad"
-        elseif wf == "FRACTIONAL_DELAY"
-            "lp_minimax"
-        elseif wf == "WARPED_FIR"
-            "wls_qr"
+        elseif low_delay
+            (n_taps !== nothing && n_taps > 1_025) ? "adjoint_grad" : "convex_socp"
+        elseif n_taps !== nothing && n_taps > 2_049
+            "adjoint_grad"
         else
-            "auto"
+            "sobol_qmc"
         end
         b = get(SOLVER_ORDER_BUDGETS, chosen, nothing)
         tl = time_limit_s === nothing ? (b === nothing ? nothing : b.default_time_limit_s) : Float64(time_limit_s)
         fb = b === nothing ? nothing : b.fallback_method
-        if chosen == "adjoint_grad" && has_complex_or_low_delay && n_taps !== nothing && n_taps > 1_025
+        if chosen == "adjoint_grad" && low_delay && n_taps !== nothing && n_taps > 1_025
             push!(warnings, "auto routed n_taps=$n_taps (>1025) complex/low-delay FIR to adjoint_grad with pre-ringing penalty")
-        elseif chosen == "csd_local_search" && rf == "CSD" && n_taps !== nothing && n_taps > 81
-            push!(warnings, "auto routed CSD n_taps=$n_taps (>81) to convex_lp + csd_local_search")
         end
         return SolverBudgetPlan(chosen, :auto, warnings, fb, tl, cert_note)
     end
@@ -414,7 +395,7 @@ function plan_solver_budget(
             return SolverBudgetPlan(sm, :override, warnings, b.fallback_method, tl, cert_note)
         end
         throw(ArgumentError(
-            "Solver '$sm' refuses n_taps=$n_taps (physical guard is $(b.explicit_max) taps; pass solver.allow_large_order=true to override, or use 'auto' / $(something(b.fallback_method, "adjoint_grad")))"
+            "Solver '$sm' refuses n_taps=$n_taps (physical guard is $(b.explicit_max) taps; set [design].allow_large_order = true to override, or use 'auto' / $(something(b.fallback_method, "adjoint_grad")))"
         ))
     end
     band = :auto

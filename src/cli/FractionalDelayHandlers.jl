@@ -9,19 +9,19 @@ using ..FractionalDelayIIR: design_thiran_allpass, design_wls_allpass_fd, apply_
 using ..QuinticOMOMS: omoms5_poles, omoms5_kernel
 
 function _run_farrow_asrc_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
-    mr = _mr(recipe)
+    rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
     name = String(recipe["name"])
     fs_in = _fs_in(recipe)
-    fs_out = Int(_mr_require(mr, "output_sample_rate_hz"))
-    method = Symbol(lowercase(String(get(mr, "method", "modified_farrow"))))
+    fs_out = Int(_req(rspec, "output_sample_rate_hz", "specification"))
+    method = Symbol(lowercase(String(get(rdes, "method", "modified_farrow"))))
     transposed = method === :transposed_farrow || (method === :modified_farrow && fs_out < fs_in)
-    N = Int(_mr_require(recipe, "n_taps"))
-    P = Int(_mr_require(mr, "farrow_degree"))
-    alpha = Float64(_mr_require(mr, "passband_edge"))
-    n_images = Int(get(mr, "farrow_n_images", 4))
+    N = Int(_req(rdes, "n_taps", "design"))
+    P = Int(_req(rdes, "farrow_degree", "design"))
+    alpha = Float64(_req(rspec, "passband_edge", "specification"))
+    n_images = Int(get(rdes, "farrow_n_images", 4))
     design = transposed ? design_transposed_farrow : design_modified_farrow
     far = design(N, P, alpha; n_images=n_images, n_phases_audit=128)
-    q_coeff = _parse_qformat(get(mr, "coeff_format", "Q5.23"))
+    q_coeff = _parse_qformat(get(rqnt, "coeff_format", "Q5.23"))
     banks = ManifestBankSpec[]
     for p in 0:P
         ti = quantize_taps_to_int64(far.subfilters[p + 1], q_coeff)
@@ -31,7 +31,7 @@ function _run_farrow_asrc_recipe(recipe::AbstractDict, out_dir::AbstractString, 
     end
     subs_q = [_dequantize(b.taps_int, q_coeff) for b in banks]
     aud = verify_farrow_imaging(subs_q, alpha; n_phases=128, n_images=n_images, n_freq=max(64, 16 * N))
-    max_img = Float64(get(mr, "max_imaging_db", -60.0))
+    max_img = Float64(get(rspec, "max_imaging_db", -60.0))
     aud.worst_case_imaging_db <= max_img || throw(ArgumentError(
         "Quantized Farrow imaging $(round(aud.worst_case_imaging_db; digits=2)) dB > max_imaging_db=$(max_img) dB; widen coeff_format"
     ))
@@ -39,10 +39,10 @@ function _run_farrow_asrc_recipe(recipe::AbstractDict, out_dir::AbstractString, 
         recipe, out_dir, name; topology=transposed ? "FARROW_TRANSPOSED" : "FARROW_MODIFIED",
         synthesis=transposed ? "VESMA_SARAMAKI_TRANSPOSED_FARROW" : "VESMA_SARAMAKI_MODIFIED_FARROW",
         fs_in=fs_in, fs_out=fs_out,
-        q_in=_parse_qformat(get(mr, "input_format", "Q1.23")), q_coeff=q_coeff,
-        q_out=_parse_qformat(get(mr, "output_format", "Q1.23")), banks=banks,
+        q_in=_parse_qformat(get(rqnt, "input_format", "Q1.23")), q_coeff=q_coeff,
+        q_out=_parse_qformat(get(rqnt, "output_format", "Q1.23")), banks=banks,
         ripple_db=aud.passband_ripple_db, atten_db=-aud.worst_case_imaging_db, imaging_db=aud.worst_case_imaging_db,
-        targets=targets, spdx=spdx, families=_families(mr),
+        targets=targets, spdx=spdx, families=_families(recipe),
     )
     ret = merge((workflow="FRACTIONAL_DELAY",
         method=transposed ? :transposed_farrow : :modified_farrow, design=far, realized=aud), out)
@@ -52,14 +52,14 @@ function _run_farrow_asrc_recipe(recipe::AbstractDict, out_dir::AbstractString, 
 end
 
 function _run_lagrange_farrow_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
+    rspec, rdes, rqnt = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "quantization")
     mkpath(out_dir)
-    mr = _mr(recipe)
     name = String(recipe["name"])
-    P = Int(get(mr, "farrow_degree", 5))
-    alpha = Float64(get(mr, "passband_edge", 0.22))
-    n_images = Int(get(mr, "farrow_n_images", 4))
+    P = Int(get(rdes, "farrow_degree", 5))
+    alpha = Float64(get(rspec, "passband_edge", 0.22))
+    n_images = Int(get(rdes, "farrow_n_images", 4))
     lf = design_lagrange_farrow(P; alpha=alpha, n_images=n_images, n_phases_audit=128)
-    q_c = _parse_qformat(String(get(mr, "coeff_format", "Q5.23")))
+    q_c = _parse_qformat(String(get(rqnt, "coeff_format", "Q5.23")))
     banks = ManifestBankSpec[]
     for p in 0:P
         ti = quantize_taps_to_int64(lf.subfilters[p + 1], q_c)
@@ -67,13 +67,13 @@ function _run_lagrange_farrow_recipe(recipe::AbstractDict, out_dir::AbstractStri
         push!(banks, ManifestBankSpec("c$(p)", sym, ti))
     end
     fs_in = _fs_in(recipe)
-    fs_out = Int(get(mr, "output_sample_rate_hz", fs_in))
+    fs_out = Int(get(rspec, "output_sample_rate_hz", fs_in))
     out = emit_manifest_v0_bundle(
         recipe, out_dir, name; topology="FARROW_MODIFIED", synthesis="VESMA_SARAMAKI_MODIFIED_FARROW",
-        fs_in=fs_in, fs_out=fs_out, q_in=_parse_qformat(String(get(mr, "input_format", "Q1.23"))),
-        q_coeff=q_c, q_out=_parse_qformat(String(get(mr, "output_format", "Q1.23"))),
+        fs_in=fs_in, fs_out=fs_out, q_in=_parse_qformat(String(get(rqnt, "input_format", "Q1.23"))),
+        q_coeff=q_c, q_out=_parse_qformat(String(get(rqnt, "output_format", "Q1.23"))),
         banks=banks, ripple_db=lf.passband_ripple_db, atten_db=-lf.worst_case_imaging_db,
-        imaging_db=lf.worst_case_imaging_db, targets=targets, spdx=spdx, families=_families(mr),
+        imaging_db=lf.worst_case_imaging_db, targets=targets, spdx=spdx, families=_families(recipe),
     )
     rep = Dict{String, Any}(
         "workflow" => "FRACTIONAL_DELAY",
@@ -89,13 +89,13 @@ function _run_lagrange_farrow_recipe(recipe::AbstractDict, out_dir::AbstractStri
 end
 
 function _run_allpass_fd_recipe(recipe::AbstractDict, out_dir::AbstractString, method::Symbol)
+    rspec, rdes, rexp = _block(recipe, "specification"), _block(recipe, "design"), _block(recipe, "export")
     _check_targets(recipe, :allpass_iir)
-    mr = _mr(recipe)
     name = String(recipe["name"])
     fs_hz = Float64(_fs_in(recipe))
-    N = Int(get(mr, "order", get(recipe, "n_taps", 4)))
-    D = Float64(get(mr, "target_delay", Float64(N) + 0.35))
-    wp = π * Float64(get(mr, "passband_edge", 0.75))
+    N = Int(get(rdes, "order", get(rdes, "n_taps", 4)))
+    D = Float64(get(rspec, "target_delay_samples", Float64(N) + 0.35))
+    wp = π * Float64(get(rspec, "passband_edge", 0.75))
     res = method === :wls_allpass ? design_wls_allpass_fd(N, D, wp) : design_thiran_allpass(N, D; wp_rad=wp)
     imp = zeros(Float64, 256); imp[1] = 1.0
     ir = apply_allpass_fd(imp, res)
@@ -108,7 +108,7 @@ function _run_allpass_fd_recipe(recipe::AbstractDict, out_dir::AbstractString, m
     )
     mkpath(out_dir)
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    spdx = validate_spdx_license(String(get(get(recipe, "export", Dict{String, Any}()), "spdx_license", "MPL-2.0")))
+    spdx = validate_spdx_license(String(get(rexp, "spdx_license", "MPL-2.0")))
     ret = (workflow="FRACTIONAL_DELAY",
         method=method, design=res, sampled_ir=ir, manifest_path=nothing, report_path=rpath)
     gx = _apply_global_export(recipe, res, out_dir; stem=name, ir_class=:allpass_iir, spdx=spdx,
@@ -118,6 +118,7 @@ function _run_allpass_fd_recipe(recipe::AbstractDict, out_dir::AbstractString, m
 end
 
 function _run_omoms5_recipe(recipe::AbstractDict, out_dir::AbstractString)
+    rexp = _block(recipe, "export")
     _check_targets(recipe, :omoms_spline)
     name = String(recipe["name"])
     fs_hz = Float64(_fs_in(recipe))
@@ -131,7 +132,7 @@ function _run_omoms5_recipe(recipe::AbstractDict, out_dir::AbstractString)
     )
     mkpath(out_dir)
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    spdx = validate_spdx_license(String(get(get(recipe, "export", Dict{String, Any}()), "spdx_license", "MPL-2.0")))
+    spdx = validate_spdx_license(String(get(rexp, "spdx_license", "MPL-2.0")))
     ret = (workflow="FRACTIONAL_DELAY",
         method=:omoms5, poles=poles, sampled_ir=ir, manifest_path=nothing, report_path=rpath)
     gx = _apply_global_export(recipe, ir, out_dir; stem=name, ir_class=:omoms_spline, spdx=spdx,
@@ -140,8 +141,8 @@ function _run_omoms5_recipe(recipe::AbstractDict, out_dir::AbstractString)
 end
 
 function _run_fractional_delay_recipe(recipe::AbstractDict, base_dir, out_dir::AbstractString, targets, spdx)
-    mr = _mr(recipe)
-    method = lowercase(String(get(mr, "method", "modified_farrow")))
+    rdes = _block(recipe, "design")
+    method = lowercase(String(get(rdes, "method", "modified_farrow")))
     if method in ("modified_farrow", "transposed_farrow")
         return _run_farrow_asrc_recipe(recipe, out_dir, targets, spdx)
     elseif method == "lagrange_farrow"

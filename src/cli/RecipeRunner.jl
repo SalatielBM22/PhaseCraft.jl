@@ -33,12 +33,12 @@ export load_recipe_dict,
     estimate_dsp_slices,
     CANONICAL_WORKFLOWS,
     normalize_recipe,
-    validate_solver_feasibility,
     list_workflows,
     check_recipe,
     compile_recipe,
     verify_manifest
 
+include("RecipeKeys.jl")
 include("RecipeNormalizer.jl")
 include("MultirateHandlers.jl")
 include("FractionalDelayHandlers.jl")
@@ -53,25 +53,20 @@ Construct a validated `FIRDesignSpec` from a declarative recipe, applying option
 conversion (`deg` -> `rad`) and level alignment over `align_band_hz`.
 """
 function build_spec_from_recipe(recipe::AbstractDict, base_dir::AbstractString)::FIRDesignSpec
-    d = Dict{String, Any}(String(k) => v for (k, v) in recipe)
-    if haskey(d, "constraints") && d["constraints"] isa AbstractDict
-        c_copy = Dict{String, Any}(String(k) => v for (k, v) in d["constraints"])
-        q = uppercase(String(get(c_copy, "quantization", "Q1.23")))
-        # Only sparse FIR gets here with these: it quantizes to [representation].format and never reads this field
-        q in ("Q1.15", "Q1.17") && (c_copy["quantization"] = "Q1.23")
-        d["constraints"] = c_copy
-    end
-
-    spec = Spec._build_spec_from_dict(d, base_dir)
+    fmt = uppercase(String(get(_block(recipe, "quantization"), "coeff_format", "Q1.23")))
+    # The dense search judges the filter in this mode; sparse and phase-policy designs quantize to coeff_format themselves
+    mode = fmt == "DS32" ? "FLOAT64" : fmt in _SEARCH_FORMATS ? fmt : "Q1.23"
+    spec = Spec._build_spec_from_dict(merge(recipe, Dict("quantization" => Dict("coeff_format" => mode))), base_dir)
+    rspec = _block(recipe, "specification")
     meas = spec.measured
-    if lowercase(String(get(recipe, "measured_phase_unit", "rad"))) == "deg" && meas.phase_rad !== nothing
+    if get(_block(rspec, "measurement"), "phase_unit", "rad") == "deg" && meas.phase_rad !== nothing
         meas = FrequencyResponse(meas.freqs_hz, meas.mag_db, meas.phase_rad .* (π / 180.0))
     end
 
     targ = spec.target
-    if haskey(recipe, "align_band_hz")
-        ab = recipe["align_band_hz"]
-        length(ab) == 2 || throw(ArgumentError("align_band_hz must have 2 elements [f_lo, f_hi]"))
+    if haskey(rspec, "align_band_hz")
+        ab = rspec["align_band_hz"]
+        length(ab) == 2 || throw(ArgumentError("[specification].align_band_hz must have 2 elements [f_lo, f_hi]"))
         f_ref = exp.(range(log(Float64(ab[1])), log(Float64(ab[2])); length=128))
         off_db = mean(makima_interp(targ.freqs_hz, targ.mag_db, f_ref) .- makima_interp(meas.freqs_hz, meas.mag_db, f_ref))
         targ = FrequencyResponse(targ.freqs_hz, targ.mag_db .- off_db, targ.phase_rad)
@@ -126,15 +121,13 @@ function compile_recipe(recipe_path::AbstractString, out_dir::AbstractString; re
     recipe = normalize_recipe(check_recipe(recipe_path))
     workflow = String(recipe["workflow"])
     base_dir = dirname(abspath(recipe_path))
-    if "plots" in lowercase.(String.(get(get(recipe, "export", Dict{String, Any}()), "targets", String[])))
-        render_plots ? require_plot_renderer() : filter!(t -> lowercase(String(t)) != "plots", recipe["export"]["targets"])
+    if "plots" in get(recipe["export"], "targets", String[])
+        render_plots ? require_plot_renderer() : filter!(!=("plots"), recipe["export"]["targets"])
     end
     tgts, spdx = parse_recipe_codegen_config(recipe)
 
     if workflow == "ACOUSTIC_WORKBENCH"
-        if haskey(recipe, "multiway_crossover") || Int(get(recipe["spec"], "ways", 1)) >= 2
-            return _run_multiway_recipe(recipe, base_dir, out_dir, tgts, spdx)
-        end
+        haskey(recipe["specification"], "multiway_crossover") && return _run_multiway_recipe(recipe, base_dir, out_dir, tgts, spdx)
         return _run_parametric_workbench_recipe(recipe, base_dir, out_dir)
     elseif workflow == "MULTIRATE_FIR"
         return _run_multirate_fir_recipe(recipe, base_dir, out_dir, tgts, spdx)
@@ -146,10 +139,8 @@ function compile_recipe(recipe_path::AbstractString, out_dir::AbstractString; re
         return _run_wfir_recipe(recipe, base_dir, out_dir, tgts, spdx)
     end
 
-    # FIR_SYNTHESIS orthogonal dispatch: [phase] × solver.resolved_method × representation.sparsity.mode
-    sm = String(recipe["solver"]["resolved_method"])
-    sp_mode = lowercase(String(recipe["representation"]["sparsity"]["mode"]))
-    if haskey(recipe, "phase")
+    sm = String(recipe["design"]["resolved_method"])
+    if haskey(recipe["specification"], "phase")
         return _run_phase_policy_fir_recipe(recipe, base_dir, out_dir, tgts, spdx)
     elseif sm == "adjoint_grad"
         return _run_diff_fir_recipe(recipe, base_dir, out_dir, tgts, spdx)
@@ -161,14 +152,10 @@ function compile_recipe(recipe_path::AbstractString, out_dir::AbstractString; re
         return _run_convex_autocorr_recipe(recipe, out_dir, tgts, spdx, sm)
     elseif sm == "wls_qr"
         return _run_wls_qr_recipe(recipe, out_dir, tgts, spdx)
-    elseif !(sm in ("sobol_qmc", "sobol_refine"))
-        throw(ArgumentError(
-            "Unsupported FIR_SYNTHESIS solver.method '$sm' without [phase] policy (expected auto, sobol_qmc, sobol_refine, convex_lp, convex_socp, kyp_sdp, milp, csd_local_search, adjoint_grad, or wls_qr)"
-        ))
     end
 
     spec = build_spec_from_recipe(recipe, base_dir)
-    if sp_mode != "none"
+    if recipe["quantization"]["sparsity"]["mode"] != "none"
         return _run_sparse_fir_recipe(recipe, spec, out_dir; render_plots=render_plots)
     end
     return _run_fir_moo_recipe(recipe, spec, out_dir; render_plots=render_plots)

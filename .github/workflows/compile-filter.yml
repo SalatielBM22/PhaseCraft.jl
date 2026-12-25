@@ -104,15 +104,13 @@ jobs:
               raw_name = str(data.get("name", ""))
               if not re.fullmatch(r"[A-Za-z0-9_.-]+", raw_name) or ".." in raw_name or raw_name.startswith("."):
                   raise ValueError(f"Unsafe recipe 'name' rejected: {raw_name!r}")
-              for key in ("measured_csv", "measurement_file", "rew_filters_file"):
-                  check_safe_path(key, data.get(key))
-              targ = data.get("target")
-              if isinstance(targ, str) and targ.upper() not in ("FLAT", "HARMAN", "DIFFUSE_FIELD"):
-                  check_safe_path("target", targ)
-              dd = data.get("direct_ddsp")
-              if isinstance(dd, dict):
-                  for i, mp in enumerate(dd.get("measurement_files", []) or []):
-                      check_safe_path(f"direct_ddsp.measurement_files[{i}]", mp)
+              spec = data["specification"]
+              measurement = spec.get("measurement", {})
+              check_safe_path("specification.rew_filters_file", spec.get("rew_filters_file"))
+              check_safe_path("specification.target", spec.get("target"))
+              check_safe_path("specification.measurement.file", measurement.get("file"))
+              for i, mp in enumerate(measurement.get("files", [])):
+                  check_safe_path(f"specification.measurement.files[{i}]", mp)
               out_dir = pathlib.Path("out_ci_recipe")
               out_dir.mkdir(parents=True, exist_ok=True)
               rec_path = out_dir / "custom_recipe.toml"

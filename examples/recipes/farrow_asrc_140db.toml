@@ -4,29 +4,30 @@
 # Imaging is re-measured on the quantized Q5.23 banks and must stay below -140 dB (fail-closed);
 # Q6.18 measures only ~-124 dB, so the coefficient format is part of the -140 dB contract.
 # Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/farrow_asrc_140db.toml --out ./out_farrow
-
-schemaVersion = "0.2.0"
+schemaVersion = "0.3.0"
 name = "farrow_asrc_140db"
 workflow = "FRACTIONAL_DELAY"
-seed = 20260402
-n_taps = 10
 
-[constraints]
+[specification]
 fs_hz = 48000.0
-
-[multirate]
-method = "modified_farrow"
 output_sample_rate_hz = 96000
 passband_edge = 0.22
+max_imaging_db = -140.0
+
+[design]
+method = "modified_farrow"
+n_taps = 10
 farrow_degree = 5
 farrow_n_images = 4
-max_imaging_db = -140.0
-input_format = "Q1.23"
+seed = 20260402
+
+[quantization]
 coeff_format = "Q5.23"
+input_format = "Q1.23"
 output_format = "Q1.23"
-fabric_clock_hz = 98304000
-silicon_families = ["XC7A50T", "LFE5U_45F"]
 
 [export]
 targets = ["manifest", "rust_no_std", "systemverilog", "amaranth"]
+fabric_clock_hz = 98304000
+silicon_families = ["XC7A50T", "LFE5U_45F"]
 spdx_license = "MPL-2.0"

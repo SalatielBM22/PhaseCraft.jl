@@ -60,25 +60,28 @@ end
         open(toml_path, "w") do io
             write(io, """
             name = "test_headphone_eq"
-            measured_csv = "meas.csv"
-            target = "harman"
-            seed = 20260401
-            phase_classes = ["LINEAR", "MINIMUM_KOLMOGOROV", "MINIMUM_DHCT", "MIXED_KIRKEBY", "APODIZING"]
 
-            [constraints]
+            [specification]
             fs_hz = 48000.0
-            n_min = 63
-            n_max = 511
-            max_group_delay_ms = 6.0
-            max_preringing_db = -20.0
-            max_band_error_db = 3.0
-            min_stopband_atten_db = 30.0
-            max_true_peak_dbtp = -1.0
+            target = "harman"
             band_low_hz = 20.0
             band_high_hz = 20000.0
-            quantization = "Q1.23"
+            max_erb_rms_error_db = 3.0
+            min_stopband_atten_db = 30.0
+            max_group_delay_ms = 6.0
+            max_preringing_db = -20.0
+            max_true_peak_dbtp = -1.0
 
-            [eq_policy]
+            [specification.measurement]
+            file = "meas.csv"
+
+            [design]
+            phase_classes = ["LINEAR", "MINIMUM_KOLMOGOROV", "MINIMUM_DHCT", "MIXED_KIRKEBY", "APODIZING"]
+            n_min = 63
+            n_max = 511
+            seed = 20260401
+
+            [design.eq_policy]
             smoothing_mode = "ERB"
             smoothing_fraction = 3.0
             fdw_cycles = 15.0
@@ -88,6 +91,9 @@ end
             kirkeby_beta_outband = 0.05
             ref_level_dbfs = -18.0
             headroom_db = 1.5
+
+            [quantization]
+            coeff_format = "Q1.23"
             """)
         end
         spec = load_spec_toml(toml_path)
@@ -356,7 +362,7 @@ using WAV
         out_dir = mktempdir()
         recipe = joinpath(out_dir, "e2e.toml")
         write(recipe, replace(read(joinpath(@__DIR__, "..", "examples", "recipes", "demo_harman_eq.toml"), String),
-            "SOBOL_QMC" => "SOBOL_REFINE", "sobol_qmc" => "sobol_refine", "pop_size = 40" => "pop_size = 24", "f_calls_limit = 320" => "f_calls_limit = 144"))
+            "sobol_qmc" => "sobol_refine", "pop_size = 40" => "pop_size = 24", "f_calls_limit = 320" => "f_calls_limit = 144"))
         res = compile_recipe(recipe, out_dir)
 
         @test res.moo.winner.feasible

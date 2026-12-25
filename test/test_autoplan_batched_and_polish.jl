@@ -168,7 +168,8 @@ end
         rschema = JSONSchema.Schema(JSON3.read(read(joinpath(AP_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any}))
         r = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "loudspeaker_lr24_linkwitz.toml"))
         delete!(r, "export")
-        merge!(r, Dict("auto_taps" => true, "auto_fft" => true, "f_res_hz" => 200.0, "target_sample_rates_hz" => [44_100.0, 96_000.0]))
+        merge!(r["design"], Dict("auto_taps" => true, "auto_fft" => true, "f_res_hz" => 200.0))
+        r["specification"]["target_sample_rates_hz"] = [44_100.0, 96_000.0]
         @test JSONSchema.validate(rschema, r) === nothing
         path = joinpath(tmp, "auto.toml")
         open(io -> TOML.print(io, r), path, "w")
@@ -179,12 +180,9 @@ end
         @test all(e -> isfile(e.manifest_path) && e.result.spec.fs_hz == e.fs_hz, res.rate_set)
         @test isfile(joinpath(tmp, "auto", "loudspeaker_lr24_linkwitz_96000hz.manifest.json"))
         q = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "demo_harman_eq.toml"))
-        q["constraints"]["n_max"] = 127
-        q["constraints"]["max_preringing_db"] = -1.0
-        q["phase_classes"] = ["LINEAR"]
-        q["optimizer"] = Dict("algorithm" => "SOBOL_QMC", "pop_size" => 8, "f_calls_limit" => 16, "n_objectives" => 3)
-        merge!(q["solver"], Dict("pop_size" => 8, "f_calls_limit" => 16))
-        q["memetic_polish"] = true
+        q["specification"]["max_preringing_db"] = -1.0
+        merge!(q["design"], Dict("n_max" => 127, "phase_classes" => ["LINEAR"], "pop_size" => 8, "f_calls_limit" => 16,
+            "memetic_polish" => true))
         @test JSONSchema.validate(rschema, q) === nothing
         qpath = joinpath(tmp, "polish.toml")
         open(io -> TOML.print(io, q), qpath, "w")

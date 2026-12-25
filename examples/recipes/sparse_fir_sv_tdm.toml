@@ -2,46 +2,33 @@
 # SPDX-License-Identifier: Apache-2.0
 # Sparse headphone EQ (synthetic response, Harman target) in SystemVerilog with one shared multiplier (TDM)
 # Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/sparse_fir_sv_tdm.toml --out ./out_sparse_sv_tdm
-
-schemaVersion = "0.2.0"
+schemaVersion = "0.3.0"
 name = "sparse_fir_sv_tdm"
 workflow = "FIR_SYNTHESIS"
-seed = 20260402
-measured_phase_unit = "deg"
+
+[specification]
+fs_hz = 48000.0
 target = "harman"
 align_band_hz = [100.0, 4000.0]
-phase_classes = ["MINIMUM_KOLMOGOROV"]
-
-[spec]
-target_mode = "single"
-
-[solver]
-method = "sobol_qmc"
-algorithm = "SOBOL_QMC"
-pop_size = 28
-f_calls_limit = 196
-
-[representation]
-format = "Q1.17"
-rust_layout = "auto"
-
-[representation.sparsity]
-mode = "l1_reweighted"
-
-[constraints]
-fs_hz = 48000.0
-n_min = 64
-n_max = 512
-max_group_delay_ms = 6.0
-max_preringing_db = -1.0
-max_band_error_db = 0.75
-min_stopband_atten_db = 0.0
-max_true_peak_dbtp = -1.0
 band_low_hz = 20.0
 band_high_hz = 20000.0
-quantization = "Q1.17"
+max_erb_rms_error_db = 0.75
+min_stopband_atten_db = 0.0
+max_group_delay_ms = 6.0
+max_preringing_db = -1.0
+max_true_peak_dbtp = -1.0
 
-[eq_policy]
+[design]
+method = "sobol_qmc"
+phase_classes = ["MINIMUM_KOLMOGOROV"]
+n_min = 64
+n_max = 512
+pop_size = 28
+f_calls_limit = 196
+mcdm_weights = [0.50, 0.20, 0.22, 0.08]
+seed = 20260402
+
+[design.eq_policy]
 smoothing_mode = "ERB"
 smoothing_fraction = 6.0
 fdw_cycles = 15.0
@@ -52,14 +39,14 @@ kirkeby_beta_outband = 0.08
 ref_level_dbfs = -18.0
 headroom_db = 1.5
 
-[optimizer]
-algorithm = "SOBOL_QMC"
-pop_size = 28
-f_calls_limit = 196
-n_objectives = 4
-mcdm_weights = [0.50, 0.20, 0.22, 0.08]
+[quantization]
+coeff_format = "Q1.17"
+
+[quantization.sparsity]
+mode = "l1_reweighted"
 
 [export]
 targets = ["manifest", "wav", "systemverilog"]
+rust_layout = "auto"
 rtl_architecture = "TDM"
 module_name = "sparse_fir_tdm"

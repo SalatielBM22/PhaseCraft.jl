@@ -237,16 +237,20 @@ end
             rec_path = joinpath(tmp, "impossible_$(tag).toml")
             out_dir = joinpath(tmp, "out_$(tag)")
             write(rec_path, """
-            schemaVersion = "0.2.0"
+            schemaVersion = "0.3.0"
             name = "adv_impossible_$(tag)"
             workflow = "MULTIRATE_FIR"
-            n_taps = 23
-            [constraints]
+
+            [specification]
             fs_hz = 96000.0
-            min_stopband_atten_db = 90.0
-            [multirate]
-            topology = "half_band"
             passband_edge = 0.4
+            min_stopband_atten_db = 90.0
+
+            [design]
+            topology = "half_band"
+            n_taps = 23
+
+            [quantization]
             coeff_format = "$(qfmt)"
             input_format = "Q1.23"
             """)

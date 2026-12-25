@@ -3,34 +3,24 @@
 # Declarative loudspeaker parametric workbench recipe (rePhase-compatible export):
 # Linkwitz-Riley 24 dB/oct + Linkwitz Transform (80 Hz Q=0.9 -> 40 Hz Q=0.707) +
 # 2nd-order Allpass + Raised Cosine EQ + Albrecht-6 window -> WAV/TXT + Rust/SV/Amaranth.
-
-schemaVersion = "0.2.0"
+schemaVersion = "0.3.0"
 name = "loudspeaker_lr24_linkwitz"
 workflow = "ACOUSTIC_WORKBENCH"
-seed = 20260408
-n_taps = 1025
-synthesis_method = "windowed"
-preamp_db = -12.5
 
-[spec]
-ways = 1
-
-[constraints]
+[specification]
 fs_hz = 48000.0
+preamp_db = -12.5
 band_low_hz = 20.0
 band_high_hz = 20000.0
 
-[window]
-kind = "albrecht_6"
-
-[[crossovers]]
+[[specification.crossovers]]
 family = "linkwitz_riley"
 pass_type = "low_pass"
 order = 4
 fc_hz = 2000.0
 phase_mode = "linear"
 
-[[linkwitz_transforms]]
+[[specification.linkwitz_transforms]]
 f0_hz = 80.0
 q0 = 0.9
 fp_hz = 40.0
@@ -39,13 +29,13 @@ phase_mode = "minimum"
 max_boost_db = 15.0
 clamp_boost = false
 
-[[allpass_sections]]
+[[specification.allpass_sections]]
 order = 2
 fc_hz = 1200.0
 q = 0.7071067811865476
 invert_phase = false
 
-[[parametric_eq]]
+[[specification.parametric_eq]]
 kind = "peaking"
 fc_hz = 320.0
 gain_db = -3.5
@@ -53,6 +43,14 @@ q = 2.5
 algorithm = "raised_cosine"
 phase_mode = "linear"
 enabled = true
+
+[design]
+method = "windowed"
+n_taps = 1025
+seed = 20260408
+
+[design.window]
+kind = "albrecht_6"
 
 [export]
 targets = ["manifest", "wav", "rust_no_std", "systemverilog", "amaranth"]

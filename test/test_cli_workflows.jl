@@ -17,7 +17,7 @@ _cli_py(path) = JSON3.read(read(`python3 $CLI_PY $path $CLI_MSCHEMA`, String), D
 
 function _cli_write_recipe(dir, name, body)
     path = joinpath(dir, "$name.toml")
-    write(path, "schemaVersion = \"0.2.0\"\nname = \"$name\"\nseed = 20260401\n" * body)
+    write(path, "schemaVersion = \"0.3.0\"\nname = \"$name\"\n" * body)
     return path
 end
 
@@ -54,20 +54,41 @@ end
         end
         @test covered_wfs == canon # all 6 canonical workflows must have at least one valid example recipe
         tmp = mktempdir()
-        bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_FIR\"\n[advanced_fir]\npassband_edge = 0.4\nunknown_key = 1\n")
-        @test_throws ArgumentError check_recipe(bad)
-        bad_alg = _cli_write_recipe(tmp, "bad_alg", "workflow = \"FIR_SYNTHESIS\"\n[optimizer]\nalgorithm = \"NSGA2\"\n")
-        @test_throws ArgumentError check_recipe(bad_alg)
+        bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_FIR\"\n[specification]\nfs_hz = 48000.0\nunknown_key = 1\n")
+        @test_throws r"violates" check_recipe(bad)
+        spec48 = "[specification]\nfs_hz = 48000.0\n"
+        bad_alg = _cli_write_recipe(tmp, "bad_alg", "workflow = \"FIR_SYNTHESIS\"\n$(spec48)[design]\nmethod = \"nsga2\"\n")
+        @test_throws r"violates" check_recipe(bad_alg)
         for bad_name in ("PFB_CHANNELIZER", "EQ_MOO", "SPARSE_FPGA_MOO")
-            bad_wf = _cli_write_recipe(tmp, "bad_wf_$(lowercase(bad_name))", "workflow = \"$bad_name\"\n")
-            @test_throws ArgumentError check_recipe(bad_wf)
+            bad_wf = _cli_write_recipe(tmp, "bad_wf_$(lowercase(bad_name))", "workflow = \"$bad_name\"\n$spec48")
+            @test_throws r"violates" check_recipe(bad_wf)
             @test_throws ArgumentError compile_recipe(bad_wf, joinpath(tmp, "out_$(lowercase(bad_name))"))
         end
-        bad_fpga_exp = _cli_write_recipe(tmp, "bad_fpga_exp", "workflow = \"FIR_SYNTHESIS\"\n[fpga_export]\narchitecture = \"PARALLEL\"\n")
-        @test_throws ArgumentError check_recipe(bad_fpga_exp)
+        old_layout = _cli_write_recipe(tmp, "old_layout", "workflow = \"FIR_SYNTHESIS\"\n$(spec48)[solver]\nmethod = \"auto\"\n")
+        @test_throws r"violates" check_recipe(old_layout)
 
-        clash = _cli_write_recipe(tmp, "clash", "workflow = \"FIR_SYNTHESIS\"\n[solver]\nmethod = \"sobol_qmc\"\nalgorithm = \"SOBOL_REFINE\"\n")
-        @test_throws r"contradict" check_recipe(clash) # `check` refuses what `compile` would refuse
+        # `check` refuses what `compile` would ignore or refuse
+        edges = spec48 * "passband_edge = 0.2\nstopband_edge = 0.3\n"
+        for (i, (wf, body, msg)) in enumerate((
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"convex_lp\"\nn_taps = 41\nmax_spt = 3\n", r"does not use \[design\].max_spt"),
+            ("FIR_SYNTHESIS", edges, r"\"sobol_qmc\" does not use \[specification\].passband_edge, \[specification\].stopband_edge"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"windowed\"\n", r"does not support \[design\].method"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"remez\"\nn_taps = 41\n", r"needs \[specification.phase\]"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization]\ncoeff_format = \"FLOAT32\"\n", r"as Qm.n, not FLOAT32"),
+            ("FIR_SYNTHESIS", spec48 * "[specification.phase]\npolicy = \"linear\"\n", r"does not say which response"),
+            ("FIR_SYNTHESIS", edges * "[specification.phase]\npolicy = \"linear\"\npd_lift_db = -90.0\n", r"does not use \[specification.phase\].pd_lift_db"),
+            ("IIR_SYNTHESIS", spec48 * "rew_filters_file = \"a.txt\"\n[specification.measurement]\nfile = \"b.csv\"\n", r"more than one desired response"),
+            ("IIR_SYNTHESIS", spec48 * "rew_filters_file = \"a.txt\"\n[quantization]\ncoeff_format = \"Q1.23\"\n", r"supports .*Q2.30, not Q1.23"),
+            ("MULTIRATE_FIR", edges, r"missing required key 'topology'"),
+            ("MULTIRATE_FIR", edges * "[design]\ntopology = \"frm\"\nmethod = \"remez\"\n", r"does not support \[design\].method"),
+        ))
+            @test_throws msg check_recipe(_cli_write_recipe(tmp, "refused_$i", "workflow = \"$wf\"\n" * body))
+        end
+        warped = replace(read(joinpath(CLI_RECIPES, "bark_wfir_room_eq.toml"), String), "[export]" => "[export]\ntargets = [\"systemverilog\"]")
+        no_rtl = joinpath(tmp, "warped_rtl.toml")
+        write(no_rtl, warped)
+        @test_throws ArgumentError compile_recipe(no_rtl, joinpath(tmp, "warped_rtl")) # no RTL for a warped FIR
+        @test !isdir(joinpath(tmp, "warped_rtl"))
         listing = read(`$CLI_CLI workflows`, String)
         @test all(w -> occursin(w, listing), wfs)
         @test !occursin("MULTIRATE_IFIR", listing) && !occursin("MULTIRATE_FRM", listing)
@@ -81,7 +102,7 @@ end
         write(tampered, replace(read(manifest, String), r"(\"tapsInt\"\s*:\s*\[\s*-?)(\d+)" => s"\g<1>1\g<2>"; count=1))
         broken = joinpath(tmp, "broken.toml")
         write(broken, "name = \n")
-        for (args, msg) in ((`verify $tampered`, "Sha256 mismatch"), (`check $bad_fpga_exp`, "violates"), (`compile`, "needs a file"), (`compile $good --out --no-plots`, "missing value"), (`check $broken`, "not valid TOML"), (`frobnicate`, "unknown command"))
+        for (args, msg) in ((`verify $tampered`, "Sha256 mismatch"), (`check $old_layout`, "violates"), (`compile`, "needs a file"), (`compile $good --out --no-plots`, "missing value"), (`check $broken`, "not valid TOML"), (`frobnicate`, "unknown command"))
             err = IOBuffer()
             @test !success(pipeline(`$CLI_CLI $args`; stdout=devnull, stderr=err))
             text = String(take!(err))
@@ -120,18 +141,21 @@ end
         tmp = mktempdir()
         p = _cli_write_recipe(tmp, "cli_ifir", """
             workflow = "MULTIRATE_FIR"
-            [constraints]
+
+            [specification]
             fs_hz = 48000.0
-            min_stopband_atten_db = 60.0
-            [multirate]
-            topology = "auto"
-            [advanced_fir]
-            mode = "auto"
             passband_edge = 0.04
             stopband_edge = 0.06
+            min_stopband_atten_db = 60.0
+
+            [design]
+            topology = "auto"
             delta_p = 0.01
             delta_s = 0.001
+
+            [quantization]
             coeff_format = "Q1.23"
+
             [export]
             targets = ["manifest", "rust_no_std"]
             """)
@@ -149,19 +173,21 @@ end
 
         p = _cli_write_recipe(tmp, "cli_csd", """
             workflow = "FIR_SYNTHESIS"
-            n_taps = 81
-            [solver]
-            method = "csd_local_search"
-            [representation]
-            format = "CSD"
-            [constraints]
+
+            [specification]
             fs_hz = 48000.0
-            min_stopband_atten_db = 45.0
-            [advanced_fir]
             passband_edge = 0.2
             stopband_edge = 0.3
-            coeff_format = "Q1.13"
+            min_stopband_atten_db = 45.0
+
+            [design]
+            method = "csd_local_search"
+            n_taps = 81
             max_spt = 3
+
+            [quantization]
+            coeff_format = "Q1.13"
+
             [export]
             targets = ["manifest", "rust_no_std", "systemverilog"]
             """)
@@ -172,21 +198,23 @@ end
         @test rep["gain_db_vs_direct"] > 0.0 && all(d -> count(!=(0), d) <= 3, rep["csd_digits_lsb_first"])
         _cli_check_artifacts(csd, joinpath(tmp, "csd"))
 
-        # F33 regression: solver.method = "milp" without max_spt genuinely executes HiGHS MILP (FWLMILPResult)
+        # F33 regression: design.method = "milp" without max_spt genuinely executes HiGHS MILP (FWLMILPResult)
         p_milp = _cli_write_recipe(tmp, "cli_milp", """
             workflow = "FIR_SYNTHESIS"
-            n_taps = 15
-            [solver]
-            method = "milp"
-            time_limit_s = 10.0
-            [representation]
-            format = "CSD"
-            [constraints]
+
+            [specification]
             fs_hz = 48000.0
-            [advanced_fir]
             passband_edge = 0.25
             stopband_edge = 0.50
+
+            [design]
+            method = "milp"
+            n_taps = 15
+            time_limit_s = 10.0
+
+            [quantization]
             coeff_format = "Q1.15"
+
             [export]
             targets = ["manifest"]
             """)
@@ -200,28 +228,32 @@ end
 
         p = _cli_write_recipe(tmp, "cli_diff_fir", """
             workflow = "FIR_SYNTHESIS"
-            target = "FLAT"
-            n_taps = 255
-            [spec]
-            target_mode = "multipoint"
-            [solver]
-            method = "adjoint_grad"
-            [constraints]
+
+            [specification]
             fs_hz = 48000.0
+            target = "FLAT"
             band_low_hz = 30.0
             band_high_hz = 16000.0
             max_group_delay_ms = 12.0
             max_preringing_db = -30.0
             max_true_peak_dbtp = -1.0
-            quantization = "Q1.23"
-            [direct_ddsp]
+
+            [specification.measurement]
             synthetic_positions = 3
-            phase = "minimum"
+
+            [design]
+            method = "adjoint_grad"
+            phase_mode = "minimum"
+            n_taps = 255
             n_fft = 4096
             n_outer = 2
             iterations = 80
             schroeder_hz = 250.0
             max_modal_boost_db = 0.0
+
+            [quantization]
+            coeff_format = "Q1.23"
+
             [export]
             targets = ["manifest", "rust_no_std"]
             """)
@@ -237,8 +269,7 @@ end
         _cli_check_artifacts(dfir, joinpath(tmp, "dfir"))
 
         eq = TOML.parsefile(joinpath(CLI_RECIPES, "demo_harman_eq.toml"))
-        eq["solver"] = Dict{String, Any}("method" => "sobol_refine")
-        eq["optimizer"] = Dict{String, Any}("algorithm" => "SOBOL_REFINE", "pop_size" => 12, "f_calls_limit" => 36, "spectral_backend" => "batched")
+        merge!(eq["design"], Dict("method" => "sobol_refine", "pop_size" => 12, "f_calls_limit" => 36, "spectral_backend" => "batched"))
         p = joinpath(tmp, "eq_batched.toml")
         open(io -> TOML.print(io, eq), p, "w")
         check_recipe(p)

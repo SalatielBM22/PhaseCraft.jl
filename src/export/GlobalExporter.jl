@@ -219,7 +219,7 @@ end
                           manifest=nothing, project_scope="SHARED", sampled_ir=nothing,
                           recipe_result=nothing) -> Dict{Symbol, Vector{String}}
 
-Centralized orthogonal exporter enforcing `EXPORT_CAPABILITY_MATRIX` fail-closed before writing
+Writes every export target, enforcing `EXPORT_CAPABILITY_MATRIX` fail-closed before writing
 any output file. Supports single-bank FIR, multi-bank FIR (iterating per bank/way/stage for RTL
 and Rust codegen), Farrow banks, IIR/SVF, all-pass fractional delay, warped FIR, and O-MOMS5.
 """
@@ -238,7 +238,7 @@ function export_global_targets(
     if is_ds32
         fp_rtl = Symbol[t for t in targets if t in (:systemverilog, :amaranth, :coe, :mem)]
         isempty(fp_rtl) || throw(ArgumentError(
-            "representation.format='DS32' is incompatible with fixed-point RTL target(s) $(join(String.(fp_rtl), ", ")); specify an explicit Qm.n hardware coeff_format or emit rust_no_std"
+            "DS32 coefficients have no fixed-point RTL ($(join(String.(fp_rtl), ", "))): choose a Qm.n coeff_format or the rust_no_std target"
         ))
     end
     spdx = validate_spdx_license(spdx_license)

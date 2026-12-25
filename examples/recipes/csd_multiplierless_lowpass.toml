@@ -3,35 +3,28 @@
 # Multiplierless finite-word-length lowpass via minimax LP + Canonic Signed Digit (CSD) local search:
 # 81 taps, 0.20 pi -> 0.30 pi, Q1.13 with at most 3 signed power-of-two (SPT) terms per tap, >= 45 dB stopband.
 # Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/csd_multiplierless_lowpass.toml --out ./out_csd
-
-schemaVersion = "0.2.0"
+schemaVersion = "0.3.0"
 name = "csd_multiplierless_lowpass"
 workflow = "FIR_SYNTHESIS"
-seed = 20260401
-n_taps = 81
 
-[spec]
-target_mode = "single"
-
-[solver]
-method = "csd_local_search"
-
-[representation]
-format = "CSD"
-
-[constraints]
+[specification]
 fs_hz = 48000.0
-min_stopband_atten_db = 45.0
-
-[advanced_fir]
 passband_edge = 0.20
 stopband_edge = 0.30
-input_format = "Q1.15"
-coeff_format = "Q1.13"
-output_format = "Q1.23"
+min_stopband_atten_db = 45.0
+
+[design]
+method = "csd_local_search"
+n_taps = 81
 max_spt = 3
-silicon_families = ["LFE5U_25F", "XC7A50T"]
+seed = 20260401
+
+[quantization]
+coeff_format = "Q1.13"
+input_format = "Q1.15"
+output_format = "Q1.23"
 
 [export]
 targets = ["manifest", "rust_no_std", "systemverilog"]
+silicon_families = ["LFE5U_25F", "XC7A50T"]
 spdx_license = "MPL-2.0"

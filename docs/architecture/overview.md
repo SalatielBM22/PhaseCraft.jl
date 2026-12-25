@@ -9,7 +9,7 @@
 
 ```mermaid
 flowchart TB
-  CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.2.0 · check · compile · verify · workflows · doctor"]
+  CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.3.0 · check · compile · verify · workflows · doctor"]
   L5["Layer 5: Direct DDSP (src/diff/)<br/>AdjointFFTL · DiffFIRMultiPoint · DiffIIRBiquads (propose only)"]
   L4["Layer 4: Exporters & Analysis (src/export/, src/analysis/)<br/>ManifestV0Exporter · ExportGate · Rust / SV / Amaranth · rePhase-compat · LatexExport · RealizationAnalysis<br/>Compositions: ParametricWorkbench · AutoPlanner"]
   L3["Layer 3: Independent Verification & Certification (src/verify/)<br/>OracleBMOA BigFloat(256) · PlantValidation · IIRFixedPointAudit Int128"]
@@ -37,7 +37,7 @@ The response audit of the certified core depends on the topology:
 * **Multistage cascades:** composite `BigFloat(256)` response on a discrete grid, computed from the design taps before quantization.
 * **CIC + compensation:** composite `Float64`-grid response on the quantized taps; the continuous report of the isolated compensation FIR is `telemetry_only`.
 
-`cic_comp`, `rational_sinc` and `multistage` have no continuous passband certificate of the full chain, so a recipe that sets `max_band_error_db` for them is rejected with `ArgumentError`.
+`cic_comp`, `rational_sinc` and `multistage` have no continuous passband certificate of the full chain, so a recipe that sets `max_passband_ripple_db` for them is rejected with `ArgumentError`.
 
 `AutoPlanner.jl` is a **deterministic budget-guided selector** (not a globally optimal planner): it selects filter lengths, FFT sizes, and solver routing from error, order, and multiplicative-complexity budgets, leaving certification to the *a posteriori* verification layer.
 

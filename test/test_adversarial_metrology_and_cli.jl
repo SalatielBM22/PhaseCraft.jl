@@ -312,17 +312,22 @@ end
 
         hb_path = joinpath(tmp, "hb.toml")
         write(hb_path, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "adv_half_band"
         workflow = "MULTIRATE_FIR"
-        n_taps = 23
-        [constraints]
+
+        [specification]
         fs_hz = 96000.0
-        [multirate]
-        topology = "half_band"
         passband_edge = 0.4
+
+        [design]
+        topology = "half_band"
+        n_taps = 23
+
+        [quantization]
         coeff_format = "Q1.17"
         input_format = "Q1.23"
+
         [export]
         targets = ["manifest", "systemverilog"]
         """)
@@ -342,34 +347,37 @@ end
         end
         sp_path = joinpath(tmp, "sparse.toml")
         write(sp_path, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "adv_sparse"
         workflow = "FIR_SYNTHESIS"
-        seed = 7
-        measured_csv = "meas.csv"
-        target = "harman"
-        phase_classes = ["MINIMUM_KOLMOGOROV"]
-        [solver]
-        method = "sobol_qmc"
-        pop_size = 8
-        f_calls_limit = 16
-        [representation]
-        format = "Q1.17"
-        [representation.sparsity]
-        mode = "l1_reweighted"
-        [constraints]
+
+        [specification]
         fs_hz = 48000.0
-        n_min = 15
-        n_max = 48
+        target = "harman"
+        max_erb_rms_error_db = 6.0
+        min_stopband_atten_db = 0.0
         max_group_delay_ms = 3.0
         max_preringing_db = -1.0
-        max_band_error_db = 6.0
-        min_stopband_atten_db = 0.0
         max_true_peak_dbtp = -1.0
-        quantization = "Q1.17"
-        [optimizer]
+
+        [specification.measurement]
+        file = "meas.csv"
+
+        [design]
+        method = "sobol_qmc"
+        phase_classes = ["MINIMUM_KOLMOGOROV"]
+        n_min = 15
+        n_max = 48
         pop_size = 8
         f_calls_limit = 16
+        seed = 7
+
+        [quantization]
+        coeff_format = "Q1.17"
+
+        [quantization.sparsity]
+        mode = "l1_reweighted"
+
         [export]
         targets = ["manifest", "rust_no_std"]
         """)
