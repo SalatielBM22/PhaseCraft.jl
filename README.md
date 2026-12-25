@@ -43,7 +43,7 @@ python3 scripts/verify_manifest_python.py out_demo/low_delay_socp_lowpass.manife
 rustc --edition=2024 --crate-type=lib -D warnings -o out_demo/fir.rlib out_demo/low_delay_socp_lowpass_fir.rs
 ```
 
-`out_demo/` contains the sealed `*.manifest.json`, companion `*_report.json` (with `continuous_post_quantization_bound` and `continuous_passband_bound` evaluated on `quantized_manifest_taps`), `#![no_std]` Rust (`*_fir.rs`), IEEE Std 1800-2017 SystemVerilog (`*_pkg.sv`, `*_fir.sv`), and `.mem`/`.coe` ROM images. Run `bin/phasecraft.jl workflows` or `bin/phasecraft.jl doctor` to inspect all 6 canonical workflows and local toolchains.
+`out_demo/` contains the sealed `*.manifest.json`, companion `*_report.json` (with `continuous_post_quantization_bound` and `continuous_passband_bound` evaluated on `quantized_manifest_taps`), `#![no_std]` Rust (`*_fir.rs`), IEEE Std 1800-2017 SystemVerilog (`*_pkg.sv`, `*_fir.sv`), and `.mem`/`.coe` ROM images. Run `bin/phasecraft.jl workflows` or `bin/phasecraft.jl doctor` to inspect all 6 workflows and local toolchains.
 
 The same flow from Julia, with the whole public API:
 
@@ -109,7 +109,7 @@ Independent cross-check: NumPy (`pocketfft`) and `FFTL.jl` differ by at most `4.
 | Topic | Location |
 | :--- | :--- |
 | Architecture layers, 4 orthogonal axes & ADRs | [`docs/architecture/overview.md`](docs/architecture/overview.md) · [`docs/adr/0001`](docs/adr/0001-modular-ports-and-adapters-compiler-architecture.md) · [`0002`](docs/adr/0002-contract-first-dsp-coeff-manifest-v0-parity.md) · [`0003`](docs/adr/0003-convex-solvers-bigfloat-oracles-and-bmoa-metrology.md) |
-| Contracts, 6 canonical workflows, schemas & CLI vs. API | [`docs/architecture/contracts-and-interfaces.md`](docs/architecture/contracts-and-interfaces.md) · [`spec/README.md`](spec/README.md) |
+| Contracts, 6 workflows, schemas & CLI vs. API | [`docs/architecture/contracts-and-interfaces.md`](docs/architecture/contracts-and-interfaces.md) · [`spec/README.md`](spec/README.md) |
 | Invariants, solver budgets, limits & glossary | [`docs/architecture/variants-and-invariants.md`](docs/architecture/variants-and-invariants.md) · [`docs/architecture/limitations-and-risks.md`](docs/architecture/limitations-and-risks.md) · [`docs/architecture/glossary.md`](docs/architecture/glossary.md) |
 | Literature review & synced bibliography (`156` entries, `111` DOIs) | [`docs/literature/literature-review.md`](docs/literature/literature-review.md) · [`docs/references/bibliography.md`](docs/references/bibliography.md) · [`docs/references/phasecraft.bib`](docs/references/phasecraft.bib) |
 | CI gates, full regression tables, toolchains & recipes | [`docs/ci.md`](docs/ci.md) · [`docs/references/languages-and-toolchains.md`](docs/references/languages-and-toolchains.md) · [`examples/recipes/README.md`](examples/recipes/README.md) · [`examples/sdr/README.md`](examples/sdr/README.md) |

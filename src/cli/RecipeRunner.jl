@@ -124,7 +124,7 @@ Validate a declarative TOML/JSON recipe against `spec/compiler-recipe.schema.jso
 """
 function compile_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots::Bool=true)
     recipe = normalize_recipe(check_recipe(recipe_path))
-    workflow = String(recipe["canonical_workflow"])
+    workflow = String(recipe["workflow"])
     base_dir = dirname(abspath(recipe_path))
     if "plots" in lowercase.(String.(get(get(recipe, "export", Dict{String, Any}()), "targets", String[])))
         render_plots ? require_plot_renderer() : filter!(t -> lowercase(String(t)) != "plots", recipe["export"]["targets"])
@@ -149,7 +149,7 @@ function compile_recipe(recipe_path::AbstractString, out_dir::AbstractString; re
     # FIR_SYNTHESIS orthogonal dispatch: [phase] × solver.resolved_method × representation.sparsity.mode
     sm = String(recipe["solver"]["resolved_method"])
     sp_mode = lowercase(String(recipe["representation"]["sparsity"]["mode"]))
-    if haskey(recipe, "phase") && !(sm in ("adjoint_grad", "milp", "csd_local_search", "kyp_sdp", "convex_lp", "wls_qr"))
+    if haskey(recipe, "phase")
         return _run_phase_policy_fir_recipe(recipe, base_dir, out_dir, tgts, spdx)
     elseif sm == "adjoint_grad"
         return _run_diff_fir_recipe(recipe, base_dir, out_dir, tgts, spdx)

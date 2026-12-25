@@ -56,7 +56,7 @@ All FPGA balls below are cross-checked against `wuxx/Colorlight-FPGA-Projects/co
 1. **Compile any `PhaseCraft.jl` recipe emitting `*_fir.sv`** (for example a 24-bit `Q1.23` loudspeaker EQ or half-band filter):
 
    ```bash
-   julia --project=. bin/phasecraft.jl compile examples/recipes/half_band_decimator.toml --out out/hb
+   julia --project=. bin/phasecraft.jl compile examples/recipes/half_band_decimator.toml --out out/hb --no-plots
    ```
 
 2. **Run the bit-exact 0-LSB I2S + Bypass + untouched FIR simulation (`iverilog`):**

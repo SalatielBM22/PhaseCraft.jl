@@ -63,7 +63,6 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     w = moo.winner
     sp = w.sparse
     _assert_design_limits(w, (_RESPONSE_LIMITS..., "minimum length", "[representation.sparsity].min_zeros", "min_stopband_atten_db"))
-    mkpath(out_dir)
     pz = compute_fir_zeros_and_poles(sp.taps_q)
 
     n_fft_bf = next_pow2(max(sp.n_taps_effective, 256))
@@ -80,9 +79,10 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     exp_targets = lowercase.(String.(get(exp_cfg, "targets", String[])))
     fs = spec.constraints.fs_hz
     # The sparse emitter below writes the only RTL; the generic exporters would add a dense one under the same name
-    recipe = merge(recipe, Dict("export" => merge(exp_cfg, Dict("targets" => filter(!=("systemverilog"), exp_targets)))))
-    tgts, spdx = parse_recipe_codegen_config(recipe)
-    mf = !isempty(exp_targets) ? _emit_sparse_manifest(recipe, sp, w, fs, out_dir, tgts, spdx) : nothing # its export gate runs first
+    generic = merge(recipe, Dict("export" => merge(exp_cfg, Dict("targets" => filter(!=("systemverilog"), exp_targets)))))
+    tgts, spdx = parse_recipe_codegen_config(generic)
+    mf = !isempty(exp_targets) ? _emit_sparse_manifest(generic, sp, w, fs, out_dir, tgts, spdx) : nothing # its export gate runs first
+    mkpath(out_dir)
     sv_path = ""
     if "systemverilog" in exp_targets
         sv_path = joinpath(out_dir, "$(mod_name).sv")
@@ -108,7 +108,7 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     end
 
     summary = Dict{String, Any}(
-        "name" => stem, "workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
+        "name" => stem, "workflow" => "FIR_SYNTHESIS",
         "solver_method" => lowercase(String(alg)), "sparsity_mode" => String(sparsity["mode"]),
         "coeff_format" => String(rep["format"]), "zero_fraction" => abnt_round(sp.zero_fraction, 4),
         "rtl_architecture" => isempty(sv_path) ? nothing : arch, "fs_hz" => fs, "seed" => Int(spec.seed), "feasible" => w.feasible,
@@ -121,15 +121,16 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     )
     json_path = _write_json(joinpath(out_dir, "$(stem)_metrology.json"), summary)
     ret = (
-        workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
+        workflow="FIR_SYNTHESIS",
         spec=spec, moo=moo, pole_zero=pz, bigfloat_rel_err=bf_rel_err, sv_path=sv_path,
         wav_f64=wav_f64, wav_f32=wav_f32, coeff_csv=coeff_csv, json_path=json_path, summary=summary,
         manifest=mf === nothing ? nothing : mf.manifest,
         manifest_path=mf === nothing ? nothing : mf.manifest_path,
         codegen=mf === nothing ? nothing : mf.codegen,
     )
-    gx = mf === nothing ? nothing : _apply_global_export(recipe, ret, out_dir; stem=stem, ir_class=:fir_single,
+    gx = mf === nothing ? nothing : _apply_global_export(generic, ret, out_dir; stem=stem, ir_class=:fir_single,
         spdx=spdx, fs_hz=fs, manifest=mf.manifest, recipe_result=ret)
+    isempty(sv_path) || (gx = merge(something(gx, Dict{Symbol, Vector{String}}()), Dict(:systemverilog => [sv_path])))
     return merge(ret, (global_exports=gx,))
 end
 
@@ -143,6 +144,7 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
     moo = run_moo_compiler(
         spec; algorithm=alg, pop_size=pop, f_calls_limit=evals, n_objectives=n_obj, seed=spec.seed,
         spectral_backend=Symbol(lowercase(String(get(opt, "spectral_backend", "threads")))),
+        mcdm_weights=haskey(opt, "mcdm_weights") ? Float64.(opt["mcdm_weights"]) : nothing,
     )
     polish = nothing
     if Bool(get(recipe, "memetic_polish", false))
@@ -184,7 +186,7 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
     end
     exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
     plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
-    ret = (workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
+    ret = (workflow="FIR_SYNTHESIS",
         spec=spec, moo=moo, polish=polish, bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)
     if mf !== nothing
         ret_m = merge(ret, (manifest=mf.manifest, manifest_path=mf.manifest_path, codegen=mf.codegen))
@@ -334,20 +336,23 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
         n_outer=Int(get(dd, "n_outer", 4)), iterations=Int(get(dd, "iterations", 150)))
     sel = res.accepted ? res.opt : res.warm
     sel.feasible || throw(ArgumentError("No design meets the recipe limits: $(join(res.diagnostics, "; ")). Relax the [constraints] or raise n_taps"))
-    m = diff_fir_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=uppercase(String(get(recipe, "projectScope", "SHARED"))))
+    q31 = contract.quantization == Spec.QUANT_Q1_31 # normalize_recipe admits Q1.23 and Q1.31 here
+    q_io = q31 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
+    m = diff_fir_to_manifest_v0(res; manifest_id="$(name)_v0", input_format=q_io, output_format=q_io,
+        coeff_format=q31 ? QFormatSpec(1, 31) : QFormatSpec(1, 23), project_scope=uppercase(String(get(recipe, "projectScope", "SHARED"))))
     assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write
     mkpath(out_dir)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
     rp = export_rephase_bundle(m, out_dir, name; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
     cert(x) = Dict{String, Any}(String(f) => getfield(x, f) for f in fieldnames(typeof(x)) if f != :taps_q)
-    rep = Dict{String, Any}("workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
+    rep = Dict{String, Any}("workflow" => "FIR_SYNTHESIS",
         "solver_method" => "adjoint_grad", "target_mode" => "multipoint", "phase" => String(res.phase),
         "accepted" => res.accepted, "warm_start" => cert(res.warm), "proposal" => cert(res.opt),
         "diagnostics" => res.diagnostics, "lambdas" => res.lambdas,
         "plant_validation_status" => string(res.plant.status), "observations" => [o.id for o in contract.observations])
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    ret = (workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS", solver_method="adjoint_grad",
+    ret = (workflow="FIR_SYNTHESIS", solver_method="adjoint_grad",
         result=res, manifest=m, manifest_path=mpath, rephase=rp, codegen=cg, report_path=rpath)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
         fs_hz=fs, manifest=m, recipe_result=ret)
@@ -403,8 +408,7 @@ function _iir_target(recipe, base_dir, f)
 end
 
 function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
-    exp_raw = get(get(recipe, "export", Dict{String, Any}()), "targets", String[])
-    !isempty(exp_raw) && check_export_capabilities(:iir_sos, canonicalize_export_targets(exp_raw))
+    _check_targets(recipe, :iir_sos)
     dd, c = _block(recipe, "direct_ddsp"), _block(recipe, "constraints")
     name = String(recipe["name"])
     fs = Float64(_req(c, "fs_hz", "constraints"))
@@ -421,11 +425,12 @@ function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
     cert.pole_margin_ok || throw(ArgumentError("Fitted cascade pole radius $(cert.max_pole_radius) > r_max $(res.r_max)"))
     max_err = Float64(get(dd, "max_erb_err_db", Inf))
     cert.erb_err_q_db <= max_err || throw(ArgumentError("Q2.30 ERB error $(cert.erb_err_q_db) dB > max_erb_err_db $max_err"))
+    fp_aud = _maybe_run_iir_fp_audit(dd, res, fs)
     mkpath(out_dir)
     rs = export_sos_rust_const(res, joinpath(out_dir, sanitize_snake_ident(name; prefix="sos_") * ".rs");
         module_name=name, spdx_license=spdx)
     secs(v) = [Dict{String, Any}(String(k) => getfield(s, k) for k in fieldnames(typeof(s))) for s in v]
-    rep = Dict{String, Any}("workflow" => "IIR_SYNTHESIS", "canonical_workflow" => "IIR_SYNTHESIS",
+    rep = Dict{String, Any}("workflow" => "IIR_SYNTHESIS",
         "parametrization" => String(res.parametrization), "fs_hz" => fs, "gain" => res.gain,
         "sections" => secs(res.sections), "cytomic_svf" => secs(res.svf), "fit_err_db" => res.fit_err_db,
         "erb_err_db" => cert.erb_err_db, "erb_err_q2_30_db" => cert.erb_err_q_db,
@@ -433,10 +438,9 @@ function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
         "oracle_bits" => cert.oracle_bits, "rel_l2_f64_vs_bigfloat" => cert.rel_l2_f64,
         "rel_l2_f32_vs_bigfloat" => cert.rel_l2_f32, "denormal_free_f32" => cert.denormal_free_f32,
         "q2_30_sections" => secs(cert.sections_q), "q2_30_gain" => cert.gain_q)
-    fp_aud = _maybe_run_iir_fp_audit(dd, res, fs)
     fp_aud !== nothing && (rep["fixed_point_state_audit"] = _iir_fp_audit_dict(fp_aud))
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    ret = (workflow="IIR_SYNTHESIS", canonical_workflow="IIR_SYNTHESIS",
+    ret = (workflow="IIR_SYNTHESIS",
         result=res, certification=cert, fixed_point_audit=fp_aud, rust_path=rs, report_path=rpath, manifest_path=nothing)
     gx = _apply_global_export(recipe, (res, cert), out_dir; stem=name, ir_class=:iir_sos, spdx=spdx,
         fs_hz=fs, recipe_result=ret)

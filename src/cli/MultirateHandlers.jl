@@ -17,6 +17,12 @@ using ..ManifestV0Exporter: ParhiScheduleSpec, ParhiFoldedEdge, SiliconResourceB
 
 const _FOLDABLE_SYMMETRIES = ("EVEN_SYMMETRIC", "HALF_BAND_SYMMETRIC", "ODD_ANTISYMMETRIC")
 
+# Refuses targets the realization cannot produce, before the design and before any file is written
+function _check_targets(recipe::AbstractDict, ir_class::Symbol)
+    raw = get(_block(recipe, "export"), "targets", String[])
+    isempty(raw) || check_export_capabilities(ir_class, canonicalize_export_targets(raw))
+end
+
 function _apply_global_export(recipe::AbstractDict, artifact, out_dir::AbstractString;
     stem::AbstractString, ir_class::Symbol, spdx::AbstractString, fs_hz::Float64=48_000.0,
     fs_out_hz::Float64=fs_hz, manifest=nothing, sampled_ir=nothing, recipe_result=nothing,
@@ -203,12 +209,12 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
     cb = certify_manifest_continuous_stopband(out.manifest, [(ws, Float64(π))];
         target_stopband_db=sb_max, fail_closed=(sb_max !== nothing))
     rep = merge(Dict{String, Any}(
-        "workflow" => wf, "canonical_workflow" => wf,
+        "workflow" => wf,
         "n_taps" => length(taps_int), "coeff_format" => get(a, "coeff_format", "Q1.23"),
         "quantized_passband_ripple_db" => m.ripple_db, "quantized_stopband_atten_db" => m.atten_db,
         "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb),
         "continuous_passband_bound" => _continuous_passband_report_dict(cp)), report)
-    ret = merge((workflow=wf, canonical_workflow=wf,
+    ret = merge((workflow=wf,
         realized=m, continuous_bound=cb,
         report_path=_write_json(joinpath(out_dir, "$(name)_report.json"), rep)), out)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
@@ -249,13 +255,13 @@ function _run_cic_comp_recipe(recipe::AbstractDict, out_dir::AbstractString, tar
     # gated fail-closed by _check_min_atten above; record FIR-only continuous stopband as diagnostic telemetry.
     cb = certify_manifest_continuous_stopband(out.manifest, [(ws, Float64(π))])
     rep = Dict{String, Any}(
-        "workflow" => "MULTIRATE_FIR", "canonical_workflow" => "MULTIRATE_FIR",
+        "workflow" => "MULTIRATE_FIR",
         "topology" => "cic_comp", "n_taps" => length(taps_int),
         "quantized_passband_ripple_db" => m.ripple_db, "quantized_stopband_atten_db" => m.atten_db,
         "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb),
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    ret = merge((workflow="MULTIRATE_FIR", canonical_workflow="MULTIRATE_FIR",
+    ret = merge((workflow="MULTIRATE_FIR",
         topology=:cic_comp, cic=cic, design=comp, realized=m, continuous_bound=cb, report_path=rpath), out)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
         fs_hz=Float64(fs_in), manifest=out.manifest, recipe_result=ret)
@@ -292,14 +298,14 @@ function _run_half_band_recipe(recipe::AbstractDict, out_dir::AbstractString, ta
     cb = certify_manifest_continuous_stopband(out.manifest, [(Float64(π) - wp, Float64(π))];
         target_stopband_db=sb_max, fail_closed=(sb_max !== nothing))
     rep = Dict{String, Any}(
-        "workflow" => "MULTIRATE_FIR", "canonical_workflow" => "MULTIRATE_FIR",
+        "workflow" => "MULTIRATE_FIR",
         "topology" => "half_band", "n_taps" => length(taps_int),
         "quantized_passband_ripple_db" => m.ripple_db, "quantized_stopband_atten_db" => m.atten_db,
         "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb),
         "continuous_passband_bound" => _continuous_passband_report_dict(cp),
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    ret = merge((workflow="MULTIRATE_FIR", canonical_workflow="MULTIRATE_FIR",
+    ret = merge((workflow="MULTIRATE_FIR",
         topology=:half_band, design=hb, realized=m, continuous_bound=cb, report_path=rpath), out)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
         fs_hz=Float64(fs_in), manifest=out.manifest, recipe_result=ret)
@@ -358,14 +364,14 @@ function _run_rational_sinc_recipe(recipe::AbstractDict, out_dir::AbstractString
         ripple_db=0.0, atten_db=res.stopband_atten_db, targets=targets, spdx=spdx, families=_families(mr),
     )
     rep = Dict{String, Any}(
-        "workflow" => "MULTIRATE_FIR", "canonical_workflow" => "MULTIRATE_FIR",
+        "workflow" => "MULTIRATE_FIR",
         "topology" => "rational_sinc", "L" => res.spec.L, "M" => res.spec.M, "window" => String(res.spec.window),
         "n_proto_taps" => res.n_proto_taps, "taps_per_phase" => res.taps_per_phase,
         "max_phase_dc_err" => res.max_phase_dc_err, "stopband_atten_db" => res.stopband_atten_db,
         "certification_method" => String(res.certification_method),
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    ret = merge((workflow="MULTIRATE_FIR", canonical_workflow="MULTIRATE_FIR",
+    ret = merge((workflow="MULTIRATE_FIR",
         topology=:rational_sinc, design=res, realized=(atten_db=res.stopband_atten_db, ripple_db=0.0), report_path=rpath), out)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
         fs_hz=fs_in, manifest=out.manifest, recipe_result=ret)
@@ -394,7 +400,7 @@ function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, t
     assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write (composite stopband certified in BigFloat(256) above)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
     rep = Dict{String, Any}(
-        "workflow" => "MULTIRATE_FIR", "canonical_workflow" => "MULTIRATE_FIR",
+        "workflow" => "MULTIRATE_FIR",
         "topology" => "multistage", "direction" => direction, "rate_factor" => fac,
         (is_down ? "decim_factor" : "upsample_factor") => fac,
         "representation_format" => rep_fmt, "n_stages" => length(res.stages),
@@ -409,7 +415,7 @@ function _run_multistage_recipe(recipe::AbstractDict, out_dir::AbstractString, t
     else
         rep["composite_worst_image_atten_db"] = res.composite_worst_image_atten_db
     end
-    ret = (workflow="MULTIRATE_FIR", canonical_workflow="MULTIRATE_FIR",
+    ret = (workflow="MULTIRATE_FIR",
         topology=:multistage, direction=is_down ? :downsample : :upsample,
         design=res, manifest=m, manifest_path=mpath)
     gx = _apply_global_export(recipe, res, out_dir; stem=name, ir_class=:fir_multibank, spdx=spdx,

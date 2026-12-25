@@ -9,7 +9,7 @@ using PhaseCraft
 using PhaseCraft.Contracts: ProductionExportBlockedError
 using PhaseCraft.Doctor: format_doctor_report
 using PhaseCraft.LatexExport: export_latex_bundle_from_recipe_result
-using PhaseCraft.PlotsABNT: JSON3, generate_abnt_plots_from_recipe_result # JSON3 is not a direct dependency of `plots`
+using PhaseCraft.PlotsABNT: JSON3, generate_abnt_plots_from_recipe_result, require_plot_renderer # JSON3 is not a direct dependency of `plots`
 
 const USAGE = """
 PhaseCraft v$(pkgversion(PhaseCraft)): digital filters from specification to verified code
@@ -34,7 +34,7 @@ fail(msg) = (println(stderr, "ERROR: ", msg); exit(1))
 
 function parse_cli_args(args::Vector{String})
     isempty(args) && fail("missing command\n\n$USAGE")
-    any(in(("-h", "--help", "help")), args) && (print(USAGE); exit(0))
+    (args[1] == "help" || any(in(("-h", "--help")), args)) && (print(USAGE); exit(0))
     opts = Dict{Symbol, Any}(:command => args[1], :file => "", :out => "out_phasecraft", :style => "ieee_en")
     allowed = args[1] == "compile" ? ("--out", "--no-plots", "--latex", "--latex-style") : args[1] == "doctor" ? ("--json",) : ()
     args[1] in ("check", "compile", "verify", "workflows", "doctor") || fail("unknown command '$(args[1])' (see --help)")
@@ -45,7 +45,7 @@ function parse_cli_args(args::Vector{String})
             a in allowed || fail("'$(args[1])' has no option '$a' (see --help)")
             if a in ("--out", "--latex-style")
                 i += 1
-                i <= length(args) || fail("missing value after $a")
+                i <= length(args) && !startswith(args[i], "--") || fail("missing value after $a")
                 opts[a == "--out" ? :out : :style] = args[i]
             else
                 opts[Symbol(a)] = true
@@ -64,6 +64,7 @@ end
 
 function compile(opts)
     out_dir, do_plots = opts[:out], !haskey(opts, Symbol("--no-plots"))
+    do_plots && require_plot_renderer() # before the design, not after it
     stem = String(check_recipe(opts[:file])["name"])
     res = compile_recipe(opts[:file], out_dir; render_plots=do_plots)
     println("=== PhaseCraft: $stem ($(res.workflow)) ===")
@@ -106,6 +107,6 @@ end
 try
     main(OPTS)
 catch e
-    e isa Union{ArgumentError, ErrorException, ProductionExportBlockedError} || rethrow()
+    e isa Union{ArgumentError, DomainError, ErrorException, ProductionExportBlockedError} || rethrow()
     fail(sprint(showerror, e))
 end

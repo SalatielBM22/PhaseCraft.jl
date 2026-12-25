@@ -299,7 +299,7 @@ end
         @test check_recipe(OQ_RECIPE_8X)["workflow"] == "MULTIRATE_FIR"
         tmp = mktempdir()
         r = compile_recipe(OQ_RECIPE_8X, tmp; render_plots=false)
-        @test r.canonical_workflow == "MULTIRATE_FIR" && r.direction == :downsample
+        @test r.workflow == "MULTIRATE_FIR" && r.direction == :downsample
         @test isfile(r.manifest_path) && verify_manifest_v0(r.manifest) === true
         @test r.report["representation_format"] == "DS32"
         @test r.report["composite_worst_alias_atten_db"] >= 210.0

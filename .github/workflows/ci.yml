@@ -96,7 +96,7 @@ jobs:
               seen_wfs.add(data.get("workflow"))
           missing = sorted(expected_wfs - seen_wfs)
           if missing:
-              print(f"::error::Missing official recipes for canonical workflows: {missing}")
+              print(f"::error::Missing official recipes for workflows: {missing}")
               bad += 1
           sys.exit(1 if bad else 0)
           EOF

@@ -158,7 +158,6 @@ function _tfs_band_edges(ph_d::AbstractDict, fs_hz::Float64)::Tuple{Float64, Flo
 end
 
 function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractString, out_dir::AbstractString, targets, spdx)
-    mkpath(out_dir)
     ph_d = _block(recipe, "phase")
     c = _block(recipe, "constraints")
     rep_d = _block(recipe, "representation")
@@ -347,7 +346,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         target_stopband_db=sb_max, fail_closed=(sb_max !== nothing))
 
     rep = Dict{String, Any}(
-        "workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
+        "workflow" => "FIR_SYNTHESIS",
         "phase_policy" => policy, "synthesis_method_enum" => syn_enum, "synthesis_backend" => syn_backend,
         "synthesis_enum_note" => "manifest oracleProvenance.synthesisMethod uses frozen v0.1.0 schema enum; see synthesis_backend for exact Julia routine",
         "n_taps" => n_taps, "fs_hz" => fs_hz,
@@ -373,7 +372,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     pb_bands !== nothing && (rep["continuous_passband_bound"] = _continuous_passband_report_dict(
         certify_manifest_continuous_passband(manifest, pb_bands; max_passband_ripple_db=pb_max)))
     ret = (
-        workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
+        workflow="FIR_SYNTHESIS",
         phase_policy=policy, taps_f64=h_f64, taps_q=h_q, taps_int=taps_int,
         gate3=rep, schur_status=schur_status,
         manifest=manifest, manifest_path=mpath,

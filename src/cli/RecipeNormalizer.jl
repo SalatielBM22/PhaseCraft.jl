@@ -36,7 +36,9 @@ function load_recipe_dict(path::AbstractString)::Dict{String, Any}
     if endswith(lowercase(path), ".json")
         return JSON3.read(read(path, String), Dict{String, Any})
     else
-        return TOML.parsefile(path)
+        r = TOML.tryparsefile(path)
+        r isa TOML.ParserError && throw(ArgumentError("$path is not valid TOML: " * sprint(showerror, r)))
+        return r
     end
 end
 
@@ -205,6 +207,11 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     end
     if !haskey(rep_d, "format")
         rep_d["format"] = String(get(adv_d, "coeff_format", get(mr_d, "coeff_format", get(c_d, "quantization", "Q1.23"))))
+    elseif startswith(rep_d["format"], "Q")
+        for (b, blk) in (("advanced_fir", adv_d), ("multirate", mr_d))
+            isempty(blk) || get!(blk, "coeff_format", rep_d["format"]) == rep_d["format"] || throw(ArgumentError(
+                "[representation].format = $(rep_d["format"]) and [$b].coeff_format = $(blk["coeff_format"]) contradict each other; keep one"))
+        end
     end
     get!(sp_d, "mode", "none")
     rep_d["sparsity"] = sp_d
@@ -252,11 +259,12 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
         ignored = vcat(["[representation.sparsity].$k" for k in ("min_zeros", "threshold_db") if haskey(sp_d, k)],
             ["[export].$k" for k in ("rtl_architecture", "module_name") if haskey(exp_d, k)])
         isempty(ignored) || throw(ArgumentError("$(join(ignored, ", ")) only apply when [representation.sparsity].mode is not \"none\""))
-        # The dense search judges the quantized taps, so it must quantize to the format that is exported
-        if raw_wf == "FIR_SYNTHESIS" && !has_explicit_phase && budget_plan.resolved_method in ("sobol_qmc", "sobol_refine")
+        # These searches judge the quantized taps, so they must quantize to the format that is exported
+        if raw_wf == "FIR_SYNTHESIS" && !has_explicit_phase && budget_plan.resolved_method in ("sobol_qmc", "sobol_refine", "adjoint_grad")
             fmt = uppercase(String(rep_d["format"]))
-            fmt in ("Q1.23", "Q1.31", "FLOAT32", "FLOAT64", "DS32") || throw(ArgumentError("The dense Sobol search supports the formats " *
-                "Q1.23, Q1.31, FLOAT32, FLOAT64 and DS32, not $fmt; use [representation.sparsity] for other Qm.n formats"))
+            ok = budget_plan.resolved_method == "adjoint_grad" ? ("Q1.23", "Q1.31") : ("Q1.23", "Q1.31", "FLOAT32", "FLOAT64", "DS32")
+            fmt in ok || throw(ArgumentError("The dense $(budget_plan.resolved_method) design supports the formats $(join(ok, ", ")), not $fmt; " *
+                "[representation.sparsity] with a Sobol search supports other Qm.n formats"))
             judged = fmt == "DS32" ? "FLOAT64" : fmt
             uppercase(String(get!(c_d, "quantization", judged))) == judged || throw(ArgumentError(
                 "[constraints].quantization = $(c_d["quantization"]) and [representation].format = $fmt contradict each other; keep one"))
@@ -266,10 +274,16 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     else
         ignored = vcat(Bool(get(d, "memetic_polish", false)) ? ["memetic_polish"] : String[],
             haskey(opt_d, "spectral_backend") ? ["[optimizer].spectral_backend"] : String[],
+            uppercase(String(get(c_d, "quantization", rep_d["format"]))) == uppercase(String(rep_d["format"])) ? String[] :
+                ["[constraints].quantization, which contradicts [representation].format"],
             any(p -> !startswith(uppercase(String(p)), "MINIMUM"), get(d, "phase_classes", String[])) ? ["phase_classes other than MINIMUM_*"] : String[],
             "systemverilog" in lowercase.(String.(get(exp_d, "targets", String[]))) ? String[] :
                 ["[export].$k without the systemverilog target" for k in ("rtl_architecture", "module_name") if haskey(exp_d, k)])
         isempty(ignored) || throw(ArgumentError("Sparse FIR design does not use $(join(ignored, ", "))"))
+    end
+    if has_explicit_phase && raw_wf == "FIR_SYNTHESIS" &&
+       budget_plan.resolved_method in ("adjoint_grad", "milp", "csd_local_search", "kyp_sdp", "convex_lp", "wls_qr")
+        throw(ArgumentError("[phase] is not used by solver.method = \"$(budget_plan.resolved_method)\"; remove one of them"))
     end
     budget_plan.time_limit_s !== nothing && (solver_d["time_limit_s"] = budget_plan.time_limit_s)
     budget_plan.fallback_method !== nothing && (solver_d["fallback_method"] = budget_plan.fallback_method)
@@ -294,7 +308,6 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     end
 
     d["workflow"] = raw_wf
-    d["canonical_workflow"] = raw_wf
     d["spec"] = spec_d
     isempty(c_d) || (d["constraints"] = c_d)
     d["solver"] = solver_d
@@ -302,5 +315,6 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     d["export"] = exp_d
     has_explicit_phase && (d["phase"] = phase_d)
     !isempty(mr_d) && (d["multirate"] = mr_d)
+    !isempty(adv_d) && (d["advanced_fir"] = adv_d)
     return d
 end

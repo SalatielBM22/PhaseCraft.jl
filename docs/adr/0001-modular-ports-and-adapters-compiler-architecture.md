@@ -27,7 +27,7 @@ As `PhaseCraft` grew into an offline synthesis compiler and `>128-bit` oracle fo
    * `src/export/` — `ManifestV0Exporter.jl` (writes `dsp-coeff-manifest.schema.json` manifests), `ExportGate.jl`, `MetrologyExport.jl`, `CodegenSystemVerilog.jl`, `SparseFirSystemVerilog.jl`, `CodegenRust.jl`, `CodegenAmaranth.jl`, `PlotsABNT.jl`.
    * `src/cli/` — Declarative TOML/JSON recipe execution (`RecipeRunner.jl`) invoked by `bin/phasecraft.jl`.
 2. **Strict File-Size Ceiling:** Every authored `.jl` file targets **150–400 LOC** with a hard upper ceiling of **500 LOC**. Zero stubs or `TODO`s.
-3. **SemVer-Preserving Facade:** `src/PhaseCraft.jl` re-exports all legacy submodule namespaces (`Spec`, `SpectralFFTL`, `Contracts`, `PhaseEngine`, `Synthesis`, `MCDM`, `OptimizationMOO`, `SparseConvexFIR`, `MetrologyExport`, `PlantValidation`, `ExportGate`, `PlotsABNT`) alongside the new modular namespaces (`Solvers`, `Multirate`, `Quantize`, `Verify`, `ManifestV0`, `CLI`) so existing tests and callers experience zero regression.
+3. **Small Public API:** `src/PhaseCraft.jl` exports five functions in the order of use (`run_doctor`, `list_workflows`, `check_recipe`, `compile_recipe`, `verify_manifest`). Every submodule stays reachable by name, for example `PhaseCraft.FilipRemez`. This replaces the first version of this decision, which re-exported all submodules.
 4. **Declarative Recipes Replace Ad-Hoc Scripts:** Replace the per-design compilation scripts in `bin/` with versioned TOML recipes under `examples/recipes/` validated against `spec/compiler-recipe.schema.json`.
 
 ## Consequences

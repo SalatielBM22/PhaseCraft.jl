@@ -147,7 +147,7 @@ function _run_parametric_workbench_recipe(recipe::AbstractDict, base_dir::Abstra
     rate_set = rates === nothing ? nothing : map(compile_multirate_set(wb, Float64.(rates); auto_plan=ap)) do e
         merge((fs_hz=e.fs_hz, plan=e.plan, result=e.result), emit(e.result, "$(name)_$(round(Int, e.fs_hz))hz"))
     end
-    ret = (workflow="ACOUSTIC_WORKBENCH", canonical_workflow="ACOUSTIC_WORKBENCH", ways=1,
+    ret = (workflow="ACOUSTIC_WORKBENCH", ways=1,
         phase_policy=isempty(ph_pol) ? nothing : ph_pol,
         result=res, manifest=main.manifest, manifest_path=main.manifest_path,
         rephase=main.rephase, codegen=main.codegen, auto_plan=plan, rate_set=rate_set)
@@ -203,7 +203,7 @@ function _run_multiway_recipe(recipe, base_dir, out_dir, targets, spdx)
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
     sa = res.sum_audit
     rep = Dict{String, Any}(
-        "workflow" => "ACOUSTIC_WORKBENCH", "canonical_workflow" => "ACOUSTIC_WORKBENCH",
+        "workflow" => "ACOUSTIC_WORKBENCH",
         "family" => String(spec.family), "order" => spec.order,
         "phase_mode" => String(spec.phase_mode), "crossover_freqs_hz" => xfs,
         "ways" => [Dict{String, Any}("name" => w.spec.name, "polarity_applied" => w.auto_polarity_sign,
@@ -215,7 +215,7 @@ function _run_multiway_recipe(recipe, base_dir, out_dir, targets, spdx)
             "is_allpass_sum" => sa.is_allpass_sum, "passband_null_detected" => sa.passband_null_detected),
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    ret = (workflow="ACOUSTIC_WORKBENCH", canonical_workflow="ACOUSTIC_WORKBENCH", ways=length(res.ways),
+    ret = (workflow="ACOUSTIC_WORKBENCH", ways=length(res.ways),
         result=res, manifest=m, manifest_path=mpath, rephase=rp, codegen=cg, report_path=rpath)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_multibank, spdx=spdx,
         fs_hz=fs, manifest=m, recipe_result=ret)
@@ -239,7 +239,7 @@ function _wfir_target_db(recipe, base_dir, f)
 end
 
 function _run_wfir_recipe(recipe, base_dir, out_dir, targets, spdx)
-    mkpath(out_dir)
+    _check_targets(recipe, :warped_fir)
     wf, c = _block(recipe, "warped_fir"), _block(recipe, "constraints")
     name = String(recipe["name"])
     fs = Float64(_req(c, "fs_hz", "constraints"))
@@ -258,10 +258,11 @@ function _run_wfir_recipe(recipe, base_dir, out_dir, targets, spdx)
     max_err = Float64(get(wf, "max_erb_err_db", Inf))
     cert.erb_err_q_db <= max_err || throw(ArgumentError(
         "Quantized WFIR ERB error $(round(cert.erb_err_q_db; digits=3)) dB > max_erb_err_db=$max_err dB"))
+    mkpath(out_dir)
     rs = export_wfir_rust_const(res, joinpath(out_dir, sanitize_snake_ident(name; prefix="wfir_") * ".rs");
         module_name=name, coeff_format=q_c, spdx_license=spdx)
     rep = Dict{String, Any}(
-        "workflow" => "WARPED_FIR", "canonical_workflow" => "WARPED_FIR",
+        "workflow" => "WARPED_FIR",
         "fs_hz" => fs, "n_taps" => length(res.weights),
         "lambda" => res.lambda, "lambda_q" => cert.lambda_q, "turning_point_hz" => res.turning_point_hz,
         "phase_mode" => String(res.phase_mode), "coeff_format" => "Q$(q_c.int_bits).$(q_c.frac_bits)",
@@ -270,7 +271,7 @@ function _run_wfir_recipe(recipe, base_dir, out_dir, targets, spdx)
         "denormal_free_f32" => cert.denormal_free_f32, "oracle_bits" => cert.oracle_bits,
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    ret = (workflow="WARPED_FIR", canonical_workflow="WARPED_FIR",
+    ret = (workflow="WARPED_FIR",
         result=res, certification=cert, rust_path=rs, report_path=rpath, manifest_path=nothing)
     gx = _apply_global_export(recipe, (res, cert), out_dir; stem=name, ir_class=:warped_fir, spdx=spdx,
         fs_hz=fs, recipe_result=ret)

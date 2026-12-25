@@ -155,7 +155,7 @@ end
             @test check_recipe(rec_path)["phase"]["policy"] == pol
             results[pol] = compile_recipe(rec_path, out_dir; render_plots=false)
             r = results[pol]
-            @test r.canonical_workflow == "FIR_SYNTHESIS"
+            @test r.workflow == "FIR_SYNTHESIS"
             @test r.phase_policy == pol
             @test isfile(r.manifest_path) && isfile(r.report_path)
             @test r.gate3["pb_mag_rms_err_db"] < 1.0

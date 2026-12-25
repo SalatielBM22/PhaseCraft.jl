@@ -79,10 +79,13 @@ end
         @test occursin("VERIFIED", read(`$CLI_CLI verify $manifest`, String))
         tampered = joinpath(tmp, "tampered.manifest.json")
         write(tampered, replace(read(manifest, String), r"(\"tapsInt\"\s*:\s*\[\s*-?)(\d+)" => s"\g<1>1\g<2>"; count=1))
-        for (args, msg) in ((`verify $tampered`, "Sha256 mismatch"), (`check $bad_fpga_exp`, "violates"), (`compile`, "needs a file"), (`frobnicate`, "unknown command"))
+        broken = joinpath(tmp, "broken.toml")
+        write(broken, "name = \n")
+        for (args, msg) in ((`verify $tampered`, "Sha256 mismatch"), (`check $bad_fpga_exp`, "violates"), (`compile`, "needs a file"), (`compile $good --out --no-plots`, "missing value"), (`check $broken`, "not valid TOML"), (`frobnicate`, "unknown command"))
             err = IOBuffer()
             @test !success(pipeline(`$CLI_CLI $args`; stdout=devnull, stderr=err))
-            @test occursin(msg, String(take!(err))) # one line for the user, not a stack trace
+            text = String(take!(err))
+            @test occursin(msg, text) && !occursin("Stacktrace", text)
         end
     end
 

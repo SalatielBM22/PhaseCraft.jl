@@ -20,9 +20,9 @@ const _CORE_SOLVERS = (
     ("JuMP", JuMP),
 )
 const _PY_MODULES = ("jsonschema", "amaranth")
-const _CLI_TOOLS = ("rustc", "verilator", "iverilog", "python3", "pdflatex", "tectonic")
+const _CLI_TOOLS = ("rustc", "verilator", "iverilog", "yosys", "python3", "pdflatex", "tectonic")
 const _TOOL_DISPLAY_ORDER = (
-    "rustc", "verilator", "iverilog", "python3",
+    "rustc", "verilator", "iverilog", "yosys", "python3",
     "jsonschema", "amaranth", "CairoMakie", "pdflatex", "tectonic",
 )
 

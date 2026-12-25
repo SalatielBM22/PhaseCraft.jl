@@ -4,11 +4,11 @@
 # Official Compiler Recipes (`examples/recipes/`)
 
 * **License:** `Apache-2.0` (`REUSE.toml`).
-* **Contract:** Every `.toml` file here conforms to [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`), uses the canonical `[export]` block, omits the optional `projectScope` override (defaulting internally to `"SHARED"` when emitting `v0.1.0` manifests), and is validated in CI. Together, these 18 recipes cover **all 6 canonical workflows** (`FIR_SYNTHESIS`, `IIR_SYNTHESIS`, `MULTIRATE_FIR`, `FRACTIONAL_DELAY`, `WARPED_FIR`, `ACOUSTIC_WORKBENCH`; see `bin/phasecraft.jl workflows`). Programmatic SDR scripts for RRC/Nyquist pulse shaping and 16-channel DFT-PFB channelizers live under [`../sdr/`](../sdr/).
+* **Contract:** Every `.toml` file here conforms to [`spec/compiler-recipe.schema.json`](../../spec/compiler-recipe.schema.json) (`v0.2.0`), uses the `[export]` block, omits the optional `projectScope` override (defaulting internally to `"SHARED"` when emitting `v0.1.0` manifests), and is validated in CI. Together, these 18 recipes cover **all 6 workflows** (`FIR_SYNTHESIS`, `IIR_SYNTHESIS`, `MULTIRATE_FIR`, `FRACTIONAL_DELAY`, `WARPED_FIR`, `ACOUSTIC_WORKBENCH`; see `bin/phasecraft.jl workflows`). Programmatic SDR scripts for RRC/Nyquist pulse shaping and 16-channel DFT-PFB channelizers live under [`../sdr/`](../sdr/).
 
-## Catalog (18 Recipes · 6/6 Canonical Workflows)
+## Catalog (18 Recipes · 6 Workflows)
 
-| Recipe | Canonical Workflow | Key Parameters | CLI Command |
+| Recipe | Workflow | Key Parameters | CLI Command |
 | :--- | :--- | :--- | :--- |
 | [`demo_harman_eq.toml`](demo_harman_eq.toml) | `FIR_SYNTHESIS` | `sobol_qmc`, `Q1.23`, `N = 63..511`, `48 kHz`, Harman target | `julia --project=plots bin/phasecraft.jl compile examples/recipes/demo_harman_eq.toml --out out/demo` |
 | [`sparse_fir_sv_parallel.toml`](sparse_fir_sv_parallel.toml) | `FIR_SYNTHESIS` | `sobol_qmc` + `sparsity.mode = "l1_reweighted"`, `Q1.17`, `PARALLEL` SV, `N = 15..96` | `julia --project=plots bin/phasecraft.jl compile examples/recipes/sparse_fir_sv_parallel.toml --out out/sparse_sv_parallel` |

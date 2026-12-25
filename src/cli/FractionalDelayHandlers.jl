@@ -44,7 +44,7 @@ function _run_farrow_asrc_recipe(recipe::AbstractDict, out_dir::AbstractString, 
         ripple_db=aud.passband_ripple_db, atten_db=-aud.worst_case_imaging_db, imaging_db=aud.worst_case_imaging_db,
         targets=targets, spdx=spdx, families=_families(mr),
     )
-    ret = merge((workflow="FRACTIONAL_DELAY", canonical_workflow="FRACTIONAL_DELAY",
+    ret = merge((workflow="FRACTIONAL_DELAY",
         method=transposed ? :transposed_farrow : :modified_farrow, design=far, realized=aud), out)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:farrow_bank, spdx=spdx,
         fs_hz=Float64(fs_in), manifest=out.manifest, recipe_result=ret)
@@ -76,12 +76,12 @@ function _run_lagrange_farrow_recipe(recipe::AbstractDict, out_dir::AbstractStri
         imaging_db=lf.worst_case_imaging_db, targets=targets, spdx=spdx, families=_families(mr),
     )
     rep = Dict{String, Any}(
-        "workflow" => "FRACTIONAL_DELAY", "canonical_workflow" => "FRACTIONAL_DELAY",
+        "workflow" => "FRACTIONAL_DELAY",
         "method" => "lagrange_farrow", "degree_P" => P, "n_taps" => lf.n_taps,
         "worst_case_imaging_db" => lf.worst_case_imaging_db, "passband_ripple_db" => lf.passband_ripple_db,
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
-    ret = merge((workflow="FRACTIONAL_DELAY", canonical_workflow="FRACTIONAL_DELAY",
+    ret = merge((workflow="FRACTIONAL_DELAY",
         method=:lagrange_farrow, design=lf, report_path=rpath), out)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:farrow_bank, spdx=spdx,
         fs_hz=Float64(fs_in), manifest=out.manifest, recipe_result=ret)
@@ -89,7 +89,7 @@ function _run_lagrange_farrow_recipe(recipe::AbstractDict, out_dir::AbstractStri
 end
 
 function _run_allpass_fd_recipe(recipe::AbstractDict, out_dir::AbstractString, method::Symbol)
-    mkpath(out_dir)
+    _check_targets(recipe, :allpass_iir)
     mr = _mr(recipe)
     name = String(recipe["name"])
     fs_hz = Float64(_fs_in(recipe))
@@ -100,15 +100,16 @@ function _run_allpass_fd_recipe(recipe::AbstractDict, out_dir::AbstractString, m
     imp = zeros(Float64, 256); imp[1] = 1.0
     ir = apply_allpass_fd(imp, res)
     rep = Dict{String, Any}(
-        "workflow" => "FRACTIONAL_DELAY", "canonical_workflow" => "FRACTIONAL_DELAY",
+        "workflow" => "FRACTIONAL_DELAY",
         "method" => String(method), "order" => res.order, "delay_samples" => res.delay,
         "max_mag_dev" => res.max_mag_dev, "max_phase_delay_err" => res.max_phase_delay_err,
         "max_group_delay_err" => res.max_group_delay_err,
         "schur_cohn_status" => String(res.schur_cohn.status), "a" => res.a, "b" => res.b,
     )
+    mkpath(out_dir)
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     spdx = validate_spdx_license(String(get(get(recipe, "export", Dict{String, Any}()), "spdx_license", "MPL-2.0")))
-    ret = (workflow="FRACTIONAL_DELAY", canonical_workflow="FRACTIONAL_DELAY",
+    ret = (workflow="FRACTIONAL_DELAY",
         method=method, design=res, sampled_ir=ir, manifest_path=nothing, report_path=rpath)
     gx = _apply_global_export(recipe, res, out_dir; stem=name, ir_class=:allpass_iir, spdx=spdx,
         fs_hz=fs_hz, sampled_ir=ir, recipe_result=ret)
@@ -117,20 +118,21 @@ function _run_allpass_fd_recipe(recipe::AbstractDict, out_dir::AbstractString, m
 end
 
 function _run_omoms5_recipe(recipe::AbstractDict, out_dir::AbstractString)
-    mkpath(out_dir)
+    _check_targets(recipe, :omoms_spline)
     name = String(recipe["name"])
     fs_hz = Float64(_fs_in(recipe))
     ts = range(-3.0, 3.0; length=257)
     ir = Float64[omoms5_kernel(Float64(t)) for t in ts]
     poles = omoms5_poles()
     rep = Dict{String, Any}(
-        "workflow" => "FRACTIONAL_DELAY", "canonical_workflow" => "FRACTIONAL_DELAY",
+        "workflow" => "FRACTIONAL_DELAY",
         "method" => "omoms5", "z1" => poles.z1, "z2" => poles.z2, "gain" => poles.gain,
         "q0" => poles.q0, "q1" => poles.q1, "q2" => poles.q2,
     )
+    mkpath(out_dir)
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     spdx = validate_spdx_license(String(get(get(recipe, "export", Dict{String, Any}()), "spdx_license", "MPL-2.0")))
-    ret = (workflow="FRACTIONAL_DELAY", canonical_workflow="FRACTIONAL_DELAY",
+    ret = (workflow="FRACTIONAL_DELAY",
         method=:omoms5, poles=poles, sampled_ir=ir, manifest_path=nothing, report_path=rpath)
     gx = _apply_global_export(recipe, ir, out_dir; stem=name, ir_class=:omoms_spline, spdx=spdx,
         fs_hz=fs_hz, sampled_ir=ir, recipe_result=ret)
