@@ -7,6 +7,7 @@
 #   julia --project=. experiments/baselines/run_phasecraft_baselines.jl --audit-external experiments/baselines/results/scipy_baselines.json
 
 using JSON3
+using LinearAlgebra: eigvals
 using Statistics
 using PhaseCraft
 using PhaseCraft.ContinuousBounds: bound_fir_band_continuous, certify_fir_stopband_continuous, summarize_continuous_bound
@@ -31,6 +32,18 @@ function _median_ms(f::Function; warmup::Int=1, reps::Int=5)::Float64
         push!(ts, (time_ns() - t0) / 1e6)
     end
     return median(ts)
+end
+
+# Largest zero modulus of H(z): eigenvalues of the companion matrix of h normalized by its leading tap
+function _max_zero_radius(h::Vector{Float64})::Float64
+    p = h[findfirst(!iszero, h):end]
+    n = length(p) - 1
+    C = zeros(n, n)
+    C[1, :] .= .-p[2:end] ./ p[1]
+    for i in 2:n
+        C[i, i - 1] = 1.0
+    end
+    return maximum(abs, eigvals(C))
 end
 
 function _audit_taps_q23(
@@ -77,6 +90,7 @@ function _audit_taps_q23(
         d["schur_cohn_status"] = String(sc.status)
         d["schur_cohn_max_k"] = sc.max_reflection_coeff
         d["schur_cohn_bits"] = sc.bits
+        length(h_q) <= 128 && (d["max_zero_radius"] = _max_zero_radius(h_q))
     end
     if check_halfband_zeros
         mid = (length(taps_int) + 1) ÷ 2
@@ -92,6 +106,8 @@ const _CASE_SPECS = Dict{String, NamedTuple}(
     "hpf_narrow_257" => (sb=(0.0, 2π * 25.0 / 48_000.0), pb=(2π * 45.0 / 48_000.0, Float64(π)), mp=false, hb=false),
     "hpf_narrow_1025" => (sb=(0.0, 2π * 25.0 / 48_000.0), pb=(2π * 45.0 / 48_000.0, Float64(π)), mp=false, hb=false),
     "minphase_pd_63" => (sb=(0.56 * π, Float64(π)), pb=(0.0, 0.40 * π), mp=true, hb=false),
+    # Same bands as minphase_pd_63; the external tool also applies the -100 dB positive-definite lift
+    "minphase_pd_63_lifted" => (sb=(0.56 * π, Float64(π)), pb=(0.0, 0.40 * π), mp=true, hb=false),
     "halfband_decim_31" => (sb=(0.60 * π, Float64(π)), pb=(0.0, 0.40 * π), mp=false, hb=true),
 )
 

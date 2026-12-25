@@ -129,8 +129,10 @@ function main()
     total = summarize(rows)
     @assert total["envelope_violations"] == 0 "ContinuousBounds envelope violated: $(filter(r -> r.violated, rows))"
 
+    # Full hash of the measured code; "-dirty" flags uncommitted changes
+    git_commit = readchomp(`git -C $(@__DIR__) describe --always --dirty --abbrev=40 --exclude='*'`)
     summary = Dict{String, Any}(
-        "date_utc" => string(now(UTC)), "seed" => SEED, "julia_version" => string(VERSION),
+        "git_commit" => git_commit, "date_utc" => string(now(UTC)), "seed" => SEED, "julia_version" => string(VERSION),
         "cpu" => Sys.CPU_NAME, "os" => string(Sys.KERNEL), "arch" => string(Sys.ARCH),
         "total" => total,
         "by_order" => [merge(Dict{String, Any}("N" => N), summarize(filter(r -> r.N == N, rows))) for N in ORDERS],

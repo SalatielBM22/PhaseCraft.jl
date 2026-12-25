@@ -209,6 +209,10 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
 end
 
 function _run_cic_comp_recipe(recipe::AbstractDict, out_dir::AbstractString, targets, spdx)
+    _passband_limit_db(recipe) === nothing || throw(ArgumentError(
+        "MULTIRATE_FIR (cic_comp) evaluates the CIC+FIR cascade on a discrete Float64 grid and has no fail-closed " *
+        "continuous passband certificate; remove constraints.max_band_error_db"
+    ))
     mr = _mr(recipe)
     name = String(recipe["name"])
     cic = CICSpec(

@@ -294,6 +294,10 @@ end
         @test cb["worst_upper_bound_db"] >= cb["nominal_worst_db"]
         @test cb["inter_sample_margin_db"] >= 0.0
         @test cb["min_acc_bits_l1_bound"] == r.manifest["payload"]["bitGrowthAndGain"]["minAccBitsL1Bound"]
+        @test haskey(rep, "continuous_passband_bound")
+        cp = rep["continuous_passband_bound"]
+        @test cp["status"] == "certified_pass" && cp["passed"] === true
+        @test cp["nominal_ripple_db"] <= cp["ripple_upper_bound_db"] <= cp["max_passband_ripple_db"]
         @info "CLI continuous_post_quantization_bound" recipe = fname nominal_db = cb["nominal_worst_db"] upper_db = cb["worst_upper_bound_db"] margin_db = cb["inter_sample_margin_db"]
     end
 
@@ -302,4 +306,13 @@ end
     cb_cic = JSON3.read(read(r_cic.report_path, String), Dict{String, Any})["continuous_post_quantization_bound"]
     @test haskey(cb_cic, "passed") && cb_cic["passed"] === nothing
     @test cb_cic["status"] == "telemetry_only"
+
+    # A passband limit the CIC cascade cannot certify is rejected, never silently dropped
+    cic_toml = read(joinpath(cb_recipes, "cic_compensation_ddc.toml"), String)
+    cic_limited = joinpath(tmp_cb, "cic_limited.toml")
+    write(cic_limited, replace(cic_toml, "[constraints]\n" => "[constraints]\nmax_band_error_db = 0.5\n"))
+    cic_blocked = joinpath(tmp_cb, "cic_blocked")
+    err = @test_throws ArgumentError run_recipe(cic_limited, cic_blocked; render_plots=false)
+    @test occursin("max_band_error_db", err.value.msg)
+    @test !isdir(cic_blocked) || isempty(readdir(cic_blocked))
 end

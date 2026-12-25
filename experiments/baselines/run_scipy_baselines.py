@@ -86,7 +86,22 @@ def main() -> None:
         sig.remez(63, [0.0, 0.20, 0.28, 0.5], [1.0, 0.0], weight=[1.0, 10.0], fs=1.0),
         half=False,
     )
-    cases.append(pack_case("minphase_pd_63", fn_mp(), median_ms(fn_mp, reps=5), "remez + minimum_phase(half=False)"))
+    cases.append(pack_case(
+        "minphase_pd_63", fn_mp(), median_ms(fn_mp, reps=5),
+        "remez + minimum_phase(half=False); no PD lift; default SciPy",
+    ))
+
+    # 3b. Same prototype with PhaseCraft's -100 dB positive-definite lift: |H|^2 + 1e-10 on the autocorrelation
+    def fn_mp_lifted() -> np.ndarray:
+        h_proto = sig.remez(63, [0.0, 0.20, 0.28, 0.5], [1.0, 0.0], weight=[1.0, 10.0], fs=1.0)
+        p = np.convolve(h_proto, h_proto[::-1])
+        p[len(h_proto) - 1] += 10.0 ** (-100.0 / 10.0)
+        return sig.minimum_phase(p, method="homomorphic", half=True)
+
+    cases.append(pack_case(
+        "minphase_pd_63_lifted", fn_mp_lifted(), median_ms(fn_mp_lifted, reps=5),
+        "remez + -100 dB PD lift on the autocorrelation + minimum_phase(half=True)",
+    ))
 
     # 4. Half-band decimator (N=31, fp=0.20*fs)
     fn_hb = lambda: sig.remez(31, [0.0, 0.20, 0.30, 0.5], [1.0, 0.0], fs=1.0)

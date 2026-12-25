@@ -85,7 +85,9 @@ jobs:
           }, "cases": []}
 
           max_np_delta = 0.0
-          for nm, pc in pc_map.items():
+          # A SciPy-only "<case>_lifted" variant is compared against PhaseCraft's "<case>"
+          for nm in dict.fromkeys([*pc_map, *sp_map]):
+              pc = pc_map.get(nm) or pc_map[nm.removesuffix("_lifted")]
               w_lo, w_hi = pc["stopband_rad"]
               np_db = numpy_rfft_stopband_db(pc["taps_q1_23_int"], int(pc["n_fft_cert"]), w_lo, w_hi)
               np_delta = abs(np_db - pc["stopband_nominal_db"])
@@ -110,6 +112,8 @@ jobs:
                       notes.append(
                           f"SC PC=`{pc['schur_cohn_status']}` ({pc['schur_cohn_max_k']:.4f}) vs SciPy=`{sp['schur_cohn_status']}` ({sp['schur_cohn_max_k']:.4f})"
                       )
+                  if "max_zero_radius" in pc and "max_zero_radius" in sp:
+                      notes.append(f"max zero radius PC={pc['max_zero_radius']:.6f} vs SciPy={sp['max_zero_radius']:.6f}")
                   if "exact_structural_zeros" in pc:
                       notes.append(
                           f"HB zeros PC={pc['exact_structural_zeros']}/{pc['expected_structural_zeros']} vs SciPy={sp['exact_structural_zeros']}/{sp['expected_structural_zeros']}"
@@ -125,7 +129,7 @@ jobs:
 
           lines.extend([
               "",
-              f"**Independent NumPy (`pocketfft`) vs. `FFTL.jl` max stopband discrepancy across all 5 `Q1.23` cases:** `{max_np_delta:.3e} dB`.",
+              f"**Independent NumPy (`pocketfft`) vs. `FFTL.jl` max stopband discrepancy across all {len(pc_map)} `Q1.23` cases:** `{max_np_delta:.3e} dB`.",
               "",
           ])
           assert max_np_delta < 1e-10, f"NumPy vs FFTL.jl cross-check exceeded 1e-10 dB: {max_np_delta}"
