@@ -43,14 +43,15 @@ end
 """
     check_recipe(path; schema_path=RECIPE_SCHEMA_PATH) -> Dict{String, Any}
 
-Validate a TOML/JSON recipe against `spec/compiler-recipe.schema.json` without running it.
-Throws `ArgumentError` with the first schema violation.
+Check a TOML/JSON recipe without designing anything: `spec/compiler-recipe.schema.json`, then contradictory or unused
+options. Throws `ArgumentError` with the first problem and returns the recipe as written.
 """
 function check_recipe(path::AbstractString; schema_path::AbstractString=RECIPE_SCHEMA_PATH)
     recipe = load_recipe_dict(path)
     schema = JSONSchema.Schema(JSON3.read(read(schema_path, String), Dict{String, Any}))
     issue = JSONSchema.validate(schema, recipe)
     issue === nothing || throw(ArgumentError("Recipe $path violates compiler-recipe.schema.json: $issue"))
+    normalize_recipe(recipe)
     return recipe
 end
 
@@ -221,9 +222,16 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
             solver_d["method"] = "auto"
         end
     end
-    haskey(opt_d, "algorithm") && !haskey(solver_d, "algorithm") && (solver_d["algorithm"] = opt_d["algorithm"])
-    haskey(opt_d, "pop_size") && !haskey(solver_d, "pop_size") && (solver_d["pop_size"] = opt_d["pop_size"])
-    haskey(opt_d, "f_calls_limit") && !haskey(solver_d, "f_calls_limit") && (solver_d["f_calls_limit"] = opt_d["f_calls_limit"])
+    for k in ("algorithm", "pop_size", "f_calls_limit")
+        haskey(opt_d, k) || continue
+        get!(solver_d, k, opt_d[k]) == opt_d[k] || throw(ArgumentError(
+            "[solver].$k = $(solver_d[k]) and [optimizer].$k = $(opt_d[k]) contradict each other; keep one"))
+    end
+    if solver_d["method"] in ("sobol_qmc", "sobol_refine")
+        alg = uppercase(String(solver_d["method"]))
+        get!(solver_d, "algorithm", alg) == alg || throw(ArgumentError(
+            "[solver].method = \"$(solver_d["method"])\" contradicts algorithm = \"$(solver_d["algorithm"])\"; keep one"))
+    end
 
     allow_large = Bool(get(solver_d, "allow_large_order", false))
     tl_req = get(solver_d, "time_limit_s", nothing)
@@ -244,8 +252,24 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
         ignored = vcat(["[representation.sparsity].$k" for k in ("min_zeros", "threshold_db") if haskey(sp_d, k)],
             ["[export].$k" for k in ("rtl_architecture", "module_name") if haskey(exp_d, k)])
         isempty(ignored) || throw(ArgumentError("$(join(ignored, ", ")) only apply when [representation.sparsity].mode is not \"none\""))
+        # The dense search judges the quantized taps, so it must quantize to the format that is exported
+        if raw_wf == "FIR_SYNTHESIS" && !has_explicit_phase && budget_plan.resolved_method in ("sobol_qmc", "sobol_refine")
+            fmt = uppercase(String(rep_d["format"]))
+            fmt in ("Q1.23", "Q1.31", "FLOAT32", "FLOAT64", "DS32") || throw(ArgumentError("The dense Sobol search supports the formats " *
+                "Q1.23, Q1.31, FLOAT32, FLOAT64 and DS32, not $fmt; use [representation.sparsity] for other Qm.n formats"))
+            judged = fmt == "DS32" ? "FLOAT64" : fmt
+            uppercase(String(get!(c_d, "quantization", judged))) == judged || throw(ArgumentError(
+                "[constraints].quantization = $(c_d["quantization"]) and [representation].format = $fmt contradict each other; keep one"))
+        end
     elseif raw_wf != "FIR_SYNTHESIS" || has_explicit_phase || !(budget_plan.resolved_method in ("sobol_qmc", "sobol_refine"))
         throw(ArgumentError("[representation.sparsity] needs workflow FIR_SYNTHESIS with solver.method sobol_qmc or sobol_refine and no [phase] block"))
+    else
+        ignored = vcat(Bool(get(d, "memetic_polish", false)) ? ["memetic_polish"] : String[],
+            haskey(opt_d, "spectral_backend") ? ["[optimizer].spectral_backend"] : String[],
+            any(p -> !startswith(uppercase(String(p)), "MINIMUM"), get(d, "phase_classes", String[])) ? ["phase_classes other than MINIMUM_*"] : String[],
+            "systemverilog" in lowercase.(String.(get(exp_d, "targets", String[]))) ? String[] :
+                ["[export].$k without the systemverilog target" for k in ("rtl_architecture", "module_name") if haskey(exp_d, k)])
+        isempty(ignored) || throw(ArgumentError("Sparse FIR design does not use $(join(ignored, ", "))"))
     end
     budget_plan.time_limit_s !== nothing && (solver_d["time_limit_s"] = budget_plan.time_limit_s)
     budget_plan.fallback_method !== nothing && (solver_d["fallback_method"] = budget_plan.fallback_method)
@@ -272,6 +296,7 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     d["workflow"] = raw_wf
     d["canonical_workflow"] = raw_wf
     d["spec"] = spec_d
+    isempty(c_d) || (d["constraints"] = c_d)
     d["solver"] = solver_d
     d["representation"] = rep_d
     d["export"] = exp_d

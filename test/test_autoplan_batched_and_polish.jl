@@ -183,6 +183,7 @@ end
         q["constraints"]["max_preringing_db"] = -1.0
         q["phase_classes"] = ["LINEAR"]
         q["optimizer"] = Dict("algorithm" => "SOBOL_QMC", "pop_size" => 8, "f_calls_limit" => 16, "n_objectives" => 3)
+        merge!(q["solver"], Dict("pop_size" => 8, "f_calls_limit" => 16))
         q["memetic_polish"] = true
         @test JSONSchema.validate(rschema, q) === nothing
         qpath = joinpath(tmp, "polish.toml")

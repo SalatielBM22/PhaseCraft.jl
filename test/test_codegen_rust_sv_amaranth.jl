@@ -493,7 +493,6 @@ print(json.dumps(rows))
             "name" => "cg_recipe_check",
             "workflow" => "MULTIRATE_FIR",
             "export" => Dict{String,Any}(
-                "rtl_architecture" => "PARALLEL",
                 "targets" => ["manifest", "rust_no_std", "systemverilog", "amaranth"],
                 "spdx_license" => "CERN-OHL-W-2.0",
             ),

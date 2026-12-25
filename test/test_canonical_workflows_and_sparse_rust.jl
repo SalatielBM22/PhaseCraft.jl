@@ -296,32 +296,43 @@ end
         tmp = mktempdir()
         base = read(joinpath(CW_RECIPES, "sparse_fir_rust_nostd.toml"), String)
         run_variant(name, subs...) = (p = joinpath(tmp, "$name.toml"); write(p, replace(base, subs...)); compile_recipe(p, joinpath(tmp, name); render_plots=false))
-        @test_throws ArgumentError run_variant("too_sparse", "min_zeros = 0.25" => "min_zeros = 0.95")
+        @test_throws r"min_zeros" run_variant("too_sparse", "min_zeros = 0.25" => "min_zeros = 0.95")
         # a design outside the recipe limits, dense or sparse, writes nothing; a recipe outside the schema does not run
-        dense = ["[representation.sparsity]\nmode = \"l1_reweighted\"\nmin_zeros = 0.25\n" => "", "max_band_error_db = 4.5" => "max_band_error_db = 0.01"]
+        dense = ["[representation.sparsity]\nmode = \"l1_reweighted\"\nmin_zeros = 0.25\n" => "", "\"Q1.17\"" => "\"Q1.23\"", "max_band_error_db = 4.5" => "max_band_error_db = 0.01"]
         @test_throws r"max_band_error_db" run_variant("dense_infeasible", dense...)
         @test_throws r"compiler-recipe.schema.json" run_variant("unknown_key", "[export]" => "[export]\ntypo = 1")
         @test !any(isdir(joinpath(tmp, d)) for d in ("too_sparse", "dense_infeasible", "unknown_key"))
+        @test_throws r"min_stopband_atten_db" run_variant("stopband", "min_stopband_atten_db = 0.0" => "min_stopband_atten_db = 200.0")
+        @test_throws r"fractional bits" run_variant("few_bits", "format = \"Q1.17\"" => "format = \"Q2.1\"")
+        @test_throws r"contradict" run_variant("two_formats", dense[1], "format = \"Q1.17\"" => "format = \"Q1.23\"")
+        @test_throws r"not Q1.17" run_variant("dense_q117", dense[1])
+        @test_throws r"contradict" normalize_recipe(fir(optimizer=Dict{String, Any}("algorithm" => "SOBOL_REFINE")))
+        @test normalize_recipe(fir(solver=Dict{String, Any}("method" => "sobol_refine")))["solver"]["algorithm"] == "SOBOL_REFINE"
         @test_throws ArgumentError run_variant("float", "format = \"Q1.17\"" => "format = \"FLOAT32\"")
 
-        for arch in ("PARALLEL", "TDM")
-            res = run_variant("sp_$arch", "format = \"Q1.17\"" => "format = \"Q1.15\"", "min_zeros = 0.25" => "min_zeros = 0.25\nthreshold_db = -40.0",
-                "\"rust_no_std\"]" => "\"systemverilog\"]\nrtl_architecture = \"$arch\"\nmodule_name = \"dut\"")
+        zeros_at(name, subs...) = run_variant(name, subs...).moo.winner.sparse.zero_fraction
+        @test zeros_at("pruned", "min_zeros = 0.25" => "min_zeros = 0.25\nthreshold_db = -14.0") > zeros_at("searched") # threshold_db is used
+
+        for (arch, frac) in (("PARALLEL", 15), ("TDM", 30))
+            res = run_variant("sp_$arch", "format = \"Q1.17\"" => "format = \"Q1.$frac\"",
+                "\"rust_no_std\"]" => "\"systemverilog\"]\nrtl_architecture = \"$arch\"")
             sp = res.moo.winner.sparse
-            @test sp.coeff_format.total_bits == 16 && sp.taps_q == sp.coeffs_int ./ 2^15
+            @test occursin("K_ACTIVE", read(res.sv_path, String)) && count(endswith(".sv"), readdir(dirname(res.sv_path))) == 1
+            @test sp.coeff_format.total_bits == frac + 1 && sp.taps_q == sp.coeffs_int ./ 2^frac
             @test sp.zero_fraction == count(iszero, sp.coeffs_int) / length(sp.coeffs_int) >= 0.25
-            @test res.manifest["payload"]["fixedPoint"]["coeffFormat"]["totalBits"] == 16
+            @test res.manifest["payload"]["fixedPoint"]["coeffFormat"]["totalBits"] == frac + 1
+            haskey(ENV, "CI") && @test Sys.which("iverilog") !== nothing
             Sys.which("iverilog") === nothing && continue
             x = Int64[round(Int64, 0.9 * 2^17 * sin(0.37n) * cos(0.011n^2)) for n in 1:200]
             y = [sum(Int128(sp.coeffs_int[k]) * (n >= k ? x[n - k + 1] : 0) for k in eachindex(sp.coeffs_int)) for n in eachindex(x)]
-            y_ref = [clamp(Int64(round(BigInt, big(v) // 2^15, RoundNearest)), -2^17, 2^17 - 1) for v in y]
+            y_ref = [clamp(Int64(round(BigInt, big(v) // 2^frac, RoundNearest)), -2^17, 2^17 - 1) for v in y]
             tb = joinpath(tmp, "tb_$arch.sv")
             write(tb, """
             module tb;
               logic clk = 0, rst_n = 0, in_valid = 0, out_valid;
               logic signed [17:0] in_sample = 0, out_sample;
               logic signed [17:0] xs [0:$(length(x) - 1)];
-              dut u (.clk, .rst_n, .in_valid, .in_sample, .out_valid, .out_sample$(arch == "TDM" ? ", .busy()" : ""));
+              sparse_fir_rust_nostd_fir u (.clk, .rst_n, .in_valid, .in_sample, .out_valid, .out_sample$(arch == "TDM" ? ", .busy()" : ""));
               always #5 clk = ~clk;
               always @(posedge clk) if (out_valid) \$display("%0d", out_sample);
               initial begin

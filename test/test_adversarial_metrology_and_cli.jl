@@ -364,6 +364,7 @@ end
         max_group_delay_ms = 3.0
         max_preringing_db = -1.0
         max_band_error_db = 6.0
+        min_stopband_atten_db = 0.0
         max_true_peak_dbtp = -1.0
         quantization = "Q1.17"
         [optimizer]

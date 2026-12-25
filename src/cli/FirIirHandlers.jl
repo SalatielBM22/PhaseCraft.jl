@@ -34,9 +34,9 @@ function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_
     return emit_manifest_v0_bundle(
         recipe, out_dir, String(recipe["name"]); topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
         synthesis="SPARSE_REWEIGHTED_L1", fs_in=fs, fs_out=fs,
-        q_in=QFormatSpec(1, 23), q_coeff=q_c, q_out=QFormatSpec(1, 23),
+        q_in=QFormatSpec(1, 17), q_coeff=q_c, q_out=QFormatSpec(1, 17), # sample format of the sparse RTL
         banks=[ManifestBankSpec("sparse_main", sym, taps_int)],
-        ripple_db=w.max_band_err_db, atten_db=0.0,
+        ripple_db=w.max_band_err_db, atten_db=max(0.0, w.stopband_atten_db),
         schur_ref=sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing,
         targets=targets, spdx=spdx,
     )
@@ -46,6 +46,9 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     rep = recipe["representation"]
     sparsity = rep["sparsity"]
     q_coeff = _parse_qformat(String(rep["format"]))
+    # sticky bit of the RTL rounding needs 2 fractional bits; the Q1.17 x coefficient accumulator holds at most 47
+    (2 <= q_coeff.frac_bits <= 30 && q_coeff.total_bits <= 48) || throw(ArgumentError(
+        "Sparse FIR needs [representation].format with 2 to 30 fractional bits and at most 48 bits in total, got $(rep["format"])"))
     min_zeros = Float64(get(sparsity, "min_zeros", 0.0))
     threshold_db = haskey(sparsity, "threshold_db") ? Float64(sparsity["threshold_db"]) : nothing
     opt = get(recipe, "optimizer", Dict{String, Any}())
@@ -59,7 +62,7 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
         seed=spec.seed, mcdm_weights=mcdm_weights, coeff_format=q_coeff, min_zeros=min_zeros, threshold_db=threshold_db)
     w = moo.winner
     sp = w.sparse
-    _assert_design_limits(w, (_RESPONSE_LIMITS..., "minimum length", "[representation.sparsity].min_zeros"))
+    _assert_design_limits(w, (_RESPONSE_LIMITS..., "minimum length", "[representation.sparsity].min_zeros", "min_stopband_atten_db"))
     mkpath(out_dir)
     pz = compute_fir_zeros_and_poles(sp.taps_q)
 
@@ -76,6 +79,8 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     mod_name = String(get(exp_cfg, "module_name", "$(spec.name)_fir"))
     exp_targets = lowercase.(String.(get(exp_cfg, "targets", String[])))
     fs = spec.constraints.fs_hz
+    # The sparse emitter below writes the only RTL; the generic exporters would add a dense one under the same name
+    recipe = merge(recipe, Dict("export" => merge(exp_cfg, Dict("targets" => filter(!=("systemverilog"), exp_targets)))))
     tgts, spdx = parse_recipe_codegen_config(recipe)
     mf = !isempty(exp_targets) ? _emit_sparse_manifest(recipe, sp, w, fs, out_dir, tgts, spdx) : nothing # its export gate runs first
     sv_path = ""
@@ -152,17 +157,12 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
     H_f64 = eval_freq_response!(Vector{ComplexF64}(undef, ws_bf.n_rfft), ws_bf, moo.winner.taps_q)
     H_ref = ComplexF64.(bigfloat_fft_oracle(padded; bits=256)[1:(ws_bf.n_rfft)])
     bf_rel_err = norm(H_f64 .- H_ref) / max(norm(H_ref), 1e-30)
-    exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
-    plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
     exp_cfg = get(recipe, "export", Dict{String, Any}())
     raw_targets = get(exp_cfg, "targets", String[])
     oq_cfg = get(get(recipe, "representation", Dict{String, Any}()), "output_quantizer", nothing)
     mf = nothing
-    gx = nothing
-    ret = (workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
-        spec=spec, moo=moo, polish=polish, bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)
-    if !isempty(raw_targets) || oq_cfg !== nothing
-        tgts, spdx = parse_recipe_codegen_config(recipe)
+    tgts, spdx = parse_recipe_codegen_config(recipe)
+    if !isempty(raw_targets) || oq_cfg !== nothing # the manifest goes first: its export gate can still refuse the filter
         rep_str = uppercase(String(get(get(recipe, "representation", Dict{String, Any}()), "format", string(spec.constraints.quantization))))
         q_coeff = rep_str in ("FLOAT64", "Q1.31", "DS32") ? QFormatSpec(1, 31) :
             (rep_str in ("FLOAT32", "CSD", "Q1.23") ? QFormatSpec(1, 23) : _parse_qformat(rep_str))
@@ -181,6 +181,12 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
             schur_ref=sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing,
             targets=tgts, spdx=spdx,
         )
+    end
+    exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
+    plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
+    ret = (workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
+        spec=spec, moo=moo, polish=polish, bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)
+    if mf !== nothing
         ret_m = merge(ret, (manifest=mf.manifest, manifest_path=mf.manifest_path, codegen=mf.codegen))
         gx = _apply_global_export(recipe, ret_m, out_dir; stem=spec.name, ir_class=:fir_single, spdx=spdx,
             fs_hz=spec.constraints.fs_hz, manifest=mf.manifest, sampled_ir=moo.winner.taps_q, recipe_result=ret_m)
@@ -314,7 +320,6 @@ function _observations(dd, base_dir)
 end
 
 function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
-    mkpath(out_dir)
     dd, c = _block(recipe, "direct_ddsp"), _block(recipe, "constraints")
     name = String(recipe["name"])
     fs = Float64(_req(c, "fs_hz", "constraints"))
@@ -327,8 +332,11 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
         seed=UInt64(get(recipe, "seed", 20260401)), kw...)
     res = optimize_fir_multipoint_ddsp(contract; phase=Symbol(lowercase(String(get(dd, "phase", "minimum")))),
         n_outer=Int(get(dd, "n_outer", 4)), iterations=Int(get(dd, "iterations", 150)))
+    sel = res.accepted ? res.opt : res.warm
+    sel.feasible || throw(ArgumentError("No design meets the recipe limits: $(join(res.diagnostics, "; ")). Relax the [constraints] or raise n_taps"))
     m = diff_fir_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=uppercase(String(get(recipe, "projectScope", "SHARED"))))
     assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write
+    mkpath(out_dir)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
     rp = export_rephase_bundle(m, out_dir, name; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
@@ -397,7 +405,6 @@ end
 function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
     exp_raw = get(get(recipe, "export", Dict{String, Any}()), "targets", String[])
     !isempty(exp_raw) && check_export_capabilities(:iir_sos, canonicalize_export_targets(exp_raw))
-    mkpath(out_dir)
     dd, c = _block(recipe, "direct_ddsp"), _block(recipe, "constraints")
     name = String(recipe["name"])
     fs = Float64(_req(c, "fs_hz", "constraints"))
@@ -414,6 +421,7 @@ function _run_diff_iir_recipe(recipe, base_dir, out_dir, targets, spdx)
     cert.pole_margin_ok || throw(ArgumentError("Fitted cascade pole radius $(cert.max_pole_radius) > r_max $(res.r_max)"))
     max_err = Float64(get(dd, "max_erb_err_db", Inf))
     cert.erb_err_q_db <= max_err || throw(ArgumentError("Q2.30 ERB error $(cert.erb_err_q_db) dB > max_erb_err_db $max_err"))
+    mkpath(out_dir)
     rs = export_sos_rust_const(res, joinpath(out_dir, sanitize_snake_ident(name; prefix="sos_") * ".rs");
         module_name=name, spdx_license=spdx)
     secs(v) = [Dict{String, Any}(String(k) => getfield(s, k) for k in fieldnames(typeof(s))) for s in v]

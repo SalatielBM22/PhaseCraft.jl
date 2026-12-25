@@ -57,6 +57,7 @@ function build_spec_from_recipe(recipe::AbstractDict, base_dir::AbstractString):
     if haskey(d, "constraints") && d["constraints"] isa AbstractDict
         c_copy = Dict{String, Any}(String(k) => v for (k, v) in d["constraints"])
         q = uppercase(String(get(c_copy, "quantization", "Q1.23")))
+        # Only sparse FIR gets here with these: it quantizes to [representation].format and never reads this field
         q in ("Q1.15", "Q1.17") && (c_copy["quantization"] = "Q1.23")
         d["constraints"] = c_copy
     end

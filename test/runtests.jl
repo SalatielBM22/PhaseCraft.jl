@@ -356,7 +356,7 @@ using WAV
         out_dir = mktempdir()
         recipe = joinpath(out_dir, "e2e.toml")
         write(recipe, replace(read(joinpath(@__DIR__, "..", "examples", "recipes", "demo_harman_eq.toml"), String),
-            "SOBOL_QMC" => "SOBOL_REFINE", "pop_size = 40" => "pop_size = 24", "f_calls_limit = 320" => "f_calls_limit = 144"))
+            "SOBOL_QMC" => "SOBOL_REFINE", "sobol_qmc" => "sobol_refine", "pop_size = 40" => "pop_size = 24", "f_calls_limit = 320" => "f_calls_limit = 144"))
         res = compile_recipe(recipe, out_dir)
 
         @test res.moo.winner.feasible

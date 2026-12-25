@@ -18,8 +18,6 @@ method = "csd_local_search"
 
 [representation]
 format = "CSD"
-input_format = "Q1.15"
-output_format = "Q1.23"
 
 [constraints]
 fs_hz = 48000.0

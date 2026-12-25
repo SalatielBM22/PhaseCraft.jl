@@ -90,8 +90,6 @@
       "description": "Orthogonal coefficient representation & sparsity stage (target-agnostic: usable with WAV, Rust no_std, SV, Amaranth, etc.).",
       "properties": {
         "format": { "type": "string", "pattern": "^(FLOAT64|FLOAT32|DS32|CSD|Q[0-9]+\\.[0-9]+)$" },
-        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
         "rust_layout": { "type": "string", "enum": ["auto", "dense", "sparse_unrolled", "sparse_indexed"] },
         "output_quantizer": {
           "type": "object",
@@ -112,7 +110,7 @@
           "properties": {
             "mode": { "type": "string", "enum": ["none", "l1_reweighted"], "description": "l1_reweighted: reweighted-L1 design, pruning of small coefficients, then a refit of the remaining ones." },
             "min_zeros": { "type": "number", "minimum": 0.0, "maximum": 0.99, "description": "Hard constraint: minimum fraction of zero coefficients in the realized filter." },
-            "threshold_db": { "type": "number", "maximum": 0.0, "description": "Pruning threshold relative to the peak coefficient. When absent, the search chooses it." }
+            "threshold_db": { "type": "number", "maximum": 0.0, "description": "Pruning threshold relative to the peak coefficient. When absent, the search chooses it. The 9 largest coefficients are always kept." }
           }
         }
       }
@@ -180,11 +178,11 @@
         "fs_hz": { "type": "number", "exclusiveMinimum": 0.0 },
         "n_min": { "type": "integer", "minimum": 3 },
         "n_max": { "type": "integer", "minimum": 3, "maximum": 131071 },
-        "max_group_delay_ms": { "type": "number", "exclusiveMinimum": 0.0 },
-        "max_preringing_db": { "type": "number", "maximum": 0.0 },
-        "max_band_error_db": { "type": "number", "exclusiveMinimum": 0.0 },
-        "min_stopband_atten_db": { "type": "number", "minimum": 0.0 },
-        "max_true_peak_dbtp": { "type": "number", "maximum": 0.0 },
+        "max_group_delay_ms": { "type": "number", "exclusiveMinimum": 0.0, "description": "Hard limit of the Sobol search (default 6)." },
+        "max_preringing_db": { "type": "number", "maximum": 0.0, "description": "Hard limit of the Sobol search (default -24)." },
+        "max_band_error_db": { "type": "number", "exclusiveMinimum": 0.0, "description": "Hard limit of the Sobol search (default 2.5)." },
+        "min_stopband_atten_db": { "type": "number", "minimum": 0.0, "description": "Hard limit of the Sobol search (default 35)." },
+        "max_true_peak_dbtp": { "type": "number", "maximum": 0.0, "description": "Hard limit of the Sobol search (default -1)." },
         "band_low_hz": { "type": "number", "exclusiveMinimum": 0.0 },
         "band_high_hz": { "type": "number", "exclusiveMinimum": 0.0 },
         "quantization": {

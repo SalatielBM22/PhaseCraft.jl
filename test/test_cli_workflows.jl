@@ -66,6 +66,8 @@ end
         bad_fpga_exp = _cli_write_recipe(tmp, "bad_fpga_exp", "workflow = \"FIR_SYNTHESIS\"\n[fpga_export]\narchitecture = \"PARALLEL\"\n")
         @test_throws ArgumentError check_recipe(bad_fpga_exp)
 
+        clash = _cli_write_recipe(tmp, "clash", "workflow = \"FIR_SYNTHESIS\"\n[solver]\nmethod = \"sobol_qmc\"\nalgorithm = \"SOBOL_REFINE\"\n")
+        @test_throws r"contradict" check_recipe(clash) # `check` refuses what `compile` would refuse
         listing = read(`$CLI_CLI workflows`, String)
         @test all(w -> occursin(w, listing), wfs)
         @test !occursin("MULTIRATE_IFIR", listing) && !occursin("MULTIRATE_FRM", listing)
@@ -232,6 +234,7 @@ end
         _cli_check_artifacts(dfir, joinpath(tmp, "dfir"))
 
         eq = TOML.parsefile(joinpath(CLI_RECIPES, "demo_harman_eq.toml"))
+        eq["solver"] = Dict{String, Any}("method" => "sobol_refine")
         eq["optimizer"] = Dict{String, Any}("algorithm" => "SOBOL_REFINE", "pop_size" => 12, "f_calls_limit" => 36, "spectral_backend" => "batched")
         p = joinpath(tmp, "eq_batched.toml")
         open(io -> TOML.print(io, eq), p, "w")

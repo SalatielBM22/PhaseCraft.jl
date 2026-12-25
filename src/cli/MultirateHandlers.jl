@@ -423,7 +423,7 @@ end
 
 function _run_multirate_fir_recipe(recipe::AbstractDict, base_dir, out_dir::AbstractString, targets, spdx)
     mr = _mr(recipe)
-    topo = lowercase(String(get(mr, "topology", haskey(mr, "cic_stages") ? "cic_comp" : (haskey(mr, "delta_p") ? "auto" : "half_band"))))
+    topo = lowercase(String(get(mr, "topology", haskey(mr, "cic_stages") ? "cic_comp" : (haskey(_block(recipe, "advanced_fir"), "delta_p") ? "auto" : "half_band"))))
     if topo == "cic_comp"
         return _run_cic_comp_recipe(recipe, out_dir, targets, spdx)
     elseif topo == "half_band"

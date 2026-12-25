@@ -6,7 +6,7 @@ struct SparseFIRCandidate
     x::Vector{Float64}
     sparse::SparseConvexResult
     objectives::Vector{Float64}  # [erb_rms_db, max_gd_ms, mmacs_per_sec, n_taps_eff]
-    constraints::Vector{Float64} # [erb_err, gd, preringing, true_peak, min_order, min_zeros]
+    constraints::Vector{Float64} # [erb_err, gd, preringing, true_peak, min_order, min_zeros, stopband]
     feasible::Bool
     erb_rms_err_db::Float64
     max_band_err_db::Float64
@@ -14,6 +14,7 @@ struct SparseFIRCandidate
     mean_gd_ms::Float64
     preringing_db::Float64
     true_peak_dbtp::Float64
+    stopband_atten_db::Float64
     baseline_erb_rms_db::Float64
     erb_improvement_db::Float64
 end
@@ -147,6 +148,7 @@ function run_sparse_fir_moo(
             tp_dbtp - c.max_true_peak_dbtp,
             9.0 - Float64(sp.n_taps_effective),
             min_zeros - sp.zero_fraction,
+            c.min_stopband_atten_db - buf.metrics_buf[6],
         ]
         feas = all(<=(0.0), g)
         f = Float64[erb_rms, max_gd_ms, mmacs_s, Float64(sp.n_taps_effective)]
@@ -163,6 +165,7 @@ function run_sparse_fir_moo(
             mean_gd_ms,
             pre_db,
             tp_dbtp,
+            buf.metrics_buf[6],
             base_erb,
             base_erb - erb_rms,
         )
@@ -194,7 +197,7 @@ function run_sparse_fir_moo(
             f_calls_limit=f_calls_limit,
             mcdm_weights=mcdm_weights,
             n_objectives=4,
-            n_constraints=6,
+            n_constraints=7,
         )
     finally
         BLAS.set_num_threads(prev_blas)
