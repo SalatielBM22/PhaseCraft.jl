@@ -71,14 +71,14 @@ end
         sp = normalize_recipe(Dict{String, Any}(
             "schemaVersion" => "0.2.0", "name" => "sp_probe", "workflow" => "FIR_SYNTHESIS",
             "solver" => Dict{String, Any}("method" => "sobol_qmc"),
-            "representation" => Dict{String, Any}("format" => "Q1.17", "sparsity" => Dict{String, Any}("mode" => "threshold_reopt")),
-            "export" => Dict{String, Any}("fpga_arch" => "TDM", "targets" => ["manifest", "systemverilog"]),
+            "representation" => Dict{String, Any}("format" => "Q1.17", "sparsity" => Dict{String, Any}("mode" => "l1_reweighted")),
+            "export" => Dict{String, Any}("rtl_architecture" => "TDM", "targets" => ["manifest", "systemverilog"]),
         ))
         @test sp["canonical_workflow"] == "FIR_SYNTHESIS"
         @test !haskey(sp, "legacy_alias")
         @test sp["representation"]["format"] == "Q1.17"
-        @test sp["representation"]["sparsity"]["mode"] == "threshold_reopt"
-        @test sp["export"]["fpga_arch"] == "TDM"
+        @test sp["representation"]["sparsity"]["mode"] == "l1_reweighted"
+        @test sp["export"]["rtl_architecture"] == "TDM"
 
         df = normalize_recipe(Dict{String, Any}(
             "schemaVersion" => "0.2.0", "name" => "df_probe", "workflow" => "FIR_SYNTHESIS",
@@ -107,7 +107,7 @@ end
         @test validate_recipe(rec)["workflow"] == "FIR_SYNTHESIS"
         res = run_recipe(rec, joinpath(tmp, "sp_rust"))
         @test res.workflow == "FIR_SYNTHESIS"
-        @test isempty(res.sv_path) # zero FPGA output emitted when not requested!
+        @test isempty(res.sv_path) # no SystemVerilog unless requested
         @test res.manifest_path !== nothing && verify_manifest_v0(res.manifest; schema_path=CW_MSCHEMA)
         @test isfile(res.global_exports[:rust_no_std][1])
         @test isfile(res.global_exports[:wav][1])
@@ -282,5 +282,66 @@ end
         @test ok_res.manifest_path !== nothing && verify_manifest_v0(JSON3.read(read(ok_res.manifest_path, String), Dict{String, Any}); schema_path=CW_MSCHEMA)
         @test JSON3.read(read(`python3 $CW_PY $(ok_res.manifest_path) $CW_MSCHEMA`, String))["status"] == "PASS"
         @test haskey(ok_res.global_exports, :wav) && all(isfile, ok_res.global_exports[:wav])
+    end
+
+    @testset "Sparsity options: format, min_zeros, threshold_db and RTL bit-exactness" begin
+        fir(; rep=Dict{String, Any}(), kw...) = Dict{String, Any}("schemaVersion" => "0.2.0", "name" => "sp", "workflow" => "FIR_SYNTHESIS",
+            "solver" => Dict{String, Any}("method" => "sobol_qmc"), "representation" => rep, (String(k) => v for (k, v) in kw)...)
+        # options that would be ignored are rejected
+        @test_throws ArgumentError normalize_recipe(fir(rep=Dict{String, Any}("sparsity" => Dict{String, Any}("min_zeros" => 0.2))))
+        @test_throws ArgumentError normalize_recipe(fir(; :export => Dict{String, Any}("rtl_architecture" => "TDM")))
+        @test_throws ArgumentError normalize_recipe(fir(rep=Dict{String, Any}("sparsity" => Dict{String, Any}("mode" => "l1_reweighted")),
+            phase=Dict{String, Any}("policy" => "linear")))
+
+        tmp = mktempdir()
+        base = read(joinpath(CW_RECIPES, "sparse_fir_rust_nostd.toml"), String)
+        run_variant(name, subs...) = (p = joinpath(tmp, "$name.toml"); write(p, replace(base, subs...)); run_recipe(p, joinpath(tmp, name); render_plots=false))
+        @test_throws ArgumentError run_variant("too_sparse", "min_zeros = 0.25" => "min_zeros = 0.95")
+        # a design outside the recipe limits, dense or sparse, writes nothing; a recipe outside the schema does not run
+        dense = ["[representation.sparsity]\nmode = \"l1_reweighted\"\nmin_zeros = 0.25\n" => "", "max_band_error_db = 4.5" => "max_band_error_db = 0.01"]
+        @test_throws r"max_band_error_db" run_variant("dense_infeasible", dense...)
+        @test_throws r"compiler-recipe.schema.json" run_variant("unknown_key", "[export]" => "[export]\ntypo = 1")
+        @test !any(isdir(joinpath(tmp, d)) for d in ("too_sparse", "dense_infeasible", "unknown_key"))
+        @test_throws ArgumentError run_variant("float", "format = \"Q1.17\"" => "format = \"FLOAT32\"")
+
+        for arch in ("PARALLEL", "TDM")
+            res = run_variant("sp_$arch", "format = \"Q1.17\"" => "format = \"Q1.15\"", "min_zeros = 0.25" => "min_zeros = 0.25\nthreshold_db = -40.0",
+                "\"rust_no_std\"]" => "\"systemverilog\"]\nrtl_architecture = \"$arch\"\nmodule_name = \"dut\"")
+            sp = res.moo.winner.sparse
+            @test sp.coeff_format.total_bits == 16 && sp.taps_q == sp.coeffs_int ./ 2^15
+            @test sp.zero_fraction == count(iszero, sp.coeffs_int) / length(sp.coeffs_int) >= 0.25
+            @test res.manifest["payload"]["fixedPoint"]["coeffFormat"]["totalBits"] == 16
+            Sys.which("iverilog") === nothing && continue
+            x = Int64[round(Int64, 0.9 * 2^17 * sin(0.37n) * cos(0.011n^2)) for n in 1:200]
+            y = [sum(Int128(sp.coeffs_int[k]) * (n >= k ? x[n - k + 1] : 0) for k in eachindex(sp.coeffs_int)) for n in eachindex(x)]
+            y_ref = [clamp(Int64(round(BigInt, big(v) // 2^15, RoundNearest)), -2^17, 2^17 - 1) for v in y]
+            tb = joinpath(tmp, "tb_$arch.sv")
+            write(tb, """
+            module tb;
+              logic clk = 0, rst_n = 0, in_valid = 0, out_valid;
+              logic signed [17:0] in_sample = 0, out_sample;
+              logic signed [17:0] xs [0:$(length(x) - 1)];
+              dut u (.clk, .rst_n, .in_valid, .in_sample, .out_valid, .out_sample$(arch == "TDM" ? ", .busy()" : ""));
+              always #5 clk = ~clk;
+              always @(posedge clk) if (out_valid) \$display("%0d", out_sample);
+              initial begin
+            $(join(("    xs[$(i - 1)] = $(v < 0 ? "-" : "")18'sd$(abs(v));" for (i, v) in enumerate(x)), "\n"))
+                repeat ($(2 * length(sp.coeffs_int) + 40)) @(negedge clk);
+                rst_n = 1;
+                for (int i = 0; i < $(length(x)); i++) begin
+                  @(negedge clk) begin in_sample = xs[i]; in_valid = 1; end
+                  @(negedge clk) in_valid = 0;
+                  repeat ($(arch == "TDM" ? 2 * sp.n_active_taps + 4 : 0)) @(negedge clk);
+                end
+                repeat (10) @(negedge clk);
+                \$finish;
+              end
+            endmodule
+            """)
+            vvp = joinpath(tmp, "$arch.vvp")
+            run(pipeline(`iverilog -g2012 -o $vvp $tb $(res.sv_path)`; stderr=devnull))
+            warm = length(sp.coeffs_int) # the TDM sample RAM has no reset: compare once the delay line is full
+            @test tryparse.(Int64, readlines(`vvp -n $vvp`))[(warm + 1):length(x)] == y_ref[(warm + 1):end]
+        end
     end
 end

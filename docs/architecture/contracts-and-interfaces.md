@@ -33,7 +33,7 @@ Every boundary between modules, and between this compiler and the code that cons
 
 ### B5 — Hot evaluation kernel
 
-* **From → to:** `src/optimize/HotMetrics.jl` → `MOORunner.jl`, `SparseFPGAMOO.jl`, `MetrologyExport.jl`.
+* **From → to:** `src/optimize/HotMetrics.jl` → `MOORunner.jl`, `SparseFIRMOO.jl`, `MetrologyExport.jl`.
 * **Contract:** `EvalWorkerBuffer` + `compute_metrics_hot!`, writing six metrics into a preallocated buffer.
 * **Checked by:** a static `AllocCheck.@check_allocs` proof (`verify_compute_metrics_hot!`) and a runtime `@allocated == 0` test.
 
@@ -84,7 +84,7 @@ All 6 canonical workflows run via `bin/phasecraft.jl --recipe <file.toml> --out 
 
 | Canonical Workflow | Key Selectors & Orthogonal Axes | Official Recipes |
 | :--- | :--- | :--- |
-| **`FIR_SYNTHESIS`** | `[spec].target_mode = "single" \| "multipoint"`; `[solver].method = "auto" \| "sobol_qmc" \| "sobol_refine" \| "convex_socp" \| "milp" \| "csd_local_search" \| "kyp_sdp" \| "adjoint_grad"`; `[representation].sparsity` (target-agnostic!) | `demo_harman_eq`, `kz_sparse_fpga`, `kz_hires_sparse_fpga`, `sparse_fir_rust_nostd`, `low_delay_socp_lowpass`, `csd_multiplierless_lowpass`, `multipoint_room_ddsp` |
+| **`FIR_SYNTHESIS`** | `[spec].target_mode = "single" \| "multipoint"`; `[solver].method = "auto" \| "sobol_qmc" \| "sobol_refine" \| "convex_socp" \| "milp" \| "csd_local_search" \| "kyp_sdp" \| "adjoint_grad"`; `[representation.sparsity]` with `sobol_qmc`/`sobol_refine`, for any export target and any `Qm.n` format: `min_zeros` is a hard limit, `threshold_db` fixes the pruning threshold | `demo_harman_eq`, `sparse_fir_sv_parallel`, `sparse_fir_sv_tdm`, `sparse_fir_rust_nostd`, `low_delay_socp_lowpass`, `csd_multiplierless_lowpass`, `multipoint_room_ddsp` |
 | **`IIR_SYNTHESIS`** | Cytomic TPT SVF / polar SOS + optional `fixed_point_state_audit` | `cytomic_svf_peq_iir` |
 | **`MULTIRATE_FIR`** | `[multirate].topology = "auto" \| "cic_comp" \| "half_band" \| "ifir" \| "frm" \| "rational_sinc" \| "multistage"`, `direction = "upsample" \| "downsample"`, `rate_factor = 2\|4\|8\|16\|32`. `[constraints].max_band_error_db` is a fail-closed continuous passband gate for `half_band`, `ifir` and `frm`; `cic_comp`, `rational_sinc` and `multistage` reject it (`ArgumentError`) | `cic_compensation_ddc`, `half_band_decimator`, `ifir_narrowband_lowpass`, `frm_narrowband_lowpass`, `multistage_decimator_8x_ds32_shaped` |
 | **`FRACTIONAL_DELAY`** | `[multirate].method = "modified_farrow" \| "transposed_farrow" \| "lagrange_farrow" \| "thiran_allpass" \| "wls_allpass" \| "omoms5"` | `farrow_asrc_140db` |

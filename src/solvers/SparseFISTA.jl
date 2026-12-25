@@ -4,13 +4,14 @@
 
 struct SparseConvexResult
     taps_f64::Vector{Float64}
-    taps_q17::Vector{Float64}
-    q17_ints::Vector{Int32}
-    active_indices::Vector{Int} # 0-based tap indices where q17_int != 0
+    taps_q::Vector{Float64}
+    coeffs_int::Vector{Int64}
+    coeff_format::QFormatSpec
+    active_indices::Vector{Int} # 0-based indices of the non-zero quantized taps
     n_taps_nominal::Int
     n_taps_effective::Int       # max_active_idx + 1
     n_active_taps::Int
-    sparsity_ratio::Float64
+    zero_fraction::Float64      # zero coefficients / n_taps_effective
     macs_per_sec::Float64
     dense_macs_per_sec::Float64
     mac_reduction_pct::Float64
@@ -83,7 +84,7 @@ end
 
 Synthesize a minimum-phase sparse FIR via Reweighted-L1 Convex Optimization (Candès, Wakin & Boyd 2008)
 solved with Adaptive-Restart FISTA (Beck & Teboulle 2009; O'Donoghue & Candès 2015), debiased active-support
-Householder QR refit, and `Q1.17` fixed-point quantization.
+Householder QR refit, and fixed-point quantization to `coeff_format`.
 """
 function convex_sparse_fir_fista(
     spec::FIRDesignSpec,
@@ -98,6 +99,7 @@ function convex_sparse_fir_fista(
     beta_scale::Float64=1.0,
     hf_rolloff_db::Float64=12.0,
     gain_trim_db::Float64=0.0,
+    coeff_format::QFormatSpec=QFormatSpec(1, 17),
 )::SparseConvexResult
     N >= min_effective_order + 1 || throw(ArgumentError("N must be >= $(min_effective_order + 1)"))
     tgt = _build_minphase_complex_target(spec, ws; beta_scale=beta_scale, hf_rolloff_db=hf_rolloff_db, n_grid=max(240, ceil(Int, 1.35 * N)))
@@ -221,37 +223,34 @@ function convex_sparse_fir_fista(
         h_sparse .*= (headroom_lin / max_mag)
     end
 
-    h_q17, q17_ints = quantize_q1_17(h_sparse)
-    last_nz = findlast(!=(Int32(0)), q17_ints)
+    h_q, h_int = quantize_qmn(h_sparse, coeff_format)
+    last_nz = findlast(!iszero, h_int)
     n_eff = last_nz === nothing ? 1 : last_nz
-    h_f64_trim = h_sparse[1:n_eff]
-    h_q17_trim = h_q17[1:n_eff]
-    q17_trim = q17_ints[1:n_eff]
+    h_q_trim, h_int_trim = h_q[1:n_eff], h_int[1:n_eff]
 
-    active_0b = Int[i - 1 for i in 1:n_eff if q17_trim[i] != Int32(0)]
+    active_0b = Int[i - 1 for i in 1:n_eff if h_int_trim[i] != 0]
     n_active = length(active_0b)
     fs = spec.constraints.fs_hz
     macs_s = Float64(n_active) * fs
     dense_macs_s = Float64(N) * fs
     red_pct = 100.0 * (1.0 - Float64(n_active) / Float64(N))
-    l1 = sum(abs, h_q17_trim)
-    # Q1.17 input x Q1.17 coeff -> 36-bit signed product (2 * 18 bits) + tap-accumulation guard bits
-    q17_word_bits = 18
-    acc_bits = 2 * q17_word_bits + ceil(Int, log2(max(n_active, 1)))
+    # 18-bit input x coefficient product + tap-accumulation guard bits
+    acc_bits = 18 + coeff_format.total_bits + ceil(Int, log2(max(n_active, 1)))
 
     return SparseConvexResult(
-        h_f64_trim,
-        h_q17_trim,
-        q17_trim,
+        h_sparse[1:n_eff],
+        h_q_trim,
+        h_int_trim,
+        coeff_format,
         active_0b,
         N,
         n_eff,
         n_active,
-        1.0 - Float64(n_active) / Float64(N),
+        1.0 - n_active / n_eff,
         macs_s,
         dense_macs_s,
         red_pct,
-        l1,
+        sum(abs, h_q_trim),
         acc_bits,
     )
 end

@@ -11,19 +11,19 @@ using ..FixedPoint: QFormatSpec
 const RECIPE_SCHEMA_PATH = normpath(joinpath(@__DIR__, "..", "..", "spec", "compiler-recipe.schema.json"))
 
 const CANONICAL_WORKFLOWS = [
-    "FIR_SYNTHESIS" => "1D FIR synthesis & certification (QMC, SOCP, MILP/CSD, KYP-SDP, adjoint_grad; optional sparsity -> any target)",
-    "IIR_SYNTHESIS" => "Stable recursive IIR / Cytomic TPT SVF synthesis & BigFloat(256) / Q2.30 / FP limit-cycle certification",
-    "MULTIRATE_FIR" => "Multirate FIR synthesis (cic_comp, half_band, ifir, frm, rational_sinc, multistage, auto)",
-    "FRACTIONAL_DELAY" => "Fractional-delay & spline interpolation (modified_farrow, transposed_farrow, lagrange_farrow, thiran_allpass, wls_allpass, omoms5)",
-    "WARPED_FIR" => "Bark/ERB frequency-warped FIR synthesis with dual quantization of weights and lambda",
-    "ACOUSTIC_WORKBENCH" => "Single- or multi-way electroacoustic workbench (PEQ, pure-phase EQ, crossovers, Linkwitz transform, Operator C)",
+    "FIR_SYNTHESIS" => "FIR filter from a target response or band edges, dense or sparse, any phase class",
+    "IIR_SYNTHESIS" => "Recursive filter (second-order sections or state-variable) with stability and limit-cycle checks",
+    "MULTIRATE_FIR" => "Decimation, interpolation and narrow-transition FIR (CIC + compensation, half-band, IFIR, FRM, multistage, rational)",
+    "FRACTIONAL_DELAY" => "Fractional delay and arbitrary-ratio resampling (Farrow, all-pass, spline)",
+    "WARPED_FIR" => "FIR on a Bark/ERB-warped frequency axis, for low-frequency resolution with few taps",
+    "ACOUSTIC_WORKBENCH" => "Loudspeaker and headphone correction: parametric EQ, phase EQ, crossovers, Linkwitz transform",
 ]
 
 const CANONICAL_WORKFLOW_SET = Set(first.(CANONICAL_WORKFLOWS))
 const _SUPPORTED_PHASE_POLICIES = Set(["linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay"])
 const _SUPPORTED_OQ_POLICIES = Set(["round_half_to_even", "tpdf_dither", "psychoacoustic_noise_shaper"])
 
-"""`list_workflows() -> Vector{Pair{String,String}}`: the 6 canonical domain-contract recipe workflows."""
+"""`list_workflows() -> Vector{Pair{String,String}}`: the 6 recipe workflows."""
 list_workflows() = copy(CANONICAL_WORKFLOWS)
 
 """
@@ -158,7 +158,7 @@ end
 """
     normalize_recipe(recipe::AbstractDict) -> Dict{String, Any}
 
-Normalize a declarative recipe dictionary onto the 6 canonical domain-contract workflows
+Normalize a declarative recipe dictionary onto the 6 recipe workflows
 (`CANONICAL_WORKFLOWS`) and orthogonal `[spec]`, `[solver]`, `[phase]`, `[representation]`,
 and `[export]` blocks. Rejects any unknown workflow name with `ArgumentError`.
 """
@@ -205,9 +205,7 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     if !haskey(rep_d, "format")
         rep_d["format"] = String(get(adv_d, "coeff_format", get(mr_d, "coeff_format", get(c_d, "quantization", "Q1.23"))))
     end
-    if !haskey(sp_d, "mode")
-        sp_d["mode"] = "none"
-    end
+    get!(sp_d, "mode", "none")
     rep_d["sparsity"] = sp_d
     if !haskey(rep_d, "rust_layout")
         rep_d["rust_layout"] = "auto"
@@ -242,6 +240,13 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     solver_d["budget_band"] = String(budget_plan.band)
     solver_d["warnings"] = budget_plan.warnings
     solver_d["allow_large_order"] = allow_large
+    if sp_d["mode"] == "none"
+        ignored = vcat(["[representation.sparsity].$k" for k in ("min_zeros", "threshold_db") if haskey(sp_d, k)],
+            ["[export].$k" for k in ("rtl_architecture", "module_name") if haskey(exp_d, k)])
+        isempty(ignored) || throw(ArgumentError("$(join(ignored, ", ")) only apply when [representation.sparsity].mode is not \"none\""))
+    elseif raw_wf != "FIR_SYNTHESIS" || has_explicit_phase || !(budget_plan.resolved_method in ("sobol_qmc", "sobol_refine"))
+        throw(ArgumentError("[representation.sparsity] needs workflow FIR_SYNTHESIS with solver.method sobol_qmc or sobol_refine and no [phase] block"))
+    end
     budget_plan.time_limit_s !== nothing && (solver_d["time_limit_s"] = budget_plan.time_limit_s)
     budget_plan.fallback_method !== nothing && (solver_d["fallback_method"] = budget_plan.fallback_method)
 

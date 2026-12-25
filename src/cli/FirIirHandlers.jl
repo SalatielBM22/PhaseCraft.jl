@@ -16,16 +16,25 @@ const _DIFF_FIR_KEYS = (:min_coherence, :schroeder_hz, :max_modal_boost_db, :spa
     :max_cut_db, :peak_anchor_index, :excursion_hpf_hz)
 const _DIFF_FIR_CONSTRAINT_KEYS = (:band_low_hz, :band_high_hz, :max_group_delay_ms, :max_preringing_db, :max_true_peak_dbtp)
 
+const _RESPONSE_LIMITS = ("max_band_error_db", "max_group_delay_ms", "max_preringing_db", "max_true_peak_dbtp")
+
+# Nothing is written when no candidate meets the recipe: a filter outside its specification is not a deliverable.
+function _assert_design_limits(w, names)
+    w.feasible && return nothing
+    broken = ["$n (missed by $(abnt_round(g, 3)))" for (n, g) in zip(names, w.constraints) if g > 0.0]
+    throw(ArgumentError("No design meets the recipe limits. Closest candidate fails: $(join(broken, ", ")). Relax these limits, " *
+        "raise constraints.n_max or increase the search budget (f_calls_limit)"))
+end
+
 function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_dir::AbstractString, targets, spdx)
-    taps_int = Int64.(sp.q17_ints)
+    taps_int, q_c = sp.coeffs_int, sp.coeff_format
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
-    q17 = QFormatSpec(1, 17)
-    sc = certify_minphase_auto(_dequantize(taps_int, q17); bits=256)
+    sc = certify_minphase_auto(sp.taps_q; bits=256)
     fs = round(Int, fs_hz)
     return emit_manifest_v0_bundle(
         recipe, out_dir, String(recipe["name"]); topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
         synthesis="SPARSE_REWEIGHTED_L1", fs_in=fs, fs_out=fs,
-        q_in=QFormatSpec(1, 23), q_coeff=q17, q_out=QFormatSpec(1, 23),
+        q_in=QFormatSpec(1, 23), q_coeff=q_c, q_out=QFormatSpec(1, 23),
         banks=[ManifestBankSpec("sparse_main", sym, taps_int)],
         ripple_db=w.max_band_err_db, atten_db=0.0,
         schur_ref=sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing,
@@ -33,8 +42,12 @@ function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_
     )
 end
 
-function _run_sparse_fpga_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir::AbstractString; render_plots::Bool=true)
-    mkpath(out_dir)
+function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir::AbstractString; render_plots::Bool=true)
+    rep = recipe["representation"]
+    sparsity = rep["sparsity"]
+    q_coeff = _parse_qformat(String(rep["format"]))
+    min_zeros = Float64(get(sparsity, "min_zeros", 0.0))
+    threshold_db = haskey(sparsity, "threshold_db") ? Float64(sparsity["threshold_db"]) : nothing
     opt = get(recipe, "optimizer", Dict{String, Any}())
     sol_d = get(recipe, "solver", Dict{String, Any}())
     alg = Symbol(uppercase(String(get(opt, "algorithm", get(sol_d, "algorithm", "SOBOL_QMC")))))
@@ -42,54 +55,58 @@ function _run_sparse_fpga_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_
     f_calls_limit = Int(get(opt, "f_calls_limit", get(sol_d, "f_calls_limit", 360)))
     mcdm_weights = Float64[Float64(v) for v in get(opt, "mcdm_weights", [0.30, 0.30, 0.25, 0.15])]
 
-    moo = run_sparse_fpga_moo(spec; algorithm=alg, pop_size=pop_size, f_calls_limit=f_calls_limit,
-        seed=spec.seed, mcdm_weights=mcdm_weights)
+    moo = run_sparse_fir_moo(spec; algorithm=alg, pop_size=pop_size, f_calls_limit=f_calls_limit,
+        seed=spec.seed, mcdm_weights=mcdm_weights, coeff_format=q_coeff, min_zeros=min_zeros, threshold_db=threshold_db)
     w = moo.winner
     sp = w.sparse
-    pz = compute_fir_zeros_and_poles(sp.taps_q17)
+    _assert_design_limits(w, (_RESPONSE_LIMITS..., "minimum length", "[representation.sparsity].min_zeros"))
+    mkpath(out_dir)
+    pz = compute_fir_zeros_and_poles(sp.taps_q)
 
     n_fft_bf = next_pow2(max(sp.n_taps_effective, 256))
     ws_bf = SpectralWorkspace(n_fft_bf)
     padded = zeros(Float64, n_fft_bf)
-    padded[1:length(sp.taps_q17)] .= sp.taps_q17
-    H_f64_bf = eval_freq_response!(Vector{ComplexF64}(undef, ws_bf.n_rfft), ws_bf, sp.taps_q17)
+    padded[1:length(sp.taps_q)] .= sp.taps_q
+    H_f64_bf = eval_freq_response!(Vector{ComplexF64}(undef, ws_bf.n_rfft), ws_bf, sp.taps_q)
     H_ref = ComplexF64.(bigfloat_fft_oracle(padded; bits=256)[1:(ws_bf.n_rfft)])
     bf_rel_err = norm(H_f64_bf .- H_ref) / max(norm(H_ref), 1e-30)
 
     exp_cfg = get(recipe, "export", Dict{String, Any}())
-    arch = uppercase(String(get(exp_cfg, "fpga_arch", "PARALLEL")))
+    arch = uppercase(String(get(exp_cfg, "rtl_architecture", "PARALLEL")))
     mod_name = String(get(exp_cfg, "module_name", "$(spec.name)_fir"))
     exp_targets = lowercase.(String.(get(exp_cfg, "targets", String[])))
+    fs = spec.constraints.fs_hz
+    tgts, spdx = parse_recipe_codegen_config(recipe)
+    mf = !isempty(exp_targets) ? _emit_sparse_manifest(recipe, sp, w, fs, out_dir, tgts, spdx) : nothing # its export gate runs first
     sv_path = ""
     if "systemverilog" in exp_targets
         sv_path = joinpath(out_dir, "$(mod_name).sv")
-        arch == "TDM" ? export_fpga_sv_sparse_fir_tdm(sp, sv_path; module_name=mod_name) :
-            export_fpga_sv_sparse_fir(sp, sv_path; module_name=mod_name)
+        arch == "TDM" ? export_sv_sparse_fir_tdm(sp, sv_path; module_name=mod_name) :
+            export_sv_sparse_fir(sp, sv_path; module_name=mod_name)
     end
 
     stem = spec.name
-    fs = spec.constraints.fs_hz
     wav_f64 = joinpath(out_dir, "$(stem)_f64.wav")
-    wavwrite(reshape(sp.taps_q17, :, 1), wav_f64; Fs=Int(round(fs)), nbits=64, compression=WAVE_FORMAT_IEEE_FLOAT)
+    wavwrite(reshape(sp.taps_q, :, 1), wav_f64; Fs=Int(round(fs)), nbits=64, compression=WAVE_FORMAT_IEEE_FLOAT)
     wav_f32 = ""
     if "wav" in exp_targets
         wav_f32 = joinpath(out_dir, "$(stem)_f32.wav")
-        wavwrite(reshape(Float32.(sp.taps_q17), :, 1), wav_f32; Fs=Int(round(fs)), nbits=32, compression=WAVE_FORMAT_IEEE_FLOAT)
+        wavwrite(reshape(Float32.(sp.taps_q), :, 1), wav_f32; Fs=Int(round(fs)), nbits=32, compression=WAVE_FORMAT_IEEE_FLOAT)
     end
 
     coeff_csv = joinpath(out_dir, "$(stem)_coefficients.csv")
     open(coeff_csv, "w") do io
-        println(io, "tap_index,h_f64,h_q17,q17_int,active_fpga_mac")
+        println(io, "tap_index,h_design,h_quantized,coeff_int,active")
         for i in 1:sp.n_taps_effective
-            @printf(io, "%d,%.15e,%.15e,%d,%d\n", i - 1, sp.taps_f64[i], sp.taps_q17[i], sp.q17_ints[i], sp.q17_ints[i] != Int32(0) ? 1 : 0)
+            @printf(io, "%d,%.15e,%.15e,%d,%d\n", i - 1, sp.taps_f64[i], sp.taps_q[i], sp.coeffs_int[i], sp.coeffs_int[i] != 0 ? 1 : 0)
         end
     end
 
     summary = Dict{String, Any}(
         "name" => stem, "workflow" => "FIR_SYNTHESIS", "canonical_workflow" => "FIR_SYNTHESIS",
-        "solver_method" => "sobol_qmc",
-        "sparsity_mode" => String(get(get(recipe, "representation", Dict{String, Any}())["sparsity"], "mode", "threshold_reopt")),
-        "architecture" => arch, "fs_hz" => fs, "seed" => Int(spec.seed), "feasible" => w.feasible,
+        "solver_method" => lowercase(String(alg)), "sparsity_mode" => String(sparsity["mode"]),
+        "coeff_format" => String(rep["format"]), "zero_fraction" => abnt_round(sp.zero_fraction, 4),
+        "rtl_architecture" => isempty(sv_path) ? nothing : arch, "fs_hz" => fs, "seed" => Int(spec.seed), "feasible" => w.feasible,
         "erb_rms_db" => abnt_round(w.erb_rms_err_db, 4), "max_gd_ms" => abnt_round(w.max_gd_ms, 4),
         "true_peak_dbtp" => abnt_round(w.true_peak_dbtp, 3), "n_nominal" => sp.n_taps_nominal,
         "n_eff" => sp.n_taps_effective, "n_active" => sp.n_active_taps,
@@ -98,8 +115,6 @@ function _run_sparse_fpga_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_
         "schur_status" => String(pz.schur_status), "hypervolume" => abnt_round(moo.hypervolume, 4),
     )
     json_path = _write_json(joinpath(out_dir, "$(stem)_metrology.json"), summary)
-    tgts, spdx = parse_recipe_codegen_config(recipe)
-    mf = !isempty(exp_targets) ? _emit_sparse_manifest(recipe, sp, w, fs, out_dir, tgts, spdx) : nothing
     ret = (
         workflow="FIR_SYNTHESIS", canonical_workflow="FIR_SYNTHESIS",
         spec=spec, moo=moo, pole_zero=pz, bigfloat_rel_err=bf_rel_err, sv_path=sv_path,
@@ -129,6 +144,7 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
         polish = polish_pareto_winner(moo.winner, spec)
         polish.accepted && (moo = MOOResult((f == :winner ? polish.candidate : getfield(moo, f) for f in fieldnames(MOOResult))...))
     end
+    _assert_design_limits(moo.winner, (_RESPONSE_LIMITS..., "min_stopband_atten_db"))
     n_fft_bf = next_pow2(max(length(moo.winner.taps_q), 256))
     ws_bf = SpectralWorkspace(n_fft_bf)
     padded = zeros(Float64, n_fft_bf)

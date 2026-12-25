@@ -356,7 +356,7 @@ end
         [representation]
         format = "Q1.17"
         [representation.sparsity]
-        mode = "threshold_reopt"
+        mode = "l1_reweighted"
         [constraints]
         fs_hz = 48000.0
         n_min = 15

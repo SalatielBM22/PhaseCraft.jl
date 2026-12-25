@@ -1,12 +1,12 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Sparse FPGA 4-Objective Deterministic Optimizer (Sobol QMC + Pattern Search + BLAS=1)
+# Sparse FIR 4-Objective Deterministic Optimizer (Sobol QMC + Pattern Search + BLAS=1)
 
-struct SparseFPGACandidate
+struct SparseFIRCandidate
     x::Vector{Float64}
     sparse::SparseConvexResult
     objectives::Vector{Float64}  # [erb_rms_db, max_gd_ms, mmacs_per_sec, n_taps_eff]
-    constraints::Vector{Float64} # [erb_err, gd, preringing, true_peak, min_order]
+    constraints::Vector{Float64} # [erb_err, gd, preringing, true_peak, min_order, min_zeros]
     feasible::Bool
     erb_rms_err_db::Float64
     max_band_err_db::Float64
@@ -18,7 +18,7 @@ struct SparseFPGACandidate
     erb_improvement_db::Float64
 end
 
-struct SparseFPGAMOOResult
+struct SparseFIRMOOResult
     algorithm::Symbol
     seed::UInt64
     blas_threads_in_worker::Int
@@ -27,30 +27,36 @@ struct SparseFPGAMOOResult
     feasible_mask::BitVector
     pareto_indices::Vector{Int}
     pareto_F::Matrix{Float64}
-    pareto_candidates::Vector{SparseFPGACandidate}
+    pareto_candidates::Vector{SparseFIRCandidate}
     hv_ref_point::Vector{Float64}
     hypervolume::Float64
     mcdm::MCDMReport
-    winner::SparseFPGACandidate
+    winner::SparseFIRCandidate
     elapsed_s::Float64
 end
 
 """
-    run_sparse_fpga_moo(spec; algorithm=:SOBOL_QMC, pop_size=36, f_calls_limit=360, seed=spec.seed, mcdm_weights=[0.30, 0.30, 0.25, 0.15])
+    run_sparse_fir_moo(spec; algorithm=:SOBOL_QMC, pop_size=36, f_calls_limit=360, seed=spec.seed, mcdm_weights=[0.30, 0.30, 0.25, 0.15],
+                       coeff_format=QFormatSpec(1, 17), min_zeros=0.0, threshold_db=nothing)
 
-100% deterministic constrained 4-objective optimization coupling Reweighted-L1 Convex Sparse FIR
-synthesis with FPGA MAC/s minimization, minimum group delay, and minimum effective tap count.
+Deterministic constrained 4-objective search over reweighted-L1 sparse FIR designs, for any implementation target:
+ERB error, group delay, multiply-accumulate rate and length. `min_zeros` is a hard constraint on the fraction of zero
+coefficients in the realized filter; `threshold_db` fixes the pruning threshold relative to the peak coefficient
+(`nothing` lets the search choose it).
 Uses low-discrepancy Sobol QMC (`:SOBOL_QMC`) and optional coordinate pattern search (`:SOBOL_REFINE`).
 `seed` is retained solely as metadata and does not affect optimization.
 """
-function run_sparse_fpga_moo(
+function run_sparse_fir_moo(
     spec::FIRDesignSpec;
     algorithm::Symbol=:SOBOL_QMC,
     pop_size::Int=36,
     f_calls_limit::Int=360,
     seed::UInt64=spec.seed,
     mcdm_weights::Vector{Float64}=[0.30, 0.30, 0.25, 0.15],
-)::SparseFPGAMOOResult
+    coeff_format::QFormatSpec=QFormatSpec(1, 17),
+    min_zeros::Float64=0.0,
+    threshold_db::Union{Nothing, Float64}=nothing,
+)::SparseFIRMOOResult
     validate_spec(spec)
     _validate_moo_algorithm(algorithm)
     t0 = time()
@@ -77,11 +83,11 @@ function run_sparse_fpga_moo(
     lb = Float64[0.0, -6.0, 0.00015, -2.0, -4.0]
     ub = Float64[1.0, -1.5, 0.060, 1.2, 0.0]
 
-    function eval_one(x_vec::AbstractVector{Float64}, buf::EvalWorkerBuffer)::SparseFPGACandidate
+    function eval_one(x_vec::AbstractVector{Float64}, buf::EvalWorkerBuffer)::SparseFIRCandidate
         n_lo = max(13, c.n_min)
         N = round(Int, n_lo + clamp(x_vec[1], 0.0, 1.0) * (c.n_max - n_lo))
         lam = 10.0^clamp(x_vec[2], -6.0, -1.5)
-        pr = clamp(x_vec[3], 0.00015, 0.060)
+        pr = threshold_db === nothing ? clamp(x_vec[3], 0.00015, 0.060) : 10.0^(threshold_db / 20.0)
         bscale = 10.0^clamp(x_vec[4], -2.0, 1.2)
         gtrim = clamp(x_vec[5], -4.0, 0.0)
 
@@ -98,15 +104,16 @@ function run_sparse_fpga_moo(
             beta_scale=bscale,
             hf_rolloff_db=0.0,
             gain_trim_db=gtrim,
+            coeff_format=coeff_format,
         )
 
-        eval_freq_response!(buf.H_buf, buf.ws, sp.taps_q17)
-        group_delay_samples!(buf.gd_buf, buf.ws, sp.taps_q17)
+        eval_freq_response!(buf.H_buf, buf.ws, sp.taps_q)
+        group_delay_samples!(buf.gd_buf, buf.ws, sp.taps_q)
         compute_metrics_hot!(
             buf.metrics_buf,
             buf.H_buf,
             buf.gd_buf,
-            sp.taps_q17,
+            sp.taps_q,
             meas_db,
             targ_db,
             erb_w,
@@ -120,7 +127,7 @@ function run_sparse_fpga_moo(
         max_gd_ms = buf.metrics_buf[3]
         pre_db = buf.metrics_buf[4]
         max_gain_db = buf.metrics_buf[5]
-        tp_dbtp = compute_true_peak_4x_dbtp!(buf, sp.taps_q17, max_gain_db)
+        tp_dbtp = compute_true_peak_4x_dbtp!(buf, sp.taps_q, max_gain_db)
 
         gd_sum = 0.0
         gd_cnt = 0
@@ -139,11 +146,12 @@ function run_sparse_fpga_moo(
             pre_db - c.max_preringing_db,
             tp_dbtp - c.max_true_peak_dbtp,
             9.0 - Float64(sp.n_taps_effective),
+            min_zeros - sp.zero_fraction,
         ]
         feas = all(<=(0.0), g)
         f = Float64[erb_rms, max_gd_ms, mmacs_s, Float64(sp.n_taps_effective)]
 
-        return SparseFPGACandidate(
+        return SparseFIRCandidate(
             collect(Float64, x_vec),
             sp,
             f,
@@ -163,9 +171,9 @@ function run_sparse_fpga_moo(
     blas_obs = Ref{Int}(0)
     prev_blas = BLAS.get_num_threads()
 
-    function eval_batch(X::AbstractMatrix)::Vector{SparseFPGACandidate}
+    function eval_batch(X::AbstractMatrix)::Vector{SparseFIRCandidate}
         n = size(X, 1)
-        evs = Vector{SparseFPGACandidate}(undef, n)
+        evs = Vector{SparseFIRCandidate}(undef, n)
         blas_obs[] = BLAS.get_num_threads()
         Threads.@threads for i in 1:n
             tid = clamp(Threads.threadid(), 1, length(workers))
@@ -180,13 +188,13 @@ function run_sparse_fpga_moo(
             eval_batch,
             lb,
             ub,
-            SparseFPGACandidate;
+            SparseFIRCandidate;
             algorithm=algorithm,
             pop_size=pop_size,
             f_calls_limit=f_calls_limit,
             mcdm_weights=mcdm_weights,
             n_objectives=4,
-            n_constraints=5,
+            n_constraints=6,
         )
     finally
         BLAS.set_num_threads(prev_blas)
@@ -220,7 +228,7 @@ function run_sparse_fpga_moo(
     mcdm = run_mcdm_selection(pareto_F, mcdm_weights; obj_uncertainties=[0.02, 0.01, 0.048, 1.0])
     winner = pareto_cands[mcdm.consensus_idx]
 
-    return SparseFPGAMOOResult(
+    return SparseFIRMOOResult(
         algorithm,
         seed,
         blas_obs[],

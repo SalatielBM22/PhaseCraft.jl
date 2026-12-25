@@ -8,7 +8,7 @@ using ..Spec
 using ..SpectralFFTL: next_pow2
 using ..Synthesis: compute_erb_weights, makima_interp
 using ..OptimizationMOO: MOOResult
-using ..SparseConvexFIR: SparseFPGAMOOResult
+using ..SparseConvexFIR: SparseFIRMOOResult
 using ..RealizationAnalysis: RealizationDataset, analyze_realization, analyze_sos_realization, etc_envelope, group_multiplicity
 using ..RealizedDatasets: manifest_prototype, sampled_ir_dataset, warped_fir_dataset
 
@@ -46,7 +46,7 @@ const _LABELS_PT = Dict(
     "FIR_HALF_BAND" => "FIR de meia banda",
     "FARROW_MODIFIED" => "Farrow modificado (sub-filtro C₀)",
     "FARROW_TRANSPOSED" => "Farrow transposto (sub-filtro C₀)",
-    "SPARSE_FIR_Q17" => "FIR esparso (Q1.17)",
+    "SPARSE_FIR" => "FIR esparso",
     "WARPED_FIR" => "FIR com warping",
     "IIR_SOS_CASCADE" => "IIR em seções de segunda ordem",
     "IIR_CYTOMIC_SVF" => "IIR SVF (Cytomic TPT)",
@@ -76,7 +76,7 @@ function _sparsity_dict(ds::RealizationDataset)
 end
 
 function _pareto_dict(moo)
-    sparse = moo isa SparseFPGAMOOResult
+    sparse = moo isa SparseFIRMOOResult
     front = Set(moo.pareto_indices)
     dominated = [i for i in axes(moo.all_F, 1) if moo.feasible_mask[i] && !(i in front)]
     size_of(c) = sparse ? c.sparse.n_active_taps : c.n_taps
@@ -92,13 +92,13 @@ end
 """
     generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) -> NamedTuple
 
-Figures of a multi-objective FIR result, dense (`MOOResult`) or sparse (`SparseFPGAMOOResult`): the winner's
+Figures of a multi-objective FIR result, dense (`MOOResult`) or sparse (`SparseFIRMOOResult`): the winner's
 response against the measured and target curves, plus the Pareto front. See `generate_abnt_plots_from_dataset`.
 """
-function generate_abnt_plots(spec::FIRDesignSpec, moo::Union{MOOResult, SparseFPGAMOOResult}, out_dir::AbstractString; prefix::AbstractString=spec.name)
+function generate_abnt_plots(spec::FIRDesignSpec, moo::Union{MOOResult, SparseFIRMOOResult}, out_dir::AbstractString; prefix::AbstractString=spec.name)
     c, w = spec.constraints, moo.winner
-    sparse = moo isa SparseFPGAMOOResult
-    ds = analyze_realization(sparse ? w.sparse.taps_q17 : w.taps_q, c.fs_hz; name=prefix, topology=sparse ? "SPARSE_FIR_Q17" : "FIR",
+    sparse = moo isa SparseFIRMOOResult
+    ds = analyze_realization(sparse ? w.sparse.taps_q : w.taps_q, c.fs_hz; name=prefix, topology=sparse ? "SPARSE_FIR" : "FIR",
         n_fft=max(8192, next_pow2(4 * c.n_max)), band_low_hz=c.band_low_hz, band_high_hz=c.band_high_hz)
     f = ds.freq.freqs_hz
     measured = makima_interp(spec.measured.freqs_hz, spec.measured.mag_db, f)

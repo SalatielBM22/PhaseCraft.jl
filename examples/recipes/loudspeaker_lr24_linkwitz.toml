@@ -56,5 +56,4 @@ enabled = true
 
 [export]
 targets = ["manifest", "wav", "rust_no_std", "systemverilog", "amaranth"]
-fpga_arch = "PARALLEL"
 spdx_license = "MPL-2.0"

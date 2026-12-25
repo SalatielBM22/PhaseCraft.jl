@@ -67,7 +67,7 @@ function parse_cli_args(args::Vector{String})
             Options:
               --recipe <path>            Compile a declarative TOML/JSON recipe (spec/compiler-recipe.schema.json)
               --validate-recipe <path>   Validate a recipe against JSON Schema without running it
-              --list-workflows           Print the 6 canonical domain-contract workflows
+              --list-workflows           List the 6 recipe workflows
               --doctor [--json]          Check offline runtime environment and optional toolchains
               --demo                     Run built-in synthetic transducer + Harman target demo
               --out <dir>                Output directory (default: out_phasecraft)
@@ -146,10 +146,10 @@ function main(opts::Dict{String, String})
             plots = generate_abnt_plots_from_recipe_result(res, out_dir, stem)
             println("ABNT figures (PDF/SVG/PNG): ", join((basename(p) for (k, p) in pairs(plots) if p !== nothing && endswith(String(k), "_pdf")), ", "))
         end
-        println("=== PhaseCraft Recipe ($(res.workflow)) ===")
+        println("=== PhaseCraft: $stem ($(res.workflow)) ===")
         println("Output: $(abspath(out_dir))")
-        hasproperty(res, :bigfloat_rel_err) && println("BigFloat 256-bit rel_err = $(res.bigfloat_rel_err)")
-        hasproperty(res, :manifest_path) && res.manifest_path !== nothing && println("Manifest v0: $(res.manifest_path)")
+        hasproperty(res, :bigfloat_rel_err) && @printf("Frequency response vs. 256-bit reference: relative error %.2e\n", res.bigfloat_rel_err)
+        hasproperty(res, :manifest_path) && res.manifest_path !== nothing && println("Coefficient manifest: $(res.manifest_path)")
         if emit_latex
             lb = export_latex_bundle_from_recipe_result(res, joinpath(out_dir, "latex"), stem; style=latex_style)
             println("LaTeX bundle ($(lb.style)):")
@@ -181,11 +181,11 @@ function main(opts::Dict{String, String})
 
     w = res.moo.winner
     @printf("Completed in %.2f s | BLAS threads = %d\n", res.moo.elapsed_s, res.moo.blas_threads_in_worker)
-    println("MCDM winner ($(res.moo.mcdm.consensus_method)): $(w.phase_class), N = $(w.n_taps) taps")
+    println("Selected design (best compromise by $(res.moo.mcdm.consensus_method)): $(w.phase_class), N = $(w.n_taps) taps")
     @printf("  ERB error: %.2f dB -> %.2f dB\n", w.baseline_erb_rms_db, w.erb_rms_err_db)
     @printf("  Max group delay: %.2f ms | Pre-ringing: %.1f dB\n", w.max_gd_ms, w.preringing_db)
     @printf("  True Peak (4x ITU-R BS.1770-5): %.2f dBTP\n", w.true_peak_dbtp)
-    println("  Hard constraints satisfied: $(w.feasible ? "PASS" : "FAIL")")
+    println("  Design limits: $(w.feasible ? "PASS" : "FAIL")")
     if emit_latex
         lb = export_latex_bundle_from_recipe_result(res, joinpath(out_dir, "latex"), spec.name; style=latex_style)
         println("LaTeX bundle ($(lb.style)): $(lb.pgfplots_standalone_path)")

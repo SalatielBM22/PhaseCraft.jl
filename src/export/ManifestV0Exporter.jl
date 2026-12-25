@@ -102,7 +102,7 @@ struct OracleProvenanceSpec
 end
 
 include("CanonicalJSON.jl")
-include("FPGARomExporters.jl")
+include("RomExporters.jl")
 
 """
     compute_payload_sha256(payload::AbstractDict) -> String

@@ -6,7 +6,6 @@ using ..Spec: QuantizationMode, QUANT_FLOAT64, QUANT_FLOAT32, QUANT_Q1_23, QUANT
 
 export QFormatSpec,
     quantize_taps,
-    quantize_q1_17,
     quantize_qmn,
     compute_preringing_db,
     compute_preringing_energy_db,
@@ -53,26 +52,6 @@ function quantize_qmn(
     h_q = Vector{Float64}(undef, length(h))
     @inbounds for i in eachindex(h)
         vc = round(Int64, clamp(Float64(h[i]) * scale, Float64(lo), Float64(hi)), RoundNearest)
-        q_ints[i] = vc
-        h_q[i] = Float64(vc) / scale
-    end
-    return h_q, q_ints
-end
-
-"""
-    quantize_q1_17(h::AbstractVector{Float64}) -> (h_q::Vector{Float64}, q_ints::Vector{Int32})
-
-Quantize real FIR taps to signed 18-bit `Q1.17` fixed-point (native width for 18x18 FPGA DSP slices)
-using convergent round-half-to-even (`RoundNearest`) and explicit saturation.
-"""
-function quantize_q1_17(h::AbstractVector{Float64})::Tuple{Vector{Float64}, Vector{Int32}}
-    scale = Float64(1 << 17)
-    lo = -Int32(1 << 17)
-    hi = Int32((1 << 17) - 1)
-    q_ints = Vector{Int32}(undef, length(h))
-    h_q = Vector{Float64}(undef, length(h))
-    @inbounds for i in eachindex(h)
-        vc = Int32(round(Int64, clamp(h[i] * scale, Float64(lo), Float64(hi)), RoundNearest))
         q_ints[i] = vc
         h_q[i] = Float64(vc) / scale
     end

@@ -52,8 +52,8 @@ end
         @test tight.n_taps_gd_cap == typemax(Int) # caps are reported for the final (minimum) phase
         @test occursin("allow $(floor(Int, 2 * 20e-3 * 48_000) + 1)", tight.diagnostics[1])
         @test tight.recommended_n_fft >= 8 * tight.recommended_n_taps # cepstral oversampling
-        fpga = plan_filter_dimensions(48_000.0; f_res_hz=f_res, fpga_max_dsp_slices=120)
-        @test fpga.escalate_to_minphase && fpga.recommended_n_taps == fpga.n_taps_fpga_cap == 120 ÷ estimate_dsp_slices("XC7A50T", 24, 24, 1)
+        dsp = plan_filter_dimensions(48_000.0; f_res_hz=f_res, max_dsp_slices=120)
+        @test dsp.escalate_to_minphase && dsp.recommended_n_taps == dsp.n_taps_dsp_cap == 120 ÷ estimate_dsp_slices("XC7A50T", 24, 24, 1)
         sel = plan_filter_dimensions(48_000.0; f_res_hz=40.0, min_stopband_atten_db=80.0, transition_hz=500.0, window_kind=:kaiser)
         @test sel.n_taps_selectivity == ceil(Int, (80.0 - 7.95) / (14.36 * 500.0 / 48_000.0)) + 1
         @test sel.recommended_n_taps >= sel.n_taps_selectivity

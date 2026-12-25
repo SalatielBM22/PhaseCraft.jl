@@ -1,12 +1,12 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
-# Declarative recipe replacing bin/compile_kz_sparse_fpga.jl
-# Execute via: julia --project=plots bin/phasecraft.jl --recipe examples/recipes/kz_sparse_fpga.toml --out ./out_kz_sparse
+# Sparse headphone EQ (synthetic response, Harman target) in SystemVerilog with one shared multiplier (TDM)
+# Execute via: julia --project=plots bin/phasecraft.jl --recipe examples/recipes/sparse_fir_sv_tdm.toml --out ./out_sparse_sv_tdm
 
 schemaVersion = "0.2.0"
-name = "kz_edx_pro_sparse"
+name = "sparse_fir_sv_tdm"
 workflow = "FIR_SYNTHESIS"
-seed = 20260401
+seed = 20260402
 measured_phase_unit = "deg"
 target = "harman"
 align_band_hz = [100.0, 4000.0]
@@ -18,23 +18,23 @@ target_mode = "single"
 [solver]
 method = "sobol_qmc"
 algorithm = "SOBOL_QMC"
-pop_size = 48
-f_calls_limit = 528
+pop_size = 28
+f_calls_limit = 196
 
 [representation]
 format = "Q1.17"
 rust_layout = "auto"
 
 [representation.sparsity]
-mode = "threshold_reopt"
+mode = "l1_reweighted"
 
 [constraints]
 fs_hz = 48000.0
-n_min = 15
-n_max = 96
-max_group_delay_ms = 2.5
+n_min = 64
+n_max = 512
+max_group_delay_ms = 6.0
 max_preringing_db = -1.0
-max_band_error_db = 3.5
+max_band_error_db = 0.75
 min_stopband_atten_db = 0.0
 max_true_peak_dbtp = -1.0
 band_low_hz = 20.0
@@ -54,12 +54,12 @@ headroom_db = 1.5
 
 [optimizer]
 algorithm = "SOBOL_QMC"
-pop_size = 48
-f_calls_limit = 528
+pop_size = 28
+f_calls_limit = 196
 n_objectives = 4
-mcdm_weights = [0.28, 0.30, 0.27, 0.15]
+mcdm_weights = [0.50, 0.20, 0.22, 0.08]
 
 [export]
-targets = ["manifest", "systemverilog"]
-fpga_arch = "PARALLEL"
-module_name = "fir_sparse_kz_edx_pro"
+targets = ["manifest", "wav", "systemverilog"]
+rtl_architecture = "TDM"
+module_name = "sparse_fir_tdm"

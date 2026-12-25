@@ -316,7 +316,7 @@ end
         @test bs.hv_values[2] >= bs.hv_values[1] - 1e-12
         @test bs.hv_values[2] > 0.0
 
-        # Sparse FPGA 4-objective deterministic reproducibility (RNG-independent)
+        # Sparse FIR 4-objective deterministic reproducibility (RNG-independent)
         sp_spec = FIRDesignSpec(
             "sparse_det_test",
             fr,
@@ -327,13 +327,13 @@ end
             UInt64(20260401),
         )
         Random.seed!(7)
-        s1 = PhaseCraft.SparseConvexFIR.run_sparse_fpga_moo(sp_spec; algorithm=:SOBOL_REFINE, pop_size=12, f_calls_limit=24, seed=UInt64(1))
+        s1 = PhaseCraft.SparseConvexFIR.run_sparse_fir_moo(sp_spec; algorithm=:SOBOL_REFINE, pop_size=12, f_calls_limit=24, seed=UInt64(1))
         Random.seed!(99999)
-        s2 = PhaseCraft.SparseConvexFIR.run_sparse_fpga_moo(sp_spec; algorithm=:SOBOL_REFINE, pop_size=12, f_calls_limit=24, seed=UInt64(2))
+        s2 = PhaseCraft.SparseConvexFIR.run_sparse_fir_moo(sp_spec; algorithm=:SOBOL_REFINE, pop_size=12, f_calls_limit=24, seed=UInt64(2))
         @test s1.algorithm == :SOBOL_REFINE && s1.blas_threads_in_worker == 1
         @test s1.all_F == s2.all_F && s1.pareto_F == s2.pareto_F && s1.hypervolume === s2.hypervolume
-        @test s1.winner.sparse.taps_q17 == s2.winner.sparse.taps_q17
-        @test_throws ArgumentError PhaseCraft.SparseConvexFIR.run_sparse_fpga_moo(sp_spec; algorithm=:NSGA2, pop_size=8, f_calls_limit=16)
+        @test s1.winner.sparse.taps_q == s2.winner.sparse.taps_q
+        @test_throws ArgumentError PhaseCraft.SparseConvexFIR.run_sparse_fir_moo(sp_spec; algorithm=:NSGA2, pop_size=8, f_calls_limit=16)
     end
 end
 

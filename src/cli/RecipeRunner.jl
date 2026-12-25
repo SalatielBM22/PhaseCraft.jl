@@ -116,12 +116,12 @@ end
 """
     run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
 
-Execute a declarative TOML/JSON recipe (`spec/compiler-recipe.schema.json`) on one of the
-6 canonical domain-contract workflows (`CANONICAL_WORKFLOWS`). Figures need CairoMakie to be loaded;
+Validate a declarative TOML/JSON recipe against `spec/compiler-recipe.schema.json` and execute it on one of the
+6 recipe workflows (`CANONICAL_WORKFLOWS`). Figures need CairoMakie to be loaded;
 `render_plots=false` skips them, including the `"plots"` export target.
 """
 function run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots::Bool=true)
-    recipe = normalize_recipe(load_recipe_dict(recipe_path))
+    recipe = normalize_recipe(validate_recipe(recipe_path))
     workflow = String(recipe["canonical_workflow"])
     base_dir = dirname(abspath(recipe_path))
     if "plots" in lowercase.(String.(get(get(recipe, "export", Dict{String, Any}()), "targets", String[])))
@@ -167,7 +167,7 @@ function run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render
 
     spec = build_spec_from_recipe(recipe, base_dir)
     if sp_mode != "none"
-        return _run_sparse_fpga_recipe(recipe, spec, out_dir; render_plots=render_plots)
+        return _run_sparse_fir_recipe(recipe, spec, out_dir; render_plots=render_plots)
     end
     return _run_fir_moo_recipe(recipe, spec, out_dir; render_plots=render_plots)
 end
