@@ -859,7 +859,9 @@ def write_outputs(
     )
     lbl = re.sub(r"[^a-z0-9_-]+", "_", stem.lower())
     with table_path.open("w", encoding="utf-8") as io:
+        # REUSE-IgnoreStart
         io.write("% SPDX-License-Identifier: Apache-2.0\n")
+        # REUSE-IgnoreEnd
         io.write("% Tabela conforme IBGE (1993), ABNT NBR 14724:2024, NBR 5891:2014 e JCGM 100:2008 (GUM)\n")
         io.write("\\begin{table}[htbp]\n\\centering\n")
         io.write(f"\\caption{{{cap_tbl}}}\\label{{tab:bench_{lbl}}}\n")
@@ -886,7 +888,9 @@ def write_outputs(
     leg_meas = "Medido em FPGA (malha fechada)" if is_ac else "Medido na FPGA (de-embedded)"
 
     with frag_path.open("w", encoding="utf-8") as io:
+        # REUSE-IgnoreStart
         io.write("% SPDX-License-Identifier: Apache-2.0\n")
+        # REUSE-IgnoreEnd
         io.write("\\definecolor{pcBlue}{HTML}{0072B2}\n")
         io.write("\\definecolor{pcVermilion}{HTML}{D55E00}\n")
         io.write("\\definecolor{pcGreen}{HTML}{009E73}\n")
@@ -924,7 +928,9 @@ def write_outputs(
         io.write("\\end{figure}\n")
 
     with stand_path.open("w", encoding="utf-8") as io:
+        # REUSE-IgnoreStart
         io.write("% SPDX-License-Identifier: Apache-2.0\n")
+        # REUSE-IgnoreEnd
         io.write("\\documentclass[10pt,a4paper]{article}\n")
         io.write("\\usepackage{iftex}\n\\ifPDFTeX\n  \\usepackage[T1]{fontenc}\n  \\usepackage[utf8]{inputenc}\n")
         io.write("\\else\n  \\usepackage{fontspec}\n\\fi\n")

@@ -228,6 +228,7 @@ function export_wfir_rust_const(
     qn = "Q$(coeff_format.int_bits)_$(coeff_format.frac_bits)"
 
     io = IOBuffer()
+    # REUSE-IgnoreStart
     print(io, """
     // SPDX-License-Identifier: $spdx
     //! `$mod`: Bark/custom-lambda Warped FIR ($Nw taps, lambda = $(@sprintf("%.6f", lam_q))) from PhaseCraft.
@@ -278,6 +279,7 @@ function export_wfir_rust_const(
 
     impl Default for WfirFilter { fn default() -> Self { Self::new() } }
     """)
+    # REUSE-IgnoreEnd
     mkpath(dirname(abspath(path)))
     write(path, take!(io))
     return String(path)

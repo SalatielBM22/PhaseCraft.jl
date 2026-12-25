@@ -382,6 +382,7 @@ function export_sos_rust_const(res::SOSFitResult, path::AbstractString; module_n
     qn = "Q$(qfmt.int_bits)_$(qfmt.frac_bits)"
     coeffs(s) = (s.b0, s.b1, s.b2, s.a1, s.a2)
     io = IOBuffer()
+    # REUSE-IgnoreStart
     print(io, """
     // SPDX-License-Identifier: $spdx_license
     //! `$module_name`: Direct DDSP SOS cascade (`$(res.parametrization)`, $K sections) from PhaseCraft.
@@ -404,6 +405,7 @@ function export_sos_rust_const(res::SOSFitResult, path::AbstractString; module_n
     pub const SOS_$qn: [[$it; 5]; N_SECTIONS] = [
     $(_rs_rows([string.(q.ints[s, :]) for s in 1:K]))];
     """)
+    # REUSE-IgnoreEnd
     if !isempty(res.svf)
         print(io, "\n/// Cytomic (Simper) TPT SVF: `g = tan(pi fc / fs)`, `k = 1/Q`, `y = m0 v0 + m1 v1 + m2 v2`.\n",
             "#[derive(Clone, Copy, Debug)]\npub struct CytomicSvf {\n    pub g: f64,\n    pub k: f64,\n",

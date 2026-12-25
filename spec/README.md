@@ -3,7 +3,7 @@
 
 # `spec/` — Machine-Checked Contracts
 
-* **License:** `Apache-2.0` (`SPDX-License-Identifier: Apache-2.0`; see `LICENSING.md` / `REUSE.toml`).
+* **License:** `Apache-2.0` (see [`LICENSING.md`](../LICENSING.md) and [`REUSE.toml`](../REUSE.toml)).
 
 The JSON schemas here are the single definition of the data that enters and leaves the compiler. Julia, Python, Rust and HDL code read them; nothing duplicates their structure by hand.
 

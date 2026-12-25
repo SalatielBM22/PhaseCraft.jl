@@ -187,7 +187,9 @@ end
 function _export_allpass_rust(res::Union{ThiranAllpassResult, WlsAllpassResult}, path::AbstractString, spdx::String)
     mkpath(dirname(abspath(path)))
     open(path, "w") do io
+        # REUSE-IgnoreStart
         println(io, "// SPDX-License-Identifier: ", spdx, "\n#![no_std]\n#![forbid(unsafe_code)]\n")
+        # REUSE-IgnoreEnd
         println(io, "pub const ORDER: usize = ", res.order, ";\npub const TARGET_DELAY_SAMPLES: f64 = ", repr(res.delay), "_f64;")
         println(io, "pub const A_COEFFS: [f64; ", length(res.a), "] = [", join(["$(repr(v))_f64" for v in res.a], ", "), "];")
         println(io, "pub const B_COEFFS: [f64; ", length(res.b), "] = [", join(["$(repr(v))_f64" for v in res.b], ", "), "];")
