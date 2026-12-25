@@ -4,7 +4,7 @@ using Test
 using JSON3
 using TOML
 using PhaseCraft
-using PhaseCraft.RecipeRunner: run_recipe, list_workflows, validate_recipe
+using PhaseCraft.RecipeRunner: compile_recipe, list_workflows, check_recipe
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
 
 const CLI_ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -39,7 +39,7 @@ function _cli_check_artifacts(res, out_dir)
 end
 
 @testset "CLI Workflows: Advanced Solvers & Direct DDSP Recipes" begin
-    @testset "Workflow catalog, --list-workflows and --validate-recipe" begin
+    @testset "Workflow catalog, workflows, check, compile and verify" begin
         schema = JSON3.read(read(joinpath(CLI_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any})
         enum = Set(String.(schema["properties"]["workflow"]["enum"]))
         wfs = first.(list_workflows())
@@ -48,36 +48,45 @@ end
         @test enum == canon
         covered_wfs = Set{String}()
         for f in filter(endswith(".toml"), readdir(CLI_RECIPES; join=true))
-            wf = String(validate_recipe(f)["workflow"])
+            wf = String(check_recipe(f)["workflow"])
             @test wf in canon
             push!(covered_wfs, wf)
         end
         @test covered_wfs == canon # all 6 canonical workflows must have at least one valid example recipe
         tmp = mktempdir()
         bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_FIR\"\n[advanced_fir]\npassband_edge = 0.4\nunknown_key = 1\n")
-        @test_throws ArgumentError validate_recipe(bad)
+        @test_throws ArgumentError check_recipe(bad)
         bad_alg = _cli_write_recipe(tmp, "bad_alg", "workflow = \"FIR_SYNTHESIS\"\n[optimizer]\nalgorithm = \"NSGA2\"\n")
-        @test_throws ArgumentError validate_recipe(bad_alg)
+        @test_throws ArgumentError check_recipe(bad_alg)
         for bad_name in ("PFB_CHANNELIZER", "EQ_MOO", "SPARSE_FPGA_MOO")
             bad_wf = _cli_write_recipe(tmp, "bad_wf_$(lowercase(bad_name))", "workflow = \"$bad_name\"\n")
-            @test_throws ArgumentError validate_recipe(bad_wf)
-            @test_throws ArgumentError run_recipe(bad_wf, joinpath(tmp, "out_$(lowercase(bad_name))"))
+            @test_throws ArgumentError check_recipe(bad_wf)
+            @test_throws ArgumentError compile_recipe(bad_wf, joinpath(tmp, "out_$(lowercase(bad_name))"))
         end
         bad_fpga_exp = _cli_write_recipe(tmp, "bad_fpga_exp", "workflow = \"FIR_SYNTHESIS\"\n[fpga_export]\narchitecture = \"PARALLEL\"\n")
-        @test_throws ArgumentError validate_recipe(bad_fpga_exp)
+        @test_throws ArgumentError check_recipe(bad_fpga_exp)
 
-        listing = read(`$CLI_CLI --list-workflows`, String)
+        listing = read(`$CLI_CLI workflows`, String)
         @test all(w -> occursin(w, listing), wfs)
         @test !occursin("MULTIRATE_IFIR", listing) && !occursin("MULTIRATE_FRM", listing)
         @test !occursin("PULSE_SHAPING_RRC", listing) && !occursin("PFB_CHANNELIZER", listing)
         @test !occursin("EQ_MOO", listing) && !occursin("FARROW_ASRC", listing)
         good = joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml")
-        @test occursin("VALID", read(`$CLI_CLI --validate-recipe $good`, String)) # invalid path: @test_throws above
+        @test occursin("VALID", read(`$CLI_CLI check $good`, String)) # invalid path: @test_throws above
+        manifest = joinpath(CLI_ROOT, "examples", "manifests", "cic_compensation_ddc.manifest.json")
+        @test occursin("VERIFIED", read(`$CLI_CLI verify $manifest`, String))
+        tampered = joinpath(tmp, "tampered.manifest.json")
+        write(tampered, replace(read(manifest, String), r"(\"tapsInt\"\s*:\s*\[\s*-?)(\d+)" => s"\g<1>1\g<2>"; count=1))
+        for (args, msg) in ((`verify $tampered`, "Sha256 mismatch"), (`check $bad_fpga_exp`, "violates"), (`compile`, "needs a file"), (`frobnicate`, "unknown command"))
+            err = IOBuffer()
+            @test !success(pipeline(`$CLI_CLI $args`; stdout=devnull, stderr=err))
+            @test occursin(msg, String(take!(err))) # one line for the user, not a stack trace
+        end
     end
 
     @testset "Official recipes: MULTIRATE_FIR (FRM & IFIR), FIR_SYNTHESIS (SOCP), IIR_SYNTHESIS" begin
         tmp = mktempdir()
-        frm = run_recipe(joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml"), joinpath(tmp, "frm"))
+        frm = compile_recipe(joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml"), joinpath(tmp, "frm"))
         @test frm.workflow == "MULTIRATE_FIR" && frm.topology == :frm
         @test frm.manifest["projectScope"] == "SHARED"
         @test frm.realized.atten_db >= 50.0 && frm.design.multiplier_savings_ratio > 1.0
@@ -87,14 +96,14 @@ end
         @test rep["mode"] == "frm" && rep["topology"] == "frm"
         _cli_check_artifacts(frm, joinpath(tmp, "frm"))
 
-        ld = run_recipe(joinpath(CLI_RECIPES, "low_delay_socp_lowpass.toml"), joinpath(tmp, "ld"))
+        ld = compile_recipe(joinpath(CLI_RECIPES, "low_delay_socp_lowpass.toml"), joinpath(tmp, "ld"))
         @test ld.workflow == "FIR_SYNTHESIS" && ld.solver_method == "convex_socp"
         @test ld.manifest["oracleProvenance"]["synthesisMethod"] == "COMPLEX_SOCP_LOW_DELAY"
         @test ld.realized.atten_db >= 45.0
         @test JSON3.read(read(ld.report_path, String))["quantized_max_group_delay_err_samples"] < 1.0
         _cli_check_artifacts(ld, joinpath(tmp, "ld"))
 
-        iir = run_recipe(joinpath(CLI_RECIPES, "cytomic_svf_peq_iir.toml"), joinpath(tmp, "svf"))
+        iir = compile_recipe(joinpath(CLI_RECIPES, "cytomic_svf_peq_iir.toml"), joinpath(tmp, "svf"))
         @test iir.workflow == "IIR_SYNTHESIS"
         @test iir.certification.erb_err_q_db < 0.5 && iir.certification.max_pole_radius < 0.998
         @test iir.certification.rel_l2_f64 < 1e-12 && iir.certification.denormal_free_f32
@@ -121,8 +130,8 @@ end
             [export]
             targets = ["manifest", "rust_no_std"]
             """)
-        validate_recipe(p)
-        ifir = run_recipe(p, joinpath(tmp, "ifir"))
+        check_recipe(p)
+        ifir = compile_recipe(p, joinpath(tmp, "ifir"))
         @test ifir.workflow == "MULTIRATE_FIR" && ifir.topology == :ifir
         @test ifir.realized.atten_db >= 60.0 && ifir.design.multiplier_savings_ratio > 2.0
         @test ifir.manifest["payload"]["banks"][1]["symmetry"] == "EVEN_SYMMETRIC"
@@ -151,8 +160,8 @@ end
             [export]
             targets = ["manifest", "rust_no_std", "systemverilog"]
             """)
-        validate_recipe(p)
-        csd = run_recipe(p, joinpath(tmp, "csd"))
+        check_recipe(p)
+        csd = compile_recipe(p, joinpath(tmp, "csd"))
         @test csd.manifest["oracleProvenance"]["quantizationMethod"] == "CSD_MCM_EXACT"
         rep = JSON3.read(read(csd.report_path, String))
         @test rep["gain_db_vs_direct"] > 0.0 && all(d -> count(!=(0), d) <= 3, rep["csd_digits_lsb_first"])
@@ -176,8 +185,8 @@ end
             [export]
             targets = ["manifest"]
             """)
-        validate_recipe(p_milp)
-        milp_res = run_recipe(p_milp, joinpath(tmp, "milp"))
+        check_recipe(p_milp)
+        milp_res = compile_recipe(p_milp, joinpath(tmp, "milp"))
         @test milp_res.design isa PhaseCraft.SparseAndFWL.FWLMILPResult
         @test milp_res.manifest["oracleProvenance"]["quantizationMethod"] == "FWL_MILP_OPTIMAL"
         milp_rep = JSON3.read(read(milp_res.report_path, String))
@@ -211,8 +220,8 @@ end
             [export]
             targets = ["manifest", "rust_no_std"]
             """)
-        validate_recipe(p)
-        dfir = run_recipe(p, joinpath(tmp, "dfir"))
+        check_recipe(p)
+        dfir = compile_recipe(p, joinpath(tmp, "dfir"))
         @test dfir.workflow == "FIR_SYNTHESIS" && dfir.solver_method == "adjoint_grad"
         @test length(dfir.manifest["payload"]["banks"][1]["tapsInt"]) == 255
         @test all(isfile, values(dfir.rephase.paths))
@@ -226,8 +235,8 @@ end
         eq["optimizer"] = Dict{String, Any}("algorithm" => "SOBOL_REFINE", "pop_size" => 12, "f_calls_limit" => 36, "spectral_backend" => "batched")
         p = joinpath(tmp, "eq_batched.toml")
         open(io -> TOML.print(io, eq), p, "w")
-        validate_recipe(p)
-        moo = run_recipe(p, joinpath(tmp, "eq"); render_plots=false)
+        check_recipe(p)
+        moo = compile_recipe(p, joinpath(tmp, "eq"); render_plots=false)
         @test moo.workflow == "FIR_SYNTHESIS" && moo.moo.spectral_backend == :batched
         @test moo.bigfloat_rel_err < 1e-12
     end

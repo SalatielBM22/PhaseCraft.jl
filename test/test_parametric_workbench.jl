@@ -459,7 +459,7 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         @test JSONSchema.validate(rschema, recipe_dict) === nothing
 
         rec_out = joinpath(tmp, "recipe_run")
-        run_res = run_recipe(recipe_path, rec_out)
+        run_res = compile_recipe(recipe_path, rec_out)
         @test run_res.workflow == "ACOUSTIC_WORKBENCH"
         @test isfile(run_res.manifest_path)
         @test isfile(run_res.rephase.paths[REPHASE_WAV_F32])
@@ -605,7 +605,7 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         """)
         rschema = JSONSchema.Schema(JSON3.read(read(WB_RECIPE_SCHEMA, String), Dict{String, Any}))
         @test JSONSchema.validate(rschema, TOML.parsefile(rec_path)) === nothing
-        rec_res = run_recipe(rec_path, joinpath(tmp, "out"))
+        rec_res = compile_recipe(rec_path, joinpath(tmp, "out"))
         @test rec_res.workflow == "ACOUSTIC_WORKBENCH" && rec_res.ways == 1
         @test length(rec_res.result.spec.eq_bands) == 1
         @test length(rec_res.result.spec.phase_bands) == 2

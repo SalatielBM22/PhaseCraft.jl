@@ -3,7 +3,7 @@
 # Sharp narrowband lowpass via MULTIRATE_FIR (topology = "frm", Lim 1986): 0.40 pi -> 0.42 pi, ~50 dB.
 # The manifest bank is the equivalent single-stage response; prototype / masking taps and the multiplier
 # savings of the cascaded FRM structure are written to frm_narrowband_lowpass_report.json.
-# Execute via: julia --project=plots bin/phasecraft.jl --recipe examples/recipes/frm_narrowband_lowpass.toml --out ./out_frm
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/frm_narrowband_lowpass.toml --out ./out_frm
 
 schemaVersion = "0.2.0"
 name = "frm_narrowband_lowpass"

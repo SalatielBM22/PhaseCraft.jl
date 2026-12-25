@@ -18,7 +18,7 @@ using PhaseCraft.ParametricEQ: ParametricEQBand, BAND_PEAKING
 using PhaseCraft.CrossoversAndPhase: CrossoverSpec
 using PhaseCraft.OptimizationMOO
 using PhaseCraft.FixedPoint: quantize_taps, estimate_dsp_slices
-using PhaseCraft.RecipeRunner: run_recipe
+using PhaseCraft.RecipeRunner: compile_recipe
 using Random: MersenneTwister
 
 const AP_ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -172,7 +172,7 @@ end
         @test JSONSchema.validate(rschema, r) === nothing
         path = joinpath(tmp, "auto.toml")
         open(io -> TOML.print(io, r), path, "w")
-        res = run_recipe(path, joinpath(tmp, "auto"))
+        res = compile_recipe(path, joinpath(tmp, "auto"))
         @test res.auto_plan !== nothing && res.result.spec.n_taps == res.auto_plan.recommended_n_taps
         @test res.result.spec.n_fft == res.auto_plan.recommended_n_fft
         @test [e.fs_hz for e in res.rate_set] == [44_100.0, 96_000.0]
@@ -187,7 +187,7 @@ end
         @test JSONSchema.validate(rschema, q) === nothing
         qpath = joinpath(tmp, "polish.toml")
         open(io -> TOML.print(io, q), qpath, "w")
-        mo = run_recipe(qpath, joinpath(tmp, "polish"); render_plots=false)
+        mo = compile_recipe(qpath, joinpath(tmp, "polish"); render_plots=false)
         @test mo.polish !== nothing
         @test mo.moo.winner.erb_rms_err_db <= mo.polish.erb_before_db
         mo.polish.accepted && @test mo.moo.winner === mo.polish.candidate

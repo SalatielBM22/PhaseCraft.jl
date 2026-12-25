@@ -353,21 +353,11 @@ using WAV
     end
 
     @testset "End-to-End Pipeline, WAV/JSON/CSV/IBGE & Vector ABNT Plots" begin
-        fr = synthetic_transducer_fr(48_000.0; n_points=512)
-        targ = FrequencyResponse(copy(fr.freqs_hz), harman_target_db(fr.freqs_hz))
-        c = HardConstraints(48_000.0, 63, 511, 6.0, -18.0, 2.5, 12.0, -1.0, 20.0, 20_000.0, QUANT_Q1_23)
-        eq = EQPolicy(SMOOTH_ERB, 3.0, 15.0, 6.0, -12.0, 1e-3, 5e-2, -18.0, 1.5)
-        spec = FIRDesignSpec(
-            "e2e_test_fir",
-            fr,
-            targ,
-            c,
-            eq,
-            [PHASE_MINIMUM_DHCT, PHASE_APODIZING, PHASE_MIXED_KIRKEBY, PHASE_LINEAR],
-            UInt64(20260401),
-        )
         out_dir = mktempdir()
-        res = compile_fir_pipeline(spec, out_dir; algorithm=:SOBOL_REFINE, pop_size=24, f_calls_limit=144, n_objectives=3, seed=UInt64(20260401))
+        recipe = joinpath(out_dir, "e2e.toml")
+        write(recipe, replace(read(joinpath(@__DIR__, "..", "examples", "recipes", "demo_harman_eq.toml"), String),
+            "SOBOL_QMC" => "SOBOL_REFINE", "pop_size = 40" => "pop_size = 24", "f_calls_limit = 320" => "f_calls_limit = 144"))
+        res = compile_recipe(recipe, out_dir)
 
         @test res.moo.winner.feasible
         @test res.moo.winner.true_peak_dbtp <= -1.0

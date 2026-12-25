@@ -396,7 +396,7 @@ end
 """
     export_latex_bundle_from_recipe_result(res, out_dir, stem; style=:ieee_en) -> LatexBundle
 
-Unified entrypoint covering all 6 canonical CLI workflows returned by `run_recipe(...)` as well as `compile_fir_pipeline(...)`.
+LaTeX bundle of any `compile_recipe` result, whatever its workflow.
 """
 function export_latex_bundle_from_recipe_result(res, out_dir::AbstractString, stem::AbstractString; style::Symbol=:ieee_en)::LatexBundle
     _validate_style(style)

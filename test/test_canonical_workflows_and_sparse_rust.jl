@@ -7,7 +7,7 @@ using PhaseCraft
 using PhaseCraft.CodegenRust: export_rust_fir
 using PhaseCraft.GlobalExporter: EXPORT_CAPABILITY_MATRIX, export_global_targets
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
-using PhaseCraft.RecipeRunner: CANONICAL_WORKFLOWS, list_workflows, normalize_recipe, run_recipe, validate_recipe, validate_solver_feasibility
+using PhaseCraft.RecipeRunner: CANONICAL_WORKFLOWS, list_workflows, normalize_recipe, compile_recipe, check_recipe, validate_solver_feasibility
 
 const CW_ROOT = normpath(joinpath(@__DIR__, ".."))
 const CW_RECIPES = joinpath(CW_ROOT, "examples", "recipes")
@@ -104,8 +104,8 @@ end
     @testset "Target-Agnostic Sparse FIR -> Rust no_std (0 LSB parity: dense / unrolled / indexed)" begin
         tmp = mktempdir()
         rec = joinpath(CW_RECIPES, "sparse_fir_rust_nostd.toml")
-        @test validate_recipe(rec)["workflow"] == "FIR_SYNTHESIS"
-        res = run_recipe(rec, joinpath(tmp, "sp_rust"))
+        @test check_recipe(rec)["workflow"] == "FIR_SYNTHESIS"
+        res = compile_recipe(rec, joinpath(tmp, "sp_rust"))
         @test res.workflow == "FIR_SYNTHESIS"
         @test isempty(res.sv_path) # no SystemVerilog unless requested
         @test res.manifest_path !== nothing && verify_manifest_v0(res.manifest; schema_path=CW_MSCHEMA)
@@ -169,8 +169,8 @@ end
         [export]
         targets = ["manifest", "wav"]
         """)
-        @test validate_recipe(rs_rec)["workflow"] == "MULTIRATE_FIR"
-        rr = run_recipe(rs_rec, joinpath(tmp, "rat"))
+        @test check_recipe(rs_rec)["workflow"] == "MULTIRATE_FIR"
+        rr = compile_recipe(rs_rec, joinpath(tmp, "rat"))
         @test rr.workflow == "MULTIRATE_FIR" && rr.topology == :rational_sinc
         @test rr.design.spec.L == 160 && rr.design.spec.M == 147
         @test rr.global_exports !== nothing && isfile(rr.global_exports[:manifest][1])
@@ -190,8 +190,8 @@ end
         [export]
         targets = ["manifest", "wav", "rust_no_std"]
         """)
-        @test validate_recipe(th_rec)["workflow"] == "FRACTIONAL_DELAY"
-        tr = run_recipe(th_rec, joinpath(tmp, "th"))
+        @test check_recipe(th_rec)["workflow"] == "FRACTIONAL_DELAY"
+        tr = compile_recipe(th_rec, joinpath(tmp, "th"))
         @test tr.workflow == "FRACTIONAL_DELAY" && tr.method == :thiran_allpass
         @test tr.design.schur_cohn.status == :strictly_minimum_phase
         @test isfile(tr.global_exports[:wav][1]) && isfile(tr.global_exports[:rust_no_std][1])
@@ -209,8 +209,8 @@ end
         [export]
         targets = ["wav"]
         """)
-        @test validate_recipe(om_rec)["workflow"] == "FRACTIONAL_DELAY"
-        omr = run_recipe(om_rec, joinpath(tmp, "om"))
+        @test check_recipe(om_rec)["workflow"] == "FRACTIONAL_DELAY"
+        omr = compile_recipe(om_rec, joinpath(tmp, "om"))
         @test omr.workflow == "FRACTIONAL_DELAY" && omr.method == :omoms5
         @test isfile(omr.global_exports[:wav][1])
     end
@@ -222,7 +222,7 @@ end
         wb_dict = TOML.parsefile(joinpath(CW_RECIPES, "three_way_lr24_crossover.toml"))
         wb_dict["export"] = Dict{String, Any}("targets" => ["manifest", "wav", "rust_no_std", "rust_ds32", "systemverilog"])
         open(io -> TOML.print(io, wb_dict), wb_rec, "w")
-        wb_res = run_recipe(wb_rec, joinpath(tmp, "wb_out"))
+        wb_res = compile_recipe(wb_rec, joinpath(tmp, "wb_out"))
         @test wb_res.workflow == "ACOUSTIC_WORKBENCH"
         for k in (:manifest, :wav, :rust_no_std, :rust_ds32, :systemverilog)
             @test haskey(wb_res.global_exports, k) && all(isfile, wb_res.global_exports[k])
@@ -258,7 +258,7 @@ end
         [export]
         targets = ["rust_no_std", "rust_ds32", "systemverilog", "wav"]
         """)
-        df_res = run_recipe(df_rec, joinpath(tmp, "df_out"))
+        df_res = compile_recipe(df_rec, joinpath(tmp, "df_out"))
         @test df_res.workflow == "FIR_SYNTHESIS" && df_res.solver_method == "adjoint_grad"
         for k in (:rust_no_std, :rust_ds32, :systemverilog, :wav)
             @test haskey(df_res.global_exports, k) && all(isfile, df_res.global_exports[k])
@@ -270,14 +270,14 @@ end
         iir_bad_dict["export"] = Dict{String, Any}("targets" => ["systemverilog"])
         open(io -> TOML.print(io, iir_bad_dict), iir_bad, "w")
         bad_dir = joinpath(tmp, "iir_bad_out")
-        @test_throws ArgumentError run_recipe(iir_bad, bad_dir)
+        @test_throws ArgumentError compile_recipe(iir_bad, bad_dir)
         @test !isdir(bad_dir) || isempty(readdir(bad_dir))
 
         iir_ok = joinpath(tmp, "iir_ok.toml")
         iir_ok_dict = TOML.parsefile(joinpath(CW_RECIPES, "cytomic_svf_peq_iir.toml"))
         iir_ok_dict["export"] = Dict{String, Any}("targets" => ["manifest", "wav"])
         open(io -> TOML.print(io, iir_ok_dict), iir_ok, "w")
-        ok_res = run_recipe(iir_ok, joinpath(tmp, "iir_ok_out"))
+        ok_res = compile_recipe(iir_ok, joinpath(tmp, "iir_ok_out"))
         @test ok_res.workflow == "IIR_SYNTHESIS"
         @test ok_res.manifest_path !== nothing && verify_manifest_v0(JSON3.read(read(ok_res.manifest_path, String), Dict{String, Any}); schema_path=CW_MSCHEMA)
         @test JSON3.read(read(`python3 $CW_PY $(ok_res.manifest_path) $CW_MSCHEMA`, String))["status"] == "PASS"
@@ -295,7 +295,7 @@ end
 
         tmp = mktempdir()
         base = read(joinpath(CW_RECIPES, "sparse_fir_rust_nostd.toml"), String)
-        run_variant(name, subs...) = (p = joinpath(tmp, "$name.toml"); write(p, replace(base, subs...)); run_recipe(p, joinpath(tmp, name); render_plots=false))
+        run_variant(name, subs...) = (p = joinpath(tmp, "$name.toml"); write(p, replace(base, subs...)); compile_recipe(p, joinpath(tmp, name); render_plots=false))
         @test_throws ArgumentError run_variant("too_sparse", "min_zeros = 0.25" => "min_zeros = 0.95")
         # a design outside the recipe limits, dense or sparse, writes nothing; a recipe outside the schema does not run
         dense = ["[representation.sparsity]\nmode = \"l1_reweighted\"\nmin_zeros = 0.25\n" => "", "max_band_error_db = 4.5" => "max_band_error_db = 0.01"]

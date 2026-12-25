@@ -112,7 +112,7 @@ jobs:
                    ifir_narrowband_lowpass frm_narrowband_lowpass low_delay_socp_lowpass \
                    csd_multiplierless_lowpass multipoint_room_ddsp cytomic_svf_peq_iir \
                    sparse_fir_rust_nostd multistage_decimator_8x_ds32_shaped; do
-            julia --project=plots --check-bounds=yes bin/phasecraft.jl --recipe "examples/recipes/$r.toml" --out "out_ci/$r"
+            julia --project=plots --check-bounds=yes bin/phasecraft.jl compile "examples/recipes/$r.toml" --out "out_ci/$r"
           done
       - name: Verify manifests (JSON Schema 2020-12 + payload/taps SHA-256 parity)
         run: |

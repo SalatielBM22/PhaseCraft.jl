@@ -8,7 +8,7 @@ using PhaseCraft
 using PhaseCraft.MultistageDecimator
 using PhaseCraft.PsychoacousticNoiseShaper: NoiseShaperSpec, design_pcm_noise_shaper, requantize_pcm_shaped
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
-using PhaseCraft.RecipeRunner: normalize_recipe, validate_recipe, run_recipe
+using PhaseCraft.RecipeRunner: normalize_recipe, check_recipe, compile_recipe
 
 const OQ_ROOT = normpath(joinpath(@__DIR__, ".."))
 const OQ_RECIPE_8X = joinpath(OQ_ROOT, "examples", "recipes", "multistage_decimator_8x_ds32_shaped.toml")
@@ -120,8 +120,8 @@ end
             targets = ["manifest", "rust_no_std", "wav"]
             """)
         end
-        @test validate_recipe(rec)["representation"]["output_quantizer"]["policy"] == "psychoacoustic_noise_shaper"
-        res = run_recipe(rec, joinpath(tmp, "out"); render_plots=false)
+        @test check_recipe(rec)["representation"]["output_quantizer"]["policy"] == "psychoacoustic_noise_shaper"
+        res = compile_recipe(rec, joinpath(tmp, "out"); render_plots=false)
         oq = res.gate3["output_quantizer"]
         @test oq["policy"] == "psychoacoustic_noise_shaper"
         @test oq["target_bits"] == 16
@@ -184,8 +184,8 @@ end
             targets = ["manifest", "rust_no_std"]
             """)
         end
-        @test validate_recipe(rec_ds)["representation"]["format"] == "DS32"
-        res = run_recipe(rec_ds, joinpath(tmp, "out_ds"); render_plots=false)
+        @test check_recipe(rec_ds)["representation"]["format"] == "DS32"
+        res = compile_recipe(rec_ds, joinpath(tmp, "out_ds"); render_plots=false)
         @test res.gate3["representation_format"] == "DS32"
         rs_ds = res.global_exports[:rust_no_std][1]
         @test occursin("DsF32", read(rs_ds, String))
@@ -296,9 +296,9 @@ end
     end
 
     @testset "End-to-End Recipe: multistage_decimator_8x_ds32_shaped.toml" begin
-        @test validate_recipe(OQ_RECIPE_8X)["workflow"] == "MULTIRATE_FIR"
+        @test check_recipe(OQ_RECIPE_8X)["workflow"] == "MULTIRATE_FIR"
         tmp = mktempdir()
-        r = run_recipe(OQ_RECIPE_8X, tmp; render_plots=false)
+        r = compile_recipe(OQ_RECIPE_8X, tmp; render_plots=false)
         @test r.canonical_workflow == "MULTIRATE_FIR" && r.direction == :downsample
         @test isfile(r.manifest_path) && verify_manifest_v0(r.manifest) === true
         @test r.report["representation_format"] == "DS32"

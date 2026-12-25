@@ -8,7 +8,7 @@ using PhaseCraft.DiffIIRBiquads: BiquadSection
 using PhaseCraft.PulseShapingAndPFB
 using PhaseCraft.IIRFixedPointAudit
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0, write_manifest_v0
-using PhaseCraft.RecipeRunner: run_recipe, validate_recipe
+using PhaseCraft.RecipeRunner: compile_recipe, check_recipe
 using PhaseCraft.LatexExport: export_latex_bundle_from_recipe_result
 
 const SDR_ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -162,9 +162,9 @@ end
         tmp = mktempdir()
         for rname in ("three_way_lr24_crossover", "bark_wfir_room_eq")
             rpath = joinpath(SDR_RECIPES, "$(rname).toml")
-            validate_recipe(rpath)
+            check_recipe(rpath)
             out = joinpath(tmp, rname)
-            res = run_recipe(rpath, out)
+            res = compile_recipe(rpath, out)
             lb = export_latex_bundle_from_recipe_result(res, joinpath(out, "latex"), rname; style=:abnt_ptbr)
             for p in (lb.metrics_tex_path, lb.datasheet_tex_path, lb.model_eq_tex_path,
                       lb.pgfplots_fragment_path, lb.pgfplots_standalone_path, lb.bode_dat_path, lb.impulse_dat_path)
@@ -233,8 +233,8 @@ end
         q_state = "Q1.23"
         error_feedback = "second_order_exact"
         """)
-        validate_recipe(iir_p)
-        iir_res = run_recipe(iir_p, joinpath(tmp, "iir_fp"))
+        check_recipe(iir_p)
+        iir_res = compile_recipe(iir_p, joinpath(tmp, "iir_fp"))
         @test iir_res.fixed_point_audit !== nothing
         @test iir_res.fixed_point_audit.zero_input_limit_cycle_free
         rep = JSON3.read(read(iir_res.report_path, String))

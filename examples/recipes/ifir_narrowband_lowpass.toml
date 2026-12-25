@@ -4,7 +4,7 @@
 # because ws = 0.06 pi <= 0.25 pi and L_max >= 2): 0.04 pi -> 0.06 pi, >= 60 dB.
 # The manifest bank holds the equivalent single-stage response; model / masking stage taps and multiplier savings
 # of the cascaded IFIR structure are written to ifir_narrowband_lowpass_report.json.
-# Execute via: julia --project=plots bin/phasecraft.jl --recipe examples/recipes/ifir_narrowband_lowpass.toml --out ./out_ifir
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/ifir_narrowband_lowpass.toml --out ./out_ifir
 
 schemaVersion = "0.2.0"
 name = "ifir_narrowband_lowpass"

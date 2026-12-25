@@ -9,7 +9,7 @@
 
 ```mermaid
 flowchart TB
-  CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.2.0 · 6 canonical workflows · --doctor · --latex"]
+  CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.2.0 · check · compile · verify · workflows · doctor"]
   L5["Layer 5: Direct DDSP (src/diff/)<br/>AdjointFFTL · DiffFIRMultiPoint · DiffIIRBiquads (propose only)"]
   L4["Layer 4: Exporters & Analysis (src/export/, src/analysis/)<br/>ManifestV0Exporter · ExportGate · Rust / SV / Amaranth · rePhase-compat · LatexExport · RealizationAnalysis<br/>Compositions: ParametricWorkbench · AutoPlanner"]
   L3["Layer 3: Independent Verification & Certification (src/verify/)<br/>OracleBMOA BigFloat(256) · PlantValidation · IIRFixedPointAudit Int128"]

@@ -20,7 +20,7 @@ using ..PlotsABNT
 using ..Contracts: CodegenTargetFormat, CODEGEN_RUST_FIR, CODEGEN_RUST_FIR_DS32,
     CODEGEN_SV_PKG, CODEGEN_SV_FIR, CODEGEN_AMARANTH_FIR,
     REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII
-using ..ManifestV0Exporter: write_manifest_v0
+using ..ManifestV0Exporter: verify_manifest_v0, write_manifest_v0
 using ..CodegenCommon: validate_spdx_license, sanitize_snake_ident
 using ..ExportGate: assert_export_allowed, certify_manifest_continuous_passband, certify_manifest_continuous_stopband,
     export_codegen_bundle, export_rephase_bundle
@@ -35,8 +35,9 @@ export load_recipe_dict,
     normalize_recipe,
     validate_solver_feasibility,
     list_workflows,
-    validate_recipe,
-    run_recipe
+    check_recipe,
+    compile_recipe,
+    verify_manifest
 
 include("RecipeNormalizer.jl")
 include("MultirateHandlers.jl")
@@ -114,14 +115,14 @@ function parse_recipe_codegen_config(recipe::AbstractDict)::Tuple{Vector{Codegen
 end
 
 """
-    run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
+    compile_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots=true)
 
 Validate a declarative TOML/JSON recipe against `spec/compiler-recipe.schema.json` and execute it on one of the
 6 recipe workflows (`CANONICAL_WORKFLOWS`). Figures need CairoMakie to be loaded;
 `render_plots=false` skips them, including the `"plots"` export target.
 """
-function run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots::Bool=true)
-    recipe = normalize_recipe(validate_recipe(recipe_path))
+function compile_recipe(recipe_path::AbstractString, out_dir::AbstractString; render_plots::Bool=true)
+    recipe = normalize_recipe(check_recipe(recipe_path))
     workflow = String(recipe["canonical_workflow"])
     base_dir = dirname(abspath(recipe_path))
     if "plots" in lowercase.(String.(get(get(recipe, "export", Dict{String, Any}()), "targets", String[])))
@@ -170,6 +171,20 @@ function run_recipe(recipe_path::AbstractString, out_dir::AbstractString; render
         return _run_sparse_fir_recipe(recipe, spec, out_dir; render_plots=render_plots)
     end
     return _run_fir_moo_recipe(recipe, spec, out_dir; render_plots=render_plots)
+end
+
+"""
+    verify_manifest(path::AbstractString) -> Dict{String, Any}
+
+Read a delivered coefficient manifest and check it without the recipe: schema, SHA-256 of payload and integer
+coefficients, tap counts, L1 norm and accumulator width. Throws on the first mismatch. The response limits of the
+recipe are checked by `compile_recipe`, not here.
+"""
+function verify_manifest(path::AbstractString)::Dict{String, Any}
+    isfile(path) || throw(ArgumentError("Manifest file not found: $path"))
+    manifest = JSON3.read(read(path, String), Dict{String, Any})
+    verify_manifest_v0(manifest)
+    return manifest
 end
 
 end # module RecipeRunner

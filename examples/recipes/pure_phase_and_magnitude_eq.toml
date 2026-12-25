@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Decoupled magnitude and pure-phase parametric EQ: linear-phase raised-cosine magnitude EQ combined with
 # standalone ParametricPhaseEQ (|H(w)| == 1) phase bell and group-delay bell under an Operator C group-delay ceiling.
-# Execute via: julia --project=plots bin/phasecraft.jl --recipe examples/recipes/pure_phase_and_magnitude_eq.toml --out ./out_phase_eq
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/pure_phase_and_magnitude_eq.toml --out ./out_phase_eq
 
 schemaVersion = "0.2.0"
 name = "pure_phase_and_magnitude_eq"

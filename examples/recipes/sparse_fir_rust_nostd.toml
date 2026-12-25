@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Sparse headphone EQ (synthetic response, Harman target) as #![no_std] Rust and WAV
-# Execute via: julia --project=plots bin/phasecraft.jl --recipe examples/recipes/sparse_fir_rust_nostd.toml --out ./out_sparse_rust
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/sparse_fir_rust_nostd.toml --out ./out_sparse_rust
 
 schemaVersion = "0.2.0"
 name = "sparse_fir_rust_nostd"

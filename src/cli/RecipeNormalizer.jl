@@ -41,12 +41,12 @@ function load_recipe_dict(path::AbstractString)::Dict{String, Any}
 end
 
 """
-    validate_recipe(path; schema_path=RECIPE_SCHEMA_PATH) -> Dict{String, Any}
+    check_recipe(path; schema_path=RECIPE_SCHEMA_PATH) -> Dict{String, Any}
 
 Validate a TOML/JSON recipe against `spec/compiler-recipe.schema.json` without running it.
 Throws `ArgumentError` with the first schema violation.
 """
-function validate_recipe(path::AbstractString; schema_path::AbstractString=RECIPE_SCHEMA_PATH)
+function check_recipe(path::AbstractString; schema_path::AbstractString=RECIPE_SCHEMA_PATH)
     recipe = load_recipe_dict(path)
     schema = JSONSchema.Schema(JSON3.read(read(schema_path, String), Dict{String, Any}))
     issue = JSONSchema.validate(schema, recipe)

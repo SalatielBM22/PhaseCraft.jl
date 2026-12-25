@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Sparse headphone EQ (synthetic response, Harman target) in SystemVerilog with one multiplier per non-zero coefficient
-# Execute via: julia --project=plots bin/phasecraft.jl --recipe examples/recipes/sparse_fir_sv_parallel.toml --out ./out_sparse_sv_parallel
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/sparse_fir_sv_parallel.toml --out ./out_sparse_sv_parallel
 
 schemaVersion = "0.2.0"
 name = "sparse_fir_sv_parallel"

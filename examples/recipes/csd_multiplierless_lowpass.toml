@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # Multiplierless finite-word-length lowpass via minimax LP + Canonic Signed Digit (CSD) local search:
 # 81 taps, 0.20 pi -> 0.30 pi, Q1.13 with at most 3 signed power-of-two (SPT) terms per tap, >= 45 dB stopband.
-# Execute via: julia --project=plots bin/phasecraft.jl --recipe examples/recipes/csd_multiplierless_lowpass.toml --out ./out_csd
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/csd_multiplierless_lowpass.toml --out ./out_csd
 
 schemaVersion = "0.2.0"
 name = "csd_multiplierless_lowpass"

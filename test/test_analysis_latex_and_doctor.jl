@@ -20,7 +20,7 @@ using PhaseCraft.DiffIIRBiquads: BiquadSection
 using PhaseCraft.WarpedFIR: eval_wfir_freq_response
 using PhaseCraft.LatexExport
 using PhaseCraft.Doctor: run_doctor, format_doctor_report
-using PhaseCraft.RecipeRunner: run_recipe
+using PhaseCraft.RecipeRunner: compile_recipe
 
 const AN_ROOT = normpath(joinpath(@__DIR__, ".."))
 const AN_RECIPES = joinpath(AN_ROOT, "examples", "recipes")
@@ -111,7 +111,7 @@ function _assert_latex_bundle(lb::LatexBundle, style::Symbol; expect_pz::Union{N
     end
 end
 
-@testset "RealizationAnalysis, LaTeX/PGFPlots Export, CLI --doctor & On-Demand Workflow" begin
+@testset "RealizationAnalysis, LaTeX/PGFPlots Export, CLI doctor & On-Demand Workflow" begin
     @testset "RealizationAnalysis: FIR, 4x True Peak parity, root order policy, SOS & decomposition" begin
         # 1a. Alternating Nyquist impulse & 33-tap HPF: exact 4x True Peak parity (< 1e-12 dB) + :aberth_certified
         fs = 48_000.0
@@ -265,7 +265,7 @@ end
             ("cytomic_svf_peq_iir.toml", "svf_iir", true, "\\prod_{s=1}"),
         ]
         for (fname, stem, expect_pz, eq_needle) in recipes
-            res = run_recipe(joinpath(AN_RECIPES, fname), joinpath(tmp, "run_$stem"); render_plots=false)
+            res = compile_recipe(joinpath(AN_RECIPES, fname), joinpath(tmp, "run_$stem"); render_plots=false)
             for st in (:ieee_en, :abnt_ptbr)
                 lb = export_latex_bundle_from_recipe_result(res, joinpath(tmp, "tex_$(stem)_$(st)"), stem; style=st)
                 _assert_latex_bundle(lb, st; expect_pz=expect_pz)
@@ -304,7 +304,7 @@ end
         )
             rpath = joinpath(tmp, "$(name).toml")
             write(rpath, "schemaVersion = \"0.2.0\"\nname = \"$(name)\"\nworkflow = \"FRACTIONAL_DELAY\"\n[constraints]\nfs_hz = 48000.0\n" * body * "[export]\ntargets = [\"plots\", \"latex\"]\n")
-            res_fd = run_recipe(rpath, joinpath(tmp, "out_$(name)"); render_plots=true)
+            res_fd = compile_recipe(rpath, joinpath(tmp, "out_$(name)"); render_plots=true)
             lb_fd = export_latex_bundle_from_recipe_result(res_fd, joinpath(tmp, "tex_$(name)"), name; style=:abnt_ptbr)
             @test isfile(lb_fd.model_eq_tex_path)
             eq_txt = read(lb_fd.model_eq_tex_path, String)
@@ -328,7 +328,7 @@ end
         end
     end
 
-    @testset "Doctor, CLI (--doctor --json, --latex) & compile-filter.yml preset parity" begin
+    @testset "Doctor, CLI (doctor --json, compile --latex) & compile-filter.yml preset parity" begin
         rep = run_doctor()
         @test rep["status"] == "pass"
         @test rep["julia_runtime"] == "pass"
@@ -353,7 +353,7 @@ end
         @test occursin("julia_runtime", txt_rep) && occursin("core_solvers", txt_rep) && occursin("temp_dir_writable", txt_rep)
         @test !occursin("zero_fftw", lowercase(txt_rep))
 
-        doc_json = JSON3.read(read(`$AN_CLI --doctor --json`, String), Dict{String, Any})
+        doc_json = JSON3.read(read(`$AN_CLI doctor --json`, String), Dict{String, Any})
         @test doc_json["status"] == "pass"
         @test doc_json["julia_runtime"] == "pass"
         @test doc_json["core_solvers"] == "pass"
@@ -362,7 +362,7 @@ end
 
         tmp = mktempdir()
         out_cli = joinpath(tmp, "cli_cic")
-        run(pipeline(`$AN_CLI --recipe $(joinpath(AN_RECIPES, "cic_compensation_ddc.toml")) --out $out_cli --latex --latex-style abnt_ptbr`; stdout=devnull))
+        run(pipeline(`$AN_CLI compile $(joinpath(AN_RECIPES, "cic_compensation_ddc.toml")) --out $out_cli --latex --latex-style abnt_ptbr`; stdout=devnull))
         stand = joinpath(out_cli, "latex", "cic_compensation_ddc_standalone.tex")
         ds_tex = joinpath(out_cli, "latex", "cic_compensation_ddc_datasheet_table.tex")
         @test isfile(stand) && isfile(ds_tex)

@@ -11,7 +11,7 @@ using PhaseCraft.Doctor: run_doctor
 using PhaseCraft.FixedPoint: QFormatSpec
 using PhaseCraft.IIRFixedPointAudit: audit_iir_fixed_point
 using PhaseCraft.LatexExport: export_latex_bundle, export_latex_bundle_from_recipe_result, _fmt_num, _tex_escape
-using PhaseCraft.RecipeRunner: run_recipe
+using PhaseCraft.RecipeRunner: compile_recipe
 
 const ROOT_DIR = normpath(joinpath(@__DIR__, ".."))
 const RECIPES_DIR = joinpath(ROOT_DIR, "examples", "recipes")
@@ -205,7 +205,7 @@ function run_case_studies_bundle(; out_dir::AbstractString="out_case_studies", s
         case_dir = joinpath(out_dir, stem)
         latex_dir = joinpath(case_dir, "latex")
         println("[$(study)] Compiling $(fname) -> $(case_dir)")
-        res = run_recipe(joinpath(RECIPES_DIR, fname), case_dir; render_plots=false)
+        res = compile_recipe(joinpath(RECIPES_DIR, fname), case_dir; render_plots=false)
         fp_exact, fp_int = nothing, nothing
         if String(res.workflow) in ("DIFF_IIR_BIQUADS", "IIR_SYNTHESIS")
             fp_exact = audit_iir_fixed_point(res.result.sections, res.result.gain, res.result.fs_hz;

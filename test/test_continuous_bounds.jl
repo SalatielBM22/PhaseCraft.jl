@@ -13,7 +13,7 @@ using PhaseCraft.FixedPoint: QFormatSpec, compute_l1_acc_bits
 using PhaseCraft.ManifestV0Exporter: ManifestBankSpec, OracleProvenanceSpec, ParhiFoldedEdge,
     ParhiScheduleSpec, SiliconResourceBudget, build_manifest_v0, quantize_taps_to_int64
 using PhaseCraft.PhaseEngine: factor_minimum_phase_pei_lin
-using PhaseCraft.RecipeRunner: run_recipe
+using PhaseCraft.RecipeRunner: compile_recipe
 using PhaseCraft.SpectralFFTL: SpectralWorkspace, eval_freq_response!
 
 @inline function _exact_fir_eval(h::Vector{Float64}, w::Float64)::ComplexF64
@@ -267,15 +267,15 @@ end
     )
     tmp_pb = mktempdir()
     for (tag, body) in pb_cases
-        ok = run_recipe(_pb_recipe(tmp_pb, tag, body, "max_band_error_db = 1.0"), joinpath(tmp_pb, tag * "_ok"); render_plots=false)
+        ok = compile_recipe(_pb_recipe(tmp_pb, tag, body, "max_band_error_db = 1.0"), joinpath(tmp_pb, tag * "_ok"); render_plots=false)
         d = JSON3.read(read(ok.report_path, String), Dict{String, Any})["continuous_passband_bound"]
         @test d["status"] == "certified_pass" && d["passed"] === true
         @test d["nominal_ripple_db"] <= d["ripple_upper_bound_db"] <= 1.0
-        tel = run_recipe(_pb_recipe(tmp_pb, tag, body, ""), joinpath(tmp_pb, tag * "_tel"); render_plots=false)
+        tel = compile_recipe(_pb_recipe(tmp_pb, tag, body, ""), joinpath(tmp_pb, tag * "_tel"); render_plots=false)
         dt = JSON3.read(read(tel.report_path, String), Dict{String, Any})["continuous_passband_bound"]
         @test dt["status"] == "telemetry_only" && dt["passed"] === nothing
         blocked = joinpath(tmp_pb, tag * "_blocked")
-        @test_throws ProductionExportBlockedError run_recipe(
+        @test_throws ProductionExportBlockedError compile_recipe(
             _pb_recipe(tmp_pb, tag, body, "max_band_error_db = 1e-7"), blocked; render_plots=false)
         @test !isdir(blocked) || isempty(readdir(blocked))
     end
@@ -284,7 +284,7 @@ end
     tmp_cb = mktempdir()
     cb_recipes = normpath(joinpath(@__DIR__, "..", "examples", "recipes"))
     for fname in ("low_delay_socp_lowpass.toml", "half_band_decimator.toml")
-        r = run_recipe(joinpath(cb_recipes, fname), joinpath(tmp_cb, splitext(fname)[1]); render_plots=false)
+        r = compile_recipe(joinpath(cb_recipes, fname), joinpath(tmp_cb, splitext(fname)[1]); render_plots=false)
         @test isfile(r.report_path)
         rep = JSON3.read(read(r.report_path, String), Dict{String, Any})
         @test haskey(rep, "continuous_post_quantization_bound")
@@ -302,7 +302,7 @@ end
     end
 
     # The isolated CIC compensator has no stopband target of its own: telemetry, not a pass
-    r_cic = run_recipe(joinpath(cb_recipes, "cic_compensation_ddc.toml"), joinpath(tmp_cb, "cic"); render_plots=false)
+    r_cic = compile_recipe(joinpath(cb_recipes, "cic_compensation_ddc.toml"), joinpath(tmp_cb, "cic"); render_plots=false)
     cb_cic = JSON3.read(read(r_cic.report_path, String), Dict{String, Any})["continuous_post_quantization_bound"]
     @test haskey(cb_cic, "passed") && cb_cic["passed"] === nothing
     @test cb_cic["status"] == "telemetry_only"
@@ -319,7 +319,7 @@ end
         limited = joinpath(tmp_cb, "$(topo)_limited.toml")
         write(limited, replace(toml, "[constraints]\n" => "[constraints]\nmax_band_error_db = 0.5\n"))
         blocked = joinpath(tmp_cb, "$(topo)_blocked")
-        err = @test_throws ArgumentError run_recipe(limited, blocked; render_plots=false)
+        err = @test_throws ArgumentError compile_recipe(limited, blocked; render_plots=false)
         @test occursin("($topo)", err.value.msg) && occursin("max_band_error_db", err.value.msg)
         @test !isdir(blocked) || isempty(readdir(blocked))
     end

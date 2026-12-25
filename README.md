@@ -21,26 +21,43 @@
 
 ## Quick Start
 
-Requires Julia 1.11+ (`--project=.`) and Python 3 (`jsonschema`, `numpy`). Optional toolchains (`rustc`, `verilator`, `iverilog`, `yosys`, `amaranth`) are audited via `--doctor` (set `JULIA_NUM_PRECOMPILE_TASKS=1` on low-RAM hosts; or run remotely without local Julia via [`.github/workflows/compile-filter.yml`](.github/workflows/compile-filter.yml)).
+Requires Julia 1.11+ (`--project=.`) and Python 3 (`jsonschema`, `numpy`). Optional toolchains (`rustc`, `verilator`, `iverilog`, `yosys`, `amaranth`) are audited via `doctor` (set `JULIA_NUM_PRECOMPILE_TASKS=1` on low-RAM hosts; or run remotely without local Julia via [`.github/workflows/compile-filter.yml`](.github/workflows/compile-filter.yml)).
 
 ```bash
 git clone https://github.com/SalatielBM22/PhaseCraft.jl.git && cd PhaseCraft.jl
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
-# 1. Validate and compile an official recipe (SOCP low-delay FIR -> Q1.17 + Rust + SystemVerilog)
-julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/low_delay_socp_lowpass.toml
-julia --project=. bin/phasecraft.jl --recipe examples/recipes/low_delay_socp_lowpass.toml --out out_demo --no-plots
+# 1. Specify: a TOML recipe holds the requirements; check it before designing
+julia --project=. bin/phasecraft.jl check examples/recipes/low_delay_socp_lowpass.toml
+# 2. Compile: design, quantize, verify and export (low-delay FIR in Q1.17, Rust and SystemVerilog)
+julia --project=. bin/phasecraft.jl compile examples/recipes/low_delay_socp_lowpass.toml --out out_demo --no-plots
+# 3. Verify the delivered coefficients, without the recipe
+julia --project=. bin/phasecraft.jl verify out_demo/low_delay_socp_lowpass.manifest.json
 
 # With figures (Bode, frequency response, impulse/ETC, step, poles and zeros, sparsity, Pareto) in PDF, SVG and PNG
 julia --project=plots -e 'using Pkg; Pkg.instantiate()'
-julia --project=plots bin/phasecraft.jl --recipe examples/recipes/low_delay_socp_lowpass.toml --out out_demo
+julia --project=plots bin/phasecraft.jl compile examples/recipes/low_delay_socp_lowpass.toml --out out_demo
 
-# 2. Independently verify the SHA-256 manifest, L1 accumulator bound, and emitted Rust
+# Second, independent implementation: check the SHA-256 manifest, L1 accumulator bound, and emitted Rust
 python3 scripts/verify_manifest_python.py out_demo/low_delay_socp_lowpass.manifest.json spec/dsp-coeff-manifest.schema.json
 rustc --edition=2024 --crate-type=lib -D warnings -o out_demo/fir.rlib out_demo/low_delay_socp_lowpass_fir.rs
 ```
 
-`out_demo/` contains the sealed `*.manifest.json`, companion `*_report.json` (with `continuous_post_quantization_bound` and `continuous_passband_bound` evaluated on `quantized_manifest_taps`), `#![no_std]` Rust (`*_fir.rs`), IEEE Std 1800-2017 SystemVerilog (`*_pkg.sv`, `*_fir.sv`), and `.mem`/`.coe` ROM images. Run `bin/phasecraft.jl --list-workflows` or `--doctor` to inspect all 6 canonical workflows and local toolchains.
+`out_demo/` contains the sealed `*.manifest.json`, companion `*_report.json` (with `continuous_post_quantization_bound` and `continuous_passband_bound` evaluated on `quantized_manifest_taps`), `#![no_std]` Rust (`*_fir.rs`), IEEE Std 1800-2017 SystemVerilog (`*_pkg.sv`, `*_fir.sv`), and `.mem`/`.coe` ROM images. Run `bin/phasecraft.jl workflows` or `bin/phasecraft.jl doctor` to inspect all 6 canonical workflows and local toolchains.
+
+The same flow from Julia, with the whole public API:
+
+```julia
+using PhaseCraft
+
+run_doctor()                                   # environment and toolchains
+list_workflows()                               # what a recipe can ask for
+check_recipe("filter.toml")                    # specification: schema and allowed options
+compile_recipe("filter.toml", "out"; render_plots=false) # design, quantize, verify, export
+verify_manifest("out/filter.manifest.json")    # delivered coefficients
+```
+
+`compile_recipe` stops with an error, and delivers no filter, when the design misses the limits of the recipe. The building blocks stay available by module, for example `PhaseCraft.FilipRemez.design_remez_lowpass`.
 
 ## Pipeline & Verified CI Snapshot
 

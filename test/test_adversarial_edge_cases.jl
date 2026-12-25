@@ -21,7 +21,7 @@ using PhaseCraft.ComplexSOCP: design_low_delay_fir_socp, design_complex_fir_socp
 using PhaseCraft.IfirAndFrm: design_ifir, design_frm
 using PhaseCraft.DiffFIRMultiPoint: SpatialObservation, DiffFIRContract
 using PhaseCraft.DiffIIRBiquads
-using PhaseCraft.RecipeRunner: run_recipe
+using PhaseCraft.RecipeRunner: compile_recipe
 
 const EDGE_ROOT = normpath(joinpath(@__DIR__, ".."))
 const EDGE_RECIPE_SCHEMA = joinpath(EDGE_ROOT, "spec", "compiler-recipe.schema.json")
@@ -251,7 +251,7 @@ end
             input_format = "Q1.23"
             """)
             @test JSONSchema.validate(rschema, TOML.parsefile(rec_path)) === nothing
-            @test_throws ArgumentError run_recipe(rec_path, out_dir)
+            @test_throws ArgumentError compile_recipe(rec_path, out_dir)
             manifests = isdir(out_dir) ? filter(f -> endswith(f, ".manifest.json"), readdir(out_dir)) : String[]
             @test isempty(manifests) # fail-closed: never emit a misleading manifest
         end

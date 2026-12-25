@@ -6,7 +6,7 @@ using PhaseCraft
 using PhaseCraft.Contracts: ProductionExportBlockedError
 using PhaseCraft.FilipRemez
 using PhaseCraft.AutoPlanner: SOLVER_ORDER_BUDGETS, plan_solver_budget
-using PhaseCraft.RecipeRunner: normalize_recipe, validate_recipe, run_recipe, validate_solver_feasibility
+using PhaseCraft.RecipeRunner: normalize_recipe, check_recipe, compile_recipe, validate_solver_feasibility
 
 function _dtft_mag(h::Vector{Float64}, w::Float64)::Float64
     re, im = 0.0, 0.0
@@ -152,8 +152,8 @@ end
                 targets = ["manifest", "wav"]
                 """)
             end
-            @test validate_recipe(rec_path)["phase"]["policy"] == pol
-            results[pol] = run_recipe(rec_path, out_dir; render_plots=false)
+            @test check_recipe(rec_path)["phase"]["policy"] == pol
+            results[pol] = compile_recipe(rec_path, out_dir; render_plots=false)
             r = results[pol]
             @test r.canonical_workflow == "FIR_SYNTHESIS"
             @test r.phase_policy == pol
@@ -197,8 +197,8 @@ end
             targets = ["manifest", "wav"]
             """)
         end
-        @test validate_recipe(rec_iir)["phase"]["reference_iir_prototype"]["family"] == "butterworth"
-        r_nat_iir = run_recipe(rec_iir, joinpath(tmp, "out_nat_iir"); render_plots=false)
+        @test check_recipe(rec_iir)["phase"]["reference_iir_prototype"]["family"] == "butterworth"
+        r_nat_iir = compile_recipe(rec_iir, joinpath(tmp, "out_nat_iir"); render_plots=false)
         @test r_nat_iir.gate3["operator_c_max_unit_dev"] < 1e-13
         @test r_nat_iir.gate3["pb_mag_rms_err_db"] < 2.0
 
@@ -233,8 +233,8 @@ end
                 targets = ["manifest", "wav"]
                 """)
             end
-            @test validate_recipe(rec_deep)["phase"]["policy"] == deep_pol
-            r_deep = run_recipe(rec_deep, joinpath(tmp, "out_deep_$(deep_pol)"); render_plots=false)
+            @test check_recipe(rec_deep)["phase"]["policy"] == deep_pol
+            r_deep = compile_recipe(rec_deep, joinpath(tmp, "out_deep_$(deep_pol)"); render_plots=false)
             @test r_deep.gate3["pd_lift_mode"] == "auto"
             @test r_deep.gate3["effective_pd_lift_db"] < -120.0
             @test r_deep.gate3["stopband_atten_db"] >= 120.0
@@ -273,8 +273,8 @@ end
             targets = ["manifest"]
             """)
         end
-        @test validate_recipe(rec_ov)["phase"]["pd_lift_db"] == -125.0
-        r_ov = run_recipe(rec_ov, joinpath(tmp, "out_pd_ov"); render_plots=false)
+        @test check_recipe(rec_ov)["phase"]["pd_lift_db"] == -125.0
+        r_ov = compile_recipe(rec_ov, joinpath(tmp, "out_pd_ov"); render_plots=false)
         @test r_ov.gate3["pd_lift_mode"] == "explicit"
         @test r_ov.gate3["effective_pd_lift_db"] == -125.0
         @test r_ov.schur_status == "strictly_minimum_phase"
@@ -311,8 +311,8 @@ end
             targets = ["manifest"]
             """)
         end
-        @test validate_recipe(rec_ov_blocked)["phase"]["pd_lift_db"] == -125.0
-        @test_throws ProductionExportBlockedError run_recipe(rec_ov_blocked, out_ov_blocked; render_plots=false)
+        @test check_recipe(rec_ov_blocked)["phase"]["pd_lift_db"] == -125.0
+        @test_throws ProductionExportBlockedError compile_recipe(rec_ov_blocked, out_ov_blocked; render_plots=false)
         @test !isdir(out_ov_blocked) || isempty(readdir(out_ov_blocked))
 
         # Fail-closed explicit override when unit-circle equiripple factorization fails Schur-Cohn
@@ -343,8 +343,8 @@ end
             format = "Q1.31"
             """)
         end
-        @test validate_recipe(rec_bad_ov)["phase"]["pd_lift_db"] == -260.0
-        @test_throws ArgumentError run_recipe(rec_bad_ov, joinpath(tmp, "out_pd_bad"); render_plots=false)
+        @test check_recipe(rec_bad_ov)["phase"]["pd_lift_db"] == -260.0
+        @test_throws ArgumentError compile_recipe(rec_bad_ov, joinpath(tmp, "out_pd_bad"); render_plots=false)
     end
 
     @testset "Recalibrated AutoPlanner 3-Band Solver Order Budgets" begin

@@ -144,17 +144,17 @@ jobs:
         run: |
           python -m pip install amaranth
           sudo apt-get update && sudo apt-get install -y verilator
-      - name: Instantiate Julia project and run --doctor
+      - name: Instantiate Julia project and run the doctor command
         run: |
           julia --project=. -e 'using Pkg; Pkg.instantiate()'
-          julia --project=. bin/phasecraft.jl --doctor
+          julia --project=. bin/phasecraft.jl doctor
       - name: Compile filter recipe via CLI
         env:
           EMIT_LATEX: ${{ inputs.emit_latex }}
           LATEX_STYLE: ${{ inputs.latex_style }}
           RENDER_PLOTS: ${{ inputs.render_plots }}
         run: |
-          args=(--recipe "$RECIPE_PATH" --out out_build)
+          args=(compile "$RECIPE_PATH" --out out_build)
           if [ "$EMIT_LATEX" = "true" ]; then
             args+=(--latex --latex-style "$LATEX_STYLE")
           fi
