@@ -23,6 +23,8 @@ export RePhaseExportReceipt,
     assert_export_allowed,
     certify_manifest_continuous_passband,
     certify_manifest_continuous_stopband,
+    certify_taps_continuous_passband,
+    certify_taps_continuous_stopband,
     export_rephase_artifact,
     export_rephase_bundle,
     export_codegen_artifact,
@@ -97,15 +99,36 @@ function certify_manifest_continuous_stopband(
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
 )
     verify_manifest_v0(manifest; schema_path=schema_path)
-    isempty(stopbands_rad) && throw(ArgumentError("stopbands_rad must contain at least one (w_lo, w_hi) band"))
     banks = manifest["payload"]["banks"]
     1 <= bank_index <= length(banks) || throw(BoundsError(banks, bank_index))
     cf = manifest["payload"]["fixedPoint"]["coeffFormat"]
     frac_bits = Int(cf["fracBits"])
     taps_int = Int64.(banks[bank_index]["tapsInt"])
     h_q = Float64.(taps_int) ./ exp2(frac_bits) # exact for <= 53-bit signed fixed-point taps
-    q_l1 = sum(abs, h_q)
-    min_acc = Int(manifest["payload"]["bitGrowthAndGain"]["minAccBitsL1Bound"])
+    cert = certify_taps_continuous_stopband(h_q, stopbands_rad;
+        label="quantized manifest bank $(banks[bank_index]["bankId"])", target_stopband_db=target_stopband_db, fail_closed=fail_closed)
+    return merge(cert, (quantized_l1_norm=sum(abs, h_q),
+        min_acc_bits_l1_bound=Int(manifest["payload"]["bitGrowthAndGain"]["minAccBitsL1Bound"])))
+end
+
+"""
+    certify_taps_continuous_stopband(h, stopbands_rad; label, target_stopband_db=nothing, fail_closed=false,
+                                     n_fft=0, max_n_fft=262_144) -> NamedTuple
+
+The certificate of `certify_manifest_continuous_stopband` for a response that is not one manifest bank, such as a
+CIC cascade (`cic_cascade_taps`). `label` names the filter in the error; the grid options are those of
+`certify_fir_stopband_continuous`.
+"""
+function certify_taps_continuous_stopband(
+    h_q::Vector{Float64},
+    stopbands_rad::AbstractVector{<:Tuple{Real,Real}};
+    label::AbstractString,
+    target_stopband_db::Union{Nothing,Real}=nothing,
+    fail_closed::Bool=false,
+    n_fft::Int=0,
+    max_n_fft::Int=262_144,
+)
+    isempty(stopbands_rad) && throw(ArgumentError("stopbands_rad must contain at least one (w_lo, w_hi) band"))
     req_db = target_stopband_db === nothing ? nothing : Float64(target_stopband_db)
 
     band_results = NamedTuple[]
@@ -121,7 +144,7 @@ function certify_manifest_continuous_stopband(
             g0_db = b0.grid_max_mag > 1e-15 ? 20.0 * log10(b0.grid_max_mag) : -300.0
             clamp(-g0_db, 40.0, 180.0)
         end
-        b = certify_fir_stopband_continuous(h_q, w_lo, w_hi, min_atten_req).bound
+        b = certify_fir_stopband_continuous(h_q, w_lo, w_hi, min_atten_req; n_fft=n_fft, max_n_fft=max_n_fft).bound
         nom_db = b.grid_max_mag > 1e-15 ? 20.0 * log10(b.grid_max_mag) : -300.0
         up_db = b.continuous_upper_db
         if up_db > worst_upper_db
@@ -142,7 +165,7 @@ function certify_manifest_continuous_stopband(
     passed = req_db === nothing ? nothing : (worst_upper_db <= req_db)
     if fail_closed && passed === false
         throw(ProductionExportBlockedError(
-            "Production export blocked: quantized manifest bank $(banks[bank_index]["bankId"]) " *
+            "Production export blocked: $label " *
             "violated continuous stopband bound in [$(round(bad_band[1]; digits=4)), $(round(bad_band[2]; digits=4))] rad/sample: " *
             "upper bound $(round(worst_upper_db; digits=3)) dB > max allowed $(req_db) dB",
             ["CONTINUOUS_STOPBAND_VIOLATION"],
@@ -154,8 +177,6 @@ function certify_manifest_continuous_stopband(
         worst_upper_bound_db=worst_upper_db,
         nominal_worst_db=nominal_worst_db,
         inter_sample_margin_db=max(0.0, worst_upper_db - nominal_worst_db),
-        quantized_l1_norm=q_l1,
-        min_acc_bits_l1_bound=min_acc,
         bands=band_results,
     )
 end
@@ -182,8 +203,24 @@ function certify_manifest_continuous_passband(
     schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
 )
     verify_manifest_v0(manifest; schema_path=schema_path)
-    isempty(passbands_rad) && throw(ArgumentError("passbands_rad must contain at least one (w_lo, w_hi) band"))
     h_q, _, bank_id = _extract_manifest_bank(manifest, bank_index)
+    return certify_taps_continuous_passband(h_q, passbands_rad; label="quantized manifest bank $bank_id",
+        max_passband_ripple_db=max_passband_ripple_db, fail_closed=fail_closed)
+end
+
+"""
+    certify_taps_continuous_passband(h, passbands_rad; label, max_passband_ripple_db=nothing, fail_closed=false) -> NamedTuple
+
+Passband counterpart of `certify_taps_continuous_stopband`.
+"""
+function certify_taps_continuous_passband(
+    h_q::Vector{Float64},
+    passbands_rad::AbstractVector{<:Tuple{Real,Real}};
+    label::AbstractString,
+    max_passband_ripple_db::Union{Nothing,Real}=nothing,
+    fail_closed::Bool=false,
+)
+    isempty(passbands_rad) && throw(ArgumentError("passbands_rad must contain at least one (w_lo, w_hi) band"))
     bands = map(passbands_rad) do (w_lo, w_hi)
         # 64N grid: the Peano margin falls as 1/n_fft^2, keeping it far below usual ripple limits
         b = bound_fir_band_continuous(h_q, w_lo, w_hi; n_fft=max(16_384, 64 * length(h_q)))
@@ -196,7 +233,7 @@ function certify_manifest_continuous_passband(
     passed = limit === nothing ? nothing : worst.ripple_upper_db <= limit
     if fail_closed && passed === false
         throw(ProductionExportBlockedError(
-            "Production export blocked: quantized manifest bank $bank_id violated continuous passband ripple in " *
+            "Production export blocked: $label violated continuous passband ripple in " *
             "[$(round(worst.w_lo_rad; digits=4)), $(round(worst.w_hi_rad; digits=4))] rad/sample: " *
             "upper bound $(round(worst.ripple_upper_db; sigdigits=4)) dB > max allowed $limit dB",
             ["CONTINUOUS_PASSBAND_VIOLATION"],

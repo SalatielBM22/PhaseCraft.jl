@@ -71,7 +71,7 @@ function run_sparse_fir_moo(
     targ_db = makima_interp(spec.target.freqs_hz, spec.target.mag_db, freqs)
     erb_w = compute_erb_weights(freqs, c.band_low_hz, c.band_high_hz)
     band_mask = Bool[c.band_low_hz <= f <= c.band_high_hz for f in freqs]
-    stop_start = c.band_high_hz + 0.625 * max(0.5 * c.fs_hz - c.band_high_hz, 1.0)
+    stop_start = stopband_start_hz(c)
     stop_mask = Bool[f >= stop_start for f in freqs]
 
     w_sum = sum(erb_w[k] for k in eachindex(freqs) if band_mask[k])

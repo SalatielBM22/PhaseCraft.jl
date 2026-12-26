@@ -26,6 +26,21 @@ function _assert_design_limits(w, names)
         "raise [design].n_max or increase the search budget ([design].f_calls_limit)"))
 end
 
+# The search measures attenuation from the mean passband gain, so that gain sets the absolute limit of the gate.
+# Returns the certificate as a report entry; `nothing` when the band reaches Nyquist and leaves no stopband.
+function _certify_search_stopband(h_q::Vector{Float64}, c, label)
+    w_stop = 2π * stopband_start_hz(c) / c.fs_hz
+    w_stop < π || return nothing
+    ws = SpectralWorkspace(1 << 16)
+    H = eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, h_q)
+    gain = mean(20.0 * log10(max(abs(H[k]), 1e-12)) for k in eachindex(H)
+        if c.band_low_hz <= (k - 1) * c.fs_hz / ws.n_fft <= c.band_high_hz)
+    # The fine grid leaves almost no margin, so only a filter that really misses the limit is refused
+    cb = certify_taps_continuous_stopband(h_q, [(w_stop, Float64(π))]; label=label,
+        target_stopband_db=gain - c.min_stopband_atten_db, fail_closed=true, n_fft=1 << 18)
+    return merge(_continuous_bound_report_dict(cb; certified_on="quantized_taps"), Dict("mean_passband_gain_db" => gain))
+end
+
 function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_dir::AbstractString, targets, spdx)
     taps_int, q_c = sp.coeffs_int, sp.coeff_format
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
@@ -58,6 +73,7 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     w = moo.winner
     sp = w.sparse
     _assert_design_limits(w, (_RESPONSE_LIMITS..., "minimum length", "[quantization.sparsity].min_zeros", "min_stopband_atten_db"))
+    cb = _certify_search_stopband(sp.taps_q, spec.constraints, "sparse FIR $(spec.name)")
     pz = compute_fir_zeros_and_poles(sp.taps_q)
 
     n_fft_bf = next_pow2(max(sp.n_taps_effective, 256))
@@ -112,6 +128,7 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
         "mac_reduction_pct" => abnt_round(sp.mac_reduction_pct, 2),
         "acc_bits_required" => sp.acc_bits_required, "bigfloat_rel_err" => bf_rel_err,
         "schur_status" => String(pz.schur_status), "hypervolume" => abnt_round(moo.hypervolume, 4),
+        "continuous_post_quantization_bound" => cb,
     )
     json_path = _write_json(joinpath(out_dir, "$(stem)_metrology.json"), summary)
     ret = (
@@ -146,6 +163,7 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
         polish.accepted && (moo = MOOResult((f == :winner ? polish.candidate : getfield(moo, f) for f in fieldnames(MOOResult))...))
     end
     _assert_design_limits(moo.winner, (_RESPONSE_LIMITS..., "min_stopband_atten_db"))
+    cb = _certify_search_stopband(moo.winner.taps_q, spec.constraints, "quantized FIR $(spec.name)")
     n_fft_bf = next_pow2(max(length(moo.winner.taps_q), 256))
     ws_bf = SpectralWorkspace(n_fft_bf)
     padded = zeros(Float64, n_fft_bf)
@@ -164,6 +182,8 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
         q_io = q_coeff.frac_bits > 24 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
         taps_int = quantize_taps_to_int64(moo.winner.taps_q, q_coeff; saturate=true)
         sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
+        # FLOAT32 and FLOAT64 taps are rounded again for the manifest: certify the integers that are delivered
+        cb = _certify_search_stopband(_dequantize(taps_int, q_coeff), spec.constraints, "manifest of $(spec.name)")
         sc = certify_minphase_auto(_dequantize(taps_int, q_coeff); bits=256)
         fs_i = round(Int, spec.constraints.fs_hz)
         mf = emit_manifest_v0_bundle(
@@ -177,7 +197,7 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
             targets=tgts, spdx=spdx,
         )
     end
-    exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err)
+    exports = export_all_artifacts(spec, moo, out_dir; stem=spec.name, bigfloat_rel_err=bf_rel_err, continuous_bound=cb)
     plots = render_plots ? generate_abnt_plots(spec, moo, out_dir; prefix=spec.name) : nothing
     ret = (workflow="FIR_SYNTHESIS",
         spec=spec, moo=moo, polish=polish, bigfloat_rel_err=bf_rel_err, exports=exports, plots=plots)

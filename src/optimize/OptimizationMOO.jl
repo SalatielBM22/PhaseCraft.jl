@@ -27,6 +27,7 @@ export EvalWorkerBuffer,
     run_moo_compiler,
     run_moo_budget_sweep,
     score_quantized_taps,
+    stopband_start_hz,
     PolishResult,
     polish_pareto_winner
 

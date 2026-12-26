@@ -6,7 +6,7 @@
 
 using ..FixedPoint: compute_l1_acc_bits, estimate_dsp_slices
 using ..PhaseEngine: certify_minphase_auto
-using ..HalfBandAndCIC: CICSpec, cic_magnitude_response, design_cic_compensation_fir, design_halfband_vaidyanathan_nguyen
+using ..HalfBandAndCIC: CICSpec, cic_cascade_taps, cic_magnitude_response, design_cic_compensation_fir, design_halfband_vaidyanathan_nguyen
 using ..IfirAndFrm: select_narrowband_topology, design_ifir, design_frm
 using ..ContinuousBounds: bound_fir_band_continuous
 using ..LagrangeAndSincInterp: design_rational_polyphase_sinc, _certify_sinc_stopband
@@ -126,16 +126,14 @@ function emit_manifest_v0_bundle(
     return (manifest=manifest, manifest_path=mpath, mem_path=mem, coe_path=coe, codegen=cg, max_oracle_ulps=ulps)
 end
 
-function _continuous_bound_report_dict(cert)::Dict{String, Any}
+function _continuous_bound_report_dict(cert; certified_on="quantized_manifest_taps")::Dict{String, Any}
     return Dict{String, Any}(
-        "certified_on" => "quantized_manifest_taps",
+        "certified_on" => certified_on,
         "status" => String(cert.status),
         "passed" => cert.passed,
         "worst_upper_bound_db" => cert.worst_upper_bound_db,
         "nominal_worst_db" => cert.nominal_worst_db,
         "inter_sample_margin_db" => cert.inter_sample_margin_db,
-        "quantized_l1_norm" => cert.quantized_l1_norm,
-        "min_acc_bits_l1_bound" => cert.min_acc_bits_l1_bound,
         "bands" => [Dict{String, Any}(
             "w_lo_rad" => b.w_lo_rad,
             "w_hi_rad" => b.w_hi_rad,
@@ -145,6 +143,7 @@ function _continuous_bound_report_dict(cert)::Dict{String, Any}
             "inter_sample_margin_db" => b.inter_sample_margin_db,
             "stopband_atten_lower_db" => b.summary.continuous_stopband_atten_db,
         ) for b in cert.bands],
+        (String(k) => cert[k] for k in (:quantized_l1_norm, :min_acc_bits_l1_bound) if haskey(cert, k))..., # one manifest bank only
     )
 end
 
@@ -155,10 +154,10 @@ function _passband_limit_db(recipe::AbstractDict)::Union{Nothing, Float64}
     return v === nothing ? nothing : Float64(v)
 end
 
-function _continuous_passband_report_dict(cert)::Dict{String, Any}
+function _continuous_passband_report_dict(cert; certified_on="quantized_manifest_taps")::Dict{String, Any}
     finite(x) = isfinite(x) ? x : nothing # JSON has no Inf (band containing a null)
     return Dict{String, Any}(
-        "certified_on" => "quantized_manifest_taps",
+        "certified_on" => certified_on,
         "status" => String(cert.status),
         "passed" => cert.passed,
         "nominal_ripple_db" => finite(cert.nominal_ripple_db),
@@ -223,6 +222,14 @@ function _run_cic_comp_recipe(recipe::AbstractDict, out_dir::AbstractString, tar
     taps_int == reverse(taps_int) || throw(ArgumentError("Quantization broke Type-I symmetry of the compensation FIR"))
     m = _measure_lowpass_db(_dequantize(taps_int, q_coeff), wp, ws; plant=w -> cic_magnitude_response(cic, w))
     _check_min_atten(recipe, m.atten_db)
+    # The limits hold for the CIC and the compensator together, so the gate judges both as one FIR at the CIC input rate
+    req_sb = Float64(get(rspec, "min_stopband_atten_db", 0.0))
+    R, label = cic.rate_change_R, "CIC and quantized compensation FIR of $name"
+    h_casc = cic_cascade_taps(cic, _dequantize(taps_int, q_coeff))
+    cb = certify_taps_continuous_stopband(h_casc, [(ws / R, π / R)]; label=label,
+        target_stopband_db=req_sb > 0.0 ? -req_sb : nothing, fail_closed=true, max_n_fft=1 << 22) # R times longer than the FIR
+    cp = certify_taps_continuous_passband(h_casc, [(0.0, wp / R)]; label=label,
+        max_passband_ripple_db=_passband_limit_db(recipe), fail_closed=true)
     out = emit_manifest_v0_bundle(
         recipe, out_dir, name; topology="FIR_SYMMETRIC_FOLDED", synthesis="FILIP_REMEZ",
         fs_in=fs_in, fs_out=fs_out,
@@ -231,14 +238,13 @@ function _run_cic_comp_recipe(recipe::AbstractDict, out_dir::AbstractString, tar
         banks=[ManifestBankSpec("comp_fir_main", "EVEN_SYMMETRIC", taps_int)],
         ripple_db=m.ripple_db, atten_db=m.atten_db, targets=targets, spdx=spdx, families=_families(recipe),
     )
-    # h_comp is an inverse-sinc boost filter whose cascade stopband attenuation (with the CIC plant) is
-    # gated fail-closed by _check_min_atten above; record FIR-only continuous stopband as diagnostic telemetry.
-    cb = certify_manifest_continuous_stopband(out.manifest, [(ws, Float64(π))])
+    on = "cic_cascade_of_quantized_manifest_taps"
     rep = Dict{String, Any}(
         "workflow" => "MULTIRATE_FIR",
         "topology" => "cic_comp", "n_taps" => length(taps_int),
         "quantized_passband_ripple_db" => m.ripple_db, "quantized_stopband_atten_db" => m.atten_db,
-        "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb),
+        "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb; certified_on=on),
+        "continuous_passband_bound" => _continuous_passband_report_dict(cp; certified_on=on),
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     ret = merge((workflow="MULTIRATE_FIR",

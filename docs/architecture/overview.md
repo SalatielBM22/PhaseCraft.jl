@@ -24,21 +24,22 @@ flowchart TB
 
 Layers are stacked: each one may use any layer below it and none uses a layer above. `ParametricWorkbench.jl` and `AutoPlanner.jl` live in `src/solvers/` and `src/core/` but compose Layers 1–4 (they call `PlantValidation`, `OracleBMOA` and `ManifestV0Exporter`), so they belong to Layer 4. Layer 5 calls Layers 0–4, so its proposals pass through `PlantValidation`, `OracleBMOA`, `certify_minphase_auto` and `ManifestV0Exporter` like any other realization. `src/analysis/RealizationAnalysis.jl` and `src/export/LatexExport.jl` (+ `LatexPgfplots.jl`) form a strictly read-only analysis and technical-presentation layer included after `DiffIIRBiquads.jl` so they can inspect both FIR manifests and certified IIR/SVF realizations without mutating or re-quantizing coefficients.
 
-## 2. Certified Core vs. Architectural Extensions
+## 2. Certified Core vs. Applications & Extensions
 
 | Tier | Modules / Workflows | Boundary |
 | :--- | :--- | :--- |
-| **Certified Core** | `FIR_SYNTHESIS`, `MULTIRATE_FIR`, `FRACTIONAL_DELAY` (Farrow), `ACOUSTIC_WORKBENCH` (FIR banks) | Full pipeline: Contract $\to$ Deterministic Synthesis $\to$ response audit by topology (below) + $L_1$ accumulator sizing + `BigFloat(256)` oracle $\to$ multi-target lowering (`Rust` / `SystemVerilog` / `Amaranth`) |
-| **Architectural Extensions** | `IIR_SYNTHESIS` (Cytomic SVF + `IIRFixedPointAudit`), `WARPED_FIR` (all-pass warping $A_\lambda(z)$), analytical/spline interpolators (`Thiran`, `WLS all-pass`, `O-MOMS5`), `PsychoacousticNoiseShaper` | Same contract front-end with dedicated verification outside the default FIR-RTL pipeline (`PsychoacousticNoiseShaper`: PCM error-feedback only; 1-bit $\Sigma\Delta$/DSD out of scope) |
+| **Certified Core** | `FIR_SYNTHESIS`, `MULTIRATE_FIR` | Full pipeline: Contract $\to$ Deterministic Synthesis $\to$ response audit by topology (below) + $L_1$ accumulator sizing + `BigFloat(256)` oracle $\to$ multi-target lowering (`Rust` / `SystemVerilog` / `Amaranth`) |
+| **Applications & Extensions** | `FRACTIONAL_DELAY` (Farrow) and `ACOUSTIC_WORKBENCH` (FIR banks), which share the Rust / RTL lowering; `IIR_SYNTHESIS` (Cytomic SVF + `IIRFixedPointAudit`), `WARPED_FIR` (all-pass warping $A_\lambda(z)$), analytical/spline interpolators (`Thiran`, `WLS all-pass`, `O-MOMS5`), `PsychoacousticNoiseShaper` | Same contract front-end with dedicated verification outside the default FIR-RTL pipeline (`PsychoacousticNoiseShaper`: PCM error-feedback only; 1-bit $\Sigma\Delta$/DSD out of scope) |
 
 The response audit of the certified core depends on the topology:
 
-* **Single-stage FIR, half-band, and the equivalent single-stage FIR of IFIR/FRM:** continuous stopband and passband bounds on the quantized taps $h_Q$ (`ContinuousBounds.jl` via `ExportGate.jl`).
+* **Single-stage FIR with band edges, half-band, and the equivalent single-stage FIR of IFIR/FRM:** continuous stopband and passband bounds on the quantized taps $h_Q$ (`ContinuousBounds.jl` via `ExportGate.jl`).
 * **Multistage cascades:** composite `BigFloat(256)` response on a discrete grid, computed from the quantized taps (with `DS32`, from the design taps, which the generated Rust keeps to about 48 bits; the manifest states the attenuation of its own `Q1.31` integers).
 * **Rational sinc:** stopband of the full quantized prototype, by continuous bound or, where that bound is too loose for the length, by dense grid and `BigFloat(256)` sweep at the band edge.
-* **CIC + compensation:** composite `Float64`-grid response on the quantized taps; the continuous report of the isolated compensation FIR is `telemetry_only`.
+* **CIC + compensation:** the same continuous bounds on the whole cascade. By the noble identity, the CIC and the quantized taps are one FIR at the CIC input rate (`cic_cascade_taps`), with low-rate frequency $\omega$ at $\omega / R$.
+* **Sobol and sparse searches:** the target-curve error, group delay, pre-ringing and true peak are measured on the search grid. The stopband of the winner gets a continuous bound, relative to its mean passband gain as in the search.
 
-`cic_comp`, `rational_sinc` and `multistage` have no continuous passband certificate of the full chain, so a recipe that sets `max_passband_ripple_db` for them is rejected with `ArgumentError`.
+`rational_sinc` and `multistage` have no continuous passband certificate of the full chain, so a recipe that sets `max_passband_ripple_db` for them is rejected with `ArgumentError`.
 
 `AutoPlanner.jl` is a **deterministic budget-guided selector** (not a globally optimal planner): it selects filter lengths, FFT sizes, and solver routing from error, order, and multiplicative-complexity budgets, leaving certification to the *a posteriori* verification layer.
 
