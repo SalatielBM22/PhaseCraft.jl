@@ -4,13 +4,14 @@
 
 struct SparseConvexResult
     taps_f64::Vector{Float64}
-    taps_q17::Vector{Float64}
-    q17_ints::Vector{Int32}
-    active_indices::Vector{Int} # 0-based tap indices where q17_int != 0
+    taps_q::Vector{Float64}
+    coeffs_int::Vector{Int64}
+    coeff_format::QFormatSpec
+    active_indices::Vector{Int} # 0-based indices of the non-zero quantized taps
     n_taps_nominal::Int
     n_taps_effective::Int       # max_active_idx + 1
     n_active_taps::Int
-    sparsity_ratio::Float64
+    zero_fraction::Float64      # zero coefficients / n_taps_effective
     macs_per_sec::Float64
     dense_macs_per_sec::Float64
     mac_reduction_pct::Float64
@@ -83,7 +84,7 @@ end
 
 Synthesize a minimum-phase sparse FIR via Reweighted-L1 Convex Optimization (Candès, Wakin & Boyd 2008)
 solved with Adaptive-Restart FISTA (Beck & Teboulle 2009; O'Donoghue & Candès 2015), debiased active-support
-Householder QR refit, and `Q1.17` fixed-point quantization.
+Householder QR refit, and fixed-point quantization to `coeff_format`.
 """
 function convex_sparse_fir_fista(
     spec::FIRDesignSpec,
@@ -98,6 +99,7 @@ function convex_sparse_fir_fista(
     beta_scale::Float64=1.0,
     hf_rolloff_db::Float64=12.0,
     gain_trim_db::Float64=0.0,
+    coeff_format::QFormatSpec=QFormatSpec(1, 17),
 )::SparseConvexResult
     N >= min_effective_order + 1 || throw(ArgumentError("N must be >= $(min_effective_order + 1)"))
     tgt = _build_minphase_complex_target(spec, ws; beta_scale=beta_scale, hf_rolloff_db=hf_rolloff_db, n_grid=max(240, ceil(Int, 1.35 * N)))
@@ -221,37 +223,34 @@ function convex_sparse_fir_fista(
         h_sparse .*= (headroom_lin / max_mag)
     end
 
-    h_q17, q17_ints = quantize_q1_17(h_sparse)
-    last_nz = findlast(!=(Int32(0)), q17_ints)
+    h_q, h_int = quantize_qmn(h_sparse, coeff_format)
+    last_nz = findlast(!iszero, h_int)
     n_eff = last_nz === nothing ? 1 : last_nz
-    h_f64_trim = h_sparse[1:n_eff]
-    h_q17_trim = h_q17[1:n_eff]
-    q17_trim = q17_ints[1:n_eff]
+    h_q_trim, h_int_trim = h_q[1:n_eff], h_int[1:n_eff]
 
-    active_0b = Int[i - 1 for i in 1:n_eff if q17_trim[i] != Int32(0)]
+    active_0b = Int[i - 1 for i in 1:n_eff if h_int_trim[i] != 0]
     n_active = length(active_0b)
     fs = spec.constraints.fs_hz
     macs_s = Float64(n_active) * fs
     dense_macs_s = Float64(N) * fs
     red_pct = 100.0 * (1.0 - Float64(n_active) / Float64(N))
-    l1 = sum(abs, h_q17_trim)
-    # Q1.17 input x Q1.17 coeff -> 36-bit signed product (2 * 18 bits) + tap-accumulation guard bits
-    q17_word_bits = 18
-    acc_bits = 2 * q17_word_bits + ceil(Int, log2(max(n_active, 1)))
+    # 18-bit input x coefficient product + tap-accumulation guard bits
+    acc_bits = 18 + coeff_format.total_bits + ceil(Int, log2(max(n_active, 1)))
 
     return SparseConvexResult(
-        h_f64_trim,
-        h_q17_trim,
-        q17_trim,
+        h_sparse[1:n_eff],
+        h_q_trim,
+        h_int_trim,
+        coeff_format,
         active_0b,
         N,
         n_eff,
         n_active,
-        1.0 - Float64(n_active) / Float64(N),
+        1.0 - n_active / n_eff,
         macs_s,
         dense_macs_s,
         red_pct,
-        l1,
+        sum(abs, h_q_trim),
         acc_bits,
     )
 end
@@ -259,41 +258,22 @@ end
 """
     compute_fir_zeros_and_poles(h::AbstractVector{Float64}) -> NamedTuple
 
-Compute the `(N_eff - 1)` finite zeros of `H(z)` via companion matrix eigenvalues (for compact orders)
-and root-free 256-bit `BigFloat` Schur-Cohn certification.
+Finite zeros of `H(z)` (`PolynomialRoots.fir_zeros`), their position relative to the unit circle, and
+root-free 256-bit `BigFloat` Schur-Cohn certification.
 """
 function compute_fir_zeros_and_poles(h::AbstractVector{Float64})
-    last_nz = findlast(x -> abs(x) > 1e-15, h)
-    first_nz = findfirst(x -> abs(x) > 1e-15, h)
-    (last_nz === nothing || first_nz === nothing || last_nz <= first_nz) &&
+    r = fir_zeros(h)
+    isempty(r.zeros) &&
         return (zeros=ComplexF64[], n_poles_origin=0, n_zeros_inside=0, n_zeros_on=0, n_zeros_outside=0, max_zero_radius=0.0, schur_status=:trivial, schur_max_k=0.0)
-
-    hc = Float64.(h[first_nz:last_nz])
-    deg = length(hc) - 1
-    c = hc[2:end] ./ hc[1]
-    C = zeros(Float64, deg, deg)
-    @inbounds begin
-        for i in 1:(deg - 1)
-            C[i + 1, i] = 1.0
-        end
-        for i in 1:deg
-            C[1, i] = -c[i]
-        end
-    end
-    z_roots = ComplexF64.(eigvals(C))
-    n_in = count(z -> abs(z) < 1.0 - 1e-7, z_roots)
-    n_on = count(z -> abs(abs(z) - 1.0) <= 1e-7, z_roots)
-    n_out = count(z -> abs(z) > 1.0 + 1e-7, z_roots)
-    max_r = isempty(z_roots) ? 0.0 : maximum(abs.(z_roots))
-
+    hc = h[(r.n_poles_origin - length(r.zeros) + 1):(r.n_poles_origin + 1)]
     sc_status, sc_max_k = certify_minphase_schur_cohn(hc; bits=256)
     return (
-        zeros=z_roots,
-        n_poles_origin=deg + (first_nz - 1),
-        n_zeros_inside=n_in,
-        n_zeros_on=n_on,
-        n_zeros_outside=n_out,
-        max_zero_radius=max_r,
+        zeros=r.zeros,
+        n_poles_origin=r.n_poles_origin,
+        n_zeros_inside=count(z -> abs(z) < 1.0 - 1e-7, r.zeros),
+        n_zeros_on=count(z -> abs(abs(z) - 1.0) <= 1e-7, r.zeros),
+        n_zeros_outside=count(z -> abs(z) > 1.0 + 1e-7, r.zeros),
+        max_zero_radius=maximum(abs, r.zeros),
         schur_status=sc_status,
         schur_max_k=sc_max_k,
     )

@@ -1,15 +1,20 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://salatielbm22.github.io/spec/v0/compiler-recipe.schema.json",
+  "$id": "https://salatielbm22.github.io/spec/v0.3/compiler-recipe.schema.json",
   "title": "PhaseCraft Declarative Recipe Schema",
-  "description": "Declarative TOML/JSON recipe schema driving PhaseCraft CLI pipelines across the 6 canonical domain-contract workflows (FIR_SYNTHESIS, IIR_SYNTHESIS, MULTIRATE_FIR, FRACTIONAL_DELAY, WARPED_FIR, ACOUSTIC_WORKBENCH) with orthogonal [spec]/[solver]/[phase]/[representation]/[export] blocks.",
+  "description": "PhaseCraft recipe (TOML or JSON): [specification] says what the filter must do, [design] how it is found, [quantization] in which number formats it is delivered, [export] what is written.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "name", "workflow"],
+  "required": [
+    "schemaVersion",
+    "name",
+    "workflow",
+    "specification"
+  ],
   "properties": {
     "schemaVersion": {
       "type": "string",
-      "const": "0.2.0"
+      "const": "0.3.0"
     },
     "name": {
       "type": "string",
@@ -17,110 +22,532 @@
     },
     "workflow": {
       "type": "string",
-      "enum": [
-        "FIR_SYNTHESIS",
-        "IIR_SYNTHESIS",
-        "MULTIRATE_FIR",
-        "FRACTIONAL_DELAY",
-        "WARPED_FIR",
-        "ACOUSTIC_WORKBENCH"
-      ],
-      "description": "One of the 6 canonical domain-contract workflows."
+      "enum": ["FIR_SYNTHESIS", "IIR_SYNTHESIS", "MULTIRATE_FIR", "FRACTIONAL_DELAY", "WARPED_FIR", "ACOUSTIC_WORKBENCH"],
+      "description": "One of the 6 recipe workflows."
     },
-    "spec": {
+    "specification": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Orthogonal contract specification block (target_mode, ways, etc.).",
+      "description": "What the filter must do: rates, bands, target, delay and hard limits. A design that misses a limit is refused.",
       "properties": {
-        "target_mode": { "type": "string", "enum": ["single", "multipoint"] },
-        "ways": { "type": "integer", "minimum": 1, "maximum": 4 }
-      }
+        "fs_hz": {"type": "number", "exclusiveMinimum": 0.0, "description": "Input sample rate."},
+        "output_sample_rate_hz": {
+          "type": "integer",
+          "exclusiveMinimum": 0,
+          "description": "Output sample rate. Defaults: fs/R (cic_comp), fs/2 (half_band), fs_hz (lagrange_farrow). Required by rational_sinc and by modified_farrow and transposed_farrow; an output rate below the input rate selects the transposed structure."
+        },
+        "cic": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["stages", "rate_change"],
+          "description": "cic_comp: the CIC decimator that the FIR compensates.",
+          "properties": {
+            "stages": {"type": "integer", "minimum": 1, "description": "Number of integrator-comb stages."},
+            "rate_change": {"type": "integer", "minimum": 2, "description": "Decimation factor R."},
+            "diff_delay": {"type": "integer", "enum": [1, 2], "description": "Differential delay of the combs (default 1)."},
+            "input_bits": {"type": "integer", "minimum": 2, "description": "Input word length (default 16)."}
+          }
+        },
+        "target_sample_rates_hz": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "number", "exclusiveMinimum": 0.0},
+          "description": "ACOUSTIC_WORKBENCH: also design the filter at each of these rates, as <name>_<fs>hz, with the same resolution and group delay."
+        },
+        "direction": {"type": "string", "enum": ["upsample", "downsample"], "description": "multistage: default upsample."},
+        "rate_factor": {"type": "integer", "enum": [2, 4, 8, 16, 32], "description": "multistage: rate change (default 4)."},
+        "interp_factor": {"type": "integer", "minimum": 1, "description": "rational_sinc: L. Default: from the two sample rates."},
+        "decim_factor": {"type": "integer", "minimum": 1, "description": "rational_sinc: M. Default: from the two sample rates."},
+        "target": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Desired response: harman, diffuse_field, flat, or a CSV file relative to the recipe."
+        },
+        "align_band_hz": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "items": {"type": "number", "exclusiveMinimum": 0.0},
+          "description": "Band in which the level of the target is matched to the measurement."
+        },
+        "preamp_db": {"type": "number"},
+        "rew_filters_file": {"type": "string", "description": "Room EQ Wizard filter list, relative to the recipe."},
+        "band_low_hz": {"type": "number", "exclusiveMinimum": 0.0, "description": "Lower edge of the band in which errors are measured."},
+        "band_high_hz": {"type": "number", "exclusiveMinimum": 0.0, "description": "Upper edge of the band in which errors are measured."},
+        "passband_edge": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "exclusiveMaximum": 1.0,
+          "description": "Passband edge in units of pi rad/sample at the rate of the filter."
+        },
+        "stopband_edge": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "exclusiveMaximum": 1.0,
+          "description": "Stopband edge in units of pi rad/sample at the rate of the filter."
+        },
+        "target_delay_samples": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "Group delay in samples: convex_socp and phase policy low_delay (0 < d <= (n_taps - 1)/2), or the delay of an all-pass."
+        },
+        "max_passband_ripple_db": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "Peak-to-peak passband ripple of the quantized filter, checked over the continuous band. convex_lp and kyp_sdp also design to it (default 0.5)."
+        },
+        "max_erb_rms_error_db": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "RMS error to the target over ERB-spaced frequencies (default 2.5 in the Sobol search)."
+        },
+        "min_stopband_atten_db": {
+          "type": "number",
+          "minimum": 0.0,
+          "description": "Stopband attenuation of the quantized filter (default 35 in the Sobol search, 80 in rational_sinc and multistage)."
+        },
+        "max_imaging_db": {"type": "number", "maximum": 0.0, "description": "Farrow: worst imaging of the quantized filter (default -60)."},
+        "max_sum_ripple_db": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "Multi-way crossover: largest deviation of the quantized acoustic sum from 0 dB."
+        },
+        "max_group_delay_ms": {"type": "number", "exclusiveMinimum": 0.0, "description": "Default 6 in the Sobol search."},
+        "max_induced_gd_ms": {"type": "number", "exclusiveMinimum": 0.0, "description": "ACOUSTIC_WORKBENCH: group delay added by the phase EQ."},
+        "max_preringing_db": {"type": "number", "maximum": 0.0, "description": "Default -24 in the Sobol search."},
+        "max_true_peak_dbtp": {"type": "number", "maximum": 0.0, "description": "Default -1 in the Sobol search."},
+        "max_boost_db": {"type": "number", "minimum": 0.0, "description": "Largest boost the correction may apply (default 6)."},
+        "max_cut_db": {"type": "number", "maximum": 0.0, "description": "Largest cut the correction may apply, as a negative number (default -12)."},
+        "schroeder_hz": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "Schroeder frequency of the room: below it the boost is limited to max_modal_boost_db."
+        },
+        "max_modal_boost_db": {"type": "number", "description": "Largest boost below schroeder_hz."},
+        "excursion_hpf_hz": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "No boost below this frequency, to protect the driver from over-excursion."
+        },
+        "measurement": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Measured response. Give `file` (one curve), `files` (one per listening position) or `synthetic_positions`.",
+          "properties": {
+            "file": {
+              "type": "string",
+              "minLength": 1,
+              "description": "Path relative to the recipe. FIR_SYNTHESIS reads CSV (frequency, dB, optional phase); the other workflows also read REW, Open Sound Meter, FRD and WAV files. FIR_SYNTHESIS without a measurement uses a built-in synthetic response."
+            },
+            "phase_unit": {"type": "string", "enum": ["rad", "deg"], "description": "Unit of the phase column of a CSV file (default rad)."},
+            "files": {
+              "type": "array",
+              "minItems": 1,
+              "items": {"type": "string"},
+              "description": "adjoint_grad: one REW, Open Sound Meter or FRD file per position."
+            },
+            "weights": {"type": "array", "items": {"type": "number", "exclusiveMinimum": 0.0}, "description": "adjoint_grad: one weight per file."},
+            "synthetic_positions": {"type": "integer", "minimum": 1, "description": "adjoint_grad without files: number of built-in synthetic positions."},
+            "ir_channel": {"type": "integer", "minimum": 1},
+            "ir_gate_left_ms": {"type": "number", "minimum": 0.0},
+            "ir_gate_right_ms": {"type": "number", "exclusiveMinimum": 0.0},
+            "min_coherence": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+            "coherence_transition": {"type": "number", "exclusiveMinimum": 0.0, "maximum": 1.0},
+            "coherence_model": {"type": "string", "enum": ["raised_cosine", "bendat_piersol"]},
+            "coherence_n_averages": {"type": "integer", "minimum": 1},
+            "max_phase_std_deg": {"type": "number", "exclusiveMinimum": 0.0},
+            "excess_phase_bulk_delay_ms": {"type": "number"},
+            "excess_phase_alpha": {"type": "number"},
+            "excess_phase_fdw_cycles": {"type": "number", "exclusiveMinimum": 0.0}
+          }
+        },
+        "phase": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Phase class of the filter. low_delay takes its delay from [specification].target_delay_samples.",
+          "properties": {
+            "policy": {"type": "string", "enum": ["linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay"]},
+            "tfs_transition_hz": {
+              "oneOf": [
+                {"type": "number", "exclusiveMinimum": 0.0},
+                {"type": "array", "minItems": 2, "maxItems": 2, "items": {"type": "number", "exclusiveMinimum": 0.0}}
+              ]
+            },
+            "blend_alpha": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+            "apodizing_rolloff": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+            "pd_lift_db": {
+              "type": "number",
+              "maximum": -40.0,
+              "description": "Optional explicit Olivier-Barnard positive-definite spectral lift floor in dB (<= -40.0). Omit for adaptive auto-lift clamped to [-220, -100] dB with +10 dB waterfall escalation up to -80 dB."
+            },
+            "reference_iir_prototype": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "family": {"type": "string", "enum": ["butterworth", "linkwitz_riley", "bessel"]},
+                "pass_type": {"type": "string", "enum": ["low_pass", "high_pass", "band_pass"]},
+                "order": {"type": "integer", "minimum": 1},
+                "fc_hz": {"type": "number", "exclusiveMinimum": 0.0},
+                "fc_high_hz": {"type": "number", "exclusiveMinimum": 0.0}
+              }
+            }
+          },
+          "required": ["policy"]
+        },
+        "parametric_eq": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "fc_hz", "gain_db"],
+            "properties": {
+              "kind": {"type": "string", "enum": ["peaking", "low_shelf", "high_shelf", "notch", "tilt"]},
+              "fc_hz": {"type": "number", "exclusiveMinimum": 0.0},
+              "gain_db": {"type": "number"},
+              "q": {"type": "number", "exclusiveMinimum": 0.0},
+              "algorithm": {"type": "string", "enum": ["constant_q", "proportional_q", "constant_shape", "raised_cosine"]},
+              "phase_mode": {"type": "string", "enum": ["linear", "minimum"]},
+              "enabled": {"type": "boolean"}
+            }
+          },
+          "minItems": 1
+        },
+        "parametric_phase": {
+          "type": "array",
+          "description": "Standalone pure-phase parametric EQ bands (|H(w)| == 1), decoupled from magnitude EQ.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "fc_hz"],
+            "properties": {
+              "kind": {"type": "string", "enum": ["phase_bell", "phase_shelf", "group_delay_bell"]},
+              "fc_hz": {"type": "number", "exclusiveMinimum": 0.0},
+              "phase_deg": {"type": "number"},
+              "delay_ms": {"type": "number"},
+              "q": {"type": "number", "exclusiveMinimum": 0.0},
+              "shape": {"type": "string", "enum": ["raised_cosine", "gaussian"]},
+              "enabled": {"type": "boolean"}
+            }
+          }
+        },
+        "crossovers": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["family", "pass_type", "order", "fc_hz"],
+            "properties": {
+              "family": {"type": "string", "enum": ["butterworth", "linkwitz_riley", "bessel", "brickwall", "hermite_c2", "horbach_keele"]},
+              "pass_type": {"type": "string", "enum": ["low_pass", "high_pass", "band_pass"]},
+              "order": {"type": "integer", "minimum": 1},
+              "fc_hz": {"type": "number", "exclusiveMinimum": 0.0},
+              "fc_high_hz": {"type": "number", "exclusiveMinimum": 0.0},
+              "phase_mode": {"type": "string", "enum": ["linear", "minimum"]},
+              "hk_ratio": {
+                "type": "number",
+                "exclusiveMinimum": 1.0,
+                "description": "hermite_c2: transition half-width ratio; horbach_keele: driver-pair spacing ratio R = x_i / x_{i+1}."
+              },
+              "hk_atten_db": {
+                "type": "number",
+                "exclusiveMaximum": 0.0,
+                "description": "horbach_keele: prescribed off-axis attenuation a (dB) at the design angle (Horbach & Keele 2007)."
+              }
+            }
+          }
+        },
+        "allpass_sections": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["order", "fc_hz"],
+            "properties": {
+              "order": {"type": "integer", "enum": [1, 2]},
+              "fc_hz": {"type": "number", "exclusiveMinimum": 0.0},
+              "q": {"type": "number", "exclusiveMinimum": 0.0},
+              "invert_phase": {"type": "boolean"}
+            }
+          }
+        },
+        "linkwitz_transforms": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["f0_hz", "q0", "fp_hz", "qp"],
+            "properties": {
+              "f0_hz": {"type": "number", "exclusiveMinimum": 0.0},
+              "q0": {"type": "number", "exclusiveMinimum": 0.0},
+              "fp_hz": {"type": "number", "exclusiveMinimum": 0.0},
+              "qp": {"type": "number", "exclusiveMinimum": 0.0},
+              "phase_mode": {"type": "string", "enum": ["linear", "minimum"]},
+              "max_boost_db": {"type": "number", "minimum": 0.0},
+              "clamp_boost": {"type": "boolean"}
+            }
+          }
+        },
+        "multiway_crossover": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Coordinated 2, 3 or 4-way crossover whose quantized acoustic sum is checked.",
+          "properties": {
+            "crossover_freqs_hz": {"type": "array", "minItems": 1, "maxItems": 3, "items": {"type": "number", "exclusiveMinimum": 0.0}},
+            "family": {"type": "string", "enum": ["linkwitz_riley", "butterworth", "bessel", "brickwall", "hermite_c2", "horbach_keele"]},
+            "order": {"type": "integer", "minimum": 1},
+            "ways": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name"],
+                "properties": {
+                  "name": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,32}$", "description": "Used in the names of the output files."},
+                  "gain_db": {"type": "number"},
+                  "acoustic_delay_ms": {"type": "number", "minimum": 0.0},
+                  "polarity_invert": {"type": "boolean"},
+                  "parametric_eq": {"type": "array"},
+                  "parametric_phase": {"type": "array"},
+                  "linkwitz_transforms": {"type": "array"}
+                }
+              }
+            }
+          },
+          "required": ["crossover_freqs_hz"]
+        }
+      },
+      "required": ["fs_hz"]
     },
-    "solver": {
+    "design": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Orthogonal synthesis method selection with recalibrated 3-band order budgets (auto / explicit-warn / physical guard unlocked by allow_large_order=true).",
+      "description": "How the filter is found: method, length and search budget. An option that the chosen method does not use is refused.",
       "properties": {
         "method": {
           "type": "string",
-          "enum": ["auto", "sobol_qmc", "sobol_refine", "convex_lp", "convex_socp", "milp", "csd_local_search", "kyp_sdp", "adjoint_grad", "lp_minimax", "wls_qr", "remez", "windowed"]
+          "enum": [
+            "auto",
+            "sobol_qmc",
+            "sobol_refine",
+            "adjoint_grad",
+            "convex_socp",
+            "convex_lp",
+            "kyp_sdp",
+            "wls_qr",
+            "remez",
+            "milp",
+            "csd_local_search",
+            "modified_farrow",
+            "transposed_farrow",
+            "lagrange_farrow",
+            "thiran_allpass",
+            "wls_allpass",
+            "omoms5",
+            "windowed",
+            "iterative_wls_irls",
+            "minphase_kolmogorov",
+            "minphase_dhct"
+          ],
+          "description": "FIR_SYNTHESIS: auto to csd_local_search (remez needs [specification.phase]). FRACTIONAL_DELAY: modified_farrow (default) to omoms5. ACOUSTIC_WORKBENCH: windowed (default) to minphase_dhct. IIR_SYNTHESIS: adjoint_grad. MULTIRATE_FIR and WARPED_FIR take no method."
         },
-        "algorithm": { "type": "string", "enum": ["SOBOL_QMC", "SOBOL_REFINE"] },
-        "pop_size": { "type": "integer", "minimum": 4 },
-        "f_calls_limit": { "type": "integer", "minimum": 8 },
-        "allow_large_order": { "type": "boolean", "description": "Unlock physical OOM/runtime guards (e.g. kyp_sdp > 320, remez > 16385, milp > 255)." },
-        "time_limit_s": { "type": "number", "exclusiveMinimum": 0.0, "description": "Wall-clock solver budget in seconds (default 60.0 for HiGHS MILP)." }
-      }
-    },
-    "phase": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Orthogonal phase-policy axis for FIR_SYNTHESIS and ACOUSTIC_WORKBENCH (linear, minimum, maximum, natural via Operator C, mixed_tfs via C^2 blend + ArbitraryPhaseBlend, apodizing, low_delay).",
-      "properties": {
-        "policy": {
+        "topology": {
           "type": "string",
-          "enum": ["linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay"]
+          "enum": ["auto", "cic_comp", "half_band", "ifir", "frm", "rational_sinc", "multistage"],
+          "description": "MULTIRATE_FIR, required. auto chooses between ifir and frm."
         },
-        "target_delay_samples": { "type": "number", "exclusiveMinimum": 0.0 },
-        "tfs_transition_hz": {
-          "oneOf": [
-            { "type": "number", "exclusiveMinimum": 0.0 },
-            { "type": "array", "minItems": 2, "maxItems": 2, "items": { "type": "number", "exclusiveMinimum": 0.0 } }
-          ]
+        "phase_mode": {
+          "type": "string",
+          "enum": ["minimum", "linear", "mixed"],
+          "description": "adjoint_grad (default minimum), WARPED_FIR (minimum or linear, default minimum) and multi-way crossover (linear or minimum, default linear)."
         },
-        "blend_alpha": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
-        "apodizing_rolloff": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
-        "pd_lift_db": { "type": "number", "maximum": -40.0, "description": "Optional explicit Olivier-Barnard positive-definite spectral lift floor in dB (<= -40.0). Omit for adaptive auto-lift clamped to [-220, -100] dB with +10 dB waterfall escalation up to -80 dB." },
-        "reference_iir_prototype": {
+        "phase_classes": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"type": "string", "enum": ["LINEAR", "MINIMUM_KOLMOGOROV", "MINIMUM_DHCT", "MIXED_KIRKEBY", "APODIZING"]},
+          "description": "Dense Sobol search: phase classes to try (default all). A sparse design is always minimum phase."
+        },
+        "n_taps": {"type": "integer", "minimum": 7, "maximum": 131071, "description": "Filter length."},
+        "n_min": {"type": "integer", "minimum": 15, "description": "Sobol search: shortest filter to try (default 63)."},
+        "n_max": {"type": "integer", "minimum": 15, "maximum": 131071, "description": "Sobol search: longest filter to try (default 511)."},
+        "auto_taps": {
+          "type": "boolean",
+          "description": "ACOUSTIC_WORKBENCH: choose n_taps from the resolution, the group-delay limit and the phase class."
+        },
+        "auto_fft": {"type": "boolean", "description": "ACOUSTIC_WORKBENCH: choose the FFT length from the resolution."},
+        "f_res_hz": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "ACOUSTIC_WORKBENCH: frequency resolution for auto_taps, auto_fft and target_sample_rates_hz. Default: estimated from the specification."
+        },
+        "pop_size": {"type": "integer", "minimum": 4, "description": "Sobol search: designs per generation."},
+        "f_calls_limit": {"type": "integer", "minimum": 8, "description": "Sobol search: designs evaluated in total."},
+        "n_objectives": {"type": "integer", "minimum": 3, "maximum": 4, "description": "Dense Sobol search: number of objectives (default 3)."},
+        "mcdm_weights": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 4,
+          "items": {"type": "number", "minimum": 0.0},
+          "description": "Sobol search: weights of the objectives when one design is chosen from the Pareto front, one per objective (n_objectives, or 4 for a sparse design)."
+        },
+        "spectral_backend": {
+          "type": "string",
+          "enum": ["threads", "batched", "auto"],
+          "description": "FIR_SYNTHESIS (sobol_qmc/sobol_refine): per-candidate threaded FFTL spectra, one batched FFT per generation (BatchedSpectral), or auto (batched once pop_size * n_fft >= 2^18)."
+        },
+        "memetic_polish": {
+          "type": "boolean",
+          "description": "FIR_SYNTHESIS (sobol_qmc/sobol_refine): locally polish the Pareto winner (WLS-QR or convex Gauss-Newton + Orchard-Willson); accepted only if every hard constraint holds and the ERB error decreases."
+        },
+        "allow_large_order": {"type": "boolean", "description": "Unlock physical OOM/runtime guards (e.g. kyp_sdp > 320, remez > 16385, milp > 255)."},
+        "time_limit_s": {"type": "number", "exclusiveMinimum": 0.0, "description": "milp: time limit in seconds (default 60)."},
+        "seed": {"type": "integer", "minimum": 0, "description": "Seed of every search and of the dither."},
+        "window": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "family": { "type": "string", "enum": ["butterworth", "linkwitz_riley", "bessel"] },
-            "pass_type": { "type": "string", "enum": ["low_pass", "high_pass", "band_pass"] },
-            "order": { "type": "integer", "minimum": 1 },
-            "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-            "fc_high_hz": { "type": ["number", "null"], "exclusiveMinimum": 0.0 }
-          }
-        }
+            "kind": {"type": "string"},
+            "beta": {"type": "number", "minimum": 0.0},
+            "atten_db": {"type": "number", "minimum": 20.0},
+            "alpha": {"type": "number", "minimum": 0.0, "maximum": 1.0},
+            "nw": {"type": "number", "exclusiveMinimum": 0.0}
+          },
+          "description": "Window of the ACOUSTIC_WORKBENCH designs; rational_sinc uses only kind (kaiser or albrecht)."
+        },
+        "eq_policy": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "smoothing_mode": {"type": "string", "enum": ["NONE", "FRAC_OCTAVE", "ERB", "FDW"]},
+            "smoothing_fraction": {"type": "number", "exclusiveMinimum": 0.0},
+            "fdw_cycles": {"type": "number", "exclusiveMinimum": 0.0},
+            "kirkeby_beta_inband": {"type": "number", "exclusiveMinimum": 0.0},
+            "kirkeby_beta_outband": {"type": "number", "exclusiveMinimum": 0.0},
+            "ref_level_dbfs": {"type": "number"},
+            "headroom_db": {"type": "number", "minimum": 0.0}
+          },
+          "description": "Smoothing, target level and regularization of the correction curve."
+        },
+        "delta_p": {"type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "IFIR / FRM: linear passband deviation."},
+        "delta_s": {"type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "IFIR / FRM: linear stopband deviation."},
+        "interpolation_factor": {"type": "integer", "minimum": 2, "description": "IFIR L / FRM M; omitted = Kaiser-estimate optimum."},
+        "pb_weight": {"type": "number", "exclusiveMinimum": 0.0, "description": "Passband error weight."},
+        "sb_weight": {"type": "number", "exclusiveMinimum": 0.0, "description": "Stopband error weight."},
+        "intersample_eps": {
+          "type": "number",
+          "exclusiveMinimum": 0.0,
+          "description": "convex_lp/kyp_sdp: positive floor of the power spectrum between grid points."
+        },
+        "irls_iters": {"type": "integer", "minimum": 0, "description": "wls_qr: iterative reweighting steps (0 = plain least squares)."},
+        "lp": {
+          "type": "number",
+          "minimum": 2.0,
+          "description": "wls_qr: exponent of the Lp error norm approximated by the reweighting (default 4)."
+        },
+        "max_spt": {"type": "integer", "minimum": 1, "description": "csd_local_search: signed power-of-two terms per coefficient (default 3)."},
+        "transition_ratio": {"type": "number", "exclusiveMinimum": 0.0, "maximum": 0.6},
+        "taps_per_phase": {"type": "integer", "minimum": 0},
+        "order": {"type": "integer", "minimum": 1, "description": "All-pass fractional delay: filter order (default 4)."},
+        "farrow_degree": {"type": "integer", "minimum": 1},
+        "farrow_n_images": {"type": "integer", "minimum": 1},
+        "n_fft": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "adjoint_grad and multi-way crossover: FFT length (0 = chosen from n_taps, multi-way only)."
+        },
+        "n_outer": {"type": "integer", "minimum": 1},
+        "iterations": {"type": "integer", "minimum": 1},
+        "spatial_variance_weight": {"type": "number", "minimum": 0.0},
+        "peak_anchor_index": {"type": "integer", "minimum": 1},
+        "parametrization": {
+          "type": "string",
+          "enum": ["pole_zero_polar", "cytomic_svf"],
+          "description": "IIR_SYNTHESIS stable-by-construction parametrization."
+        },
+        "n_sections": {"type": "integer", "minimum": 1},
+        "minimum_phase": {"type": "boolean"},
+        "r_max": {"type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0},
+        "phase_weight": {"type": "number", "minimum": 0.0},
+        "n_grid": {"type": "integer", "minimum": 8},
+        "n_starts": {"type": "integer", "minimum": 1},
+        "lambda": {"oneOf": [{"type": "number", "exclusiveMinimum": -1.0, "exclusiveMaximum": 1.0}, {"type": "string", "enum": ["bark"]}]},
+        "use_wls_qr": {"type": "boolean"}
       }
     },
-    "representation": {
+    "quantization": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Orthogonal coefficient representation & sparsity stage (target-agnostic: usable with WAV, Rust no_std, SV, Amaranth, etc.).",
+      "description": "Number formats of the delivered filter. The limits of the specification are checked after quantization.",
       "properties": {
-        "format": { "type": "string", "pattern": "^(FLOAT64|FLOAT32|DS32|CSD|Q[0-9]+\\.[0-9]+)$" },
-        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "rust_layout": { "type": "string", "enum": ["auto", "dense", "sparse_unrolled", "sparse_indexed"] },
-        "output_quantizer": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Orthogonal output requantization / psychoacoustic PCM error-feedback noise-shaper stage.",
-          "properties": {
-            "policy": { "type": "string", "enum": ["round_half_to_even", "tpdf_dither", "psychoacoustic_noise_shaper"] },
-            "target_bits": { "type": "integer", "minimum": 8, "maximum": 24 },
-            "ntf_order": { "type": "integer", "minimum": 1, "maximum": 12 },
-            "max_ntf_gain_db": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 30.0 },
-            "dither": { "type": "boolean" },
-            "seed": { "type": "integer", "minimum": 0 }
-          }
+        "coeff_format": {
+          "type": "string",
+          "pattern": "^(FLOAT64|FLOAT32|DS32|Q[0-9]+\\.[0-9]+)$",
+          "description": "Coefficient format. Default Q1.23, except cic_comp Q2.16, half_band Q1.17, milp and csd_local_search Q1.15, Farrow Q5.23, ACOUSTIC_WORKBENCH single way Q4.20, IIR_SYNTHESIS Q2.30."
         },
+        "input_format": {"type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$", "description": "Input sample format."},
+        "output_format": {"type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$", "description": "Output sample format."},
+        "lambda_format": {"type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$", "description": "WARPED_FIR: format of the warping coefficient (default Q1.23)."},
         "sparsity": {
           "type": "object",
           "additionalProperties": false,
           "properties": {
-            "mode": { "type": "string", "enum": ["none", "l1_reweighted", "threshold_reopt"] },
-            "min_zeros": { "type": "number", "minimum": 0.0, "maximum": 0.99 },
-            "threshold_db": { "type": "number", "maximum": 0.0 }
+            "mode": {
+              "type": "string",
+              "enum": ["none", "l1_reweighted"],
+              "description": "l1_reweighted: reweighted-L1 design, pruning of small coefficients, then a refit of the remaining ones."
+            },
+            "min_zeros": {
+              "type": "number",
+              "minimum": 0.0,
+              "maximum": 0.99,
+              "description": "Hard constraint: minimum fraction of zero coefficients in the realized filter."
+            },
+            "threshold_db": {
+              "type": "number",
+              "maximum": 0.0,
+              "description": "Pruning threshold relative to the peak coefficient. When absent, the search chooses it. The 9 largest coefficients are always kept."
+            }
+          },
+          "description": "Sparse FIR design, with method sobol_qmc or sobol_refine."
+        },
+        "output_quantizer": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Requantization of the output samples: plain rounding, TPDF dither or psychoacoustic noise shaping.",
+          "properties": {
+            "policy": {"type": "string", "enum": ["round_half_to_even", "tpdf_dither", "psychoacoustic_noise_shaper"]},
+            "target_bits": {"type": "integer", "minimum": 8, "maximum": 24},
+            "ntf_order": {"type": "integer", "minimum": 1, "maximum": 12},
+            "max_ntf_gain_db": {"type": "number", "minimum": 1.0, "maximum": 30.0},
+            "dither": {"type": "boolean"},
+            "seed": {"type": "integer", "minimum": 0}
           }
+        },
+        "fixed_point_state_audit": {
+          "oneOf": [
+            {"type": "boolean"},
+            {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "enabled": {"type": "boolean"},
+                "q_state": {"type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$"},
+                "q_coeff": {"type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$"},
+                "requant": {"type": "string", "enum": ["round_half_to_even", "truncate", "magnitude_truncation", "tpdf_dither"]},
+                "overflow": {"type": "string", "enum": ["symmetric_saturate", "twos_complement_saturate", "wrap_around"]},
+                "error_feedback": {"type": "string", "enum": ["none", "first_order", "second_order_exact", "second_order_integer"]}
+              }
+            }
+          ],
+          "description": "IIR_SYNTHESIS: optional DF-I fixed-point limit-cycle & error-feedback audit."
         }
       }
     },
     "export": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Orthogonal global emission targets validated fail-closed against EXPORT_CAPABILITY_MATRIX.",
+      "description": "What is written, and how. Targets that the filter cannot produce are refused before the design.",
       "properties": {
         "targets": {
           "type": "array",
@@ -129,402 +556,27 @@
             "enum": ["manifest", "wav", "txt_rephase", "rust_no_std", "rust_ds32", "systemverilog", "amaranth", "coe", "mem", "plots", "latex"]
           }
         },
-        "fpga_arch": { "type": "string", "enum": ["PARALLEL", "TDM"] },
-        "module_name": { "type": "string", "minLength": 1 },
-        "spdx_license": { "type": "string", "enum": ["MPL-2.0", "CERN-OHL-W-2.0", "GPL-3.0-or-later", "Apache-2.0"] },
-        "latex_style": { "type": "string", "enum": ["ieee_en", "abnt_ptbr"] }
-      }
-    },
-    "projectScope": {
-      "type": "string",
-      "enum": ["OPENSTRATA", "TESSERASYN", "SHARED"]
-    },
-    "seed": {
-      "type": "integer",
-      "minimum": 0
-    },
-    "measured_csv": {
-      "type": ["string", "null"]
-    },
-    "measured_phase_unit": {
-      "type": "string",
-      "enum": ["rad", "deg"]
-    },
-    "target": {
-      "type": "string"
-    },
-    "align_band_hz": {
-      "type": "array",
-      "minItems": 2,
-      "maxItems": 2,
-      "items": { "type": "number", "exclusiveMinimum": 0.0 }
-    },
-    "phase_classes": {
-      "type": "array",
-      "minItems": 1,
-      "items": {
-        "type": "string",
-        "enum": [
-          "LINEAR",
-          "MINIMUM_KOLMOGOROV",
-          "MINIMUM_DHCT",
-          "MIXED_KIRKEBY",
-          "APODIZING"
-        ]
-      }
-    },
-    "constraints": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "fs_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-        "n_min": { "type": "integer", "minimum": 3 },
-        "n_max": { "type": "integer", "minimum": 3, "maximum": 131071 },
-        "max_group_delay_ms": { "type": "number", "exclusiveMinimum": 0.0 },
-        "max_preringing_db": { "type": "number", "maximum": 0.0 },
-        "max_band_error_db": { "type": "number", "exclusiveMinimum": 0.0 },
-        "min_stopband_atten_db": { "type": "number", "minimum": 0.0 },
-        "max_true_peak_dbtp": { "type": "number", "maximum": 0.0 },
-        "band_low_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-        "band_high_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-        "quantization": {
+        "rust_layout": {"type": "string", "enum": ["auto", "dense", "sparse_unrolled", "sparse_indexed"]},
+        "rtl_architecture": {
           "type": "string",
-          "enum": ["FLOAT64", "FLOAT32", "Q1.15", "Q1.17", "Q1.23", "Q1.31"]
-        }
-      }
-    },
-    "eq_policy": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "smoothing_mode": {
-          "type": "string",
-          "enum": ["NONE", "FRAC_OCTAVE", "ERB", "FDW"]
+          "enum": ["PARALLEL", "TDM"],
+          "description": "Sparse FIR SystemVerilog: one multiplier per non-zero coefficient (PARALLEL) or one shared multiplier (TDM)."
         },
-        "smoothing_fraction": { "type": "number", "exclusiveMinimum": 0.0 },
-        "fdw_cycles": { "type": "number", "exclusiveMinimum": 0.0 },
-        "max_boost_db": { "type": "number", "minimum": 0.0 },
-        "max_cut_db": { "type": "number", "maximum": 0.0 },
-        "kirkeby_beta_inband": { "type": "number", "exclusiveMinimum": 0.0 },
-        "kirkeby_beta_outband": { "type": "number", "exclusiveMinimum": 0.0 },
-        "ref_level_dbfs": { "type": "number" },
-        "headroom_db": { "type": "number", "minimum": 0.0 }
-      }
-    },
-    "optimizer": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "algorithm": {
+        "module_name": {
           "type": "string",
-          "enum": ["SOBOL_QMC", "SOBOL_REFINE"],
-          "description": "100% deterministic multi-objective search backend: SOBOL_QMC (Sobol low-discrepancy global sweep) or SOBOL_REFINE (Sobol QMC + deterministic coordinate pattern search around Pareto frontier anchors)."
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+          "description": "Sparse FIR: SystemVerilog module and file name (default <name>_fir)."
         },
-        "pop_size": { "type": "integer", "minimum": 4 },
-        "f_calls_limit": { "type": "integer", "minimum": 8 },
-        "n_objectives": { "type": "integer", "minimum": 2, "maximum": 4 },
-        "mcdm_weights": {
+        "fabric_clock_hz": {"type": "integer", "exclusiveMinimum": 0, "description": "FPGA clock recorded in the manifest (default 98304000)."},
+        "silicon_families": {
           "type": "array",
-          "minItems": 2,
-          "maxItems": 4,
-          "items": { "type": "number", "minimum": 0.0 }
+          "minItems": 1,
+          "items": {"type": "string", "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"]},
+          "description": "FPGA families whose DSP slices are estimated in the manifest."
         },
-        "spectral_backend": {
-          "type": "string",
-          "enum": ["threads", "batched", "auto"],
-          "description": "FIR_SYNTHESIS (sobol_qmc/sobol_refine): per-candidate threaded FFTL spectra, one batched FFT per generation (BatchedSpectral), or auto (batched once pop_size * n_fft >= 2^18)."
-        }
-      }
-    },
-    "measurement_file": { "type": ["string", "null"] },
-    "ir_channel": { "type": "integer", "minimum": 1 },
-    "ir_gate_left_ms": { "type": ["number", "null"], "minimum": 0.0 },
-    "ir_gate_right_ms": { "type": ["number", "null"], "exclusiveMinimum": 0.0 },
-    "rew_filters_file": { "type": ["string", "null"] },
-    "n_taps": { "type": "integer", "minimum": 7, "maximum": 131071 },
-    "f_res_hz": {
-      "type": "number", "exclusiveMinimum": 0.0,
-      "description": "ACOUSTIC_WORKBENCH: explicit frequency resolution for auto_taps/auto_fft/target_sample_rates_hz; omitted = estimate_auto_f_res from the contract's features."
-    },
-    "auto_taps": {
-      "type": "boolean",
-      "description": "ACOUSTIC_WORKBENCH: size n_taps with plan_filter_dimensions (resolution, constraints.max_group_delay_ms, minimum-phase escalation)."
-    },
-    "auto_fft": {
-      "type": "boolean",
-      "description": "ACOUSTIC_WORKBENCH: set the analysis FFT to the AutoPlan n_fft (bin <= f_res/4)."
-    },
-    "target_sample_rates_hz": {
-      "type": "array", "minItems": 1, "items": { "type": "number", "exclusiveMinimum": 0.0 },
-      "description": "ACOUSTIC_WORKBENCH: also compile the contract at each rate (compile_multirate_set), emitting <name>_<fs>hz bundles with resolution and group delay preserved."
-    },
-    "memetic_polish": {
-      "type": "boolean",
-      "description": "FIR_SYNTHESIS (sobol_qmc/sobol_refine): locally polish the Pareto winner (WLS-QR or convex Gauss-Newton + Orchard-Willson); accepted only if every hard constraint holds and the ERB error decreases."
-    },
-    "synthesis_method": {
-      "type": "string",
-      "enum": ["windowed", "iterative_wls_irls", "minphase_kolmogorov", "minphase_dhct"]
-    },
-    "preamp_db": { "type": "number" },
-    "min_coherence": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 1.0 },
-    "coherence_transition": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 1.0 },
-    "coherence_model": { "type": "string", "enum": ["raised_cosine", "bendat_piersol"] },
-    "coherence_n_averages": { "type": "integer", "minimum": 1 },
-    "max_phase_std_deg": { "type": "number", "exclusiveMinimum": 0.0 },
-    "max_induced_gd_ms": { "type": ["number", "null"], "exclusiveMinimum": 0.0 },
-    "excess_phase_bulk_delay_ms": { "type": ["number", "null"] },
-    "excess_phase_alpha": { "type": "number" },
-    "excess_phase_fdw_cycles": { "type": ["number", "null"], "exclusiveMinimum": 0.0 },
-    "window": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "kind": { "type": "string" },
-        "beta": { "type": "number", "minimum": 0.0 },
-        "atten_db": { "type": "number", "minimum": 20.0 },
-        "alpha": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
-        "nw": { "type": "number", "exclusiveMinimum": 0.0 }
-      }
-    },
-    "parametric_eq": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["kind", "fc_hz", "gain_db"],
-        "properties": {
-          "kind": { "type": "string", "enum": ["peaking", "low_shelf", "high_shelf", "notch", "tilt"] },
-          "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-          "gain_db": { "type": "number" },
-          "q": { "type": "number", "exclusiveMinimum": 0.0 },
-          "algorithm": { "type": "string", "enum": ["constant_q", "proportional_q", "constant_shape", "raised_cosine"] },
-          "phase_mode": { "type": "string", "enum": ["linear", "minimum"] },
-          "enabled": { "type": "boolean" }
-        }
-      }
-    },
-    "parametric_phase": {
-      "type": "array",
-      "description": "Standalone pure-phase parametric EQ bands (|H(w)| == 1), decoupled from magnitude EQ.",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["kind", "fc_hz"],
-        "properties": {
-          "kind": { "type": "string", "enum": ["phase_bell", "phase_shelf", "group_delay_bell"] },
-          "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-          "phase_deg": { "type": "number" },
-          "delay_ms": { "type": "number" },
-          "q": { "type": "number", "exclusiveMinimum": 0.0 },
-          "shape": { "type": "string", "enum": ["raised_cosine", "gaussian"] },
-          "enabled": { "type": "boolean" }
-        }
-      }
-    },
-    "crossovers": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["family", "pass_type", "order", "fc_hz"],
-        "properties": {
-          "family": { "type": "string", "enum": ["butterworth", "linkwitz_riley", "bessel", "brickwall", "hermite_c2", "horbach_keele"] },
-          "pass_type": { "type": "string", "enum": ["low_pass", "high_pass", "band_pass"] },
-          "order": { "type": "integer", "minimum": 1 },
-          "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-          "fc_high_hz": { "type": ["number", "null"], "exclusiveMinimum": 0.0 },
-          "phase_mode": { "type": "string", "enum": ["linear", "minimum"] },
-          "hk_ratio": { "type": "number", "exclusiveMinimum": 1.0, "description": "hermite_c2: transition half-width ratio; horbach_keele: driver-pair spacing ratio R = x_i / x_{i+1}." },
-          "hk_atten_db": { "type": "number", "exclusiveMaximum": 0.0, "description": "horbach_keele: prescribed off-axis attenuation a (dB) at the design angle (Horbach & Keele 2007)." }
-        }
-      }
-    },
-    "allpass_sections": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["order", "fc_hz"],
-        "properties": {
-          "order": { "type": "integer", "enum": [1, 2] },
-          "fc_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-          "q": { "type": "number", "exclusiveMinimum": 0.0 },
-          "invert_phase": { "type": "boolean" }
-        }
-      }
-    },
-    "linkwitz_transforms": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": ["f0_hz", "q0", "fp_hz", "qp"],
-        "properties": {
-          "f0_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-          "q0": { "type": "number", "exclusiveMinimum": 0.0 },
-          "fp_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-          "qp": { "type": "number", "exclusiveMinimum": 0.0 },
-          "phase_mode": { "type": "string", "enum": ["linear", "minimum"] },
-          "max_boost_db": { "type": "number", "minimum": 0.0 },
-          "clamp_boost": { "type": "boolean" }
-        }
-      }
-    },
-    "multirate": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "MULTIRATE_FIR / FRACTIONAL_DELAY parameters. Input rate = constraints.fs_hz; filter length = n_taps.",
-      "properties": {
-        "topology": { "type": "string", "enum": ["auto", "cic_comp", "half_band", "ifir", "frm", "rational_sinc", "multistage"], "description": "MULTIRATE_FIR topology selector." },
-        "direction": { "type": "string", "enum": ["upsample", "downsample"], "description": "MULTIRATE_FIR multistage direction (default upsample)." },
-        "rate_factor": { "type": "integer", "enum": [2, 4, 8, 16, 32], "description": "Power-of-two rate factor for multistage upsample or downsample." },
-        "method": { "type": "string", "enum": ["modified_farrow", "transposed_farrow", "lagrange_farrow", "thiran_allpass", "wls_allpass", "omoms5"], "description": "FRACTIONAL_DELAY synthesis/interpolation method selector." },
-        "interp_factor": { "type": "integer", "minimum": 1 },
-        "decim_factor": { "type": "integer", "minimum": 1 },
-        "upsample_factor": { "type": "integer", "enum": [2, 4, 8, 16, 32] },
-        "transition_ratio": { "type": "number", "exclusiveMinimum": 0.0, "maximum": 0.6 },
-        "taps_per_phase": { "type": "integer", "minimum": 0 },
-        "window": { "type": "string", "enum": ["kaiser", "albrecht"] },
-        "target_delay": { "type": "number", "exclusiveMinimum": 0.0 },
-        "order": { "type": "integer", "minimum": 1 },
-        "output_sample_rate_hz": { "type": "integer", "exclusiveMinimum": 0, "description": "Defaults: fs/R (CIC), fs/2 (half-band). Required for FRACTIONAL_DELAY Farrow (f_out < f_in selects the transposed structure)." },
-        "passband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "Passband edge in units of pi rad/sample at the filter rate (Farrow: alpha)." },
-        "stopband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "CIC compensation stopband edge in units of pi rad/sample at the low rate." },
-        "cic_stages": { "type": "integer", "minimum": 1 },
-        "cic_rate_change": { "type": "integer", "minimum": 2 },
-        "cic_diff_delay": { "type": "integer", "enum": [1, 2] },
-        "cic_input_bits": { "type": "integer", "minimum": 2 },
-        "pb_weight": { "type": "number", "exclusiveMinimum": 0.0 },
-        "sb_weight": { "type": "number", "exclusiveMinimum": 0.0 },
-        "farrow_degree": { "type": "integer", "minimum": 1 },
-        "farrow_n_images": { "type": "integer", "minimum": 1 },
-        "max_imaging_db": { "type": "number", "maximum": 0.0, "description": "Fail-closed bound on worst-case imaging measured on the quantized Farrow banks." },
-        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "fabric_clock_hz": { "type": "integer", "exclusiveMinimum": 0 },
-        "silicon_families": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"] } }
-      }
-    },
-    "advanced_fir": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Narrowband MULTIRATE_FIR (ifir/frm) and FIR_SYNTHESIS (convex_socp/milp/csd_local_search) lowpass parameters. Sample rate = constraints.fs_hz; length = n_taps; constraints.min_stopband_atten_db is enforced on the quantized taps.",
-      "properties": {
-        "mode": {
-          "type": "string",
-          "enum": ["auto", "ifir", "frm"],
-          "description": "Narrowband MULTIRATE_FIR topology selector: auto (IFIR when ws <= 0.25 pi and L_max >= 2, else FRM), ifir (Neuvo-Dong-Mitra 1984), or frm (Lim 1986)."
-        },
-        "passband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "Passband edge in units of pi rad/sample." },
-        "stopband_edge": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "Stopband edge in units of pi rad/sample." },
-        "delta_p": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "IFIR / FRM: linear passband deviation." },
-        "delta_s": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0, "description": "IFIR / FRM: linear stopband deviation." },
-        "interpolation_factor": { "type": "integer", "minimum": 2, "description": "IFIR L / FRM M; omitted = Kaiser-estimate optimum." },
-        "target_delay": { "type": "number", "exclusiveMinimum": 0.0, "description": "convex_socp: group delay in samples, 0 < d <= (n_taps - 1)/2." },
-        "pb_weight": { "type": "number", "exclusiveMinimum": 0.0 },
-        "sb_weight": { "type": "number", "exclusiveMinimum": 0.0 },
-        "max_spt": { "type": "integer", "minimum": 1, "description": "milp/csd_local_search: signed power-of-two terms per coefficient (default 3)." },
-        "input_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "output_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "silicon_families": { "type": "array", "minItems": 1, "items": { "type": "string", "enum": ["XC7A50T", "LFE5U_25F", "LFE5U_45F", "GW5A_25", "CYCLONE_V"] } }
-      }
-    },
-    "direct_ddsp": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "Direct DDSP parameters for FIR_SYNTHESIS (target_mode = 'multipoint', solver = 'adjoint_grad') and IIR_SYNTHESIS. Limits come from [constraints] and the curve from `target`; the gradient optimizer proposes, deterministic certification decides.",
-      "properties": {
-        "measurement_files": { "type": "array", "minItems": 1, "items": { "type": "string" }, "description": "FIR_SYNTHESIS multipoint: one REW / OSM / FRD measurement per position." },
-        "measurement_weights": { "type": "array", "items": { "type": "number", "exclusiveMinimum": 0.0 } },
-        "synthetic_positions": { "type": "integer", "minimum": 1, "description": "FIR_SYNTHESIS multipoint smoke test without files: deterministic synthetic positions (position 3 carries a low-coherence null)." },
-        "phase": { "type": "string", "enum": ["minimum", "linear", "mixed"] },
-        "n_fft": { "type": "integer", "minimum": 16 },
-        "n_outer": { "type": "integer", "minimum": 1 },
-        "iterations": { "type": "integer", "minimum": 1 },
-        "min_coherence": { "type": "number", "minimum": 0.0, "maximum": 1.0 },
-        "schroeder_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-        "max_modal_boost_db": { "type": "number" },
-        "spatial_variance_weight": { "type": "number", "minimum": 0.0 },
-        "max_boost_db": { "type": "number", "minimum": 0.0 },
-        "max_cut_db": { "type": "number", "maximum": 0.0 },
-        "peak_anchor_index": { "type": "integer", "minimum": 1 },
-        "excursion_hpf_hz": { "type": "number", "exclusiveMinimum": 0.0 },
-        "parametrization": { "type": "string", "enum": ["pole_zero_polar", "cytomic_svf"], "description": "IIR_SYNTHESIS stable-by-construction parametrization." },
-        "n_sections": { "type": "integer", "minimum": 1 },
-        "minimum_phase": { "type": "boolean" },
-        "r_max": { "type": "number", "exclusiveMinimum": 0.0, "exclusiveMaximum": 1.0 },
-        "phase_weight": { "type": "number", "minimum": 0.0 },
-        "n_grid": { "type": "integer", "minimum": 8 },
-        "n_starts": { "type": "integer", "minimum": 1 },
-        "max_erb_err_db": { "type": "number", "exclusiveMinimum": 0.0, "description": "IIR_SYNTHESIS fail-closed bound on the Q2.30 dense-grid ERB error." },
-        "fixed_point_state_audit": {
-          "oneOf": [
-            { "type": "boolean" },
-            {
-              "type": "object",
-              "additionalProperties": false,
-              "properties": {
-                "enabled": { "type": "boolean" },
-                "q_state": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-                "q_coeff": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-                "requant": { "type": "string", "enum": ["round_half_to_even", "truncate", "magnitude_truncation", "tpdf_dither"] },
-                "overflow": { "type": "string", "enum": ["symmetric_saturate", "twos_complement_saturate", "wrap_around"] },
-                "error_feedback": { "type": "string", "enum": ["none", "first_order", "second_order_exact", "second_order_integer"] }
-              }
-            }
-          ],
-          "description": "IIR_SYNTHESIS: optional DF-I fixed-point limit-cycle & error-feedback audit."
-        }
-      }
-    },
-    "multiway_crossover": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "ACOUSTIC_WORKBENCH multi-way mode (ways = 2..4): coordinated crossover with quantized acoustic sum certification.",
-      "properties": {
-        "crossover_freqs_hz": { "type": "array", "minItems": 1, "maxItems": 3, "items": { "type": "number", "exclusiveMinimum": 0.0 } },
-        "family": { "type": "string", "enum": ["linkwitz_riley", "butterworth", "bessel", "brickwall", "hermite_c2", "horbach_keele"] },
-        "order": { "type": "integer", "minimum": 1 },
-        "phase_mode": { "type": "string", "enum": ["linear", "minimum"] },
-        "synthesis_method": { "type": "string", "enum": ["windowed", "iterative_wls_irls"] },
-        "n_fft": { "type": "integer", "minimum": 0 },
-        "max_sum_ripple_db": { "type": "number", "exclusiveMinimum": 0.0 },
-        "ways": {
-          "type": "array",
-          "minItems": 2,
-          "maxItems": 4,
-          "items": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": ["name"],
-            "properties": {
-              "name": { "type": "string", "minLength": 1 },
-              "gain_db": { "type": "number" },
-              "acoustic_delay_ms": { "type": "number", "minimum": 0.0 },
-              "polarity_invert": { "type": "boolean" },
-              "parametric_eq": { "type": "array" },
-              "parametric_phase": { "type": "array" },
-              "linkwitz_transforms": { "type": "array" }
-            }
-          }
-        }
-      }
-    },
-    "warped_fir": {
-      "type": "object",
-      "additionalProperties": false,
-      "description": "WARPED_FIR: Bark/ERB frequency-warped FIR (Smith & Abel 1999; Harma et al. 2000).",
-      "properties": {
-        "lambda": { "oneOf": [{ "type": "number", "exclusiveMinimum": -1.0, "exclusiveMaximum": 1.0 }, { "type": "string", "enum": ["bark"] }] },
-        "phase_mode": { "type": "string", "enum": ["minimum", "linear"] },
-        "use_wls_qr": { "type": "boolean" },
-        "n_grid": { "type": "integer", "minimum": 16 },
-        "coeff_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "lambda_format": { "type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$" },
-        "max_erb_err_db": { "type": "number", "exclusiveMinimum": 0.0 }
+        "spdx_license": {"type": "string", "enum": ["MPL-2.0", "CERN-OHL-W-2.0", "GPL-3.0-or-later", "Apache-2.0"]},
+        "latex_style": {"type": "string", "enum": ["ieee_en", "abnt_ptbr"]},
+        "project_scope": {"type": "string", "enum": ["OPENSTRATA", "TESSERASYN", "SHARED"]}
       }
     }
   }

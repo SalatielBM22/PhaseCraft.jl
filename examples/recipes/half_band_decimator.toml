@@ -2,30 +2,31 @@
 # SPDX-License-Identifier: Apache-2.0
 # Half-band decimation filter (Vaidyanathan-Nguyen 1987): 31 taps with exact structural zero taps,
 # 96 kHz -> 48 kHz, passband 0.40 pi -> stopband 0.60 pi, quantized to Q1.17 and re-verified on a dense grid.
-# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/half_band_decimator.toml --out ./out_hb
-
-schemaVersion = "0.2.0"
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/half_band_decimator.toml --out ./out_hb
+schemaVersion = "0.3.0"
 name = "half_band_decimator"
 workflow = "MULTIRATE_FIR"
-seed = 20260401
-n_taps = 31
 
-[constraints]
+[specification]
 fs_hz = 96000.0
-min_stopband_atten_db = 50.0
-# Measured continuous peak-to-peak ripple bound on h_Q: 0.0236 dB; ceiling with >4x headroom
-max_band_error_db = 0.1
-
-[multirate]
-topology = "half_band"
 output_sample_rate_hz = 48000
 passband_edge = 0.40
-input_format = "Q1.15"
+# Measured continuous peak-to-peak ripple bound on h_Q: 0.0236 dB; ceiling with >4x headroom
+max_passband_ripple_db = 0.1
+min_stopband_atten_db = 50.0
+
+[design]
+topology = "half_band"
+n_taps = 31
+seed = 20260401
+
+[quantization]
 coeff_format = "Q1.17"
+input_format = "Q1.15"
 output_format = "Q1.23"
-fabric_clock_hz = 98304000
-silicon_families = ["LFE5U_25F", "XC7A50T", "GW5A_25"]
 
 [export]
 targets = ["manifest", "rust_no_std", "systemverilog"]
+fabric_clock_hz = 98304000
+silicon_families = ["LFE5U_25F", "XC7A50T", "GW5A_25"]
 spdx_license = "MPL-2.0"

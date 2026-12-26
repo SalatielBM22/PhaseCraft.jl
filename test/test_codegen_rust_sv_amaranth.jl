@@ -489,11 +489,11 @@ print(json.dumps(rows))
 
         # Validate canonical compiler-recipe.schema.json with [export].targets + spdx_license
         recipe_obj = Dict{String,Any}(
-            "schemaVersion" => "0.2.0",
+            "schemaVersion" => "0.3.0",
             "name" => "cg_recipe_check",
             "workflow" => "MULTIRATE_FIR",
+            "specification" => Dict{String,Any}("fs_hz" => 48000.0),
             "export" => Dict{String,Any}(
-                "fpga_arch" => "PARALLEL",
                 "targets" => ["manifest", "rust_no_std", "systemverilog", "amaranth"],
                 "spdx_license" => "CERN-OHL-W-2.0",
             ),

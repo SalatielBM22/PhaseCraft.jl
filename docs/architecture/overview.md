@@ -9,7 +9,7 @@
 
 ```mermaid
 flowchart TB
-  CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.2.0 · 6 canonical workflows · --doctor · --latex"]
+  CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.3.0 · check · compile · verify · workflows · doctor"]
   L5["Layer 5: Direct DDSP (src/diff/)<br/>AdjointFFTL · DiffFIRMultiPoint · DiffIIRBiquads (propose only)"]
   L4["Layer 4: Exporters & Analysis (src/export/, src/analysis/)<br/>ManifestV0Exporter · ExportGate · Rust / SV / Amaranth · rePhase-compat · LatexExport · RealizationAnalysis<br/>Compositions: ParametricWorkbench · AutoPlanner"]
   L3["Layer 3: Independent Verification & Certification (src/verify/)<br/>OracleBMOA BigFloat(256) · PlantValidation · IIRFixedPointAudit Int128"]
@@ -34,10 +34,11 @@ Layers are stacked: each one may use any layer below it and none uses a layer ab
 The response audit of the certified core depends on the topology:
 
 * **Single-stage FIR, half-band, and the equivalent single-stage FIR of IFIR/FRM:** continuous stopband and passband bounds on the quantized taps $h_Q$ (`ContinuousBounds.jl` via `ExportGate.jl`).
-* **Multistage cascades:** composite `BigFloat(256)` response on a discrete grid, computed from the design taps before quantization.
+* **Multistage cascades:** composite `BigFloat(256)` response on a discrete grid, computed from the quantized taps (with `DS32`, from the design taps, which the generated Rust keeps to about 48 bits; the manifest states the attenuation of its own `Q1.31` integers).
+* **Rational sinc:** stopband of the full quantized prototype, by continuous bound or, where that bound is too loose for the length, by dense grid and `BigFloat(256)` sweep at the band edge.
 * **CIC + compensation:** composite `Float64`-grid response on the quantized taps; the continuous report of the isolated compensation FIR is `telemetry_only`.
 
-`cic_comp`, `rational_sinc` and `multistage` have no continuous passband certificate of the full chain, so a recipe that sets `max_band_error_db` for them is rejected with `ArgumentError`.
+`cic_comp`, `rational_sinc` and `multistage` have no continuous passband certificate of the full chain, so a recipe that sets `max_passband_ripple_db` for them is rejected with `ArgumentError`.
 
 `AutoPlanner.jl` is a **deterministic budget-guided selector** (not a globally optimal planner): it selects filter lengths, FFT sizes, and solver routing from error, order, and multiplicative-complexity budgets, leaving certification to the *a posteriori* verification layer.
 

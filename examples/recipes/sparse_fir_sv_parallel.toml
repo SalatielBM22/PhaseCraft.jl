@@ -1,0 +1,50 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: Apache-2.0
+# Sparse headphone EQ (synthetic response, Harman target) in SystemVerilog with one multiplier per non-zero coefficient
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/sparse_fir_sv_parallel.toml --out ./out_sparse_sv_parallel
+schemaVersion = "0.3.0"
+name = "sparse_fir_sv_parallel"
+workflow = "FIR_SYNTHESIS"
+
+[specification]
+fs_hz = 48000.0
+target = "harman"
+align_band_hz = [100.0, 4000.0]
+band_low_hz = 20.0
+band_high_hz = 20000.0
+max_erb_rms_error_db = 3.5
+min_stopband_atten_db = 0.0
+max_group_delay_ms = 2.5
+max_preringing_db = -1.0
+max_true_peak_dbtp = -1.0
+max_boost_db = 16.0
+max_cut_db = -22.0
+
+[design]
+method = "sobol_qmc"
+n_min = 15
+n_max = 96
+pop_size = 48
+f_calls_limit = 528
+mcdm_weights = [0.28, 0.30, 0.27, 0.15]
+seed = 20260401
+
+[design.eq_policy]
+smoothing_mode = "ERB"
+smoothing_fraction = 6.0
+fdw_cycles = 15.0
+kirkeby_beta_inband = 0.0001
+kirkeby_beta_outband = 0.08
+ref_level_dbfs = -18.0
+headroom_db = 1.5
+
+[quantization]
+coeff_format = "Q1.17"
+
+[quantization.sparsity]
+mode = "l1_reweighted"
+
+[export]
+targets = ["manifest", "systemverilog"]
+rtl_architecture = "PARALLEL"
+module_name = "sparse_fir"

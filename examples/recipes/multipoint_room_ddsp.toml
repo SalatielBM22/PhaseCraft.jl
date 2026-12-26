@@ -3,41 +3,36 @@
 # Direct DDSP multi-position room EQ: 3 synthetic listening positions (position 3 includes an incoherent
 # modal null below the 250 Hz Schroeder frequency), minimum-phase 255-tap FIR optimized via L-BFGS +
 # augmented Lagrangian on exact FFTL VJPs and certified on quantized Q1.23 taps before emission.
-# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/multipoint_room_ddsp.toml --out ./out_ddsp
-
-schemaVersion = "0.2.0"
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/multipoint_room_ddsp.toml --out ./out_ddsp
+schemaVersion = "0.3.0"
 name = "multipoint_room_ddsp"
 workflow = "FIR_SYNTHESIS"
-seed = 20260401
-target = "FLAT"
-n_taps = 255
 
-[spec]
-target_mode = "multipoint"
-
-[solver]
-method = "adjoint_grad"
-
-[representation]
-format = "Q1.23"
-
-[constraints]
+[specification]
 fs_hz = 48000.0
+target = "FLAT"
 band_low_hz = 30.0
 band_high_hz = 16000.0
 max_group_delay_ms = 12.0
 max_preringing_db = -30.0
 max_true_peak_dbtp = -1.0
-quantization = "Q1.23"
+schroeder_hz = 250.0
+max_modal_boost_db = 0.0
 
-[direct_ddsp]
+[specification.measurement]
 synthetic_positions = 3
-phase = "minimum"
+
+[design]
+method = "adjoint_grad"
+phase_mode = "minimum"
+n_taps = 255
 n_fft = 4096
 n_outer = 2
 iterations = 80
-schroeder_hz = 250.0
-max_modal_boost_db = 0.0
+seed = 20260401
+
+[quantization]
+coeff_format = "Q1.23"
 
 [export]
 targets = ["manifest", "rust_no_std"]

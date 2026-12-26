@@ -25,8 +25,15 @@ TOML = "fa267f1f-6049-4f14-aa54-33bafae1ed76"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"
 WAV = "8149f6b0-98f6-5db9-b78f-408fbbb8ef88"
 
+[weakdeps]
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
+
+[extensions]
+PhaseCraftCairoMakieExt = "CairoMakie"
+
 [compat]
 AllocCheck = "0.2.8"
+CairoMakie = "0.15"
 Clarabel = "0.4.1"
 Dates = "1.11.0"
 DoubleFloats = "2.0.0"
@@ -46,3 +53,6 @@ Statistics = "1.11.5"
 TOML = "1.0.3"
 Test = "1.11.0"
 WAV = "1.2.0"
+
+[targets]
+test = ["CairoMakie"]

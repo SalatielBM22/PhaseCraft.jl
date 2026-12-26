@@ -72,7 +72,7 @@ struct AutoPlanResult
     n_taps_resolution::Int
     n_taps_selectivity::Int
     n_taps_gd_cap::Int            # typemax(Int) = unconstrained
-    n_taps_fpga_cap::Int          # typemax(Int) = unconstrained
+    n_taps_dsp_cap::Int          # typemax(Int) = unconstrained
     recommended_n_taps::Int
     recommended_n_fft::Int
     actual_bin_hz::Float64
@@ -102,26 +102,26 @@ end
 
 function _caps(pm::Symbol, fs, max_gd_ms, dsp_budget, family, in_bits, coeff_bits)::Tuple{Int, Int}
     gd_cap = (pm == :linear && max_gd_ms !== nothing) ? floor(Int, 2.0 * max_gd_ms * 1e-3 * fs) + 1 : typemax(Int)
-    fpga_cap = if dsp_budget === nothing
+    dsp_cap = if dsp_budget === nothing
         typemax(Int)
     else
         fold = pm == :linear # symmetric pre-adders: ceil(N/2) multipliers, one extra input bit
         m = dsp_budget ÷ estimate_dsp_slices(family, in_bits + (fold ? 1 : 0), coeff_bits, 1)
         fold ? max(2m - 1, 0) : m
     end
-    return gd_cap, fpga_cap
+    return gd_cap, dsp_cap
 end
 
 """
     plan_filter_dimensions(fs_hz; f_res_hz, window_kind=:blackman_harris_4term, window_beta=6.5,
                            phase_mode=:linear, min_stopband_atten_db=nothing, transition_hz=nothing,
-                           max_group_delay_ms=nothing, fpga_max_dsp_slices=nothing, fpga_family="XC7A50T",
+                           max_group_delay_ms=nothing, max_dsp_slices=nothing, silicon_family="XC7A50T",
                            coeff_bits=24, input_bits=24, config=AutoPlanConfig()) -> AutoPlanResult
 
 Size an FIR for sample rate `fs_hz` from its contract: `n_taps_resolution = ceil(ENBW * fs / f_res)`
 (halved for minimum phase), Kaiser selectivity (Herrmann-Schuessler for minimum phase), the linear-phase
-group-delay cap `2 * gd * fs + 1`, and the FPGA cap from `estimate_dsp_slices`. Linear phase escalates to
-minimum phase when the group-delay or FPGA cap cannot hold the required length. The FFT is
+group-delay cap `2 * gd * fs + 1`, and the multiplier cap from `estimate_dsp_slices`. Linear phase escalates to
+minimum phase when the group-delay or multiplier cap cannot hold the required length. The FFT is
 `next_pow2(max(8N, 4 fs / f_res, cepstral_oversample * N))`, so `actual_bin_hz <= f_res / 4`.
 """
 function plan_filter_dimensions(
@@ -133,8 +133,8 @@ function plan_filter_dimensions(
     min_stopband_atten_db::Union{Nothing, Real}=nothing,
     transition_hz::Union{Nothing, Real}=nothing,
     max_group_delay_ms::Union{Nothing, Real}=nothing,
-    fpga_max_dsp_slices::Union{Nothing, Int}=nothing,
-    fpga_family::AbstractString="XC7A50T",
+    max_dsp_slices::Union{Nothing, Int}=nothing,
+    silicon_family::AbstractString="XC7A50T",
     coeff_bits::Int=24,
     input_bits::Int=24,
     config::AutoPlanConfig=AutoPlanConfig(),
@@ -147,18 +147,18 @@ function plan_filter_dimensions(
     enbw = _enbw_bins(window_kind; beta=window_beta)
     pm = phase_mode
     n_res, n_sel = _required_taps(pm, enbw, fs, f_res, min_stopband_atten_db, transition_hz)
-    gd_cap, fpga_cap = _caps(pm, fs, max_group_delay_ms, fpga_max_dsp_slices, fpga_family, input_bits, coeff_bits)
+    gd_cap, dsp_cap = _caps(pm, fs, max_group_delay_ms, max_dsp_slices, silicon_family, input_bits, coeff_bits)
     need = max(n_res, n_sel, 3)
-    escalate = pm == :linear && need > min(gd_cap, fpga_cap)
+    escalate = pm == :linear && need > min(gd_cap, dsp_cap)
     if escalate
-        push!(diag, "linear phase needs $need taps but group-delay/FPGA caps allow $(min(gd_cap, fpga_cap)): escalating to minimum phase")
+        push!(diag, "linear phase needs $need taps but group-delay and DSP-slice caps allow $(min(gd_cap, dsp_cap)): escalating to minimum phase")
         pm = :minimum
         n_res, n_sel = _required_taps(pm, enbw, fs, f_res, min_stopband_atten_db, transition_hz)
-        gd_cap, fpga_cap = _caps(pm, fs, max_group_delay_ms, fpga_max_dsp_slices, fpga_family, input_bits, coeff_bits)
+        gd_cap, dsp_cap = _caps(pm, fs, max_group_delay_ms, max_dsp_slices, silicon_family, input_bits, coeff_bits)
         need = max(n_res, n_sel, 3)
     end
-    cap = min(gd_cap, fpga_cap, config.max_n_taps_cap)
-    cap >= 3 || throw(ArgumentError("Contract caps leave fewer than 3 taps (gd/FPGA budget too small) at fs=$fs Hz"))
+    cap = min(gd_cap, dsp_cap, config.max_n_taps_cap)
+    cap >= 3 || throw(ArgumentError("Contract caps leave fewer than 3 taps (group-delay or DSP-slice budget too small) at fs=$fs Hz"))
     n = min(need, cap)
     need > cap && push!(diag, "contract needs $need taps at fs=$fs Hz but caps allow $cap: clipped, effective resolution ~$(round(enbw * fs / cap; sigdigits=3)) Hz")
     pm == :linear && iseven(n) && (n = n + 1 <= cap ? n + 1 : n - 1) # Type-I: integer (N-1)/2 delay
@@ -166,7 +166,7 @@ function plan_filter_dimensions(
     n_fft = next_pow2(max(8 * n, ceil(Int, 4.0 * fs / f_res), cep, 16))
     gd_ms = pm == :linear ? 0.5 * (n - 1) / fs * 1e3 : NaN
     pm == :minimum && push!(diag, "minimum-phase group delay is signal dependent: certify it on the realized taps")
-    return AutoPlanResult(fs, f_res, pm, enbw, n_res, n_sel, gd_cap, fpga_cap, n, n_fft, fs / n_fft, gd_ms, escalate, diag)
+    return AutoPlanResult(fs, f_res, pm, enbw, n_res, n_sel, gd_cap, dsp_cap, n, n_fft, fs / n_fft, gd_ms, escalate, diag)
 end
 
 # Narrowest transition of a crossover: knee width fc*(2^(1/2n) - 2^(-1/2n)) for n-th order analog slopes,
@@ -329,7 +329,7 @@ const SOLVER_ORDER_BUDGETS = Dict{String, SolverOrderBudget}(
     "convex_lp" => SolverOrderBudget(2_049, 2_049, 8_193, nothing, nothing,
         "Adaptive cosine-clustered transition grid for large N"),
     "convex_socp" => SolverOrderBudget(1_025, 1_025, 4_097, nothing, "adjoint_grad",
-        "Adaptive grid; auto routes N > 1025 to complex adjoint_grad + pre-ringing penalty"),
+        "Adaptive grid; the only method that takes target_delay_samples"),
     "milp" => SolverOrderBudget(81, 81, 255, 60.0, "convex_lp+csd_local_search",
         "HiGHS Type-I MILP (<= 61 taps interactive fast range, 81 hard auto ceiling / 41 free vars); falls back to convex_lp + csd_local_search on timeout"),
     "kyp_sdp" => SolverOrderBudget(129, 129, 320, nothing, "ContinuousBounds",
@@ -346,59 +346,37 @@ struct SolverBudgetPlan
 end
 
 """
-    plan_solver_budget(workflow, requested_method, n_taps; rep_format="Q1.23", target_mode="single",
-                       has_complex_or_low_delay=false, allow_large_order=false, time_limit_s=nothing) -> SolverBudgetPlan
+    plan_solver_budget(requested_method, n_taps; multipoint=false, low_delay=false,
+                       allow_large_order=false, time_limit_s=nothing) -> SolverBudgetPlan
 
-3-band recalibrated solver selector and physical guard (`auto` / explicit with warning /
-physical OOM guard unlocked by `allow_large_order=true`).
+Choose the FIR design method for `"auto"` and check the filter length against the limits of the method. Above the hard
+limit it throws, unless `allow_large_order=true`.
 """
 function plan_solver_budget(
-    workflow::AbstractString,
     requested_method::AbstractString,
     n_taps::Union{Nothing, Int};
-    rep_format::AbstractString="Q1.23",
-    target_mode::AbstractString="single",
-    has_complex_or_low_delay::Bool=false,
+    multipoint::Bool=false,
+    low_delay::Bool=false,
     allow_large_order::Bool=false,
     time_limit_s::Union{Nothing, Real}=nothing,
 )::SolverBudgetPlan
-    wf = uppercase(String(workflow))
     sm = lowercase(String(requested_method))
-    tm = lowercase(String(target_mode))
-    rf = uppercase(String(rep_format))
     warnings = String[]
     cert_note = "ContinuousBounds.jl provides a posteriori [0, pi] certification for non-KYP solvers"
 
     if sm == "auto"
-        chosen = if wf == "FIR_SYNTHESIS"
-            if tm == "multipoint"
-                "adjoint_grad"
-            elseif rf == "CSD"
-                (n_taps !== nothing && n_taps > 81) ? "csd_local_search" : "milp"
-            elseif has_complex_or_low_delay
-                (n_taps !== nothing && n_taps > 1_025) ? "adjoint_grad" : "convex_socp"
-            elseif n_taps !== nothing && n_taps > 2_049
-                "adjoint_grad"
-            else
-                "sobol_qmc"
-            end
-        elseif wf == "IIR_SYNTHESIS"
+        chosen = if multipoint
             "adjoint_grad"
-        elseif wf == "FRACTIONAL_DELAY"
-            "lp_minimax"
-        elseif wf == "WARPED_FIR"
-            "wls_qr"
+        elseif low_delay
+            return plan_solver_budget("convex_socp", n_taps; allow_large_order=allow_large_order, time_limit_s=time_limit_s)
+        elseif n_taps !== nothing && n_taps > 2_049
+            "adjoint_grad"
         else
-            "auto"
+            "sobol_qmc"
         end
         b = get(SOLVER_ORDER_BUDGETS, chosen, nothing)
         tl = time_limit_s === nothing ? (b === nothing ? nothing : b.default_time_limit_s) : Float64(time_limit_s)
         fb = b === nothing ? nothing : b.fallback_method
-        if chosen == "adjoint_grad" && has_complex_or_low_delay && n_taps !== nothing && n_taps > 1_025
-            push!(warnings, "auto routed n_taps=$n_taps (>1025) complex/low-delay FIR to adjoint_grad with pre-ringing penalty")
-        elseif chosen == "csd_local_search" && rf == "CSD" && n_taps !== nothing && n_taps > 81
-            push!(warnings, "auto routed CSD n_taps=$n_taps (>81) to convex_lp + csd_local_search")
-        end
         return SolverBudgetPlan(chosen, :auto, warnings, fb, tl, cert_note)
     end
 
@@ -414,7 +392,7 @@ function plan_solver_budget(
             return SolverBudgetPlan(sm, :override, warnings, b.fallback_method, tl, cert_note)
         end
         throw(ArgumentError(
-            "Solver '$sm' refuses n_taps=$n_taps (physical guard is $(b.explicit_max) taps; pass solver.allow_large_order=true to override, or use 'auto' / $(something(b.fallback_method, "adjoint_grad")))"
+            "Solver '$sm' refuses n_taps=$n_taps (physical guard is $(b.explicit_max) taps; set [design].allow_large_order = true to override, or use 'auto' / $(something(b.fallback_method, "adjoint_grad")))"
         ))
     end
     band = :auto

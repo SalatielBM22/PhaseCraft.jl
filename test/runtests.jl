@@ -60,34 +60,40 @@ end
         open(toml_path, "w") do io
             write(io, """
             name = "test_headphone_eq"
-            measured_csv = "meas.csv"
-            target = "harman"
-            seed = 20260401
-            phase_classes = ["LINEAR", "MINIMUM_KOLMOGOROV", "MINIMUM_DHCT", "MIXED_KIRKEBY", "APODIZING"]
 
-            [constraints]
+            [specification]
             fs_hz = 48000.0
-            n_min = 63
-            n_max = 511
-            max_group_delay_ms = 6.0
-            max_preringing_db = -20.0
-            max_band_error_db = 3.0
-            min_stopband_atten_db = 30.0
-            max_true_peak_dbtp = -1.0
+            target = "harman"
             band_low_hz = 20.0
             band_high_hz = 20000.0
-            quantization = "Q1.23"
+            max_erb_rms_error_db = 3.0
+            min_stopband_atten_db = 30.0
+            max_group_delay_ms = 6.0
+            max_preringing_db = -20.0
+            max_true_peak_dbtp = -1.0
+            max_boost_db = 6.0
+            max_cut_db = -12.0
 
-            [eq_policy]
+            [specification.measurement]
+            file = "meas.csv"
+
+            [design]
+            phase_classes = ["LINEAR", "MINIMUM_KOLMOGOROV", "MINIMUM_DHCT", "MIXED_KIRKEBY", "APODIZING"]
+            n_min = 63
+            n_max = 511
+            seed = 20260401
+
+            [design.eq_policy]
             smoothing_mode = "ERB"
             smoothing_fraction = 3.0
             fdw_cycles = 15.0
-            max_boost_db = 6.0
-            max_cut_db = -12.0
             kirkeby_beta_inband = 0.001
             kirkeby_beta_outband = 0.05
             ref_level_dbfs = -18.0
             headroom_db = 1.5
+
+            [quantization]
+            coeff_format = "Q1.23"
             """)
         end
         spec = load_spec_toml(toml_path)
@@ -316,7 +322,7 @@ end
         @test bs.hv_values[2] >= bs.hv_values[1] - 1e-12
         @test bs.hv_values[2] > 0.0
 
-        # Sparse FPGA 4-objective deterministic reproducibility (RNG-independent)
+        # Sparse FIR 4-objective deterministic reproducibility (RNG-independent)
         sp_spec = FIRDesignSpec(
             "sparse_det_test",
             fr,
@@ -327,19 +333,20 @@ end
             UInt64(20260401),
         )
         Random.seed!(7)
-        s1 = PhaseCraft.SparseConvexFIR.run_sparse_fpga_moo(sp_spec; algorithm=:SOBOL_REFINE, pop_size=12, f_calls_limit=24, seed=UInt64(1))
+        s1 = PhaseCraft.SparseConvexFIR.run_sparse_fir_moo(sp_spec; algorithm=:SOBOL_REFINE, pop_size=12, f_calls_limit=24, seed=UInt64(1))
         Random.seed!(99999)
-        s2 = PhaseCraft.SparseConvexFIR.run_sparse_fpga_moo(sp_spec; algorithm=:SOBOL_REFINE, pop_size=12, f_calls_limit=24, seed=UInt64(2))
+        s2 = PhaseCraft.SparseConvexFIR.run_sparse_fir_moo(sp_spec; algorithm=:SOBOL_REFINE, pop_size=12, f_calls_limit=24, seed=UInt64(2))
         @test s1.algorithm == :SOBOL_REFINE && s1.blas_threads_in_worker == 1
         @test s1.all_F == s2.all_F && s1.pareto_F == s2.pareto_F && s1.hypervolume === s2.hypervolume
-        @test s1.winner.sparse.taps_q17 == s2.winner.sparse.taps_q17
-        @test_throws ArgumentError PhaseCraft.SparseConvexFIR.run_sparse_fpga_moo(sp_spec; algorithm=:NSGA2, pop_size=8, f_calls_limit=16)
+        @test s1.winner.sparse.taps_q == s2.winner.sparse.taps_q
+        @test_throws ArgumentError PhaseCraft.SparseConvexFIR.run_sparse_fir_moo(sp_spec; algorithm=:NSGA2, pop_size=8, f_calls_limit=16)
     end
 end
 
 using PhaseCraft.MetrologyExport
 using PhaseCraft.PlotsABNT
 using JSON3
+import CairoMakie # loads the figure renderer (PhaseCraftCairoMakieExt)
 using WAV
 
 @testset "Metrology, ABNT Plots & End-to-End Pipeline" begin
@@ -352,21 +359,11 @@ using WAV
     end
 
     @testset "End-to-End Pipeline, WAV/JSON/CSV/IBGE & Vector ABNT Plots" begin
-        fr = synthetic_transducer_fr(48_000.0; n_points=512)
-        targ = FrequencyResponse(copy(fr.freqs_hz), harman_target_db(fr.freqs_hz))
-        c = HardConstraints(48_000.0, 63, 511, 6.0, -18.0, 2.5, 12.0, -1.0, 20.0, 20_000.0, QUANT_Q1_23)
-        eq = EQPolicy(SMOOTH_ERB, 3.0, 15.0, 6.0, -12.0, 1e-3, 5e-2, -18.0, 1.5)
-        spec = FIRDesignSpec(
-            "e2e_test_fir",
-            fr,
-            targ,
-            c,
-            eq,
-            [PHASE_MINIMUM_DHCT, PHASE_APODIZING, PHASE_MIXED_KIRKEBY, PHASE_LINEAR],
-            UInt64(20260401),
-        )
         out_dir = mktempdir()
-        res = compile_fir_pipeline(spec, out_dir; algorithm=:SOBOL_REFINE, pop_size=24, f_calls_limit=144, n_objectives=3, seed=UInt64(20260401))
+        recipe = joinpath(out_dir, "e2e.toml")
+        write(recipe, replace(read(joinpath(@__DIR__, "..", "examples", "recipes", "demo_harman_eq.toml"), String),
+            "sobol_qmc" => "sobol_refine", "pop_size = 40" => "pop_size = 24", "f_calls_limit = 320" => "f_calls_limit = 144"))
+        res = compile_recipe(recipe, out_dir)
 
         @test res.moo.winner.feasible
         @test res.moo.winner.true_peak_dbtp <= -1.0
@@ -377,9 +374,11 @@ using WAV
             res.exports.wav64, res.exports.wav24, res.exports.csv,
             res.exports.json, res.exports.ibge_md, res.exports.ibge_tex,
             res.plots.bode_pdf, res.plots.bode_svg, res.plots.bode_png,
+            res.plots.freq_pdf, res.plots.freq_svg, res.plots.freq_png,
             res.plots.impulse_pdf, res.plots.impulse_svg, res.plots.impulse_png,
             res.plots.step_pdf, res.plots.step_svg, res.plots.step_png,
             res.plots.pz_pdf, res.plots.pz_svg, res.plots.pz_png,
+            res.plots.sparsity_pdf, res.plots.sparsity_svg, res.plots.sparsity_png,
             res.plots.pareto_pdf, res.plots.pareto_svg, res.plots.pareto_png,
         )
             @test isfile(p)

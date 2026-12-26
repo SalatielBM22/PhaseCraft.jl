@@ -6,7 +6,7 @@ using PhaseCraft
 using PhaseCraft.Contracts: ProductionExportBlockedError
 using PhaseCraft.FilipRemez
 using PhaseCraft.AutoPlanner: SOLVER_ORDER_BUDGETS, plan_solver_budget
-using PhaseCraft.RecipeRunner: normalize_recipe, validate_recipe, run_recipe, validate_solver_feasibility
+using PhaseCraft.RecipeRunner: normalize_recipe, check_recipe, compile_recipe
 
 function _dtft_mag(h::Vector{Float64}, w::Float64)::Float64
     re, im = 0.0, 0.0
@@ -26,7 +26,7 @@ function _dtft(h::Vector{Float64}, w::Float64)::ComplexF64
     return acc
 end
 
-@testset "FilipRemez Types I-IV/HPF, Orthogonal [phase] Policies & AutoPlanner Budgets" begin
+@testset "FilipRemez Types I-IV/HPF, [specification.phase] Policies & AutoPlanner Budgets" begin
     @testset "FilipRemez Types I-IV: HPF, BSF, Multiband, Diff & Hilbert" begin
         # 1. Classic Type-I HPF
         r_hp = design_remez_highpass(65, 0.25 * π, 0.35 * π)
@@ -111,7 +111,7 @@ end
         @test maximum(h4_errs) < 0.08
     end
 
-    @testset "Orthogonal [phase] Policies via FIR_SYNTHESIS (incl. Operator C & natural)" begin
+    @testset "[specification.phase] Policies via FIR_SYNTHESIS (incl. Operator C & natural)" begin
         tmp = mktempdir()
         results = Dict{String, Any}()
         policies = ["linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay"]
@@ -122,40 +122,39 @@ end
                 "tfs_transition_hz = [1500.0, 4000.0]\nblend_alpha = 0.85\n"
             elseif pol == "apodizing"
                 "apodizing_rolloff = 0.25\n"
-            elseif pol == "low_delay"
-                "target_delay_samples = 24.0\n"
             else
                 ""
             end
             open(rec_path, "w") do io
                 write(io, """
-                schemaVersion = "0.2.0"
+                schemaVersion = "0.3.0"
                 name = "ph_$(pol)"
                 workflow = "FIR_SYNTHESIS"
-                n_taps = 127
 
-                [constraints]
+                [specification]
                 fs_hz = 48000.0
+                passband_edge = 0.25
+                stopband_edge = 0.40
+                $(pol == "low_delay" ? "target_delay_samples = 24.0" : "")
 
-                [phase]
+                [specification.phase]
                 policy = "$(pol)"
                 $(extra)
 
-                [advanced_fir]
-                passband_edge = 0.25
-                stopband_edge = 0.40
+                [design]
+                n_taps = 127
 
-                [representation]
-                format = "Q1.23"
+                [quantization]
+                coeff_format = "Q1.23"
 
                 [export]
                 targets = ["manifest", "wav"]
                 """)
             end
-            @test validate_recipe(rec_path)["phase"]["policy"] == pol
-            results[pol] = run_recipe(rec_path, out_dir; render_plots=false)
+            @test check_recipe(rec_path)["specification"]["phase"]["policy"] == pol
+            results[pol] = compile_recipe(rec_path, out_dir; render_plots=false)
             r = results[pol]
-            @test r.canonical_workflow == "FIR_SYNTHESIS"
+            @test r.workflow == "FIR_SYNTHESIS"
             @test r.phase_policy == pol
             @test isfile(r.manifest_path) && isfile(r.report_path)
             @test r.gate3["pb_mag_rms_err_db"] < 1.0
@@ -175,30 +174,32 @@ end
         rec_iir = joinpath(tmp, "phase_natural_iir.toml")
         open(rec_iir, "w") do io
             write(io, """
-            schemaVersion = "0.2.0"
+            schemaVersion = "0.3.0"
             name = "ph_nat_iir"
             workflow = "FIR_SYNTHESIS"
-            n_taps = 127
 
-            [constraints]
+            [specification]
             fs_hz = 48000.0
 
-            [phase]
+            [specification.phase]
             policy = "natural"
             blend_alpha = 1.0
 
-            [phase.reference_iir_prototype]
+            [specification.phase.reference_iir_prototype]
             family = "butterworth"
             pass_type = "low_pass"
             order = 4
             fc_hz = 6000.0
 
+            [design]
+            n_taps = 127
+
             [export]
             targets = ["manifest", "wav"]
             """)
         end
-        @test validate_recipe(rec_iir)["phase"]["reference_iir_prototype"]["family"] == "butterworth"
-        r_nat_iir = run_recipe(rec_iir, joinpath(tmp, "out_nat_iir"); render_plots=false)
+        @test check_recipe(rec_iir)["specification"]["phase"]["reference_iir_prototype"]["family"] == "butterworth"
+        r_nat_iir = compile_recipe(rec_iir, joinpath(tmp, "out_nat_iir"); render_plots=false)
         @test r_nat_iir.gate3["operator_c_max_unit_dev"] < 1e-13
         @test r_nat_iir.gate3["pb_mag_rms_err_db"] < 2.0
 
@@ -207,34 +208,32 @@ end
             rec_deep = joinpath(tmp, "phase_deep_$(deep_pol).toml")
             open(rec_deep, "w") do io
                 write(io, """
-                schemaVersion = "0.2.0"
+                schemaVersion = "0.3.0"
                 name = "ph_deep_$(deep_pol)"
                 workflow = "FIR_SYNTHESIS"
-                n_taps = 127
 
-                [constraints]
+                [specification]
                 fs_hz = 48000.0
-                min_stopband_atten_db = 140.0
-
-                [solver]
-                method = "remez"
-
-                [phase]
-                policy = "$(deep_pol)"
-
-                [advanced_fir]
                 passband_edge = 0.25
                 stopband_edge = 0.40
+                min_stopband_atten_db = 140.0
 
-                [representation]
-                format = "Q1.31"
+                [specification.phase]
+                policy = "$(deep_pol)"
+
+                [design]
+                method = "remez"
+                n_taps = 127
+
+                [quantization]
+                coeff_format = "Q1.31"
 
                 [export]
                 targets = ["manifest", "wav"]
                 """)
             end
-            @test validate_recipe(rec_deep)["phase"]["policy"] == deep_pol
-            r_deep = run_recipe(rec_deep, joinpath(tmp, "out_deep_$(deep_pol)"); render_plots=false)
+            @test check_recipe(rec_deep)["specification"]["phase"]["policy"] == deep_pol
+            r_deep = compile_recipe(rec_deep, joinpath(tmp, "out_deep_$(deep_pol)"); render_plots=false)
             @test r_deep.gate3["pd_lift_mode"] == "auto"
             @test r_deep.gate3["effective_pd_lift_db"] < -120.0
             @test r_deep.gate3["stopband_atten_db"] >= 120.0
@@ -246,35 +245,33 @@ end
         rec_ov = joinpath(tmp, "phase_ov.toml")
         open(rec_ov, "w") do io
             write(io, """
-            schemaVersion = "0.2.0"
+            schemaVersion = "0.3.0"
             name = "ph_pd_ov"
             workflow = "FIR_SYNTHESIS"
-            n_taps = 127
 
-            [constraints]
+            [specification]
             fs_hz = 48000.0
+            passband_edge = 0.25
+            stopband_edge = 0.40
             min_stopband_atten_db = 120.0
 
-            [solver]
-            method = "remez"
-
-            [phase]
+            [specification.phase]
             policy = "minimum"
             pd_lift_db = -125.0
 
-            [advanced_fir]
-            passband_edge = 0.25
-            stopband_edge = 0.40
+            [design]
+            method = "remez"
+            n_taps = 127
 
-            [representation]
-            format = "Q1.31"
+            [quantization]
+            coeff_format = "Q1.31"
 
             [export]
             targets = ["manifest"]
             """)
         end
-        @test validate_recipe(rec_ov)["phase"]["pd_lift_db"] == -125.0
-        r_ov = run_recipe(rec_ov, joinpath(tmp, "out_pd_ov"); render_plots=false)
+        @test check_recipe(rec_ov)["specification"]["phase"]["pd_lift_db"] == -125.0
+        r_ov = compile_recipe(rec_ov, joinpath(tmp, "out_pd_ov"); render_plots=false)
         @test r_ov.gate3["pd_lift_mode"] == "explicit"
         @test r_ov.gate3["effective_pd_lift_db"] == -125.0
         @test r_ov.schur_status == "strictly_minimum_phase"
@@ -284,102 +281,99 @@ end
         out_ov_blocked = joinpath(tmp, "out_pd_ov_blocked")
         open(rec_ov_blocked, "w") do io
             write(io, """
-            schemaVersion = "0.2.0"
+            schemaVersion = "0.3.0"
             name = "ph_pd_ov_blocked"
             workflow = "FIR_SYNTHESIS"
-            n_taps = 127
 
-            [constraints]
+            [specification]
             fs_hz = 48000.0
+            passband_edge = 0.25
+            stopband_edge = 0.40
             min_stopband_atten_db = 140.0
 
-            [solver]
-            method = "remez"
-
-            [phase]
+            [specification.phase]
             policy = "minimum"
             pd_lift_db = -125.0
 
-            [advanced_fir]
-            passband_edge = 0.25
-            stopband_edge = 0.40
+            [design]
+            method = "remez"
+            n_taps = 127
 
-            [representation]
-            format = "Q1.31"
+            [quantization]
+            coeff_format = "Q1.31"
 
             [export]
             targets = ["manifest"]
             """)
         end
-        @test validate_recipe(rec_ov_blocked)["phase"]["pd_lift_db"] == -125.0
-        @test_throws ProductionExportBlockedError run_recipe(rec_ov_blocked, out_ov_blocked; render_plots=false)
+        @test check_recipe(rec_ov_blocked)["specification"]["phase"]["pd_lift_db"] == -125.0
+        @test_throws ProductionExportBlockedError compile_recipe(rec_ov_blocked, out_ov_blocked; render_plots=false)
         @test !isdir(out_ov_blocked) || isempty(readdir(out_ov_blocked))
 
         # Fail-closed explicit override when unit-circle equiripple factorization fails Schur-Cohn
         rec_bad_ov = joinpath(tmp, "phase_bad_ov.toml")
         open(rec_bad_ov, "w") do io
             write(io, """
-            schemaVersion = "0.2.0"
+            schemaVersion = "0.3.0"
             name = "ph_pd_bad"
             workflow = "FIR_SYNTHESIS"
-            n_taps = 127
 
-            [constraints]
+            [specification]
             fs_hz = 48000.0
+            passband_edge = 0.25
+            stopband_edge = 0.40
             min_stopband_atten_db = 140.0
 
-            [solver]
-            method = "remez"
-
-            [phase]
+            [specification.phase]
             policy = "minimum"
             pd_lift_db = -260.0
 
-            [advanced_fir]
-            passband_edge = 0.25
-            stopband_edge = 0.40
+            [design]
+            method = "remez"
+            n_taps = 127
 
-            [representation]
-            format = "Q1.31"
+            [quantization]
+            coeff_format = "Q1.31"
             """)
         end
-        @test validate_recipe(rec_bad_ov)["phase"]["pd_lift_db"] == -260.0
-        @test_throws ArgumentError run_recipe(rec_bad_ov, joinpath(tmp, "out_pd_bad"); render_plots=false)
+        @test check_recipe(rec_bad_ov)["specification"]["phase"]["pd_lift_db"] == -260.0
+        @test_throws ArgumentError compile_recipe(rec_bad_ov, joinpath(tmp, "out_pd_bad"); render_plots=false)
     end
 
-    @testset "Recalibrated AutoPlanner 3-Band Solver Order Budgets" begin
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "convex_socp", 1_025) == "convex_socp"
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "wls_qr", 4_097) == "wls_qr"
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "remez", 4_097) == "remez"
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "adjoint_grad", 16_385) == "adjoint_grad"
-        @test validate_solver_feasibility("FIR_SYNTHESIS", "adjoint_grad", 65_536) == "adjoint_grad"
+    @testset "Filter length limits of each method" begin
+        budget(method, n) = plan_solver_budget(method, n).resolved_method
+        @test budget("convex_socp", 1_025) == "convex_socp"
+        @test budget("wls_qr", 4_097) == "wls_qr"
+        @test budget("remez", 4_097) == "remez"
+        @test budget("adjoint_grad", 16_385) == "adjoint_grad"
+        @test budget("adjoint_grad", 65_536) == "adjoint_grad"
 
-        p_rem_warn = plan_solver_budget("FIR_SYNTHESIS", "remez", 12_001)
+        p_rem_warn = plan_solver_budget("remez", 12_001)
         @test p_rem_warn.band == :explicit_warn && !isempty(p_rem_warn.warnings)
 
-        p_milp = plan_solver_budget("FIR_SYNTHESIS", "milp", 151)
+        p_milp = plan_solver_budget("milp", 151)
         @test p_milp.band == :explicit_warn && p_milp.time_limit_s == 60.0
         @test p_milp.fallback_method == "convex_lp+csd_local_search"
 
         # Auto routing above thresholds
-        @test plan_solver_budget("FIR_SYNTHESIS", "auto", 2_049; has_complex_or_low_delay=true).resolved_method == "adjoint_grad"
-        @test plan_solver_budget("FIR_SYNTHESIS", "auto", 513; has_complex_or_low_delay=true).resolved_method == "convex_socp"
-        @test plan_solver_budget("FIR_SYNTHESIS", "auto", 4_097).resolved_method == "adjoint_grad"
-        @test plan_solver_budget("FIR_SYNTHESIS", "auto", 99; rep_format="CSD").resolved_method == "csd_local_search"
+        @test_throws r"refuses n_taps" plan_solver_budget("auto", 4_098; low_delay=true)
+        @test plan_solver_budget("auto", 513; low_delay=true).resolved_method == "convex_socp"
+        @test plan_solver_budget("auto", 4_097).resolved_method == "adjoint_grad"
 
         # Physical OOM guard on kyp_sdp > 320 unlocked by allow_large_order = true
-        @test_throws ArgumentError plan_solver_budget("FIR_SYNTHESIS", "kyp_sdp", 321)
-        p_kyp_ov = plan_solver_budget("FIR_SYNTHESIS", "kyp_sdp", 321; allow_large_order=true)
+        @test_throws ArgumentError plan_solver_budget("kyp_sdp", 321)
+        p_kyp_ov = plan_solver_budget("kyp_sdp", 321; allow_large_order=true)
         @test p_kyp_ov.resolved_method == "kyp_sdp" && p_kyp_ov.band == :override
         @test !isempty(p_kyp_ov.warnings)
 
         # RecipeNormalizer propagates allow_large_order and warnings
         n_ok = normalize_recipe(Dict{String, Any}(
-            "schemaVersion" => "0.2.0", "name" => "kyp_ov", "workflow" => "FIR_SYNTHESIS",
-            "n_taps" => 321, "solver" => Dict{String, Any}("method" => "kyp_sdp", "allow_large_order" => true),
+            "schemaVersion" => "0.3.0", "name" => "kyp_ov", "workflow" => "FIR_SYNTHESIS",
+            "design" => Dict{String, Any}("n_taps" => 321, "method" => "kyp_sdp", "allow_large_order" => true),
+            "specification" => Dict{String, Any}("passband_edge" => 0.2, "stopband_edge" => 0.3),
         ))
-        @test n_ok["solver"]["resolved_method"] == "kyp_sdp"
-        @test n_ok["solver"]["budget_band"] == "override"
-        @test !isempty(n_ok["solver"]["warnings"])
+        @test n_ok["design"]["resolved_method"] == "kyp_sdp"
+        @test n_ok["design"]["budget_band"] == "override"
+        @test !isempty(n_ok["design"]["warnings"])
     end
 end

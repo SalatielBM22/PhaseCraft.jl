@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: MPL-2.0
+# Optional environment that adds figures: julia --project=plots -e 'using Pkg; Pkg.instantiate()'
+[deps]
+CairoMakie = "13f3f980-e62b-5c42-98c6-ff1f3baf88f0"
+PhaseCraft = "6aae3cc3-965b-413d-98ce-800a08428c99"
+
+[sources]
+PhaseCraft = {path = ".."}
+
+[compat]
+CairoMakie = "0.15"

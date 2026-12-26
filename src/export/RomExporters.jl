@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Boundary: manifest-driven FPGA ROM table exporter (.mem for Verilog $readmemh, .coe for Xilinx Vivado; zero re-quantization).
+# Boundary: manifest-driven ROM table exporter (.mem for Verilog $readmemh, .coe for Xilinx Vivado; zero re-quantization).
 
 function _collect_manifest_rom_words(
     manifest::AbstractDict;

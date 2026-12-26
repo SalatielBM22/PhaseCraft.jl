@@ -472,7 +472,7 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
         @test_throws ErrorException export_rephase_artifact(tampered, REPHASE_WAV_F32, out_dir, "bad_sha"; schema_path=SCHEMA_PATH)
     end
 
-    @testset "Auxiliary FPGA ROM (.mem / .coe) & Sync-Reset SystemVerilog Audit" begin
+    @testset "Auxiliary ROM (.mem / .coe) & Sync-Reset SystemVerilog Audit" begin
         # Exact 18-bit signed two's-complement corner values: [-1, 0, 1, -2^17, 2^17-1]
         corner_taps = Int64[-1, 0, 1, -(1 << 17), (1 << 17) - 1]
         prov = OracleProvenanceSpec(

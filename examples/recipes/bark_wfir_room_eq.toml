@@ -1,46 +1,48 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Bark-scale frequency-warped FIR (WFIR; Smith & Abel 1999, Harma et al. 2000) room EQ
-schemaVersion = "0.2.0"
+schemaVersion = "0.3.0"
 name = "bark_wfir_room_eq"
 workflow = "WARPED_FIR"
-seed = 20260401
-n_taps = 64
 
-[constraints]
+[specification]
 fs_hz = 48000.0
 band_low_hz = 30.0
 band_high_hz = 18000.0
+max_erb_rms_error_db = 0.50
 
-[[parametric_eq]]
+[[specification.parametric_eq]]
 kind = "peaking"
 fc_hz = 63.0
 gain_db = -5.5
 q = 3.5
 phase_mode = "minimum"
 
-[[parametric_eq]]
+[[specification.parametric_eq]]
 kind = "peaking"
 fc_hz = 140.0
 gain_db = 3.0
 q = 2.0
 phase_mode = "minimum"
 
-[[parametric_eq]]
+[[specification.parametric_eq]]
 kind = "high_shelf"
 fc_hz = 6000.0
 gain_db = -2.0
 q = 0.707
 phase_mode = "minimum"
 
-[warped_fir]
-lambda = "bark"
+[design]
 phase_mode = "minimum"
+n_taps = 64
+lambda = "bark"
 use_wls_qr = true
 n_grid = 512
+seed = 20260401
+
+[quantization]
 coeff_format = "Q1.23"
 lambda_format = "Q1.23"
-max_erb_err_db = 0.50
 
 [export]
 spdx_license = "MPL-2.0"

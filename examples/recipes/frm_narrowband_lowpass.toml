@@ -3,31 +3,29 @@
 # Sharp narrowband lowpass via MULTIRATE_FIR (topology = "frm", Lim 1986): 0.40 pi -> 0.42 pi, ~50 dB.
 # The manifest bank is the equivalent single-stage response; prototype / masking taps and the multiplier
 # savings of the cascaded FRM structure are written to frm_narrowband_lowpass_report.json.
-# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/frm_narrowband_lowpass.toml --out ./out_frm
-
-schemaVersion = "0.2.0"
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/frm_narrowband_lowpass.toml --out ./out_frm
+schemaVersion = "0.3.0"
 name = "frm_narrowband_lowpass"
 workflow = "MULTIRATE_FIR"
-seed = 20260401
 
-[constraints]
+[specification]
 fs_hz = 48000.0
-min_stopband_atten_db = 50.0
-
-[multirate]
-topology = "frm"
-
-[advanced_fir]
-mode = "frm"
 passband_edge = 0.40
 stopband_edge = 0.42
+min_stopband_atten_db = 50.0
+
+[design]
+topology = "frm"
 delta_p = 0.01
 delta_s = 0.003
-input_format = "Q1.15"
+seed = 20260401
+
+[quantization]
 coeff_format = "Q1.17"
+input_format = "Q1.15"
 output_format = "Q1.23"
-silicon_families = ["LFE5U_25F", "XC7A50T"]
 
 [export]
 targets = ["manifest", "rust_no_std", "systemverilog"]
+silicon_families = ["LFE5U_25F", "XC7A50T"]
 spdx_license = "MPL-2.0"

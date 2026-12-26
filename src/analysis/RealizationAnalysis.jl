@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 module RealizationAnalysis
 
-using LinearAlgebra
+using ..PolynomialRoots: fir_zeros
 using ..SpectralFFTL: SpectralWorkspace, next_pow2, eval_freq_response!, rfft!, irfft!,
     unwrap_phase!, group_delay_samples!, hilbert_analytic!
 using ..Contracts: NumericalValidity, NUM_VALID, NUM_FLOOR, NUM_UNDEFINED
@@ -12,8 +12,9 @@ using ..DiffIIRBiquads: BiquadSection, CytomicSVFSection, sos_response,
     eval_sos_time_domain, eval_svf_time_domain
 
 export FrequencyAnalysis, ImpulseAnalysis, PoleZeroAnalysis, RealizationDataset,
-    MinimumExcessPhaseDecomposition, analyze_realization, analyze_sos_realization,
-    decompose_minimum_excess_phase, decimate_log_minmax
+    SparsityAnalysis, MinimumExcessPhaseDecomposition, analyze_realization, analyze_sos_realization,
+    analyze_sparsity, allpass_pole_zero, warped_pole_zero, group_multiplicity,
+    etc_envelope, decompose_minimum_excess_phase, decimate_log_minmax
 
 """One-sided frequency-domain analysis of a realized FIR or IIR filter."""
 struct FrequencyAnalysis
@@ -50,6 +51,17 @@ struct PoleZeroAnalysis
     minphase_status::Symbol
 end
 
+"""Coefficient-domain sparsity of a realized FIR, independent of solver, number format and target."""
+struct SparsityAnalysis
+    coeffs::Vector{Float64}
+    active::BitVector
+    n_active::Int
+    zero_ratio::Float64
+    longest_zero_run::Int
+    symmetry::Symbol             # :even, :odd or :none
+    multiplies_per_sample::Int   # after folding symmetric pairs
+end
+
 """Canonical analysis dataset consumed by CLI, LaTeX/PGFPlots export, plots, and GUI."""
 struct RealizationDataset
     name::String
@@ -61,6 +73,7 @@ struct RealizationDataset
     pz::PoleZeroAnalysis
     band_low_hz::Float64
     band_high_hz::Float64
+    sparsity::Union{Nothing, SparsityAnalysis} # `nothing` when there is no FIR coefficient vector (IIR, sampled IR)
 end
 
 """Explicit factorization H_obs(w) = H_min(w) * H_ex(w) with |H_ex(w)| == 1."""
@@ -100,19 +113,64 @@ function _compute_etc_db(h::Vector{Float64}, ws::SpectralWorkspace)::Vector{Floa
     return Float64[max(20.0 * log10(max(abs(an[i]) / pk, 1e-9)), -180.0) for i in 1:N]
 end
 
-function _fir_roots_companion(h::Vector{Float64}, minphase_status::Symbol)::PoleZeroAnalysis
-    i0 = findfirst(x -> abs(x) > 1e-15, h)
-    i1 = findlast(x -> abs(x) > 1e-15, h)
-    (i0 === nothing || i1 === nothing || i1 <= i0) &&
-        return PoleZeroAnalysis(ComplexF64[], ComplexF64[], 0.0, 0.0, :companion_exact, minphase_status)
-    hc = h[i0:i1]
-    deg = length(hc) - 1
-    C = zeros(Float64, deg, deg)
-    @inbounds for i in 1:(deg - 1); C[i + 1, i] = 1.0; end
-    inv_h0 = 1.0 / hc[1]
-    @inbounds for i in 1:deg; C[1, i] = -hc[i + 1] * inv_h0; end
-    z = ComplexF64.(eigvals(C))
-    return PoleZeroAnalysis(z, zeros(ComplexF64, deg), isempty(z) ? 0.0 : maximum(abs, z), 0.0, :companion_exact, minphase_status)
+function _fir_pole_zero(h::Vector{Float64}, minphase_status::Symbol)::PoleZeroAnalysis
+    r = fir_zeros(h)
+    policy = r.max_radius <= 1e-6 ? :aberth_certified : :aberth_uncertified
+    return PoleZeroAnalysis(r.zeros, zeros(ComplexF64, r.n_poles_origin), maximum(abs, r.zeros; init=0.0), 0.0, policy, minphase_status)
+end
+
+"""Poles and zeros of the all-pass `z^-N A(z^-1)/A(z)`: roots of `A` and their conjugate reciprocals."""
+function allpass_pole_zero(a::AbstractVector{<:Real}, minphase_status::Symbol)::PoleZeroAnalysis
+    p = fir_zeros(a).zeros
+    z = ComplexF64[inv(conj(v)) for v in p]
+    return PoleZeroAnalysis(z, p, maximum(abs, z; init=0.0), maximum(abs, p; init=0.0), :exact_allpass, minphase_status)
+end
+
+"""
+Poles and zeros of a warped FIR `Σ w[k] A(z)^k` with `A(z) = (z^-1 - λ)/(1 - λ z^-1)`: every pole sits at
+`z = λ`, and each zero `ζ` of the unwarped polynomial maps to `z = (ζ + λ)/(1 + λ ζ)`.
+"""
+function warped_pole_zero(w::AbstractVector{<:Real}, lambda::Real, minphase_status::Symbol)::PoleZeroAnalysis
+    r, lam = fir_zeros(w), Float64(lambda)
+    z = ComplexF64[(v + lam) / (1.0 + lam * v) for v in r.zeros]
+    append!(z, fill(ComplexF64(inv(lam)), lam == 0.0 ? 0 : r.n_poles_origin - length(r.zeros)))
+    return PoleZeroAnalysis(z, fill(ComplexF64(lam), r.n_poles_origin), maximum(abs, z; init=0.0), abs(lam), :exact_warped, minphase_status)
+end
+
+"""Collapse exactly repeated points into `(point, multiplicity)` pairs, in order of first appearance."""
+function group_multiplicity(z::AbstractVector{ComplexF64})::Vector{Tuple{ComplexF64, Int}}
+    return Tuple{ComplexF64, Int}[(v, count(==(v), z)) for v in unique(z)]
+end
+
+"""
+Upper envelope of an ETC curve for display. The discrete Hilbert kernel is zero at every other sample, so the raw
+curve alternates between two levels and a line through it would print as a solid band.
+"""
+etc_envelope(etc_db::AbstractVector{Float64}) = Float64[maximum(@view etc_db[max(1, i - 1):min(end, i + 1)]) for i in eachindex(etc_db)]
+
+"""
+    analyze_sparsity(coeffs) -> SparsityAnalysis
+
+Sparsity pattern of any FIR coefficient vector. A coefficient counts as zero when it is at or below the
+`Float64` resolution of the largest one (`4 eps * max|h|`), so quantized and floating-point designs
+(structural half-band zeros included) are measured by the same rule.
+"""
+function analyze_sparsity(coeffs::AbstractVector{<:Real})::SparsityAnalysis
+    !isempty(coeffs) && all(isfinite, coeffs) || throw(ArgumentError("coeffs must be non-empty and finite"))
+    h = Float64.(coeffs)
+    N = length(h)
+    tol = 4.0 * eps(Float64) * maximum(abs, h)
+    active = abs.(h) .> tol
+    run = longest = 0
+    for a in active
+        run = a ? 0 : run + 1
+        longest = max(longest, run)
+    end
+    sym = all(i -> abs(h[i] - h[N + 1 - i]) <= tol, 1:N) ? :even :
+        all(i -> abs(h[i] + h[N + 1 - i]) <= tol, 1:N) ? :odd : :none
+    K = count(active)
+    mults = sym === :none ? K : count(@view(active[1:cld(N, 2)]))
+    return SparsityAnalysis(h, active, K, 1.0 - K / N, longest, sym, mults)
 end
 
 function _quadratic_roots(c2::Float64, c1::Float64, c0::Float64)::Vector{ComplexF64}
@@ -144,15 +202,21 @@ end
 
 """
     analyze_realization(taps, fs_hz; name="fir", topology="FIR", n_fft=0, target_H=nothing,
-                        band_low_hz=20.0, band_high_hz=nothing, max_root_order=128) -> RealizationDataset
+                        band_low_hz=20.0, band_high_hz=nothing, max_root_order=1025,
+                        pz=nothing, coeffs=taps) -> RealizationDataset
 
-Compute canonical frequency, time (impulse, step, Hilbert ETC, 4x True Peak) and order-guarded
-pole-zero analysis of a realized FIR tap vector on `FFTL.jl`.
+Compute canonical frequency, time (impulse, step, Hilbert ETC, 4x True Peak), order-guarded pole-zero
+and sparsity analysis of a realized FIR tap vector on `FFTL.jl`.
+
+When `taps` is only the sampled impulse response of another structure (all-pass, warped FIR, spline kernel),
+pass its real pole-zero set as `pz` and its coefficient vector as `coeffs` (`nothing` if it has none): the
+zeros and the zero pattern of a truncated response do not describe that filter.
 """
 function analyze_realization(
     taps::AbstractVector{<:Real}, fs_hz::Real;
     name::AbstractString="fir", topology::AbstractString="FIR", n_fft::Int=0, target_H=nothing,
-    band_low_hz::Real=20.0, band_high_hz::Union{Nothing, Real}=nothing, max_root_order::Int=128,
+    band_low_hz::Real=20.0, band_high_hz::Union{Nothing, Real}=nothing, max_root_order::Int=1025,
+    pz::Union{Nothing, PoleZeroAnalysis}=nothing, coeffs::Union{Nothing, AbstractVector{<:Real}}=taps,
 )::RealizationDataset
     !isempty(taps) && all(isfinite, taps) || throw(ArgumentError("taps must be non-empty and finite"))
     fs = Float64(fs_hz)
@@ -190,10 +254,15 @@ function analyze_realization(
         Float64[(i - 1) * 1000.0 / fs for i in 1:N], h, cumsum(h), _compute_etc_db(h, ws),
         argmax(abs.(h)), compute_preringing_db(h), _true_peak_4x_from_H(H, ws), sum(abs, h), sum(abs2, h),
     )
-    sc = certify_minphase_auto(h)
-    pz = N <= max_root_order ? _fir_roots_companion(h, sc.status) :
-        PoleZeroAnalysis(ComplexF64[], ComplexF64[], NaN, 0.0, :skipped_high_order, sc.status)
-    return RealizationDataset(String(name), String(topology), fs, N, freq, time, pz, f_lo, f_hi)
+    pz_ds = if pz !== nothing
+        pz
+    else
+        st = certify_minphase_auto(h).status
+        N <= max_root_order ? _fir_pole_zero(h, st) :
+            PoleZeroAnalysis(ComplexF64[], ComplexF64[], NaN, 0.0, :skipped_high_order, st)
+    end
+    sparsity = coeffs === nothing ? nothing : analyze_sparsity(coeffs)
+    return RealizationDataset(String(name), String(topology), fs, N, freq, time, pz_ds, f_lo, f_hi, sparsity)
 end
 
 """
@@ -252,7 +321,7 @@ function analyze_sos_realization(
         max_zr <= 1.0 + 1e-9 ? :boundary_minimum_phase : :non_minimum_phase
     pz = PoleZeroAnalysis(z_all, p_all, max_zr, max_pr, :exact_sos, mp_st)
     return RealizationDataset(String(name), !isempty(svf) ? "IIR_CYTOMIC_SVF" : "IIR_SOS_CASCADE",
-        fs, length(sections), freq, time, pz, f_lo, f_hi)
+        fs, length(sections), freq, time, pz, f_lo, f_hi, nothing)
 end
 
 function _kolmogorov_minphase_rad(freqs_hz::Vector{Float64}, mag::Vector{Float64}, fs_hz::Float64, floor_lin::Float64)::Vector{Float64}
@@ -332,14 +401,14 @@ function decompose_minimum_excess_phase(
 end
 
 """
-    decimate_log_minmax(freqs_hz, values; n_bins=400, f_min=0.0, f_max=Inf) -> (Vector{Float64}, Vector{Float64})
+    decimate_log_minmax(freqs_hz, values; n_bins=400, f_min=0.0, f_max=Inf, scale=log) -> (Vector{Float64}, Vector{Float64})
 
-Log-frequency min-max decimation retaining both the minimum and maximum sample inside each log bin
+Log-frequency (or uniform, with `scale=identity`) min-max decimation retaining both the minimum and maximum sample inside each log bin
 so narrow notches and sharp resonance peaks survive in compact PGFPlots / UI traces.
 """
 function decimate_log_minmax(
     freqs_hz::AbstractVector{<:Real}, values::AbstractVector{<:Real};
-    n_bins::Int=400, f_min::Float64=0.0, f_max::Float64=Inf,
+    n_bins::Int=400, f_min::Float64=0.0, f_max::Float64=Inf, scale::Function=log,
 )::Tuple{Vector{Float64}, Vector{Float64}}
     length(freqs_hz) == length(values) && n_bins >= 1 || throw(ArgumentError("length mismatch or n_bins < 1"))
     idxs = Int[i for i in eachindex(freqs_hz)
@@ -348,13 +417,13 @@ function decimate_log_minmax(
     isempty(idxs) && return (Float64[], Float64[])
     length(idxs) <= 2 * n_bins && return (Float64[Float64(freqs_hz[i]) for i in idxs], Float64[Float64(values[i]) for i in idxs])
 
-    lf_lo, lf_hi = log(Float64(freqs_hz[idxs[1]])), log(Float64(freqs_hz[idxs[end]]))
+    lf_lo, lf_hi = scale(Float64(freqs_hz[idxs[1]])), scale(Float64(freqs_hz[idxs[end]]))
     span = max(lf_hi - lf_lo, 1e-30)
     bmin_i, bmax_i = zeros(Int, n_bins), zeros(Int, n_bins)
     bmin_v, bmax_v = fill(Inf, n_bins), fill(-Inf, n_bins)
     @inbounds for idx in idxs
         fi, vi = Float64(freqs_hz[idx]), Float64(values[idx])
-        b = clamp(floor(Int, (log(fi) - lf_lo) / span * n_bins) + 1, 1, n_bins)
+        b = clamp(floor(Int, (scale(fi) - lf_lo) / span * n_bins) + 1, 1, n_bins)
         vi < bmin_v[b] && (bmin_v[b] = vi; bmin_i[b] = idx)
         vi > bmax_v[b] && (bmax_v[b] = vi; bmax_i[b] = idx)
     end

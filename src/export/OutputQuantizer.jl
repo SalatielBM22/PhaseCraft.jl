@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Included by GlobalExporter: orthogonal [representation.output_quantizer] synthesis,
+# Included by GlobalExporter: [quantization.output_quantizer] synthesis,
 # certification, companion Rust #![no_std] emission, and optional 16-bit shaped WAV export.
 
 using ..PsychoacousticNoiseShaper: NoiseShaperSpec, design_pcm_noise_shaper,

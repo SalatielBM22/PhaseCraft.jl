@@ -125,6 +125,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 
 ## Metrology, Audio Standards, Numerical Analysis & Software Architecture
 
+* Aberth, O. (1973). Iteration methods for finding all zeros of a polynomial simultaneously. *Math. Comp.*, 27(122), 339–344. DOI [`10.1090/S0025-5718-1973-0329236-7`](https://doi.org/10.1090/S0025-5718-1973-0329236-7).
 * ABNT NBR 10520:2023 — *Informação e documentação — Citações em documentos — Apresentação*.
 * ABNT NBR 14724:2024 — *Trabalhos acadêmicos — Apresentação*.
 * ABNT NBR 5891:2014 — *Regras de arredondamento na numeração decimal*.

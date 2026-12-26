@@ -1,29 +1,27 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Included by RecipeRunner: canonical 6-workflow catalog, JSON Schema validation,
-# orthogonal [spec]/[solver]/[phase]/[representation]/[export] normalization,
-# AutoPlanner solver budget checks, and shared recipe-parsing helpers.
+# Included by RecipeRunner: the 6 workflows, recipe checks (JSON Schema, method, formats, unused options)
+# and the parsing helpers shared by the handlers.
 
 using JSONSchema
-using ..AutoPlanner: SOLVER_ORDER_BUDGETS, plan_solver_budget
+using ..AutoPlanner: plan_solver_budget
 using ..FixedPoint: QFormatSpec
 
 const RECIPE_SCHEMA_PATH = normpath(joinpath(@__DIR__, "..", "..", "spec", "compiler-recipe.schema.json"))
 
 const CANONICAL_WORKFLOWS = [
-    "FIR_SYNTHESIS" => "1D FIR synthesis & certification (QMC, SOCP, MILP/CSD, KYP-SDP, adjoint_grad; optional sparsity -> any target)",
-    "IIR_SYNTHESIS" => "Stable recursive IIR / Cytomic TPT SVF synthesis & BigFloat(256) / Q2.30 / FP limit-cycle certification",
-    "MULTIRATE_FIR" => "Multirate FIR synthesis (cic_comp, half_band, ifir, frm, rational_sinc, multistage, auto)",
-    "FRACTIONAL_DELAY" => "Fractional-delay & spline interpolation (modified_farrow, transposed_farrow, lagrange_farrow, thiran_allpass, wls_allpass, omoms5)",
-    "WARPED_FIR" => "Bark/ERB frequency-warped FIR synthesis with dual quantization of weights and lambda",
-    "ACOUSTIC_WORKBENCH" => "Single- or multi-way electroacoustic workbench (PEQ, pure-phase EQ, crossovers, Linkwitz transform, Operator C)",
+    "FIR_SYNTHESIS" => "FIR filter from a target response or band edges, dense or sparse, any phase class",
+    "IIR_SYNTHESIS" => "Recursive filter (second-order sections or state-variable) with stability and limit-cycle checks",
+    "MULTIRATE_FIR" => "Decimation, interpolation and narrow-transition FIR (CIC + compensation, half-band, IFIR, FRM, multistage, rational)",
+    "FRACTIONAL_DELAY" => "Fractional delay and arbitrary-ratio resampling (Farrow, all-pass, spline)",
+    "WARPED_FIR" => "FIR on a Bark/ERB-warped frequency axis, for low-frequency resolution with few taps",
+    "ACOUSTIC_WORKBENCH" => "Loudspeaker and headphone correction: parametric EQ, phase EQ, crossovers, Linkwitz transform",
 ]
 
 const CANONICAL_WORKFLOW_SET = Set(first.(CANONICAL_WORKFLOWS))
-const _SUPPORTED_PHASE_POLICIES = Set(["linear", "minimum", "maximum", "natural", "mixed_tfs", "apodizing", "low_delay"])
 const _SUPPORTED_OQ_POLICIES = Set(["round_half_to_even", "tpdf_dither", "psychoacoustic_noise_shaper"])
 
-"""`list_workflows() -> Vector{Pair{String,String}}`: the 6 canonical domain-contract recipe workflows."""
+"""`list_workflows() -> Vector{Pair{String,String}}`: the 6 recipe workflows."""
 list_workflows() = copy(CANONICAL_WORKFLOWS)
 
 """
@@ -36,21 +34,24 @@ function load_recipe_dict(path::AbstractString)::Dict{String, Any}
     if endswith(lowercase(path), ".json")
         return JSON3.read(read(path, String), Dict{String, Any})
     else
-        return TOML.parsefile(path)
+        r = TOML.tryparsefile(path)
+        r isa TOML.ParserError && throw(ArgumentError("$path is not valid TOML: " * sprint(showerror, r)))
+        return r
     end
 end
 
 """
-    validate_recipe(path; schema_path=RECIPE_SCHEMA_PATH) -> Dict{String, Any}
+    check_recipe(path; schema_path=RECIPE_SCHEMA_PATH) -> Dict{String, Any}
 
-Validate a TOML/JSON recipe against `spec/compiler-recipe.schema.json` without running it.
-Throws `ArgumentError` with the first schema violation.
+Check a TOML/JSON recipe without designing anything: `spec/compiler-recipe.schema.json`, then contradictory or unused
+options. Throws `ArgumentError` with the first problem and returns the recipe as written.
 """
-function validate_recipe(path::AbstractString; schema_path::AbstractString=RECIPE_SCHEMA_PATH)
+function check_recipe(path::AbstractString; schema_path::AbstractString=RECIPE_SCHEMA_PATH)
     recipe = load_recipe_dict(path)
     schema = JSONSchema.Schema(JSON3.read(read(schema_path, String), Dict{String, Any}))
     issue = JSONSchema.validate(schema, recipe)
     issue === nothing || throw(ArgumentError("Recipe $path violates compiler-recipe.schema.json: $issue"))
+    normalize_recipe(recipe)
     return recipe
 end
 
@@ -66,14 +67,12 @@ function _req(d::AbstractDict, key::AbstractString, block::AbstractString)
     return d[key]
 end
 
-_edges(a) = (π * Float64(_req(a, "passband_edge", "advanced_fir")), π * Float64(_req(a, "stopband_edge", "advanced_fir")))
+_edges(recipe) = Tuple(π * Float64(_req(recipe["specification"], k, "specification")) for k in ("passband_edge", "stopband_edge"))
 _resolve(base_dir, p) = isabspath(String(p)) ? String(p) : joinpath(base_dir, String(p))
 _write_json(path, d) = (open(io -> JSON3.pretty(io, d), path, "w"); path)
-_mr(recipe::AbstractDict) = get(recipe, "multirate", Dict{String, Any}())
-_mr_require(mr::AbstractDict, key::AbstractString) = _req(mr, key, "multirate")
 _dequantize(taps_int::Vector{Int64}, q::QFormatSpec) = Float64.(taps_int) ./ exp2(q.frac_bits)
-_fs_in(recipe::AbstractDict) = round(Int, Float64(_req(get(recipe, "constraints", Dict{String, Any}()), "fs_hz", "constraints")))
-_families(mr::AbstractDict) = String[String(f) for f in get(mr, "silicon_families", ["XC7A50T"])]
+_fs_in(recipe::AbstractDict) = round(Int, Float64(_req(_block(recipe, "specification"), "fs_hz", "specification")))
+_families(recipe::AbstractDict) = String[String(f) for f in get(_block(recipe, "export"), "silicon_families", ["XC7A50T"])]
 
 function _parse_qformat(s::AbstractString)::QFormatSpec
     m = match(r"^Q(\d+)\.(\d+)$", s)
@@ -82,7 +81,7 @@ function _parse_qformat(s::AbstractString)::QFormatSpec
 end
 
 function _target_db(recipe, base_dir, f)
-    t = String(get(recipe, "target", "FLAT"))
+    t = String(get(_block(recipe, "specification"), "target", "FLAT"))
     u = uppercase(t)
     u == "HARMAN" && return harman_target_db(f)
     u == "DIFFUSE_FIELD" && return diffuse_field_target_db(f)
@@ -91,186 +90,228 @@ function _target_db(recipe, base_dir, f)
     return makima_interp(fr.freqs_hz, fr.mag_db, f)
 end
 
-function _normalize_output_quantizer!(rep_d::Dict{String, Any}, d::AbstractDict)
-    raw = get(rep_d, "output_quantizer", nothing)
+function _normalize_output_quantizer!(quant::Dict{String, Any}, seed)
+    raw = get(quant, "output_quantizer", nothing)
     raw isa AbstractDict || return nothing
     oq = _copy_dict(raw)
     pol = lowercase(String(get(oq, "policy", "round_half_to_even")))
     pol in _SUPPORTED_OQ_POLICIES || throw(ArgumentError(
-        "Unsupported [representation.output_quantizer].policy '$pol' (allowed: $(join(sort!(collect(_SUPPORTED_OQ_POLICIES)), ", ")))"
+        "Unsupported [quantization.output_quantizer].policy '$pol' (allowed: $(join(sort!(collect(_SUPPORTED_OQ_POLICIES)), ", ")))"
     ))
     tb = Int(get(oq, "target_bits", pol == "psychoacoustic_noise_shaper" ? 16 : 24))
-    8 <= tb <= 24 || throw(ArgumentError("[representation.output_quantizer].target_bits must lie in 8..24 (got $tb)"))
+    8 <= tb <= 24 || throw(ArgumentError("[quantization.output_quantizer].target_bits must lie in 8..24 (got $tb)"))
     ntf_ord = Int(get(oq, "ntf_order", 9))
-    1 <= ntf_ord <= 12 || throw(ArgumentError("[representation.output_quantizer].ntf_order must lie in 1..12 (got $ntf_ord)"))
+    1 <= ntf_ord <= 12 || throw(ArgumentError("[quantization.output_quantizer].ntf_order must lie in 1..12 (got $ntf_ord)"))
     gmax = Float64(get(oq, "max_ntf_gain_db", 14.0))
-    (isfinite(gmax) && 1.0 <= gmax <= 30.0) || throw(ArgumentError("[representation.output_quantizer].max_ntf_gain_db must lie in [1.0, 30.0] dB (got $gmax)"))
+    (isfinite(gmax) && 1.0 <= gmax <= 30.0) || throw(ArgumentError("[quantization.output_quantizer].max_ntf_gain_db must lie in [1.0, 30.0] dB (got $gmax)"))
     oq["policy"] = pol
     oq["target_bits"] = tb
     oq["ntf_order"] = ntf_ord
     oq["max_ntf_gain_db"] = gmax
     oq["dither"] = Bool(get(oq, "dither", true))
-    oq["seed"] = UInt64(get(oq, "seed", get(d, "seed", 20260401)))
-    rep_d["output_quantizer"] = oq
+    oq["seed"] = UInt64(get(oq, "seed", seed))
+    quant["output_quantizer"] = oq
     return oq
 end
 
-"""
-    validate_solver_feasibility(workflow, solver_method, n_taps, rep_format="Q1.23";
-                                spec_dict=Dict(), allow_large_order=false, time_limit_s=nothing) -> String
+# Realizations that not every target can hold; the others take all targets
+const _ROUTE_IR_CLASS = Dict(:iir => :iir_sos, :allpass => :allpass_iir, :omoms5 => :omoms_spline, :warped => :warped_fir)
+const _RTL_TARGETS = ("systemverilog", "amaranth", "coe", "mem")
+const _SEARCH_FORMATS = ("Q1.23", "Q1.31", "FLOAT32", "FLOAT64", "DS32")
+# Coefficient formats of the routes that do not take every Qm.n: the first three judge the filter in a fixed set of formats
+const _ROUTE_FORMATS = Dict(:sobol => _SEARCH_FORMATS, :adjoint_grad => ("Q1.23", "Q1.31"), :iir => ("Q2.30",))
+const _FLOAT_FORMATS = Dict(:phase_policy => ("FLOAT32", "FLOAT64", "DS32"), :multistage => ("DS32",))
 
-Enforce the 3-band solver order budgets from `AutoPlanner.plan_solver_budget`
-(`auto` / explicit with warning / physical guard unlocked by `allow_large_order=true`)
-and deterministically resolve `solver_method == "auto"`.
-"""
-function validate_solver_feasibility(
-    workflow::AbstractString,
-    solver_method::AbstractString,
-    n_taps::Union{Nothing, Int},
-    rep_format::AbstractString="Q1.23";
-    spec_dict::AbstractDict=Dict{String, Any}(),
-    allow_large_order::Bool=false,
-    time_limit_s::Union{Nothing, Real}=nothing,
-    has_complex_or_low_delay::Bool=false,
-)::String
-    plan = plan_solver_budget(
-        workflow, solver_method, n_taps;
-        rep_format=rep_format,
-        target_mode=String(get(spec_dict, "target_mode", "single")),
-        has_complex_or_low_delay=has_complex_or_low_delay,
-        allow_large_order=allow_large_order,
-        time_limit_s=time_limit_s,
-    )
-    return plan.resolved_method
+function _check_coeff_format(fmt::String, route::Symbol, label, targets)
+    ok = get(_ROUTE_FORMATS, route, nothing)
+    if ok === nothing
+        floats = get(_FLOAT_FORMATS, route, ())
+        fmt in floats || occursin(r"^Q\d+\.\d+$", fmt) || throw(ArgumentError(
+            "$label needs [quantization].coeff_format as Qm.n$(isempty(floats) ? "" : " or " * join(floats, ", ")), not $fmt"))
+    elseif !(fmt in ok)
+        throw(ArgumentError("$label supports [quantization].coeff_format $(join(ok, ", ")), not $fmt" *
+            (route === :sobol ? "; [quantization.sparsity] supports other Qm.n formats" : "")))
+    end
+    rtl = filter(in(_RTL_TARGETS), targets)
+    fmt in ("DS32", "FLOAT32", "FLOAT64") && !isempty(rtl) && throw(ArgumentError(
+        "[quantization].coeff_format = \"$fmt\" is incompatible with the fixed-point target(s) $(join(rtl, ", ")); use a Qm.n format"))
 end
 
-function _infer_n_taps(d::AbstractDict)::Union{Nothing, Int}
-    if haskey(d, "n_taps") && d["n_taps"] !== nothing
-        return Int(d["n_taps"])
+# The desired response comes from one place; a second one would be ignored
+function _check_single_response(spec::AbstractDict, route::Symbol)
+    route in (:phase_policy, :iir, :warped) || return
+    phase = _block(spec, "phase")
+    given = String[k for k in ("passband_edge", "parametric_eq", "rew_filters_file") if haskey(spec, k)]
+    haskey(_block(spec, "measurement"), "file") && push!(given, "measurement.file")
+    haskey(phase, "reference_iir_prototype") && (phase["policy"] != "natural" || isempty(given)) &&
+        push!(given, "phase.reference_iir_prototype")
+    haskey(spec, "target") && !("measurement.file" in given) && push!(given, "target")
+    length(given) == 1 || throw(ArgumentError(isempty(given) ?
+        "[specification] does not say which response the filter must have" :
+        "[specification] gives more than one desired response: $(join(given, ", ")). Keep one"))
+    given == ["target"] && route !== :warped && throw(ArgumentError("[specification].target needs measurement.file here"))
+    haskey(spec, "passband_edge") == haskey(spec, "stopband_edge") || throw(ArgumentError(
+        "[specification] needs passband_edge and stopband_edge together"))
+    given[1] in ("passband_edge", "phase.reference_iir_prototype") && any(k -> haskey(spec, k), ("band_low_hz", "band_high_hz")) &&
+        throw(ArgumentError("[specification].band_low_hz and band_high_hz do not apply; the desired response here is $(given[1])"))
+    # Options that belong to one kind of response
+    for (from, keys) in (
+        ("measurement.file", ("max_boost_db", "max_cut_db", "align_band_hz", "measurement.phase_unit")),
+        ("parametric_eq", ("preamp_db",)),
+        ("passband_edge", ("max_passband_ripple_db", "min_stopband_atten_db")))
+        (from in given || (from == "parametric_eq" && "rew_filters_file" in given)) && continue
+        idle = filter(k -> haskey(k == "measurement.phase_unit" ? _block(spec, "measurement") : spec, last(split(k, "."))), collect(keys))
+        isempty(idle) || throw(ArgumentError("[specification].$(join(idle, ", ")) needs $from; the desired response here is $(given[1])"))
     end
-    c = get(d, "constraints", nothing)
-    if c isa AbstractDict && haskey(c, "n_max") && c["n_max"] !== nothing
-        return Int(c["n_max"])
+end
+
+function _check_phase(phase::Dict{String, Any}, spec::AbstractDict, method::String)
+    policy = lowercase(String(_req(phase, "policy", "specification.phase")))
+    policy in PHASE_POLICIES || throw(ArgumentError(
+        "Unsupported [specification.phase].policy '$policy' (allowed: $(join(PHASE_POLICIES, ", ")))"))
+    phase["policy"] = policy
+    from_iir = policy == "natural" && haskey(phase, "reference_iir_prototype")
+    allowed = from_iir ? ("blend_alpha",) : get(_PHASE_OPTIONS, policy, ())
+    unused = ["[specification.phase].$k" for k in keys(phase)
+        if !(k in ("policy", "reference_iir_prototype")) && !(k in allowed)]
+    haskey(spec, "target_delay_samples") && policy != "low_delay" && push!(unused, "[specification].target_delay_samples")
+    isempty(unused) || throw(ArgumentError("Phase policy \"$policy\" does not use $(join(sort!(unused), ", "))"))
+    lift = get(phase, "pd_lift_db", -100.0)
+    (isfinite(lift) && lift <= -40.0) || throw(ArgumentError(
+        "[specification.phase].pd_lift_db must be finite and <= -40.0 dB (got $lift)"))
+    method == "auto" || (method == "remez" && haskey(spec, "passband_edge") && !from_iir && policy in ("linear", "minimum", "maximum", "natural")) ||
+        throw(ArgumentError("[specification.phase] chooses the design method. Leave out [design].method = \"$method\"; " *
+            "only \"remez\" is accepted, with band edges and policy linear, minimum, maximum or natural (without reference_iir_prototype)"))
+end
+
+# Options that the route reads only together with another one
+function _refuse_idle_options(d::AbstractDict, route::Symbol, targets)
+    spec, des, quant, exp_d = (d[b] for b in RECIPE_BLOCKS)
+    refuse(idle, why) = throw(ArgumentError("$idle has no effect here: $why"))
+    measurement = _block(spec, "measurement")
+    measured = haskey(measurement, "file")
+    route === :phase_policy && haskey(des, "eq_policy") && !measured && refuse("[design.eq_policy]", "it needs [specification.measurement].file")
+    route === :iir && get(des, "phase_weight", 0.0) > 0 && measured &&
+        refuse("[design].phase_weight", "a measured response gives no target phase")
+    route === :wls_qr && haskey(des, "lp") && get(des, "irls_iters", 0) == 0 && refuse("[design].lp", "it needs irls_iters above 0")
+    if route === :workbench
+        measured || isempty(measurement) || refuse("[specification.measurement].$(first(keys(measurement)))", "it needs file")
+        planned = get(des, "auto_taps", false) || get(des, "auto_fft", false) || haskey(spec, "target_sample_rates_hz")
+        haskey(des, "f_res_hz") && !planned && refuse("[design].f_res_hz", "it needs auto_taps, auto_fft or target_sample_rates_hz")
+        haskey(des, "window") && !planned && !(get(des, "method", "auto") in ("auto", "windowed")) &&
+            refuse("[design.window]", "only method \"windowed\" uses it")
     end
-    return nothing
+    rust = :rust_no_std in canonicalize_export_targets(targets)
+    haskey(exp_d, "rust_layout") && (!rust || get(quant, "coeff_format", "") == "DS32") &&
+        refuse("[export].rust_layout", "it needs the rust_no_std target and a coeff_format other than DS32")
+end
+
+# Sizes and rates that no design of the route accepts
+function _check_sizes(spec::AbstractDict, des::AbstractDict, route::Symbol)
+    refuse(msg) = throw(ArgumentError(msg))
+    wp, ws = get(spec, "passband_edge", 0.0), get(spec, "stopband_edge", 1.0)
+    wp < ws || refuse("[specification].passband_edge = $wp must be below stopband_edge = $ws")
+    route === :half_band && des["n_taps"] % 4 != 3 && refuse("half_band needs [design].n_taps = 4K - 1, got $(des["n_taps"])")
+    route === :lagrange_farrow && get(des, "farrow_degree", 3) > 5 && refuse("lagrange_farrow supports [design].farrow_degree 1 to 5")
+    r = get(_block(spec, "cic"), "rate_change", 1)
+    r == 1 || round(Int, spec["fs_hz"]) % r == 0 || refuse("[specification.cic].rate_change = $r does not divide fs_hz = $(spec["fs_hz"])")
+    m = _block(spec, "measurement")
+    haskey(m, "weights") && length(m["weights"]) != length(get(m, "files", ())) &&
+        refuse("[specification.measurement].weights needs one value per entry of files")
+end
+
+function _check_search(des::AbstractDict, route::Symbol)
+    lo, hi = Int(get(des, "n_min", 63)), Int(get(des, "n_max", 511))
+    lo <= hi || throw(ArgumentError("[design].n_min = $lo is above [design].n_max = $hi"))
+    n_obj = route === :sparse ? 4 : Int(get(des, "n_objectives", 3))
+    w = get(des, "mcdm_weights", nothing)
+    w === nothing || length(w) == n_obj || throw(ArgumentError("[design].mcdm_weights needs $n_obj values, one per objective, got $(length(w))"))
 end
 
 """
     normalize_recipe(recipe::AbstractDict) -> Dict{String, Any}
 
-Normalize a declarative recipe dictionary onto the 6 canonical domain-contract workflows
-(`CANONICAL_WORKFLOWS`) and orthogonal `[spec]`, `[solver]`, `[phase]`, `[representation]`,
-and `[export]` blocks. Rejects any unknown workflow name with `ArgumentError`.
+Resolve the design method of a recipe and refuse what the design would not honour: options that the method does not
+read, number formats that it cannot judge, and sizes above its limit. Returns a copy with the four blocks
+`specification`, `design`, `quantization` and `export` present; `[design]` gains `resolved_method`, `budget_band` and `warnings`.
 """
 function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     d = _copy_dict(recipe)
-    raw_wf = uppercase(String(get(d, "workflow", "FIR_SYNTHESIS")))
-    raw_wf in CANONICAL_WORKFLOW_SET || throw(ArgumentError(
-        "Unsupported recipe workflow '$raw_wf'. Valid workflows: $(join(first.(CANONICAL_WORKFLOWS), ", "))"
-    ))
+    foreach(b -> d[b] = _copy_dict(get(d, b, nothing)), RECIPE_BLOCKS)
+    spec, des, quant, exp_d = (d[b] for b in RECIPE_BLOCKS)
+    wf = String(_req(d, "workflow", "top level"))
+    wf in CANONICAL_WORKFLOW_SET || throw(ArgumentError(
+        "Unsupported recipe workflow '$wf'. Valid workflows: $(join(first.(CANONICAL_WORKFLOWS), ", "))"))
 
-    spec_d = _copy_dict(get(d, "spec", nothing))
-    solver_d = _copy_dict(get(d, "solver", nothing))
-    rep_d = _copy_dict(get(d, "representation", nothing))
-    exp_d = _copy_dict(get(d, "export", nothing))
-    sp_d = _copy_dict(get(rep_d, "sparsity", nothing))
-
-    has_explicit_phase = haskey(d, "phase") && d["phase"] isa AbstractDict
-    phase_d = _copy_dict(get(d, "phase", nothing))
-    if has_explicit_phase
-        pol = lowercase(String(get(phase_d, "policy", "linear")))
-        pol in _SUPPORTED_PHASE_POLICIES || throw(ArgumentError(
-            "Unsupported [phase].policy '$pol' (allowed: $(join(sort!(collect(_SUPPORTED_PHASE_POLICIES)), ", ")))"
-        ))
-        phase_d["policy"] = pol
-        if haskey(phase_d, "pd_lift_db") && phase_d["pd_lift_db"] !== nothing
-            lift_db = Float64(phase_d["pd_lift_db"])
-            (isfinite(lift_db) && lift_db <= -40.0) || throw(ArgumentError(
-                "[phase].pd_lift_db must be finite and <= -40.0 dB (got $lift_db)"
-            ))
-            phase_d["pd_lift_db"] = lift_db
-        end
+    measurement = _block(spec, "measurement")
+    has_phase = haskey(spec, "phase")
+    method = String(get(des, "method", wf == "FRACTIONAL_DELAY" ? "modified_farrow" : "auto"))
+    methods = get(_METHODS, wf, ("auto",))
+    method in methods || throw(ArgumentError("$wf does not support [design].method = \"$method\" (allowed: $(join(methods, ", ")))"))
+    plan = nothing
+    if wf == "IIR_SYNTHESIS"
+        method = "adjoint_grad"
+    elseif wf == "FIR_SYNTHESIS" && !(has_phase && method == "auto")
+        plan = plan_solver_budget(method, haskey(des, "n_taps") ? Int(des["n_taps"]) : nothing;
+            multipoint=haskey(measurement, "files") || haskey(measurement, "synthetic_positions"),
+            low_delay=haskey(spec, "target_delay_samples"),
+            allow_large_order=Bool(get(des, "allow_large_order", false)), time_limit_s=get(des, "time_limit_s", nothing))
+        method = plan.resolved_method
+    end
+    if has_phase && wf == "FIR_SYNTHESIS"
+        spec["phase"] = _copy_dict(spec["phase"])
+        _check_phase(spec["phase"], spec, method)
     end
 
-    c_d = _copy_dict(get(d, "constraints", nothing))
-    opt_d = _copy_dict(get(d, "optimizer", nothing))
-    mr_d = _copy_dict(get(d, "multirate", nothing))
-    adv_d = _copy_dict(get(d, "advanced_fir", nothing))
-    dd_d = _copy_dict(get(d, "direct_ddsp", nothing))
-    n_taps = _infer_n_taps(d)
+    route = _recipe_route(wf, d, method)
+    label = wf == "MULTIRATE_FIR" ? "$wf with topology \"$(des["topology"])\"" :
+        route === :phase_policy ? "$wf with a phase policy" : method == "auto" ? wf : "$wf with method \"$method\""
+    route === :sparse && (label = "Sparse $label")
+    _refuse_unused_options(d, route, label)
+    _check_required_options(d, route, label)
+    _check_single_response(spec, route)
 
-    if !haskey(spec_d, "target_mode")
-        spec_d["target_mode"] = haskey(dd_d, "synthetic_positions") || haskey(dd_d, "measurement_files") ? "multipoint" : "single"
+    quant["sparsity"] = merge(Dict{String, Any}("mode" => "none"), _block(quant, "sparsity"))
+    _normalize_output_quantizer!(quant, get(des, "seed", 20260401))
+    targets = haskey(exp_d, "targets") ? unique(lowercase.(String.(exp_d["targets"]))) : String[]
+    haskey(exp_d, "targets") && (exp_d["targets"] = targets)
+    haskey(_DEFAULT_COEFF, route) && get!(quant, "coeff_format", _DEFAULT_COEFF[route])
+    haskey(quant, "coeff_format") && _check_coeff_format(String(quant["coeff_format"]), route, label, targets)
+    for k in ("coeff_format", "input_format", "output_format", "lambda_format")
+        startswith(String(get(quant, k, "")), "Q") && _parse_qformat(String(quant[k]))
     end
-    if !haskey(rep_d, "format")
-        rep_d["format"] = String(get(adv_d, "coeff_format", get(mr_d, "coeff_format", get(c_d, "quantization", "Q1.23"))))
+    if get(quant, "coeff_format", "") != "DS32" &&
+        ("input_format" in RECIPE_ROUTES[route]["quantization"] || route in (:multistage, :workbench, :multiway))
+        in16 = route in (:multistage, :cic_comp)
+        q_c = _parse_qformat(String(get(quant, "coeff_format", "Q1.23")))
+        q_in = _parse_qformat(String(get(quant, "input_format", in16 ? "Q1.15" : "Q1.23")))
+        q_c.frac_bits + q_in.frac_bits <= 47 || throw(ArgumentError("$label: the accumulator holds 47 fractional bits, but coefficients have " *
+            "$(q_c.frac_bits) and samples $(q_in.frac_bits) (Q1.$(q_in.frac_bits)). Choose a shorter format in [quantization]"))
     end
-    if !haskey(sp_d, "mode")
-        sp_d["mode"] = "none"
-    end
-    rep_d["sparsity"] = sp_d
-    if !haskey(rep_d, "rust_layout")
-        rep_d["rust_layout"] = "auto"
-    end
-    _normalize_output_quantizer!(rep_d, d)
-
-    if !haskey(solver_d, "method")
-        if raw_wf == "FIR_SYNTHESIS"
-            solver_d["method"] = haskey(adv_d, "target_delay") ? "convex_socp" : "auto"
-        elseif raw_wf == "IIR_SYNTHESIS"
-            solver_d["method"] = "adjoint_grad"
-        else
-            solver_d["method"] = "auto"
-        end
-    end
-    haskey(opt_d, "algorithm") && !haskey(solver_d, "algorithm") && (solver_d["algorithm"] = opt_d["algorithm"])
-    haskey(opt_d, "pop_size") && !haskey(solver_d, "pop_size") && (solver_d["pop_size"] = opt_d["pop_size"])
-    haskey(opt_d, "f_calls_limit") && !haskey(solver_d, "f_calls_limit") && (solver_d["f_calls_limit"] = opt_d["f_calls_limit"])
-
-    allow_large = Bool(get(solver_d, "allow_large_order", false))
-    tl_req = get(solver_d, "time_limit_s", nothing)
-    has_cx_ld = haskey(adv_d, "target_delay") || (has_explicit_phase && phase_d["policy"] == "low_delay")
-    budget_plan = plan_solver_budget(
-        raw_wf, String(solver_d["method"]), n_taps;
-        rep_format=String(rep_d["format"]),
-        target_mode=String(get(spec_d, "target_mode", "single")),
-        has_complex_or_low_delay=has_cx_ld,
-        allow_large_order=allow_large,
-        time_limit_s=tl_req,
-    )
-    solver_d["resolved_method"] = budget_plan.resolved_method
-    solver_d["budget_band"] = String(budget_plan.band)
-    solver_d["warnings"] = budget_plan.warnings
-    solver_d["allow_large_order"] = allow_large
-    budget_plan.time_limit_s !== nothing && (solver_d["time_limit_s"] = budget_plan.time_limit_s)
-    budget_plan.fallback_method !== nothing && (solver_d["fallback_method"] = budget_plan.fallback_method)
-
-    targets = String[]
-    if haskey(exp_d, "targets")
-        seen = Set{String}()
-        for raw_t in exp_d["targets"]
-            t = lowercase(String(raw_t))
-            if !(t in seen)
-                push!(targets, t)
-                push!(seen, t)
-            end
-        end
-        exp_d["targets"] = targets
-    end
-    if uppercase(String(rep_d["format"])) == "DS32"
-        fp_rtl = [t for t in targets if t in ("systemverilog", "amaranth", "coe", "mem")]
-        isempty(fp_rtl) || throw(ArgumentError(
-            "representation.format='DS32' is incompatible with fixed-point RTL target(s) $(join(fp_rtl, ", ")); use an explicit Qm.n representation.format for RTL or emit rust_no_std/rust_ds32"
-        ))
+    check_export_capabilities(get(_ROUTE_IR_CLASS, route, :fir_single), canonicalize_export_targets(targets))
+    _check_sizes(spec, des, route)
+    _refuse_idle_options(d, route, targets)
+    route in (:sobol, :sparse) && _check_search(des, route)
+    route === :multiway && !(method in ("auto", "windowed")) && throw(ArgumentError(
+        "$label: a multi-way crossover supports only [design].method = \"windowed\""))
+    route in (:multiway, :warped) && get(des, "phase_mode", "minimum") == "mixed" && throw(ArgumentError(
+        "$label supports [design].phase_mode linear or minimum, not mixed"))
+    if route === :sparse
+        q = _parse_qformat(quant["coeff_format"])
+        # sticky bit of the RTL rounding needs 2 fractional bits; the Q1.17 x coefficient accumulator holds at most 47
+        (2 <= q.frac_bits <= 30 && q.total_bits <= 48) || throw(ArgumentError("Sparse FIR needs [quantization].coeff_format " *
+            "with 2 to 30 fractional bits and at most 48 bits in total, got $(quant["coeff_format"])"))
+        rtl_only = [k for k in ("rtl_architecture", "module_name") if haskey(exp_d, k)]
+        isempty(rtl_only) || "systemverilog" in targets || throw(ArgumentError(
+            "[export].$(join(rtl_only, ", ")) needs the systemverilog target"))
     end
 
-    d["workflow"] = raw_wf
-    d["canonical_workflow"] = raw_wf
-    d["spec"] = spec_d
-    d["solver"] = solver_d
-    d["representation"] = rep_d
-    d["export"] = exp_d
-    has_explicit_phase && (d["phase"] = phase_d)
-    !isempty(mr_d) && (d["multirate"] = mr_d)
+    des["resolved_method"] = method
+    if plan !== nothing
+        des["budget_band"] = String(plan.band)
+        des["warnings"] = plan.warnings
+        plan.time_limit_s === nothing || (des["time_limit_s"] = plan.time_limit_s)
+        plan.fallback_method === nothing || (des["fallback_method"] = plan.fallback_method)
+    end
     return d
 end

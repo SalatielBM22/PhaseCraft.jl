@@ -8,7 +8,7 @@ using PhaseCraft
 using PhaseCraft.MultistageDecimator
 using PhaseCraft.PsychoacousticNoiseShaper: NoiseShaperSpec, design_pcm_noise_shaper, requantize_pcm_shaped
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
-using PhaseCraft.RecipeRunner: normalize_recipe, validate_recipe, run_recipe
+using PhaseCraft.RecipeRunner: normalize_recipe, check_recipe, compile_recipe
 
 const OQ_ROOT = normpath(joinpath(@__DIR__, ".."))
 const OQ_RECIPE_8X = joinpath(OQ_ROOT, "examples", "recipes", "multistage_decimator_8x_ds32_shaped.toml")
@@ -75,40 +75,40 @@ function _dft_bin_mag(x::Vector{Float64}, f_hz::Float64, fs_hz::Float64)::Float6
 end
 
 @testset "Output Quantizer, DS32 Representation Format & Multistage Decimator" begin
-    @testset "representation.output_quantizer (CLI + Rust 0 LSB + Fail-Closed)" begin
+    @testset "quantization.output_quantizer (CLI + Rust 0 LSB + Fail-Closed)" begin
         @test_throws ArgumentError normalize_recipe(Dict{String, Any}(
-            "schemaVersion" => "0.2.0", "name" => "bad_oq_bits", "workflow" => "FIR_SYNTHESIS",
-            "representation" => Dict{String, Any}("output_quantizer" => Dict{String, Any}("policy" => "psychoacoustic_noise_shaper", "target_bits" => 4)),
+            "schemaVersion" => "0.3.0", "name" => "bad_oq_bits", "workflow" => "FIR_SYNTHESIS",
+            "quantization" => Dict{String, Any}("output_quantizer" => Dict{String, Any}("policy" => "psychoacoustic_noise_shaper", "target_bits" => 4)),
         ))
         @test_throws ArgumentError normalize_recipe(Dict{String, Any}(
-            "schemaVersion" => "0.2.0", "name" => "bad_oq_ord", "workflow" => "FIR_SYNTHESIS",
-            "representation" => Dict{String, Any}("output_quantizer" => Dict{String, Any}("policy" => "psychoacoustic_noise_shaper", "ntf_order" => 15)),
+            "schemaVersion" => "0.3.0", "name" => "bad_oq_ord", "workflow" => "FIR_SYNTHESIS",
+            "quantization" => Dict{String, Any}("output_quantizer" => Dict{String, Any}("policy" => "psychoacoustic_noise_shaper", "ntf_order" => 15)),
         ))
 
         tmp = mktempdir()
         rec = joinpath(tmp, "fir_shaped.toml")
         open(rec, "w") do io
             write(io, """
-            schemaVersion = "0.2.0"
+            schemaVersion = "0.3.0"
             name = "fir_shaped_16"
             workflow = "FIR_SYNTHESIS"
-            n_taps = 63
-            seed = 42
 
-            [constraints]
+            [specification]
             fs_hz = 48000.0
-
-            [phase]
-            policy = "linear"
-
-            [advanced_fir]
             passband_edge = 0.25
             stopband_edge = 0.40
 
-            [representation]
-            format = "Q1.23"
+            [specification.phase]
+            policy = "linear"
 
-            [representation.output_quantizer]
+            [design]
+            n_taps = 63
+            seed = 42
+
+            [quantization]
+            coeff_format = "Q1.23"
+
+            [quantization.output_quantizer]
             policy = "psychoacoustic_noise_shaper"
             target_bits = 16
             ntf_order = 9
@@ -120,8 +120,8 @@ end
             targets = ["manifest", "rust_no_std", "wav"]
             """)
         end
-        @test validate_recipe(rec)["representation"]["output_quantizer"]["policy"] == "psychoacoustic_noise_shaper"
-        res = run_recipe(rec, joinpath(tmp, "out"); render_plots=false)
+        @test check_recipe(rec)["quantization"]["output_quantizer"]["policy"] == "psychoacoustic_noise_shaper"
+        res = compile_recipe(rec, joinpath(tmp, "out"); render_plots=false)
         oq = res.gate3["output_quantizer"]
         @test oq["policy"] == "psychoacoustic_noise_shaper"
         @test oq["target_bits"] == 16
@@ -131,6 +131,14 @@ end
         rs_shaper = res.global_exports[:pcm_shaper][1]
         @test isfile(rs_shaper)
         @info "output_quantizer 16-bit @ 48 kHz" ntf_peak_db=oq["ntf_peak_db"] snr_gain_db=oq["psychoacoustic_snr_gain_db"] schur_max_k=oq["schur_cohn_max_k"]
+
+        # the samples are requantized at the output rate, also where the class has no manifest
+        shaped(name, body) = (p = joinpath(tmp, "$name.toml"); write(p, body * "\n[quantization.output_quantizer]\npolicy = \"tpdf_dither\"\n");
+            compile_recipe(p, joinpath(tmp, name); render_plots=false).global_exports[:output_quantizer][1])
+        cic = read(joinpath(dirname(OQ_RECIPE_8X), "cic_compensation_ddc.toml"), String)
+        @test JSON3.read(read(shaped("cic_dither", cic), String))["fs_out_hz"] == 48_000.0
+        @test isfile(shaped("omoms_dither", "schemaVersion = \"0.3.0\"\nname = \"om\"\nworkflow = \"FRACTIONAL_DELAY\"\n" *
+            "[specification]\nfs_hz = 48000.0\n[design]\nmethod = \"omoms5\"\n"))
 
         if _has_rustc()
             _check_rustc_lib(rs_shaper)
@@ -157,36 +165,36 @@ end
         end
     end
 
-    @testset "representation.format = \"DS32\" -> auto DsF32 & fail-closed RTL" begin
+    @testset "quantization.coeff_format = \"DS32\" -> auto DsF32 & fail-closed RTL" begin
         tmp = mktempdir()
         rec_ds = joinpath(tmp, "fir_ds32.toml")
         open(rec_ds, "w") do io
             write(io, """
-            schemaVersion = "0.2.0"
+            schemaVersion = "0.3.0"
             name = "fir_ds32_auto"
             workflow = "FIR_SYNTHESIS"
-            n_taps = 31
 
-            [constraints]
+            [specification]
             fs_hz = 48000.0
-
-            [phase]
-            policy = "linear"
-
-            [advanced_fir]
             passband_edge = 0.25
             stopband_edge = 0.40
 
-            [representation]
-            format = "DS32"
+            [specification.phase]
+            policy = "linear"
+
+            [design]
+            n_taps = 31
+
+            [quantization]
+            coeff_format = "DS32"
 
             [export]
             targets = ["manifest", "rust_no_std"]
             """)
         end
-        @test validate_recipe(rec_ds)["representation"]["format"] == "DS32"
-        res = run_recipe(rec_ds, joinpath(tmp, "out_ds"); render_plots=false)
-        @test res.gate3["representation_format"] == "DS32"
+        @test check_recipe(rec_ds)["quantization"]["coeff_format"] == "DS32"
+        res = compile_recipe(rec_ds, joinpath(tmp, "out_ds"); render_plots=false)
+        @test res.gate3["coeff_format"] == "DS32"
         rs_ds = res.global_exports[:rust_no_std][1]
         @test occursin("DsF32", read(rs_ds, String))
 
@@ -226,8 +234,8 @@ end
 
         # Fail closed when DS32 is combined with fixed-point-only RTL without explicit hardware Qm.n
         @test_throws ArgumentError normalize_recipe(Dict{String, Any}(
-            "schemaVersion" => "0.2.0", "name" => "bad_ds32_sv", "workflow" => "FIR_SYNTHESIS",
-            "representation" => Dict{String, Any}("format" => "DS32"),
+            "schemaVersion" => "0.3.0", "name" => "bad_ds32_sv", "workflow" => "FIR_SYNTHESIS",
+            "quantization" => Dict{String, Any}("coeff_format" => "DS32"),
             "export" => Dict{String, Any}("targets" => ["systemverilog"]),
         ))
     end
@@ -296,16 +304,33 @@ end
     end
 
     @testset "End-to-End Recipe: multistage_decimator_8x_ds32_shaped.toml" begin
-        @test validate_recipe(OQ_RECIPE_8X)["workflow"] == "MULTIRATE_FIR"
+        @test check_recipe(OQ_RECIPE_8X)["workflow"] == "MULTIRATE_FIR"
         tmp = mktempdir()
-        r = run_recipe(OQ_RECIPE_8X, tmp; render_plots=false)
-        @test r.canonical_workflow == "MULTIRATE_FIR" && r.direction == :downsample
+        r = compile_recipe(OQ_RECIPE_8X, tmp; render_plots=false)
+        @test r.workflow == "MULTIRATE_FIR" && r.direction == :downsample
         @test isfile(r.manifest_path) && verify_manifest_v0(r.manifest) === true
-        @test r.report["representation_format"] == "DS32"
+        @test r.report["coeff_format"] == "DS32"
         @test r.report["composite_worst_alias_atten_db"] >= 210.0
         @test abs(r.report["total_dc_gain"] - 1.0) < 1e-14
         @test occursin("DsF32", read(r.global_exports[:rust_no_std][1], String))
+        # the Q1.31 integers of the manifest are coarser than the double-single taps, and it says so
+        ints = [Float64.(b["tapsInt"]) ./ 2.0^31 for b in r.manifest["payload"]["banks"]]
+        H(f) = prod(abs(evalpoly(cis(-2π * f / s.rate_in_hz), h)) for (h, s) in zip(ints, r.design.stages))
+        fs_low, fp, fs = r.design.fs_out_hz, r.design.spec.f_pass_hz, r.design.spec.f_stop_final_hz
+        worst = maximum(maximum(H, range(max(fs_low / 2, m * fs_low - fp), min(4 * fs_low, m * fs_low + fp); length=20_001)) for m in 1:4)
+        worst = max(worst, maximum(H, range(fs, fs_low / 2; length=20_001)))
+        @test r.report["manifest_stopband_atten_db"] ≈ -20 * log10(worst) atol = 0.3
+        @test r.report["manifest_stopband_atten_db"] < 210.0
         @test isfile(r.global_exports[:pcm_shaper][1])
+        # Q1.23 coefficients cannot hold the 215 dB of the recipe; at 110 dB the report measures the quantized cascade
+        q23(name, atten) = (p = joinpath(tmp, "$name.toml");
+            write(p, replace(read(OQ_RECIPE_8X, String), "\"DS32\"" => "\"Q1.23\"", "atten_db = 215.0" => "atten_db = $atten"));
+            compile_recipe(p, joinpath(tmp, name); render_plots=false))
+        @test_throws r"Quantized realization stopband" q23("deep", 215.0)
+        @test !isdir(joinpath(tmp, "deep"))
+        rq = q23("shallow", 110.0)
+        @test all(s -> s.taps_f64 == round.(s.taps_f64 .* 2^23) ./ 2^23, rq.design.stages)
+        @test rq.report["composite_worst_alias_atten_db"] >= 110.0
         @info "÷8 DS32 + 16-bit shaper recipe" stage_taps=r.report["stage_taps"] alias_db=r.report["composite_worst_alias_atten_db"] pb_ripple_db=r.report["composite_passband_ripple_db"] snr_gain_db=r.report["output_quantizer"]["psychoacoustic_snr_gain_db"]
         if _has_rustc()
             _check_rustc_lib(r.global_exports[:rust_no_std][1])

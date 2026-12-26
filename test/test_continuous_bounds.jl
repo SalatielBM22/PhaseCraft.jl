@@ -13,7 +13,7 @@ using PhaseCraft.FixedPoint: QFormatSpec, compute_l1_acc_bits
 using PhaseCraft.ManifestV0Exporter: ManifestBankSpec, OracleProvenanceSpec, ParhiFoldedEdge,
     ParhiScheduleSpec, SiliconResourceBudget, build_manifest_v0, quantize_taps_to_int64
 using PhaseCraft.PhaseEngine: factor_minimum_phase_pei_lin
-using PhaseCraft.RecipeRunner: run_recipe
+using PhaseCraft.RecipeRunner: compile_recipe
 using PhaseCraft.SpectralFFTL: SpectralWorkspace, eval_freq_response!
 
 @inline function _exact_fir_eval(h::Vector{Float64}, w::Float64)::ComplexF64
@@ -256,27 +256,27 @@ end
     # CLI: a passband limit gates all three single-stage handlers before any byte is written
     function _pb_recipe(dir, tag, body, limit)
         path = joinpath(dir, "$(tag).toml")
-        write(path, "schemaVersion = \"0.2.0\"\nname = \"$(tag)\"\n$(body)\n[constraints]\nfs_hz = 48000.0\n$(limit)\n")
+        write(path, "schemaVersion = \"0.3.0\"\nname = \"$(tag)\"\n" * replace(body, "[specification]" => "[specification]\nfs_hz = 48000.0\n$(limit)"))
         return path
     end
-    lp_edges_toml = "[advanced_fir]\npassband_edge = 0.2\nstopband_edge = 0.35\n"
+    lp_edges_toml = "[specification]\npassband_edge = 0.2\nstopband_edge = 0.35\n"
     pb_cases = (
-        ("pb_hb", "workflow = \"MULTIRATE_FIR\"\nn_taps = 31\n[multirate]\ntopology = \"half_band\"\npassband_edge = 0.4\ncoeff_format = \"Q1.17\""),
-        ("pb_wls", "workflow = \"FIR_SYNTHESIS\"\nn_taps = 41\n[solver]\nmethod = \"wls_qr\"\n" * lp_edges_toml),
-        ("pb_phase", "workflow = \"FIR_SYNTHESIS\"\nn_taps = 63\n[phase]\npolicy = \"linear\"\n" * lp_edges_toml),
+        ("pb_hb", "workflow = \"MULTIRATE_FIR\"\n[specification]\npassband_edge = 0.4\n[design]\ntopology = \"half_band\"\nn_taps = 31\n"),
+        ("pb_wls", "workflow = \"FIR_SYNTHESIS\"\n" * lp_edges_toml * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n"),
+        ("pb_phase", "workflow = \"FIR_SYNTHESIS\"\n" * lp_edges_toml * "[specification.phase]\npolicy = \"linear\"\n[design]\nn_taps = 63\n"),
     )
     tmp_pb = mktempdir()
     for (tag, body) in pb_cases
-        ok = run_recipe(_pb_recipe(tmp_pb, tag, body, "max_band_error_db = 1.0"), joinpath(tmp_pb, tag * "_ok"); render_plots=false)
+        ok = compile_recipe(_pb_recipe(tmp_pb, tag, body, "max_passband_ripple_db = 1.0"), joinpath(tmp_pb, tag * "_ok"); render_plots=false)
         d = JSON3.read(read(ok.report_path, String), Dict{String, Any})["continuous_passband_bound"]
         @test d["status"] == "certified_pass" && d["passed"] === true
         @test d["nominal_ripple_db"] <= d["ripple_upper_bound_db"] <= 1.0
-        tel = run_recipe(_pb_recipe(tmp_pb, tag, body, ""), joinpath(tmp_pb, tag * "_tel"); render_plots=false)
+        tel = compile_recipe(_pb_recipe(tmp_pb, tag, body, ""), joinpath(tmp_pb, tag * "_tel"); render_plots=false)
         dt = JSON3.read(read(tel.report_path, String), Dict{String, Any})["continuous_passband_bound"]
         @test dt["status"] == "telemetry_only" && dt["passed"] === nothing
         blocked = joinpath(tmp_pb, tag * "_blocked")
-        @test_throws ProductionExportBlockedError run_recipe(
-            _pb_recipe(tmp_pb, tag, body, "max_band_error_db = 1e-7"), blocked; render_plots=false)
+        @test_throws ProductionExportBlockedError compile_recipe(
+            _pb_recipe(tmp_pb, tag, body, "max_passband_ripple_db = 1e-7"), blocked; render_plots=false)
         @test !isdir(blocked) || isempty(readdir(blocked))
     end
 
@@ -284,7 +284,7 @@ end
     tmp_cb = mktempdir()
     cb_recipes = normpath(joinpath(@__DIR__, "..", "examples", "recipes"))
     for fname in ("low_delay_socp_lowpass.toml", "half_band_decimator.toml")
-        r = run_recipe(joinpath(cb_recipes, fname), joinpath(tmp_cb, splitext(fname)[1]); render_plots=false)
+        r = compile_recipe(joinpath(cb_recipes, fname), joinpath(tmp_cb, splitext(fname)[1]); render_plots=false)
         @test isfile(r.report_path)
         rep = JSON3.read(read(r.report_path, String), Dict{String, Any})
         @test haskey(rep, "continuous_post_quantization_bound")
@@ -302,25 +302,25 @@ end
     end
 
     # The isolated CIC compensator has no stopband target of its own: telemetry, not a pass
-    r_cic = run_recipe(joinpath(cb_recipes, "cic_compensation_ddc.toml"), joinpath(tmp_cb, "cic"); render_plots=false)
+    r_cic = compile_recipe(joinpath(cb_recipes, "cic_compensation_ddc.toml"), joinpath(tmp_cb, "cic"); render_plots=false)
     cb_cic = JSON3.read(read(r_cic.report_path, String), Dict{String, Any})["continuous_post_quantization_bound"]
     @test haskey(cb_cic, "passed") && cb_cic["passed"] === nothing
     @test cb_cic["status"] == "telemetry_only"
 
     # A passband limit these topologies cannot certify is rejected, never silently dropped
-    rational_toml = "schemaVersion = \"0.2.0\"\nname = \"rational\"\nworkflow = \"MULTIRATE_FIR\"\n" *
-        "[constraints]\nfs_hz = 44100.0\nmin_stopband_atten_db = 90.0\n" *
-        "[multirate]\ntopology = \"rational_sinc\"\noutput_sample_rate_hz = 48000\ntransition_ratio = 0.25\n"
+    rational_toml = "schemaVersion = \"0.3.0\"\nname = \"rational\"\nworkflow = \"MULTIRATE_FIR\"\n" *
+        "[specification]\nfs_hz = 44100.0\noutput_sample_rate_hz = 48000\nmin_stopband_atten_db = 90.0\n" *
+        "[design]\ntopology = \"rational_sinc\"\ntransition_ratio = 0.25\n"
     for (topo, toml) in (
         ("cic_comp", read(joinpath(cb_recipes, "cic_compensation_ddc.toml"), String)),
         ("multistage", read(joinpath(cb_recipes, "multistage_decimator_8x_ds32_shaped.toml"), String)),
         ("rational_sinc", rational_toml),
     )
         limited = joinpath(tmp_cb, "$(topo)_limited.toml")
-        write(limited, replace(toml, "[constraints]\n" => "[constraints]\nmax_band_error_db = 0.5\n"))
+        write(limited, replace(toml, "[specification]\n" => "[specification]\nmax_passband_ripple_db = 0.5\n"))
         blocked = joinpath(tmp_cb, "$(topo)_blocked")
-        err = @test_throws ArgumentError run_recipe(limited, blocked; render_plots=false)
-        @test occursin("($topo)", err.value.msg) && occursin("max_band_error_db", err.value.msg)
+        err = @test_throws ArgumentError compile_recipe(limited, blocked; render_plots=false)
+        @test occursin("\"$topo\"", err.value.msg) && occursin("max_passband_ripple_db", err.value.msg)
         @test !isdir(blocked) || isempty(readdir(blocked))
     end
 end

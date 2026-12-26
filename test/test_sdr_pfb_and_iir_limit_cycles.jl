@@ -8,7 +8,7 @@ using PhaseCraft.DiffIIRBiquads: BiquadSection
 using PhaseCraft.PulseShapingAndPFB
 using PhaseCraft.IIRFixedPointAudit
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0, write_manifest_v0
-using PhaseCraft.RecipeRunner: run_recipe, validate_recipe
+using PhaseCraft.RecipeRunner: compile_recipe, check_recipe
 using PhaseCraft.LatexExport: export_latex_bundle_from_recipe_result
 
 const SDR_ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -162,9 +162,9 @@ end
         tmp = mktempdir()
         for rname in ("three_way_lr24_crossover", "bark_wfir_room_eq")
             rpath = joinpath(SDR_RECIPES, "$(rname).toml")
-            validate_recipe(rpath)
+            check_recipe(rpath)
             out = joinpath(tmp, rname)
-            res = run_recipe(rpath, out)
+            res = compile_recipe(rpath, out)
             lb = export_latex_bundle_from_recipe_result(res, joinpath(out, "latex"), rname; style=:abnt_ptbr)
             for p in (lb.metrics_tex_path, lb.datasheet_tex_path, lb.model_eq_tex_path,
                       lb.pgfplots_fragment_path, lb.pgfplots_standalone_path, lb.bode_dat_path, lb.impulse_dat_path)
@@ -206,21 +206,24 @@ end
         # IIR_SYNTHESIS with fixed_point_state_audit enabled -> JSON + LaTeX datasheet rows
         iir_p = joinpath(tmp, "iir_fp_audit.toml")
         write(iir_p, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "iir_fp_audit"
         workflow = "IIR_SYNTHESIS"
-        seed = 20260401
-        [constraints]
+
+        [specification]
         fs_hz = 48000.0
         band_low_hz = 25.0
         band_high_hz = 16000.0
-        [[parametric_eq]]
+        max_erb_rms_error_db = 0.5
+
+        [[specification.parametric_eq]]
         kind = "peaking"
         fc_hz = 120.0
         gain_db = 4.5
         q = 3.0
         phase_mode = "minimum"
-        [direct_ddsp]
+
+        [design]
         parametrization = "cytomic_svf"
         n_sections = 2
         minimum_phase = true
@@ -228,13 +231,14 @@ end
         n_grid = 256
         iterations = 250
         n_starts = 2
-        max_erb_err_db = 0.5
-        [direct_ddsp.fixed_point_state_audit]
+        seed = 20260401
+
+        [quantization.fixed_point_state_audit]
         q_state = "Q1.23"
         error_feedback = "second_order_exact"
         """)
-        validate_recipe(iir_p)
-        iir_res = run_recipe(iir_p, joinpath(tmp, "iir_fp"))
+        check_recipe(iir_p)
+        iir_res = compile_recipe(iir_p, joinpath(tmp, "iir_fp"))
         @test iir_res.fixed_point_audit !== nothing
         @test iir_res.fixed_point_audit.zero_input_limit_cycle_free
         rep = JSON3.read(read(iir_res.report_path, String))

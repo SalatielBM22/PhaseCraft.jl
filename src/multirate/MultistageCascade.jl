@@ -17,8 +17,7 @@ export MultistageUpsamplerSpec,
     MultistageCascadeResult,
     design_kaiser_halfband_high_precision,
     design_multistage_upsampler,
-    eval_cascade_bigfloat_response,
-    apply_multistage_upsampler_bigfloat,
+    eval_cascade_bigfloat_response, apply_multistage_upsampler_bigfloat,
     cascade_to_manifest_v0,
     export_rust_multistage_cascade_ds
 
@@ -103,6 +102,9 @@ struct MultistageCascadeResult
     per_image_atten_db::Vector{Float64}
     oracle_bits::Int
 end
+
+# Taps as delivered: every metric of a cascade is measured on them
+_as_delivered(h, q) = q === nothing ? h : quantize_taps_to_int64(h, q) ./ exp2(q.frac_bits)
 
 function _bessel_i0_bigfloat(x::BigFloat)::BigFloat
     half_x2 = (x * x) / BigFloat(4)
@@ -209,33 +211,49 @@ function _eval_real_fir_bf(h_bf::Vector{BigFloat}, w_bf::BigFloat)::Tuple{BigFlo
     return re, im
 end
 
+function _composite_mag(taps, rates_hz, f_hz::Real, bits::Int)::Float64
+    return setprecision(BigFloat, bits) do
+        w = BigFloat(2) * BigFloat(π) * BigFloat(f_hz)
+        Float64(prod(hypot(_eval_real_fir_bf(BigFloat.(h), w / BigFloat(r))...) for (h, r) in zip(taps, rates_hz)))
+    end
+end
+
+# Ripple and stopband (dB) of a cascade between the rates `fs_low` and `fs_high`, for the given taps of each stage.
+# A Float64 grid, 8 points per lobe of the longest stage, finds the extremes of each band; BigFloat measures them there.
+function _composite_audit(stages, taps, fs_low::Float64, fs_high::Float64, f_pass::Float64, f_stop::Float64, bits::Int)
+    rates = [max(st.rate_in_hz, st.rate_out_hz) for st in stages]
+    n_grid = max(257, 8 * maximum(length, taps) + 1)
+    fast(f) = prod(abs(evalpoly(cispi(-2.0 * f / r), h)) for (h, r) in zip(taps, rates))
+    function extreme_db(pick, lo, hi)
+        grid = range(lo, hi; length=n_grid)
+        return 20.0 * log10(max(_composite_mag(taps, rates, grid[pick(fast.(grid))], bits), 1e-30))
+    end
+    ripple = extreme_db(argmax, 0.0, f_pass) - extreme_db(argmin, 0.0, f_pass)
+    base = -extreme_db(argmax, f_stop, 0.5 * fs_low)
+    folds = [-extreme_db(argmax, max(0.5 * fs_low, m * fs_low - f_pass), min(0.5 * fs_high, m * fs_low + f_pass))
+        for m in 1:(round(Int, fs_high / fs_low) >> 1)]
+    return (ripple_db=ripple, base_db=base, folds_db=folds)
+end
+
+# (ripple, worst stopband) in dB of the integer taps of a manifest: with DS32 they are coarser than the design taps
+function _manifest_metrics(res, fold_db::Float64, fs_low::Float64, fs_high::Float64, f_stop::Float64, q::QFormatSpec)
+    taps = [_as_delivered(st.taps_f64, q) for st in res.stages]
+    all(taps .== getfield.(res.stages, :taps_f64)) &&
+        return res.composite_passband_ripple_db, min(res.composite_base_stopband_atten_db, fold_db)
+    a = _composite_audit(res.stages, taps, fs_low, fs_high, res.spec.f_pass_hz, f_stop, res.oracle_bits)
+    return a.ripple_db, min(a.base_db, minimum(a.folds_db))
+end
+
 """
     eval_cascade_bigfloat_response(stages, fs_in_hz, freqs_hz; bits=256) -> Vector{Float64}
 
 Evaluate the exact composite magnitude response `|H_0(e^{jω_0}) * prod_s H_s(e^{jω_s})|` of a
 multistage upsampler in `BigFloat(bits)` with zero `Float64` FFT floor ceiling (accurate below `-280 dB`).
 """
-function eval_cascade_bigfloat_response(
-    stages::AbstractVector{CascadeStageResult},
-    fs_in_hz::Real,
-    freqs_hz::AbstractVector{<:Real};
-    bits::Int=256,
-)::Vector{Float64}
-    return setprecision(BigFloat, bits) do
-        two_pi = BigFloat(2) * BigFloat(π)
-        h_bfs = [BigFloat.(st.taps_f64) for st in stages]
-        rates = [BigFloat(st.rate_out_hz) for st in stages]
-        mags = Vector{Float64}(undef, length(freqs_hz))
-        for (idx, f_raw) in enumerate(freqs_hz)
-            f, prod_mag = BigFloat(f_raw), one(BigFloat)
-            for s in eachindex(stages)
-                re, im = _eval_real_fir_bf(h_bfs[s], two_pi * f / rates[s])
-                prod_mag *= hypot(re, im)
-            end
-            mags[idx] = Float64(prod_mag)
-        end
-        mags
-    end
+function eval_cascade_bigfloat_response(stages::AbstractVector{CascadeStageResult}, fs_in_hz::Real,
+    freqs_hz::AbstractVector{<:Real}; bits::Int=256)::Vector{Float64}
+    rates = [Float64(st.rate_out_hz) for st in stages]
+    return [_composite_mag([st.taps_f64 for st in stages], rates, f, bits) for f in freqs_hz]
 end
 
 """
@@ -246,10 +264,11 @@ Compile and independently certify a multistage upsampling cascade (`×2..×32`):
 2. Certifies each individual stage's stopband via `ContinuousBounds`.
 3. Evaluates the composite response across the passband, base stopband, and every spectral image
    band `[m*fs_in - f_pass, m*fs_in + f_pass]` (`m = 1..L/2`) in `BigFloat(oracle_bits)`.
+With `coeff_format`, the taps are quantized first and steps 2 and 3 measure the quantized cascade.
 """
 function design_multistage_upsampler(
     spec::MultistageUpsamplerSpec;
-    oracle_bits::Int=256,
+    oracle_bits::Int=256, coeff_format::Union{Nothing, QFormatSpec}=nothing,
 )::MultistageCascadeResult
     fs_in, L = spec.fs_in_hz, spec.upsample_factor
     n_hb = trailing_zeros(L)
@@ -276,6 +295,7 @@ function design_multistage_upsampler(
         prec = spec.target_stopband_db > 130.0 ? oracle_bits : 0
         design_filip_remez(n0, [RemezBand(0.0, wp0, 1.0, 1.0), RemezBand(ws0, Float64(π), 0.0, 10.0)]; precision_bits=prec).taps_f64
     end
+    h0 = _as_delivered(h0, coeff_format)
     sb0 = bound_fir_band_continuous_hz(h0, spec.f_stop_stage0_hz, 0.5 * fs_in, fs_in)
     stages = CascadeStageResult[
         CascadeStageResult(0, :stage0_base, fs_in, fs_in, h0, length(h0), count(!=(0.0), h0), sb0),
@@ -291,6 +311,7 @@ function design_multistage_upsampler(
             raw = ceil(Int, (spec.target_stopband_db - 8.0) / (2.285 * (Float64(π) - 2.0 * wp_rad))) + 1
             design_halfband_vaidyanathan_nguyen(4 * max(2, cld(raw + 1, 4)) - 1, wp_rad).taps
         end
+        h_hb = _as_delivered(h_hb, coeff_format)
         sb_s = bound_fir_band_continuous_hz(h_hb, f_sb_lo, 0.5 * r_out, r_out)
         push!(stages, CascadeStageResult(s, :halfband_x2, r_in, r_out, h_hb, length(h_hb), count(!=(0.0), h_hb), sb_s))
     end
@@ -300,22 +321,10 @@ function design_multistage_upsampler(
         gd_out += 0.5 * Float64(stages[s + 1].n_taps - 1) * Float64(L >> s)
     end
 
-    pb_mags = eval_cascade_bigfloat_response(stages, fs_in, collect(range(0.0, spec.f_pass_hz; length=33)); bits=oracle_bits)
-    pb_ripple_db = 20.0 * log10(max(maximum(pb_mags), 1e-30) / max(minimum(pb_mags), 1e-30))
-    sb_base_mags = eval_cascade_bigfloat_response(stages, fs_in, collect(range(spec.f_stop_stage0_hz, 0.5 * fs_in; length=17)); bits=oracle_bits)
-    sb_base_db = -20.0 * log10(max(maximum(sb_base_mags), 1e-30))
-
-    n_images = L >> 1
-    per_img_db = Vector{Float64}(undef, n_images)
-    for m in 1:n_images
-        f_lo, f_hi = max(0.5 * fs_in, m * fs_in - spec.f_pass_hz), min(0.5 * fs_out, m * fs_in + spec.f_pass_hz)
-        img_mags = eval_cascade_bigfloat_response(stages, fs_in, collect(range(f_lo, f_hi; length=17)); bits=oracle_bits)
-        per_img_db[m] = -20.0 * log10(max(maximum(img_mags), 1e-30))
-    end
-
+    a = _composite_audit(stages, getfield.(stages, :taps_f64), fs_in, fs_out, spec.f_pass_hz, spec.f_stop_stage0_hz, oracle_bits)
     return MultistageCascadeResult(
         spec, fs_out, stages, gd_out,
-        pb_ripple_db, sb_base_db, minimum(per_img_db), per_img_db, oracle_bits,
+        a.ripple_db, a.base_db, minimum(a.folds_db), a.folds_db, oracle_bits,
     )
 end
 
@@ -366,7 +375,7 @@ stage. For ultra-deep (`< -180 dB`) execution exceeding `Q1.31`, pair with `expo
 """
 function cascade_to_manifest_v0(
     res::MultistageCascadeResult;
-    manifest_id::AbstractString="multistage_cascade_v0",
+    manifest_id::AbstractString="multistage_cascade_v0", project_scope::AbstractString="SHARED",
     coeff_format::QFormatSpec=QFormatSpec(1, 31),
     input_format::QFormatSpec=QFormatSpec(1, 15),
     output_format::QFormatSpec=QFormatSpec(1, 23),
@@ -390,7 +399,7 @@ function cascade_to_manifest_v0(
     prov = OracleProvenanceSpec(
         "JULIA_BIGFLOAT", "0.1.0", res.oracle_bits, "VAIDYANATHAN_NGUYEN_HALF_BAND",
         "ROUND_HALF_TO_EVEN", 16, 20261217,
-        res.composite_passband_ripple_db, min(res.composite_base_stopband_atten_db, res.composite_worst_image_atten_db),
+        _manifest_metrics(res, res.composite_worst_image_atten_db, res.spec.fs_in_hz, res.fs_out_hz, res.spec.f_stop_stage0_hz, coeff_format)...,
         nothing, 0.5, nothing,
     )
     parhi = ParhiScheduleSpec(
@@ -398,7 +407,7 @@ function cascade_to_manifest_v0(
         ParhiFoldedEdge[], [SiliconResourceBudget("XC7A50T", estimate_dsp_slices("XC7A50T", input_format.total_bits, coeff_format.total_bits, total_mult), 0)],
     )
     return build_manifest_v0(
-        manifest_id=manifest_id, project_scope="SHARED", provenance=prov,
+        manifest_id=manifest_id, project_scope=project_scope, provenance=prov,
         topology="FIR_POLYPHASE", input_sample_rate_hz=round(Int, res.spec.fs_in_hz),
         output_sample_rate_hz=round(Int, res.fs_out_hz), fabric_clock_hz=max(round(Int, res.fs_out_hz), 12_288_000),
         input_format=input_format, coeff_format=coeff_format, accumulator_format=q_acc, output_format=output_format,

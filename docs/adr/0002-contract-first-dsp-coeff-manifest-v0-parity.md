@@ -12,7 +12,7 @@
 
 FPGA designs built with **Amaranth HDL** (`amaranth.lib.wiring`) or SystemVerilog generate vendor-neutral parameterized DSP datapaths (Hogenauer CIC decimators, inverse-sinc compensation FIRs, half-band cascades, Modified / Transposed Farrow ASRC banks). They must not re-quantize floating-point coefficients inside the HDL generator: the integer taps have to arrive already quantized and verified.
 
-Previously, `PhaseCraft` exported bespoke SystemVerilog files (`export_fpga_sv_sparse_fir`) and custom JSON metadata without conforming to the shared `spec/dsp-coeff-manifest.schema.json` contract.
+Previously, `PhaseCraft` exported bespoke SystemVerilog files and custom JSON metadata without conforming to the shared `spec/dsp-coeff-manifest.schema.json` contract.
 
 ## Decision
 

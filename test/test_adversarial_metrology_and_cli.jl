@@ -15,7 +15,7 @@ using PhaseCraft.ParametricWorkbench
 using PhaseCraft.OracleBMOA: run_bmoa_audit
 using PhaseCraft.ManifestV0Exporter: ManifestBankSpec
 using PhaseCraft.CodegenCommon: extract_codegen_ir, eval_fixed_point_fir_reference
-using PhaseCraft.RecipeRunner: run_recipe, emit_manifest_v0_bundle, estimate_dsp_slices
+using PhaseCraft.RecipeRunner: compile_recipe, emit_manifest_v0_bundle, estimate_dsp_slices
 using Random: MersenneTwister
 
 const ADV_ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -287,7 +287,7 @@ end
         for (file, wf, n_banks) in (("cic_compensation_ddc.toml", "MULTIRATE_FIR", 1), ("farrow_asrc_140db.toml", "FRACTIONAL_DELAY", 6))
             path = joinpath(ADV_ROOT, "examples", "recipes", file)
             @test JSONSchema.validate(rschema, TOML.parsefile(path)) === nothing
-            res = run_recipe(path, joinpath(tmp, file))
+            res = compile_recipe(path, joinpath(tmp, file))
             @test res.workflow == wf
             py = _adv_py_verify(res.manifest_path)
             @test py["status"] == "PASS" && py["banksCount"] == n_banks
@@ -312,22 +312,27 @@ end
 
         hb_path = joinpath(tmp, "hb.toml")
         write(hb_path, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "adv_half_band"
         workflow = "MULTIRATE_FIR"
-        n_taps = 23
-        [constraints]
+
+        [specification]
         fs_hz = 96000.0
-        [multirate]
-        topology = "half_band"
         passband_edge = 0.4
+
+        [design]
+        topology = "half_band"
+        n_taps = 23
+
+        [quantization]
         coeff_format = "Q1.17"
         input_format = "Q1.23"
+
         [export]
         targets = ["manifest", "systemverilog"]
         """)
         @test JSONSchema.validate(rschema, TOML.parsefile(hb_path)) === nothing
-        hb = run_recipe(hb_path, joinpath(tmp, "hb"))
+        hb = compile_recipe(hb_path, joinpath(tmp, "hb"))
         taps_hb = hb.manifest["payload"]["banks"][1]["tapsInt"]
         @test count(==(0), taps_hb) == count(==(0.0), hb.design.taps) # V-N zeros survive quantization exactly
         @test hb.manifest["payload"]["clocking"]["outputSampleRateHz"] == 48_000
@@ -342,38 +347,41 @@ end
         end
         sp_path = joinpath(tmp, "sparse.toml")
         write(sp_path, """
-        schemaVersion = "0.2.0"
+        schemaVersion = "0.3.0"
         name = "adv_sparse"
         workflow = "FIR_SYNTHESIS"
-        seed = 7
-        measured_csv = "meas.csv"
-        target = "harman"
-        phase_classes = ["MINIMUM_KOLMOGOROV"]
-        [solver]
-        method = "sobol_qmc"
-        pop_size = 8
-        f_calls_limit = 16
-        [representation]
-        format = "Q1.17"
-        [representation.sparsity]
-        mode = "threshold_reopt"
-        [constraints]
+
+        [specification]
         fs_hz = 48000.0
-        n_min = 15
-        n_max = 48
+        target = "harman"
+        max_erb_rms_error_db = 6.0
+        min_stopband_atten_db = 0.0
         max_group_delay_ms = 3.0
         max_preringing_db = -1.0
-        max_band_error_db = 6.0
         max_true_peak_dbtp = -1.0
-        quantization = "Q1.17"
-        [optimizer]
+
+        [specification.measurement]
+        file = "meas.csv"
+
+        [design]
+        method = "sobol_qmc"
+        n_min = 15
+        n_max = 48
         pop_size = 8
         f_calls_limit = 16
+        seed = 7
+
+        [quantization]
+        coeff_format = "Q1.17"
+
+        [quantization.sparsity]
+        mode = "l1_reweighted"
+
         [export]
         targets = ["manifest", "rust_no_std"]
         """)
         @test JSONSchema.validate(rschema, TOML.parsefile(sp_path)) === nothing
-        sp = run_recipe(sp_path, joinpath(tmp, "sparse"); render_plots=false)
+        sp = compile_recipe(sp_path, joinpath(tmp, "sparse"); render_plots=false)
         @test sp.manifest_path !== nothing && _adv_py_verify(sp.manifest_path)["status"] == "PASS"
         @test success(`rustc --edition=2024 --crate-type=lib -D warnings -o $(joinpath(tmp, "libsparse.rlib")) $(sp.codegen.paths[CODEGEN_RUST_FIR])`)
     end

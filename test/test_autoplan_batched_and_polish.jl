@@ -18,7 +18,7 @@ using PhaseCraft.ParametricEQ: ParametricEQBand, BAND_PEAKING
 using PhaseCraft.CrossoversAndPhase: CrossoverSpec
 using PhaseCraft.OptimizationMOO
 using PhaseCraft.FixedPoint: quantize_taps, estimate_dsp_slices
-using PhaseCraft.RecipeRunner: run_recipe
+using PhaseCraft.RecipeRunner: compile_recipe
 using Random: MersenneTwister
 
 const AP_ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -52,8 +52,8 @@ end
         @test tight.n_taps_gd_cap == typemax(Int) # caps are reported for the final (minimum) phase
         @test occursin("allow $(floor(Int, 2 * 20e-3 * 48_000) + 1)", tight.diagnostics[1])
         @test tight.recommended_n_fft >= 8 * tight.recommended_n_taps # cepstral oversampling
-        fpga = plan_filter_dimensions(48_000.0; f_res_hz=f_res, fpga_max_dsp_slices=120)
-        @test fpga.escalate_to_minphase && fpga.recommended_n_taps == fpga.n_taps_fpga_cap == 120 ÷ estimate_dsp_slices("XC7A50T", 24, 24, 1)
+        dsp = plan_filter_dimensions(48_000.0; f_res_hz=f_res, max_dsp_slices=120)
+        @test dsp.escalate_to_minphase && dsp.recommended_n_taps == dsp.n_taps_dsp_cap == 120 ÷ estimate_dsp_slices("XC7A50T", 24, 24, 1)
         sel = plan_filter_dimensions(48_000.0; f_res_hz=40.0, min_stopband_atten_db=80.0, transition_hz=500.0, window_kind=:kaiser)
         @test sel.n_taps_selectivity == ceil(Int, (80.0 - 7.95) / (14.36 * 500.0 / 48_000.0)) + 1
         @test sel.recommended_n_taps >= sel.n_taps_selectivity
@@ -168,26 +168,30 @@ end
         rschema = JSONSchema.Schema(JSON3.read(read(joinpath(AP_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any}))
         r = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "loudspeaker_lr24_linkwitz.toml"))
         delete!(r, "export")
-        merge!(r, Dict("auto_taps" => true, "auto_fft" => true, "f_res_hz" => 200.0, "target_sample_rates_hz" => [44_100.0, 96_000.0]))
+        merge!(r["design"], Dict("auto_taps" => true, "auto_fft" => true, "f_res_hz" => 200.0))
+        r["specification"]["target_sample_rates_hz"] = [44_100.0, 96_000.0]
         @test JSONSchema.validate(rschema, r) === nothing
         path = joinpath(tmp, "auto.toml")
         open(io -> TOML.print(io, r), path, "w")
-        res = run_recipe(path, joinpath(tmp, "auto"))
+        res = compile_recipe(path, joinpath(tmp, "auto"))
         @test res.auto_plan !== nothing && res.result.spec.n_taps == res.auto_plan.recommended_n_taps
         @test res.result.spec.n_fft == res.auto_plan.recommended_n_fft
         @test [e.fs_hz for e in res.rate_set] == [44_100.0, 96_000.0]
         @test all(e -> isfile(e.manifest_path) && e.result.spec.fs_hz == e.fs_hz, res.rate_set)
         @test isfile(joinpath(tmp, "auto", "loudspeaker_lr24_linkwitz_96000hz.manifest.json"))
+        r["design"]["auto_taps"] = false # 1025 linear-phase taps or more: over 10 ms at 48 kHz
+        r["specification"]["max_group_delay_ms"] = 1.0
+        open(io -> TOML.print(io, r), path, "w")
+        @test_throws r"max_group_delay_ms" compile_recipe(path, joinpath(tmp, "late"))
+        @test !isdir(joinpath(tmp, "late"))
         q = TOML.parsefile(joinpath(AP_ROOT, "examples", "recipes", "demo_harman_eq.toml"))
-        q["constraints"]["n_max"] = 127
-        q["constraints"]["max_preringing_db"] = -1.0
-        q["phase_classes"] = ["LINEAR"]
-        q["optimizer"] = Dict("algorithm" => "SOBOL_QMC", "pop_size" => 8, "f_calls_limit" => 16, "n_objectives" => 3)
-        q["memetic_polish"] = true
+        q["specification"]["max_preringing_db"] = -1.0
+        merge!(q["design"], Dict("n_max" => 127, "phase_classes" => ["LINEAR"], "pop_size" => 8, "f_calls_limit" => 16,
+            "memetic_polish" => true))
         @test JSONSchema.validate(rschema, q) === nothing
         qpath = joinpath(tmp, "polish.toml")
         open(io -> TOML.print(io, q), qpath, "w")
-        mo = run_recipe(qpath, joinpath(tmp, "polish"); render_plots=false)
+        mo = compile_recipe(qpath, joinpath(tmp, "polish"); render_plots=false)
         @test mo.polish !== nothing
         @test mo.moo.winner.erb_rms_err_db <= mo.polish.erb_before_db
         mo.polish.accepted && @test mo.moo.winner === mo.polish.candidate

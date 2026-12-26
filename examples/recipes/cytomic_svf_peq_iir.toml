@@ -3,53 +3,50 @@
 # Direct DDSP fit of a 4-band parametric EQ with 5 Cytomic (Simper) TPT SVF sections, stable by
 # construction, certified against a BigFloat(256) DF-I oracle and Q2.30 quantization, exported as a
 # #![no_std] #![forbid(unsafe_code)] Rust module (SOS f64/f32/Q2.30 + CytomicSvf coefficients).
-# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/cytomic_svf_peq_iir.toml --out ./out_svf
-
-schemaVersion = "0.2.0"
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/cytomic_svf_peq_iir.toml --out ./out_svf
+schemaVersion = "0.3.0"
 name = "cytomic_svf_peq_iir"
 workflow = "IIR_SYNTHESIS"
-seed = 20260401
 
-[solver]
-method = "adjoint_grad"
-
-[representation]
-format = "Q2.30"
-
-[constraints]
+[specification]
 fs_hz = 48000.0
 band_low_hz = 20.0
 band_high_hz = 20000.0
+max_erb_rms_error_db = 0.5
 
-[direct_ddsp]
-parametrization = "cytomic_svf"
-n_sections = 5
-r_max = 0.998
-max_erb_err_db = 0.5
-
-[[parametric_eq]]
+[[specification.parametric_eq]]
 kind = "peaking"
 fc_hz = 150.0
 gain_db = 6.0
 q = 1.4
 
-[[parametric_eq]]
+[[specification.parametric_eq]]
 kind = "peaking"
 fc_hz = 1000.0
 gain_db = -4.0
 q = 1.0
 
-[[parametric_eq]]
+[[specification.parametric_eq]]
 kind = "peaking"
 fc_hz = 4000.0
 gain_db = 3.0
 q = 2.0
 
-[[parametric_eq]]
+[[specification.parametric_eq]]
 kind = "peaking"
 fc_hz = 10000.0
 gain_db = -5.0
 q = 0.8
+
+[design]
+method = "adjoint_grad"
+parametrization = "cytomic_svf"
+n_sections = 5
+r_max = 0.998
+seed = 20260401
+
+[quantization]
+coeff_format = "Q2.30"
 
 [export]
 spdx_license = "MPL-2.0"

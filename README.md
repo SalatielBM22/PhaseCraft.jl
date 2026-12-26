@@ -16,27 +16,48 @@
 
 | Scope | Workflows / Modules | Verification & Emission Pipeline |
 | :--- | :--- | :--- |
-| **Certified Core** *(primary thesis)* | `FIR_SYNTHESIS` & `MULTIRATE_FIR` (quantized 1D FIR, half-band, CIC+comp, IFIR/FRM, multistage cascades) | Full pipeline: Contract $\to$ Deterministic synthesis $\to$ response audit by topology (below) + exact `BigInt` $L_1$ accumulator bound + Schur–Cohn / BMOA $\to$ Fail-closed `ExportGate` $\to$ Manifest `v0.1.0` + `0 LSB` Rust / SystemVerilog / Amaranth.<br/>• FIR single-stage / half-band / IFIR-eq / FRM-eq $\to$ **continuous post-quantization bound (`ContinuousBounds.jl`) on $h_Q$** (stopband + passband)<br/>• Multistage cascades (`×2..×32` / `÷2..÷32`) $\to$ **composite `BigFloat(256)` cascade audit** (discrete grid, design taps before quantization)<br/>• `CIC+comp` $\to$ **composite `Float64`-grid cascade check** on the quantized taps + `telemetry_only` isolated FIR bound |
+| **Certified Core** *(primary thesis)* | `FIR_SYNTHESIS` & `MULTIRATE_FIR` (quantized 1D FIR, half-band, CIC+comp, IFIR/FRM, multistage cascades) | Full pipeline: Contract $\to$ Deterministic synthesis $\to$ response audit by topology (below) + exact `BigInt` $L_1$ accumulator bound + Schur–Cohn / BMOA $\to$ Fail-closed `ExportGate` $\to$ Manifest `v0.1.0` + `0 LSB` Rust / SystemVerilog / Amaranth.<br/>• FIR single-stage / half-band / IFIR-eq / FRM-eq $\to$ **continuous post-quantization bound (`ContinuousBounds.jl`) on $h_Q$** (stopband + passband)<br/>• Multistage cascades (`×2..×32` / `÷2..÷32`) $\to$ **composite `BigFloat(256)` cascade audit** (discrete grid, quantized taps; with `DS32`, design taps for the Rust and `Q1.31` taps for the manifest)<br/>• `CIC+comp` $\to$ **composite `Float64`-grid cascade check** on the quantized taps + `telemetry_only` isolated FIR bound |
 | **Applications & Extensions** *(reuse contract)* | `FRACTIONAL_DELAY` (Farrow, Thiran, WLS all-pass, O-MOMS5), `ACOUSTIC_WORKBENCH` (FIR banks & multi-way crossovers), `IIR_SYNTHESIS` (polar SOS / Cytomic TPT SVF + `IIRFixedPointAudit`), `WARPED_FIR` (Bark/ERB $A_\lambda(z)$), `PsychoacousticNoiseShaper` (PCM error-feedback only; 1-bit $\Sigma\Delta$/DSD out of scope) | Same TOML front-end and `BigFloat(256)` / `Int128` verification; Farrow and acoustic FIR banks share the `0 LSB` Rust/RTL lowering, while recursive, warped, and spline extensions emit Rust / WAV / JSON / LaTeX outside the default FIR-RTL continuous-bound pipeline |
 
 ## Quick Start
 
-Requires Julia 1.11+ (`--project=.`) and Python 3 (`jsonschema`, `numpy`). Optional toolchains (`rustc`, `verilator`, `iverilog`, `yosys`, `amaranth`) are audited via `--doctor` (set `JULIA_NUM_PRECOMPILE_TASKS=1` on low-RAM hosts; or run remotely without local Julia via [`.github/workflows/compile-filter.yml`](.github/workflows/compile-filter.yml)).
+Requires Julia 1.11+ (`--project=.`) and Python 3 (`jsonschema`, `numpy`). Optional toolchains (`rustc`, `verilator`, `iverilog`, `yosys`, `amaranth`) are audited via `doctor` (set `JULIA_NUM_PRECOMPILE_TASKS=1` on low-RAM hosts; or run remotely without local Julia via [`.github/workflows/compile-filter.yml`](.github/workflows/compile-filter.yml)).
 
 ```bash
 git clone https://github.com/SalatielBM22/PhaseCraft.jl.git && cd PhaseCraft.jl
 julia --project=. -e 'using Pkg; Pkg.instantiate()'
 
-# 1. Validate and compile an official recipe (SOCP low-delay FIR -> Q1.17 + Rust + SystemVerilog)
-julia --project=. bin/phasecraft.jl --validate-recipe examples/recipes/low_delay_socp_lowpass.toml
-julia --project=. bin/phasecraft.jl --recipe examples/recipes/low_delay_socp_lowpass.toml --out out_demo --no-plots
+# 1. Specify: a TOML recipe holds the requirements; check it before designing
+julia --project=. bin/phasecraft.jl check examples/recipes/low_delay_socp_lowpass.toml
+# 2. Compile: design, quantize, verify and export (low-delay FIR in Q1.17, Rust and SystemVerilog)
+julia --project=. bin/phasecraft.jl compile examples/recipes/low_delay_socp_lowpass.toml --out out_demo --no-plots
+# 3. Verify the delivered coefficients, without the recipe
+julia --project=. bin/phasecraft.jl verify out_demo/low_delay_socp_lowpass.manifest.json
 
-# 2. Independently verify the SHA-256 manifest, L1 accumulator bound, and emitted Rust
+# With figures (Bode, frequency response, impulse/ETC, step, poles and zeros, sparsity, Pareto) in PDF, SVG and PNG
+julia --project=plots -e 'using Pkg; Pkg.instantiate()'
+julia --project=plots bin/phasecraft.jl compile examples/recipes/low_delay_socp_lowpass.toml --out out_demo
+
+# Second, independent implementation: check the SHA-256 manifest, L1 accumulator bound, and emitted Rust
 python3 scripts/verify_manifest_python.py out_demo/low_delay_socp_lowpass.manifest.json spec/dsp-coeff-manifest.schema.json
 rustc --edition=2024 --crate-type=lib -D warnings -o out_demo/fir.rlib out_demo/low_delay_socp_lowpass_fir.rs
 ```
 
-`out_demo/` contains the sealed `*.manifest.json`, companion `*_report.json` (with `continuous_post_quantization_bound` and `continuous_passband_bound` evaluated on `quantized_manifest_taps`), `#![no_std]` Rust (`*_fir.rs`), IEEE Std 1800-2017 SystemVerilog (`*_pkg.sv`, `*_fir.sv`), and `.mem`/`.coe` ROM images. Run `bin/phasecraft.jl --list-workflows` or `--doctor` to inspect all 6 canonical workflows and local toolchains.
+`out_demo/` contains the sealed `*.manifest.json`, companion `*_report.json` (with `continuous_post_quantization_bound` and `continuous_passband_bound` evaluated on `quantized_manifest_taps`), `#![no_std]` Rust (`*_fir.rs`), IEEE Std 1800-2017 SystemVerilog (`*_pkg.sv`, `*_fir.sv`), and `.mem`/`.coe` ROM images. Run `bin/phasecraft.jl workflows` or `bin/phasecraft.jl doctor` to inspect all 6 workflows and local toolchains.
+
+The same flow from Julia, with the whole public API:
+
+```julia
+using PhaseCraft
+
+run_doctor()                                   # environment and toolchains
+list_workflows()                               # what a recipe can ask for
+check_recipe("filter.toml")                    # specification: schema and allowed options
+compile_recipe("filter.toml", "out"; render_plots=false) # design, quantize, verify, export
+verify_manifest("out/filter.manifest.json")    # delivered coefficients
+```
+
+`compile_recipe` stops with an error, and delivers no filter, when the design misses the limits of the recipe. The building blocks stay available by module, for example `PhaseCraft.FilipRemez.design_remez_lowpass`.
 
 ## Pipeline & Verified CI Snapshot
 
@@ -88,9 +109,9 @@ Independent cross-check: NumPy (`pocketfft`) and `FFTL.jl` differ by at most `4.
 | Topic | Location |
 | :--- | :--- |
 | Architecture layers, 4 orthogonal axes & ADRs | [`docs/architecture/overview.md`](docs/architecture/overview.md) · [`docs/adr/0001`](docs/adr/0001-modular-ports-and-adapters-compiler-architecture.md) · [`0002`](docs/adr/0002-contract-first-dsp-coeff-manifest-v0-parity.md) · [`0003`](docs/adr/0003-convex-solvers-bigfloat-oracles-and-bmoa-metrology.md) |
-| Contracts, 6 canonical workflows, schemas & CLI vs. API | [`docs/architecture/contracts-and-interfaces.md`](docs/architecture/contracts-and-interfaces.md) · [`spec/README.md`](spec/README.md) |
+| Contracts, 6 workflows, schemas & CLI vs. API | [`docs/architecture/contracts-and-interfaces.md`](docs/architecture/contracts-and-interfaces.md) · [`spec/README.md`](spec/README.md) |
 | Invariants, solver budgets, limits & glossary | [`docs/architecture/variants-and-invariants.md`](docs/architecture/variants-and-invariants.md) · [`docs/architecture/limitations-and-risks.md`](docs/architecture/limitations-and-risks.md) · [`docs/architecture/glossary.md`](docs/architecture/glossary.md) |
-| Literature review & synced bibliography (`156` entries, `111` DOIs) | [`docs/literature/literature-review.md`](docs/literature/literature-review.md) · [`docs/references/bibliography.md`](docs/references/bibliography.md) · [`docs/references/phasecraft.bib`](docs/references/phasecraft.bib) |
+| Literature review & synced bibliography (`157` entries, `112` DOIs) | [`docs/literature/literature-review.md`](docs/literature/literature-review.md) · [`docs/references/bibliography.md`](docs/references/bibliography.md) · [`docs/references/phasecraft.bib`](docs/references/phasecraft.bib) |
 | CI gates, full regression tables, toolchains & recipes | [`docs/ci.md`](docs/ci.md) · [`docs/references/languages-and-toolchains.md`](docs/references/languages-and-toolchains.md) · [`examples/recipes/README.md`](examples/recipes/README.md) · [`examples/sdr/README.md`](examples/sdr/README.md) |
 | External baselines & hardware-in-the-loop benches | [`experiments/baselines/README.md`](experiments/baselines/README.md) · [`experiments/esp32p4_hil/README.md`](experiments/esp32p4_hil/README.md) · [`experiments/fpga_bench/README.md`](experiments/fpga_bench/README.md) |
 

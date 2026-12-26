@@ -1,34 +1,37 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Digital down-converter: Hogenauer CIC (N=5, R=16, M=1) + low-rate inverse-sinc compensation FIR (31 taps, Filip Remez).
-# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/cic_compensation_ddc.toml --out ./out_cic
-
-schemaVersion = "0.2.0"
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/cic_compensation_ddc.toml --out ./out_cic
+schemaVersion = "0.3.0"
 name = "cic_compensation_ddc"
 workflow = "MULTIRATE_FIR"
-seed = 20260401
-n_taps = 31
 
-[constraints]
+[specification]
 fs_hz = 768000.0
-min_stopband_atten_db = 40.0
-
-[multirate]
-topology = "cic_comp"
-cic_stages = 5
-cic_rate_change = 16
-cic_diff_delay = 1
-cic_input_bits = 16
 passband_edge = 0.25
 stopband_edge = 0.45
+min_stopband_atten_db = 40.0
+
+[specification.cic]
+stages = 5
+rate_change = 16
+diff_delay = 1
+input_bits = 16
+
+[design]
+topology = "cic_comp"
+n_taps = 31
 pb_weight = 4.0
 sb_weight = 1.0
-input_format = "Q1.15"
+seed = 20260401
+
+[quantization]
 coeff_format = "Q2.16"
+input_format = "Q1.15"
 output_format = "Q1.23"
-fabric_clock_hz = 98304000
-silicon_families = ["LFE5U_25F", "XC7A50T", "GW5A_25"]
 
 [export]
 targets = ["manifest", "rust_no_std", "systemverilog", "amaranth"]
+fabric_clock_hz = 98304000
+silicon_families = ["LFE5U_25F", "XC7A50T", "GW5A_25"]
 spdx_license = "MPL-2.0"

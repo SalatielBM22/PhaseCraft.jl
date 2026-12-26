@@ -5,8 +5,8 @@ module MultistageDecimator
 using Printf
 using ..FixedPoint: QFormatSpec, compute_l1_acc_bits, estimate_dsp_slices
 using ..ContinuousBounds: bound_fir_band_continuous_hz
-using ..MultistageCascade: CascadeStageResult, _kaiser_beta_from_db, _design_kaiser_lpf_bf,
-    design_kaiser_halfband_high_precision, _eval_real_fir_bf
+using ..MultistageCascade: CascadeStageResult, _as_delivered, _kaiser_beta_from_db, _design_kaiser_lpf_bf,
+    design_kaiser_halfband_high_precision, _composite_mag, _composite_audit, _manifest_metrics
 using ..ManifestV0Exporter: DEFAULT_MANIFEST_SCHEMA_PATH, ParhiScheduleSpec, ParhiFoldedEdge,
     SiliconResourceBudget, ManifestBankSpec, OracleProvenanceSpec, quantize_taps_to_int64, build_manifest_v0
 using ..CodegenCommon: validate_spdx_license, sanitize_pascal_ident
@@ -89,21 +89,8 @@ function eval_decimator_bigfloat_response(
     freqs_hz::AbstractVector{<:Real};
     bits::Int=256,
 )::Vector{Float64}
-    return setprecision(BigFloat, bits) do
-        two_pi = BigFloat(2) * BigFloat(π)
-        h_bfs = [BigFloat.(st.taps_f64) for st in stages]
-        rates_in = [BigFloat(st.rate_in_hz) for st in stages]
-        mags = Vector{Float64}(undef, length(freqs_hz))
-        for (idx, f_raw) in enumerate(freqs_hz)
-            f, prod_mag = BigFloat(f_raw), one(BigFloat)
-            for s in eachindex(stages)
-                re, im = _eval_real_fir_bf(h_bfs[s], two_pi * f / rates_in[s])
-                prod_mag *= hypot(re, im)
-            end
-            mags[idx] = Float64(prod_mag)
-        end
-        mags
-    end
+    rates = [Float64(st.rate_in_hz) for st in stages]
+    return [_composite_mag([st.taps_f64 for st in stages], rates, f, bits) for f in freqs_hz]
 end
 
 """
@@ -113,11 +100,11 @@ Synthesize and certify a `÷2..÷32` multistage decimator in reversed noble-iden
 relaxed half-band `÷2` stages first at high rate, sharpest half-band at `2× fs_out -> fs_out`,
 and optional narrow-transition shaping filter at `1× fs_out`. Verifies DC gain `1.0`, passband
 ripple, and worst-case aliasing rejection across every folded band `[m*fs_out - f_pass, m*fs_out + f_pass]`
-in `BigFloat(oracle_bits)`.
+in `BigFloat(oracle_bits)`. With `coeff_format`, the taps are quantized first and the checks measure the quantized cascade.
 """
 function design_multistage_decimator(
     spec::MultistageDecimatorSpec;
-    oracle_bits::Int=256,
+    oracle_bits::Int=256, coeff_format::Union{Nothing, QFormatSpec}=nothing,
 )::MultistageDecimatorResult
     fs_in, M = spec.fs_in_hz, spec.decim_factor
     n_hb = trailing_zeros(M)
@@ -129,7 +116,7 @@ function design_multistage_decimator(
         r_out = r_in * 0.5
         wp_rad = 2π * spec.f_pass_hz / r_in
         f_sb_lo = 0.5 * r_in - spec.f_pass_hz
-        h_hb = design_kaiser_halfband_high_precision(wp_rad, spec.target_stopband_db; bits=oracle_bits)
+        h_hb = _as_delivered(design_kaiser_halfband_high_precision(wp_rad, spec.target_stopband_db; bits=oracle_bits), coeff_format)
         sb_s = bound_fir_band_continuous_hz(h_hb, f_sb_lo, 0.5 * r_in, r_in)
         push!(stages, CascadeStageResult(s, :halfband_div2, r_in, r_out, h_hb, length(h_hb), count(!=(0.0), h_hb), sb_s))
     end
@@ -146,6 +133,7 @@ function design_multistage_decimator(
             n_f = stages[end].n_taps + 2
         end
         h_f = _design_kaiser_lpf_bf(n_f, 0.5 * (spec.f_pass_hz + spec.f_stop_final_hz) / fs_out, _kaiser_beta_from_db(a_des); bits=oracle_bits)
+        h_f = _as_delivered(h_f, coeff_format)
         sb_f = bound_fir_band_continuous_hz(h_f, spec.f_stop_final_hz, 0.5 * fs_out, fs_out)
         push!(stages, CascadeStageResult(n_hb + 1, :final_base, fs_out, fs_out, h_f, length(h_f), count(!=(0.0), h_f), sb_f))
     end
@@ -156,23 +144,10 @@ function design_multistage_decimator(
     end
     dc_gain = prod(sum(st.taps_f64) for st in stages)
 
-    pb_mags = eval_decimator_bigfloat_response(stages, collect(range(0.0, spec.f_pass_hz; length=33)); bits=oracle_bits)
-    pb_ripple_db = 20.0 * log10(max(maximum(pb_mags), 1e-30) / max(minimum(pb_mags), 1e-30))
-    sb_base_mags = eval_decimator_bigfloat_response(stages, collect(range(spec.f_stop_final_hz, 0.5 * fs_out; length=17)); bits=oracle_bits)
-    sb_base_db = -20.0 * log10(max(maximum(sb_base_mags), 1e-30))
-
-    n_aliases = M >> 1
-    per_alias_db = Vector{Float64}(undef, n_aliases)
-    for m in 1:n_aliases
-        f_lo = max(0.5 * fs_out, m * fs_out - spec.f_pass_hz)
-        f_hi = min(0.5 * fs_in, m * fs_out + spec.f_pass_hz)
-        al_mags = eval_decimator_bigfloat_response(stages, collect(range(f_lo, f_hi; length=17)); bits=oracle_bits)
-        per_alias_db[m] = -20.0 * log10(max(maximum(al_mags), 1e-30))
-    end
-
+    a = _composite_audit(stages, getfield.(stages, :taps_f64), fs_out, fs_in, spec.f_pass_hz, spec.f_stop_final_hz, oracle_bits)
     return MultistageDecimatorResult(
         spec, fs_out, stages, dc_gain, gd_in,
-        pb_ripple_db, sb_base_db, minimum(per_alias_db), per_alias_db, oracle_bits,
+        a.ripple_db, a.base_db, minimum(a.folds_db), a.folds_db, oracle_bits,
     )
 end
 
@@ -233,7 +208,7 @@ in execution order (`stage1_hb_div2 .. stageK_hb_div2`, plus optional `final_bas
 """
 function cascade_decimator_to_manifest_v0(
     res::MultistageDecimatorResult;
-    manifest_id::AbstractString="multistage_decimator_v0",
+    manifest_id::AbstractString="multistage_decimator_v0", project_scope::AbstractString="SHARED",
     coeff_format::QFormatSpec=QFormatSpec(1, 31),
     input_format::QFormatSpec=QFormatSpec(1, 15),
     output_format::QFormatSpec=QFormatSpec(1, 23),
@@ -257,7 +232,7 @@ function cascade_decimator_to_manifest_v0(
     prov = OracleProvenanceSpec(
         "JULIA_BIGFLOAT", "0.1.0", res.oracle_bits, "VAIDYANATHAN_NGUYEN_HALF_BAND",
         "ROUND_HALF_TO_EVEN", 16, 20261220,
-        res.composite_passband_ripple_db, min(res.composite_base_stopband_atten_db, res.composite_worst_alias_atten_db),
+        _manifest_metrics(res, res.composite_worst_alias_atten_db, res.fs_out_hz, res.spec.fs_in_hz, res.spec.f_stop_final_hz, coeff_format)...,
         nothing, 0.5, nothing,
     )
     parhi = ParhiScheduleSpec(
@@ -265,7 +240,7 @@ function cascade_decimator_to_manifest_v0(
         ParhiFoldedEdge[], [SiliconResourceBudget("XC7A50T", estimate_dsp_slices("XC7A50T", input_format.total_bits, coeff_format.total_bits, total_mult), 0)],
     )
     return build_manifest_v0(
-        manifest_id=manifest_id, project_scope="SHARED", provenance=prov,
+        manifest_id=manifest_id, project_scope=project_scope, provenance=prov,
         topology="FIR_POLYPHASE", input_sample_rate_hz=round(Int, res.spec.fs_in_hz),
         output_sample_rate_hz=round(Int, res.fs_out_hz), fabric_clock_hz=max(round(Int, res.spec.fs_in_hz), 12_288_000),
         input_format=input_format, coeff_format=coeff_format, accumulator_format=q_acc, output_format=output_format,

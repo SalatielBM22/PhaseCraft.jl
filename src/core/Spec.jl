@@ -301,20 +301,22 @@ function synthetic_transducer_fr(fs_hz::Float64=48_000.0; n_points::Int=512)::Fr
 end
 
 function _build_spec_from_dict(d::AbstractDict, base_dir::AbstractString)::FIRDesignSpec
+    block(x, k) = get(x, k, Dict{String, Any}())
+    c, des = block(d, "specification"), block(d, "design")
     name = String(get(d, "name", "unnamed_fir_spec"))
-    seed = UInt64(get(d, "seed", 20260401))
+    seed = UInt64(get(des, "seed", 20260401))
 
     # Measured FR
-    meas_path = get(d, "measured_csv", nothing)
+    meas_path = get(block(c, "measurement"), "file", nothing)
     measured = if meas_path !== nothing
         full = isabspath(meas_path) ? meas_path : joinpath(base_dir, meas_path)
         load_fr_csv(full)
     else
-        synthetic_transducer_fr(Float64(get(get(d, "constraints", Dict()), "fs_hz", 48_000.0)))
+        synthetic_transducer_fr(Float64(get(c, "fs_hz", 48_000.0)))
     end
 
     # Target FR
-    target_cfg = get(d, "target", "harman")
+    target_cfg = get(c, "target", "harman")
     target = if target_cfg isa AbstractString
         u = uppercase(strip(target_cfg))
         if u == "HARMAN"
@@ -331,36 +333,35 @@ function _build_spec_from_dict(d::AbstractDict, base_dir::AbstractString)::FIRDe
         throw(ArgumentError("Unsupported target specification: $target_cfg"))
     end
 
-    c = get(d, "constraints", Dict{String, Any}())
     fs_hz = Float64(get(c, "fs_hz", 48_000.0))
     constraints = HardConstraints(
         fs_hz,
-        Int(get(c, "n_min", 63)),
-        Int(get(c, "n_max", 511)),
+        Int(get(des, "n_min", 63)),
+        Int(get(des, "n_max", 511)),
         Float64(get(c, "max_group_delay_ms", 6.0)),
         Float64(get(c, "max_preringing_db", -24.0)),
-        Float64(get(c, "max_band_error_db", 2.5)),
+        Float64(get(c, "max_erb_rms_error_db", 2.5)),
         Float64(get(c, "min_stopband_atten_db", 35.0)),
         Float64(get(c, "max_true_peak_dbtp", -1.0)),
         Float64(get(c, "band_low_hz", 20.0)),
         Float64(get(c, "band_high_hz", default_band_high_hz(fs_hz))),
-        parse_quantization_mode(String(get(c, "quantization", "Q1.23"))),
+        parse_quantization_mode(String(get(block(d, "quantization"), "coeff_format", "Q1.23"))),
     )
 
-    eq = get(d, "eq_policy", Dict{String, Any}())
+    eq = block(des, "eq_policy")
     eq_policy = EQPolicy(
         parse_smoothing_mode(String(get(eq, "smoothing_mode", "ERB"))),
         Float64(get(eq, "smoothing_fraction", 3.0)),
         Float64(get(eq, "fdw_cycles", 15.0)),
-        Float64(get(eq, "max_boost_db", 6.0)),
-        Float64(get(eq, "max_cut_db", -12.0)),
+        Float64(get(c, "max_boost_db", 6.0)),
+        Float64(get(c, "max_cut_db", -12.0)),
         Float64(get(eq, "kirkeby_beta_inband", 1e-3)),
         Float64(get(eq, "kirkeby_beta_outband", 5e-2)),
         Float64(get(eq, "ref_level_dbfs", -18.0)),
         Float64(get(eq, "headroom_db", 1.5)),
     )
 
-    pc_raw = get(d, "phase_classes", ["LINEAR", "MINIMUM_KOLMOGOROV", "MINIMUM_DHCT", "MIXED_KIRKEBY", "APODIZING"])
+    pc_raw = get(des, "phase_classes", ["LINEAR", "MINIMUM_KOLMOGOROV", "MINIMUM_DHCT", "MIXED_KIRKEBY", "APODIZING"])
     phase_classes = PhaseClass[parse_phase_class(String(p)) for p in pc_raw]
 
     spec = FIRDesignSpec(name, measured, target, constraints, eq_policy, phase_classes, seed)

@@ -4,7 +4,7 @@ using Test
 using JSON3
 using TOML
 using PhaseCraft
-using PhaseCraft.RecipeRunner: run_recipe, list_workflows, validate_recipe
+using PhaseCraft.RecipeRunner: compile_recipe, list_workflows, check_recipe
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
 
 const CLI_ROOT = normpath(joinpath(@__DIR__, ".."))
@@ -17,7 +17,7 @@ _cli_py(path) = JSON3.read(read(`python3 $CLI_PY $path $CLI_MSCHEMA`, String), D
 
 function _cli_write_recipe(dir, name, body)
     path = joinpath(dir, "$name.toml")
-    write(path, "schemaVersion = \"0.2.0\"\nname = \"$name\"\nseed = 20260401\n" * body)
+    write(path, "schemaVersion = \"0.3.0\"\nname = \"$name\"\n" * body)
     return path
 end
 
@@ -39,7 +39,7 @@ function _cli_check_artifacts(res, out_dir)
 end
 
 @testset "CLI Workflows: Advanced Solvers & Direct DDSP Recipes" begin
-    @testset "Workflow catalog, --list-workflows and --validate-recipe" begin
+    @testset "Workflow catalog, workflows, check, compile and verify" begin
         schema = JSON3.read(read(joinpath(CLI_ROOT, "spec", "compiler-recipe.schema.json"), String), Dict{String, Any})
         enum = Set(String.(schema["properties"]["workflow"]["enum"]))
         wfs = first.(list_workflows())
@@ -48,36 +48,123 @@ end
         @test enum == canon
         covered_wfs = Set{String}()
         for f in filter(endswith(".toml"), readdir(CLI_RECIPES; join=true))
-            wf = String(validate_recipe(f)["workflow"])
+            wf = String(check_recipe(f)["workflow"])
             @test wf in canon
             push!(covered_wfs, wf)
         end
         @test covered_wfs == canon # all 6 canonical workflows must have at least one valid example recipe
         tmp = mktempdir()
-        bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_FIR\"\n[advanced_fir]\npassband_edge = 0.4\nunknown_key = 1\n")
-        @test_throws ArgumentError validate_recipe(bad)
-        bad_alg = _cli_write_recipe(tmp, "bad_alg", "workflow = \"FIR_SYNTHESIS\"\n[optimizer]\nalgorithm = \"NSGA2\"\n")
-        @test_throws ArgumentError validate_recipe(bad_alg)
+        bad = _cli_write_recipe(tmp, "bad_recipe", "workflow = \"MULTIRATE_FIR\"\n[specification]\nfs_hz = 48000.0\nunknown_key = 1\n")
+        @test_throws r"violates" check_recipe(bad)
+        spec48 = "[specification]\nfs_hz = 48000.0\n"
+        bad_alg = _cli_write_recipe(tmp, "bad_alg", "workflow = \"FIR_SYNTHESIS\"\n$(spec48)[design]\nmethod = \"nsga2\"\n")
+        @test_throws r"violates" check_recipe(bad_alg)
         for bad_name in ("PFB_CHANNELIZER", "EQ_MOO", "SPARSE_FPGA_MOO")
-            bad_wf = _cli_write_recipe(tmp, "bad_wf_$(lowercase(bad_name))", "workflow = \"$bad_name\"\n")
-            @test_throws ArgumentError validate_recipe(bad_wf)
-            @test_throws ArgumentError run_recipe(bad_wf, joinpath(tmp, "out_$(lowercase(bad_name))"))
+            bad_wf = _cli_write_recipe(tmp, "bad_wf_$(lowercase(bad_name))", "workflow = \"$bad_name\"\n$spec48")
+            @test_throws r"violates" check_recipe(bad_wf)
+            @test_throws ArgumentError compile_recipe(bad_wf, joinpath(tmp, "out_$(lowercase(bad_name))"))
         end
-        bad_fpga_exp = _cli_write_recipe(tmp, "bad_fpga_exp", "workflow = \"FIR_SYNTHESIS\"\n[fpga_export]\narchitecture = \"PARALLEL\"\n")
-        @test_throws ArgumentError validate_recipe(bad_fpga_exp)
+        old_layout = _cli_write_recipe(tmp, "old_layout", "workflow = \"FIR_SYNTHESIS\"\n$(spec48)[solver]\nmethod = \"auto\"\n")
+        @test_throws r"violates" check_recipe(old_layout)
 
-        listing = read(`$CLI_CLI --list-workflows`, String)
+        # `check` refuses what `compile` would ignore or refuse
+        edges = spec48 * "passband_edge = 0.2\nstopband_edge = 0.3\n"
+        peq = "max_passband_ripple_db = 0.1\nparametric_eq = [{kind = \"peaking\", fc_hz = 1000.0, gain_db = 3.0, q = 1.0}]\n"
+        two_way = "[specification.multiway_crossover]\ncrossover_freqs_hz = [2000.0]\n"
+        for (i, (wf, body, msg)) in enumerate((
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"convex_lp\"\nn_taps = 41\nmax_spt = 3\n", r"does not use \[design\].max_spt"),
+            ("FIR_SYNTHESIS", edges, r"\"sobol_qmc\" does not use \[specification\].passband_edge, \[specification\].stopband_edge"),
+            ("FIR_SYNTHESIS", spec48 * "[design]\nmethod = \"wls_qr\"\n", r"needs \[specification\].passband_edge, \[specification\].stopband_edge, \[design\].n_taps"),
+            ("FIR_SYNTHESIS", spec48 * "[design]\nmethod = \"adjoint_grad\"\n", r"needs \[specification.measurement\].files"),
+            ("MULTIRATE_FIR", edges * "[design]\ntopology = \"cic_comp\"\nn_taps = 31\n", r"needs \[specification\].cic"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"windowed\"\n", r"does not support \[design\].method"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"remez\"\nn_taps = 41\n", r"needs \[specification.phase\]"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization]\ncoeff_format = \"FLOAT32\"\n", r"as Qm.n, not FLOAT32"),
+            ("FIR_SYNTHESIS", spec48 * "[specification.phase]\npolicy = \"linear\"\n", r"does not say which response"),
+            ("FIR_SYNTHESIS", edges * "[specification.phase]\npolicy = \"linear\"\npd_lift_db = -90.0\n", r"does not use \[specification.phase\].pd_lift_db"),
+            ("IIR_SYNTHESIS", spec48 * "rew_filters_file = \"a.txt\"\n[specification.measurement]\nfile = \"b.csv\"\n", r"more than one desired response"),
+            ("IIR_SYNTHESIS", spec48 * "rew_filters_file = \"a.txt\"\n[quantization]\ncoeff_format = \"Q1.23\"\n", r"supports .*Q2.30, not Q1.23"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization.sparsity]\nmode = \"l1_reweighted\"\n", r"does not use \[quantization.sparsity\]|does not use \[quantization\].sparsity"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"milp\"\nn_taps = 41\nmax_spt = 3\n", r"does not use \[design\].max_spt"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"csd_local_search\"\nn_taps = 41\ntime_limit_s = 3.0\n", r"does not use \[design\].time_limit_s"),
+            ("FIR_SYNTHESIS", edges * "target_delay_samples = 300.0\n[design]\nn_taps = 4201\n", r"convex_socp.*refuses n_taps=4201"),
+            ("FIR_SYNTHESIS", spec48 * "[design]\nn_min = 300\nn_max = 100\n", r"n_min = 300 is above"),
+            ("FIR_SYNTHESIS", spec48 * "[design]\nn_objectives = 4\nmcdm_weights = [0.5, 0.2, 0.3]\n", r"needs 4 values"),
+            ("FIR_SYNTHESIS", spec48 * "[design]\nn_objectives = 2\n", r"violates"),
+            ("FIR_SYNTHESIS", spec48 * "[quantization]\ncoeff_format = \"Q1.31\"\n[quantization.sparsity]\nmode = \"l1_reweighted\"\n", r"2 to 30 fractional bits"),
+            ("FIR_SYNTHESIS", spec48 * "[export]\nmodule_name = \"../../x\"\n", r"violates"),
+            ("FIR_SYNTHESIS", spec48 * "passband_edge = 0.2\n[specification.phase]\npolicy = \"linear\"\n", r"passband_edge and stopband_edge together"),
+            ("FIR_SYNTHESIS", spec48 * peq * "[specification.phase]\npolicy = \"linear\"\n", r"max_passband_ripple_db needs passband_edge"),
+            ("FIR_SYNTHESIS", edges * "max_boost_db = 3.0\n[specification.phase]\npolicy = \"linear\"\n", r"max_boost_db needs measurement.file"),
+            ("FIR_SYNTHESIS", spec48 * "[specification.phase]\npolicy = \"natural\"\npd_lift_db = -90.0\nreference_iir_prototype = {family = \"linkwitz_riley\", order = 4, fc_hz = 1000.0}\n", r"does not use \[specification.phase\].pd_lift_db"),
+            ("ACOUSTIC_WORKBENCH", spec48 * two_way * "[design]\nphase_mode = \"mixed\"\n", r"linear or minimum, not mixed"),
+            ("ACOUSTIC_WORKBENCH", spec48 * two_way * "[design]\nmethod = \"minphase_kolmogorov\"\n", r"supports only .*windowed"),
+            ("ACOUSTIC_WORKBENCH", spec48 * two_way * "[[specification.multiway_crossover.ways]]\nname = \"../x\"\n", r"violates[\s\S]*pattern"),
+            ("FIR_SYNTHESIS", spec48 * "passband_edge = 0.4\nstopband_edge = 0.2\n[design]\nmethod = \"wls_qr\"\nn_taps = 41\n", r"must be below"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization]\ncoeff_format = \"Q0.23\"\n", r"int_bits"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[quantization]\ncoeff_format = \"Q1.31\"\n", r"47 fractional bits"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\nlp = 6.0\n", r"lp has no effect.*irls_iters"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[export]\ntargets = [\"systemverilog\"]\nrust_layout = \"dense\"\n", r"rust_layout has no effect"),
+            ("FIR_SYNTHESIS", edges * "[design]\nmethod = \"wls_qr\"\nn_taps = 41\n[export]\nrust_layout = \"dense\"\n", r"rust_layout has no effect"),
+            ("IIR_SYNTHESIS", spec48 * "[specification.measurement]\nfile = \"m.csv\"\n[design]\nphase_weight = 0.5\n", r"phase_weight has no effect"),
+            ("ACOUSTIC_WORKBENCH", spec48 * "[specification.measurement]\nmin_coherence = 0.95\n", r"min_coherence has no effect"),
+            ("ACOUSTIC_WORKBENCH", spec48 * "[design]\nf_res_hz = 5.0\n", r"f_res_hz has no effect"),
+            ("ACOUSTIC_WORKBENCH", spec48 * "[design]\nmethod = \"minphase_dhct\"\nwindow = {kind = \"kaiser\"}\n", r"window\] has no effect"),
+            ("ACOUSTIC_WORKBENCH", spec48 * "[quantization]\ncoeff_format = \"Q1.31\"\n", r"47 fractional bits"),
+            ("FIR_SYNTHESIS", edges * "[specification.phase]\npolicy = \"linear\"\n[design.eq_policy]\nsmoothing_mode = \"ERB\"\n", r"eq_policy\] has no effect"),
+            ("FIR_SYNTHESIS", edges * "band_low_hz = 100.0\n[specification.phase]\npolicy = \"linear\"\n", r"band_low_hz.*do not apply"),
+            ("FIR_SYNTHESIS", spec48 * "[specification.measurement]\nsynthetic_positions = 3\nweights = [1.0, 1.0, 1.0]\n[design]\nmethod = \"adjoint_grad\"\nn_taps = 63\n", r"one value per entry of files"),
+            ("WARPED_FIR", spec48 * "target = \"HARMAN\"\n[design]\nn_taps = 31\n[export]\ntargets = [\"systemverilog\"]\n", r"incompatible with IR class"),
+            ("FRACTIONAL_DELAY", spec48 * "[design]\nmethod = \"omoms5\"\n[export]\ntargets = [\"manifest\"]\n", r"incompatible with IR class"),
+            ("FRACTIONAL_DELAY", spec48 * "[design]\nmethod = \"lagrange_farrow\"\nfarrow_degree = 6\n", r"farrow_degree 1 to 5"),
+            ("MULTIRATE_FIR", spec48 * "passband_edge = 0.4\n[design]\ntopology = \"half_band\"\nn_taps = 33\n", r"4K - 1"),
+            ("MULTIRATE_FIR", edges * "[specification.cic]\nstages = 3\nrate_change = 7\n[design]\ntopology = \"cic_comp\"\nn_taps = 41\n", r"does not divide"),
+            ("MULTIRATE_FIR", edges, r"missing required key 'topology'"),
+            ("MULTIRATE_FIR", edges * "[design]\ntopology = \"frm\"\nmethod = \"remez\"\n", r"does not support \[design\].method"),
+        ))
+            @test_throws msg check_recipe(_cli_write_recipe(tmp, "refused_$i", "workflow = \"$wf\"\n" * body))
+        end
+        # and accepts the options that belong to the given response
+        phase = "[specification.phase]\npolicy = \"linear\"\n"
+        for (wf, body) in (("FIR_SYNTHESIS", edges * "[design]\nmethod = \"milp\"\nn_taps = 41\n[quantization]\ninput_format = \"Q1.31\"\n"),
+            ("MULTIRATE_FIR", spec48 * "passband_edge = 0.4\n[design]\ntopology = \"half_band\"\nn_taps = 31\n[quantization]\ninput_format = \"Q1.30\"\n"),
+            ("ACOUSTIC_WORKBENCH", spec48 * "target_sample_rates_hz = [96000.0]\n[design]\nmethod = \"minphase_dhct\"\nwindow = {kind = \"kaiser\"}\n"))
+            @test check_recipe(_cli_write_recipe(tmp, "accepted_$(lowercase(wf))", "workflow = \"$wf\"\n" * body)) isa AbstractDict
+        end
+        for (i, body) in enumerate((edges * "max_passband_ripple_db = 0.1\nmin_stopband_atten_db = 40.0\n",
+            spec48 * "preamp_db = -3.0\nparametric_eq = [{kind = \"peaking\", fc_hz = 1000.0, gain_db = 3.0, q = 1.0}]\n",
+            spec48 * "max_boost_db = 3.0\nalign_band_hz = [100.0, 4000.0]\nmeasurement = {file = \"m.csv\"}\n"))
+            @test check_recipe(_cli_write_recipe(tmp, "accepted_$i", "workflow = \"FIR_SYNTHESIS\"\n" * body * phase)) isa AbstractDict
+        end
+        warped = replace(read(joinpath(CLI_RECIPES, "bark_wfir_room_eq.toml"), String), "[export]" => "[export]\ntargets = [\"systemverilog\"]")
+        no_rtl = joinpath(tmp, "warped_rtl.toml")
+        write(no_rtl, warped)
+        @test_throws ArgumentError compile_recipe(no_rtl, joinpath(tmp, "warped_rtl")) # no RTL for a warped FIR
+        @test !isdir(joinpath(tmp, "warped_rtl"))
+        listing = read(`$CLI_CLI workflows`, String)
         @test all(w -> occursin(w, listing), wfs)
         @test !occursin("MULTIRATE_IFIR", listing) && !occursin("MULTIRATE_FRM", listing)
         @test !occursin("PULSE_SHAPING_RRC", listing) && !occursin("PFB_CHANNELIZER", listing)
         @test !occursin("EQ_MOO", listing) && !occursin("FARROW_ASRC", listing)
         good = joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml")
-        @test occursin("VALID", read(`$CLI_CLI --validate-recipe $good`, String)) # invalid path: @test_throws above
+        @test occursin("VALID", read(`$CLI_CLI check $good`, String)) # invalid path: @test_throws above
+        manifest = joinpath(CLI_ROOT, "examples", "manifests", "cic_compensation_ddc.manifest.json")
+        @test occursin("VERIFIED", read(`$CLI_CLI verify $manifest`, String))
+        tampered = joinpath(tmp, "tampered.manifest.json")
+        write(tampered, replace(read(manifest, String), r"(\"tapsInt\"\s*:\s*\[\s*-?)(\d+)" => s"\g<1>1\g<2>"; count=1))
+        broken = joinpath(tmp, "broken.toml")
+        write(broken, "name = \n")
+        for (args, msg) in ((`verify $tampered`, "Sha256 mismatch"), (`check $old_layout`, "violates"), (`compile`, "needs a file"), (`compile $good --out --no-plots`, "missing value"), (`check $broken`, "not valid TOML"), (`frobnicate`, "unknown command"))
+            err = IOBuffer()
+            @test !success(pipeline(`$CLI_CLI $args`; stdout=devnull, stderr=err))
+            text = String(take!(err))
+            @test occursin(msg, text) && !occursin("Stacktrace", text)
+        end
     end
 
     @testset "Official recipes: MULTIRATE_FIR (FRM & IFIR), FIR_SYNTHESIS (SOCP), IIR_SYNTHESIS" begin
         tmp = mktempdir()
-        frm = run_recipe(joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml"), joinpath(tmp, "frm"))
+        frm = compile_recipe(joinpath(CLI_RECIPES, "frm_narrowband_lowpass.toml"), joinpath(tmp, "frm"))
         @test frm.workflow == "MULTIRATE_FIR" && frm.topology == :frm
         @test frm.manifest["projectScope"] == "SHARED"
         @test frm.realized.atten_db >= 50.0 && frm.design.multiplier_savings_ratio > 1.0
@@ -87,14 +174,14 @@ end
         @test rep["mode"] == "frm" && rep["topology"] == "frm"
         _cli_check_artifacts(frm, joinpath(tmp, "frm"))
 
-        ld = run_recipe(joinpath(CLI_RECIPES, "low_delay_socp_lowpass.toml"), joinpath(tmp, "ld"))
+        ld = compile_recipe(joinpath(CLI_RECIPES, "low_delay_socp_lowpass.toml"), joinpath(tmp, "ld"))
         @test ld.workflow == "FIR_SYNTHESIS" && ld.solver_method == "convex_socp"
         @test ld.manifest["oracleProvenance"]["synthesisMethod"] == "COMPLEX_SOCP_LOW_DELAY"
         @test ld.realized.atten_db >= 45.0
         @test JSON3.read(read(ld.report_path, String))["quantized_max_group_delay_err_samples"] < 1.0
         _cli_check_artifacts(ld, joinpath(tmp, "ld"))
 
-        iir = run_recipe(joinpath(CLI_RECIPES, "cytomic_svf_peq_iir.toml"), joinpath(tmp, "svf"))
+        iir = compile_recipe(joinpath(CLI_RECIPES, "cytomic_svf_peq_iir.toml"), joinpath(tmp, "svf"))
         @test iir.workflow == "IIR_SYNTHESIS"
         @test iir.certification.erb_err_q_db < 0.5 && iir.certification.max_pole_radius < 0.998
         @test iir.certification.rel_l2_f64 < 1e-12 && iir.certification.denormal_free_f32
@@ -106,23 +193,26 @@ end
         tmp = mktempdir()
         p = _cli_write_recipe(tmp, "cli_ifir", """
             workflow = "MULTIRATE_FIR"
-            [constraints]
+
+            [specification]
             fs_hz = 48000.0
-            min_stopband_atten_db = 60.0
-            [multirate]
-            topology = "auto"
-            [advanced_fir]
-            mode = "auto"
             passband_edge = 0.04
             stopband_edge = 0.06
+            min_stopband_atten_db = 60.0
+
+            [design]
+            topology = "auto"
             delta_p = 0.01
             delta_s = 0.001
+
+            [quantization]
             coeff_format = "Q1.23"
+
             [export]
             targets = ["manifest", "rust_no_std"]
             """)
-        validate_recipe(p)
-        ifir = run_recipe(p, joinpath(tmp, "ifir"))
+        check_recipe(p)
+        ifir = compile_recipe(p, joinpath(tmp, "ifir"))
         @test ifir.workflow == "MULTIRATE_FIR" && ifir.topology == :ifir
         @test ifir.realized.atten_db >= 60.0 && ifir.design.multiplier_savings_ratio > 2.0
         @test ifir.manifest["payload"]["banks"][1]["symmetry"] == "EVEN_SYMMETRIC"
@@ -135,49 +225,53 @@ end
 
         p = _cli_write_recipe(tmp, "cli_csd", """
             workflow = "FIR_SYNTHESIS"
-            n_taps = 81
-            [solver]
-            method = "csd_local_search"
-            [representation]
-            format = "CSD"
-            [constraints]
+
+            [specification]
             fs_hz = 48000.0
-            min_stopband_atten_db = 45.0
-            [advanced_fir]
             passband_edge = 0.2
             stopband_edge = 0.3
-            coeff_format = "Q1.13"
+            min_stopband_atten_db = 45.0
+
+            [design]
+            method = "csd_local_search"
+            n_taps = 81
             max_spt = 3
+
+            [quantization]
+            coeff_format = "Q1.13"
+
             [export]
             targets = ["manifest", "rust_no_std", "systemverilog"]
             """)
-        validate_recipe(p)
-        csd = run_recipe(p, joinpath(tmp, "csd"))
+        check_recipe(p)
+        csd = compile_recipe(p, joinpath(tmp, "csd"))
         @test csd.manifest["oracleProvenance"]["quantizationMethod"] == "CSD_MCM_EXACT"
         rep = JSON3.read(read(csd.report_path, String))
         @test rep["gain_db_vs_direct"] > 0.0 && all(d -> count(!=(0), d) <= 3, rep["csd_digits_lsb_first"])
         _cli_check_artifacts(csd, joinpath(tmp, "csd"))
 
-        # F33 regression: solver.method = "milp" without max_spt genuinely executes HiGHS MILP (FWLMILPResult)
+        # F33 regression: design.method = "milp" without max_spt genuinely executes HiGHS MILP (FWLMILPResult)
         p_milp = _cli_write_recipe(tmp, "cli_milp", """
             workflow = "FIR_SYNTHESIS"
-            n_taps = 15
-            [solver]
-            method = "milp"
-            time_limit_s = 10.0
-            [representation]
-            format = "CSD"
-            [constraints]
+
+            [specification]
             fs_hz = 48000.0
-            [advanced_fir]
             passband_edge = 0.25
             stopband_edge = 0.50
+
+            [design]
+            method = "milp"
+            n_taps = 15
+            time_limit_s = 10.0
+
+            [quantization]
             coeff_format = "Q1.15"
+
             [export]
             targets = ["manifest"]
             """)
-        validate_recipe(p_milp)
-        milp_res = run_recipe(p_milp, joinpath(tmp, "milp"))
+        check_recipe(p_milp)
+        milp_res = compile_recipe(p_milp, joinpath(tmp, "milp"))
         @test milp_res.design isa PhaseCraft.SparseAndFWL.FWLMILPResult
         @test milp_res.manifest["oracleProvenance"]["quantizationMethod"] == "FWL_MILP_OPTIMAL"
         milp_rep = JSON3.read(read(milp_res.report_path, String))
@@ -186,33 +280,38 @@ end
 
         p = _cli_write_recipe(tmp, "cli_diff_fir", """
             workflow = "FIR_SYNTHESIS"
-            target = "FLAT"
-            n_taps = 255
-            [spec]
-            target_mode = "multipoint"
-            [solver]
-            method = "adjoint_grad"
-            [constraints]
+
+            [specification]
             fs_hz = 48000.0
+            target = "FLAT"
             band_low_hz = 30.0
             band_high_hz = 16000.0
             max_group_delay_ms = 12.0
             max_preringing_db = -30.0
             max_true_peak_dbtp = -1.0
-            quantization = "Q1.23"
-            [direct_ddsp]
+
+            schroeder_hz = 250.0
+            max_modal_boost_db = 0.0
+
+            [specification.measurement]
             synthetic_positions = 3
-            phase = "minimum"
+
+            [design]
+            method = "adjoint_grad"
+            phase_mode = "minimum"
+            n_taps = 255
             n_fft = 4096
             n_outer = 2
             iterations = 80
-            schroeder_hz = 250.0
-            max_modal_boost_db = 0.0
+
+            [quantization]
+            coeff_format = "Q1.23"
+
             [export]
             targets = ["manifest", "rust_no_std"]
             """)
-        validate_recipe(p)
-        dfir = run_recipe(p, joinpath(tmp, "dfir"))
+        check_recipe(p)
+        dfir = compile_recipe(p, joinpath(tmp, "dfir"))
         @test dfir.workflow == "FIR_SYNTHESIS" && dfir.solver_method == "adjoint_grad"
         @test length(dfir.manifest["payload"]["banks"][1]["tapsInt"]) == 255
         @test all(isfile, values(dfir.rephase.paths))
@@ -223,11 +322,11 @@ end
         _cli_check_artifacts(dfir, joinpath(tmp, "dfir"))
 
         eq = TOML.parsefile(joinpath(CLI_RECIPES, "demo_harman_eq.toml"))
-        eq["optimizer"] = Dict{String, Any}("algorithm" => "SOBOL_REFINE", "pop_size" => 12, "f_calls_limit" => 36, "spectral_backend" => "batched")
+        merge!(eq["design"], Dict("method" => "sobol_refine", "pop_size" => 12, "f_calls_limit" => 36, "spectral_backend" => "batched"))
         p = joinpath(tmp, "eq_batched.toml")
         open(io -> TOML.print(io, eq), p, "w")
-        validate_recipe(p)
-        moo = run_recipe(p, joinpath(tmp, "eq"); render_plots=false)
+        check_recipe(p)
+        moo = compile_recipe(p, joinpath(tmp, "eq"); render_plots=false)
         @test moo.workflow == "FIR_SYNTHESIS" && moo.moo.spectral_backend == :batched
         @test moo.bigfloat_rel_err < 1e-12
     end

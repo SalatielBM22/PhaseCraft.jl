@@ -2,30 +2,19 @@
 # SPDX-License-Identifier: Apache-2.0
 # Decoupled magnitude and pure-phase parametric EQ: linear-phase raised-cosine magnitude EQ combined with
 # standalone ParametricPhaseEQ (|H(w)| == 1) phase bell and group-delay bell under an Operator C group-delay ceiling.
-# Execute via: julia --project=. bin/phasecraft.jl --recipe examples/recipes/pure_phase_and_magnitude_eq.toml --out ./out_phase_eq
-
-schemaVersion = "0.2.0"
+# Execute via: julia --project=plots bin/phasecraft.jl compile examples/recipes/pure_phase_and_magnitude_eq.toml --out ./out_phase_eq
+schemaVersion = "0.3.0"
 name = "pure_phase_and_magnitude_eq"
 workflow = "ACOUSTIC_WORKBENCH"
-seed = 20260408
-n_taps = 1025
-synthesis_method = "windowed"
-preamp_db = -3.0
-max_induced_gd_ms = 2.0
 
-[spec]
-ways = 1
-
-[constraints]
+[specification]
 fs_hz = 48000.0
+preamp_db = -3.0
 band_low_hz = 20.0
 band_high_hz = 20000.0
+max_induced_gd_ms = 2.0
 
-[window]
-kind = "tukey"
-alpha = 0.25
-
-[[parametric_eq]]
+[[specification.parametric_eq]]
 kind = "peaking"
 fc_hz = 250.0
 gain_db = -2.5
@@ -34,7 +23,7 @@ algorithm = "raised_cosine"
 phase_mode = "linear"
 enabled = true
 
-[[parametric_eq]]
+[[specification.parametric_eq]]
 kind = "high_shelf"
 fc_hz = 6000.0
 gain_db = 2.0
@@ -43,7 +32,7 @@ algorithm = "raised_cosine"
 phase_mode = "linear"
 enabled = true
 
-[[parametric_phase]]
+[[specification.parametric_phase]]
 kind = "phase_bell"
 fc_hz = 1000.0
 phase_deg = -90.0
@@ -51,13 +40,22 @@ q = 2.0
 shape = "raised_cosine"
 enabled = true
 
-[[parametric_phase]]
+[[specification.parametric_phase]]
 kind = "group_delay_bell"
 fc_hz = 500.0
 delay_ms = 1.5
 q = 1.5
 shape = "raised_cosine"
 enabled = true
+
+[design]
+method = "windowed"
+n_taps = 1025
+seed = 20260408
+
+[design.window]
+kind = "tukey"
+alpha = 0.25
 
 [export]
 targets = ["manifest", "rust_no_std"]

@@ -24,8 +24,8 @@ on:
           - multipoint_room_ddsp.toml
           - cytomic_svf_peq_iir.toml
           - demo_harman_eq.toml
-          - kz_sparse_fpga.toml
-          - kz_hires_sparse_fpga.toml
+          - sparse_fir_sv_parallel.toml
+          - sparse_fir_sv_tdm.toml
           - sparse_fir_rust_nostd.toml
           - multistage_decimator_8x_ds32_shaped.toml
           - custom_toml
@@ -49,7 +49,7 @@ on:
         type: boolean
         default: false
       render_plots:
-        description: "Render ABNT Matplotlib plots when applicable"
+        description: "Render the ABNT figures (CairoMakie, plots/ environment)"
         type: boolean
         default: true
 
@@ -104,15 +104,13 @@ jobs:
               raw_name = str(data.get("name", ""))
               if not re.fullmatch(r"[A-Za-z0-9_.-]+", raw_name) or ".." in raw_name or raw_name.startswith("."):
                   raise ValueError(f"Unsafe recipe 'name' rejected: {raw_name!r}")
-              for key in ("measured_csv", "measurement_file", "rew_filters_file"):
-                  check_safe_path(key, data.get(key))
-              targ = data.get("target")
-              if isinstance(targ, str) and targ.upper() not in ("FLAT", "HARMAN", "DIFFUSE_FIELD"):
-                  check_safe_path("target", targ)
-              dd = data.get("direct_ddsp")
-              if isinstance(dd, dict):
-                  for i, mp in enumerate(dd.get("measurement_files", []) or []):
-                      check_safe_path(f"direct_ddsp.measurement_files[{i}]", mp)
+              spec = data["specification"]
+              measurement = spec.get("measurement", {})
+              check_safe_path("specification.rew_filters_file", spec.get("rew_filters_file"))
+              check_safe_path("specification.target", spec.get("target"))
+              check_safe_path("specification.measurement.file", measurement.get("file"))
+              for i, mp in enumerate(measurement.get("files", [])):
+                  check_safe_path(f"specification.measurement.files[{i}]", mp)
               out_dir = pathlib.Path("out_ci_recipe")
               out_dir.mkdir(parents=True, exist_ok=True)
               rec_path = out_dir / "custom_recipe.toml"
@@ -140,34 +138,32 @@ jobs:
           version: '1.11'
       - uses: julia-actions/cache@v3
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install verification tools (Amaranth, optional Matplotlib, Verilator)
-        env:
-          RENDER_PLOTS: ${{ inputs.render_plots }}
+      - name: Install verification tools (Amaranth, Verilator)
         run: |
-          if [ "$RENDER_PLOTS" = "true" ]; then
-            python -m pip install numpy matplotlib amaranth
-          else
-            python -m pip install amaranth
-          fi
+          python -m pip install amaranth
           sudo apt-get update && sudo apt-get install -y verilator
-      - name: Instantiate Julia project and run --doctor
+      - name: Instantiate Julia project and run the doctor command
         run: |
           julia --project=. -e 'using Pkg; Pkg.instantiate()'
-          julia --project=. bin/phasecraft.jl --doctor
+          julia --project=. bin/phasecraft.jl doctor
       - name: Compile filter recipe via CLI
         env:
           EMIT_LATEX: ${{ inputs.emit_latex }}
           LATEX_STYLE: ${{ inputs.latex_style }}
           RENDER_PLOTS: ${{ inputs.render_plots }}
         run: |
-          args=(--recipe "$RECIPE_PATH" --out out_build)
+          args=(compile "$RECIPE_PATH" --out out_build)
           if [ "$EMIT_LATEX" = "true" ]; then
             args+=(--latex --latex-style "$LATEX_STYLE")
           fi
-          if [ "$RENDER_PLOTS" != "true" ]; then
+          project=.
+          if [ "$RENDER_PLOTS" = "true" ]; then
+            project=plots
+            julia --project=plots --check-bounds=yes -e 'using Pkg; Pkg.instantiate()'
+          else
             args+=(--no-plots)
           fi
-          julia --project=. --check-bounds=yes bin/phasecraft.jl "${args[@]}"
+          julia --project="$project" --check-bounds=yes bin/phasecraft.jl "${args[@]}"
       - name: Cross-verify manifests (Python), SystemVerilog (Verilator) and Rust (rustc 2024)
         run: |
           set -e

@@ -4,6 +4,7 @@
 *.jl.*.cov
 *.jl.mem
 out_*/
+plots/Manifest.toml
 output/
 tmp/
 .julia_depot/

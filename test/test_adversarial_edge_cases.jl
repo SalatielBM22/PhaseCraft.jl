@@ -21,7 +21,7 @@ using PhaseCraft.ComplexSOCP: design_low_delay_fir_socp, design_complex_fir_socp
 using PhaseCraft.IfirAndFrm: design_ifir, design_frm
 using PhaseCraft.DiffFIRMultiPoint: SpatialObservation, DiffFIRContract
 using PhaseCraft.DiffIIRBiquads
-using PhaseCraft.RecipeRunner: run_recipe
+using PhaseCraft.RecipeRunner: compile_recipe
 
 const EDGE_ROOT = normpath(joinpath(@__DIR__, ".."))
 const EDGE_RECIPE_SCHEMA = joinpath(EDGE_ROOT, "spec", "compiler-recipe.schema.json")
@@ -237,21 +237,25 @@ end
             rec_path = joinpath(tmp, "impossible_$(tag).toml")
             out_dir = joinpath(tmp, "out_$(tag)")
             write(rec_path, """
-            schemaVersion = "0.2.0"
+            schemaVersion = "0.3.0"
             name = "adv_impossible_$(tag)"
             workflow = "MULTIRATE_FIR"
-            n_taps = 23
-            [constraints]
+
+            [specification]
             fs_hz = 96000.0
-            min_stopband_atten_db = 90.0
-            [multirate]
-            topology = "half_band"
             passband_edge = 0.4
+            min_stopband_atten_db = 90.0
+
+            [design]
+            topology = "half_band"
+            n_taps = 23
+
+            [quantization]
             coeff_format = "$(qfmt)"
             input_format = "Q1.23"
             """)
             @test JSONSchema.validate(rschema, TOML.parsefile(rec_path)) === nothing
-            @test_throws ArgumentError run_recipe(rec_path, out_dir)
+            @test_throws ArgumentError compile_recipe(rec_path, out_dir)
             manifests = isdir(out_dir) ? filter(f -> endswith(f, ".manifest.json"), readdir(out_dir)) : String[]
             @test isempty(manifests) # fail-closed: never emit a misleading manifest
         end
