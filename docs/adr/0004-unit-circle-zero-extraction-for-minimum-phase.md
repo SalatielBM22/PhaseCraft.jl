@@ -16,7 +16,7 @@ Equiripple and windowed stopbands, band-stop filters and notches have zeros on $
 
 1. **Divide the zeros out before the logarithm.** The real amplitude $A(\omega)$ of a linear-phase FIR changes sign at each simple zero. The zeros are bracketed on a grid and refined in `Double64`, without polynomial root-finding. Zeros forced at $z = \pm 1$ by the symmetry type, and double zeros there, are included. The remainder is strictly positive, and Kolmogorov factors it to `Float64` accuracy. The decay of its cepstrum is checked: a missed zero leaves a slow tail and the grid is refined, up to a limit after which the function refuses.
 2. **Return the zeros at radius $\rho = 1 - m$.** Since $|1 - \rho e^{j\theta}|^2 = \rho\thinspace|1 - e^{j\theta}|^2 + (1 - \rho)^2$, after division by $\sqrt{\rho}$ the magnitude changes only to second order in $m$ away from the zeros, and the depth at each zero is proportional to $m$.
-3. **Choose $m$ after quantization.** The recipes take the smallest $m$ whose quantized taps are still minimum phase, and fall back to the lift, which survives coarse formats better. The Schur–Cohn status in the report is always that of the quantized taps. It comes from the exact step-down up to 4096 taps, because the argument principle cannot see on which side a zero lies when it is $10^{-8}$ from the circle; longer recipes are refused.
+3. **Choose $m$ after quantization.** The recipes take the smallest $m$ whose quantized taps are still minimum phase, and fall back to the lift, which survives coarse formats better. If neither fits the format and survives, the extracted factor is kept. The Schur–Cohn status in the report is always that of the quantized taps. It comes from the exact step-down up to 4096 taps, because the argument principle cannot see on which side a zero lies when it is $10^{-8}$ from the circle; longer recipes are refused.
 4. **Make a recipe notch an exact zero.** The target gets the sign of $A(\omega)$, which removes the cusp, and the smallest window-weighted correction (Householder QR) makes $A(\omega_0) = 0$. Dividing the target by the zero was rejected: with a filter too short for the notch it produced a boost of up to 20 dB.
 
 ## Alternatives Measured
@@ -36,5 +36,5 @@ Autocorrelation residual on Remez lowpass prototypes with zeros on the unit circ
 ## Consequences
 
 * **Positive:** $|H|$ is preserved to `Float64` accuracy; recipe notches are real notches; minimum-phase recipes from 1025 to 4096 taps, which always stopped at the lift, now compile.
-* **Negative:** the exact certificate costs about 7 s per attempt at 4096 taps. Only linear-phase prototypes qualify, and zeros of even order inside $(0, \pi)$ still need the lift.
+* **Negative:** the exact certificate costs about 7 s per attempt at 4096 taps. Only linear-phase prototypes qualify, and zeros of even order inside $(0, \pi)$, or of order three or more at $z = \pm 1$, still need the lift.
 * **Unchanged:** an explicit `pd_lift_db` keeps the previous path; the convex route (Problem C) already guarantees a positive spectrum and keeps Orchard–Willson.

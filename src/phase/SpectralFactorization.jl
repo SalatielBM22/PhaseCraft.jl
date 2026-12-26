@@ -345,9 +345,10 @@ function factor_minimum_phase_a9(
             return cand_pl
         end
         try
+            h_sym, split = _linear_phase_split(h_proto)
             for margin in (1e-8, 1e-6) # the second one for double zeros at z = 1 or -1
-                cand_ze = factor_minimum_phase_zero_extraction(h_proto; zero_margin=margin, certify_bits=certify_bits)
-                cand_ze.schur_cohn.status == :strictly_minimum_phase && return cand_ze
+                cand_ze = _zero_extraction_result(h_sym, split, margin, certify_bits)
+                cand_ze.schur_cohn.status == :strictly_minimum_phase && cand_ze.autocorr_rel_residual <= 1e-8 && return cand_ze
             end
         catch e
             e isa Union{ArgumentError, ErrorException} || rethrow() # not linear phase, or zeros of even order

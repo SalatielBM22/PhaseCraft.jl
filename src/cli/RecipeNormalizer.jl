@@ -9,6 +9,9 @@ using ..FixedPoint: QFormatSpec
 
 const RECIPE_SCHEMA_PATH = normpath(joinpath(@__DIR__, "..", "..", "spec", "compiler-recipe.schema.json"))
 
+# Longest minimum-phase recipe: the exact Schur-Cohn step-down is O(N^2) in 256-bit arithmetic
+const MAX_MINPHASE_TAPS = 4096
+
 const CANONICAL_WORKFLOWS = [
     "FIR_SYNTHESIS" => "FIR filter from a target response or band edges, dense or sparse, any phase class",
     "IIR_SYNTHESIS" => "Recursive filter (second-order sections or state-variable) with stability and limit-cycle checks",
@@ -261,6 +264,10 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     if has_phase && wf == "FIR_SYNTHESIS"
         spec["phase"] = _copy_dict(spec["phase"])
         _check_phase(spec["phase"], spec, method)
+        pha = spec["phase"]
+        (pha["policy"] in ("minimum", "maximum") || pha["policy"] == "natural" && !haskey(pha, "reference_iir_prototype")) &&
+            get(des, "n_taps", 0) > MAX_MINPHASE_TAPS && throw(ArgumentError(
+                "Phase policy \"$(pha["policy"])\" is certified up to $MAX_MINPHASE_TAPS taps, got n_taps=$(des["n_taps"])"))
     end
 
     route = _recipe_route(wf, d, method)

@@ -21,6 +21,7 @@ _conv3(h, w0) = [sum((1.0, -2cos(w0), 1.0)[j] * get(h, i - j + 1, 0.0) for j in 
         ("same, rounded above zero", (g = -_kaiser_sinc_lowpass(65, 0.2, 8.0); g[33] += 1.0; g[33] -= sum(g) - 2e-16; g)),
         ("same, rounded below zero", (g = -_kaiser_sinc_lowpass(65, 0.2, 8.0); g[33] += 1.0; g[33] -= sum(g) + 2e-16; g)),
         ("deep stopband", _kaiser_sinc_lowpass(255, 0.2, 17.0)),
+        ("lowpass, double zero at Nyquist", (g = -_kaiser_sinc_lowpass(65, 0.2, 8.0); g[33] += 1.0; g[33] -= sum(g); g .*= [(-1.0)^n for n in 1:65]; g)),
         ("bandstop", (d = _kaiser_sinc_lowpass(255, 0.10, 8.0) .- _kaiser_sinc_lowpass(255, 0.16, 8.0); d[128] += 1.0; d)),
         ("notch on an FFT bin (fs/4)", _conv3(lp, π / 2)))
         double = occursin("zero", name) # tap rounding moves a double zero by about 1e-8, so it needs a wider margin
@@ -33,11 +34,17 @@ _conv3(h, w0) = [sum((1.0, -2cos(w0), 1.0)[j] * get(h, i - j + 1, 0.0) for j in 
     end
 
     # The margin sets the depth at each zero and nothing else: |1 - rho e^(j th)|^2 = rho |1 - e^(j th)|^2 + (1 - rho)^2
-    notched = _conv3(lp, 0.62π)
-    depth(m) = 20log10(_abs_h(factor_minimum_phase_zero_extraction(notched; zero_margin=m).taps, 0.62π))
-    @test depth(1e-8) < -190.0
+    notched = _conv3(lp, 0.15π)
+    depth(m) = 20log10(_abs_h(factor_minimum_phase_zero_extraction(notched; zero_margin=m).taps, 0.15π))
+    @test depth(1e-8) < -150.0 # in the passband, where the rest of the filter adds nothing
     @test isapprox(depth(1e-4) - depth(1e-6), 40.0; atol=0.5)
     @test factor_minimum_phase_zero_extraction(notched; zero_margin=0.0).schur_cohn.status != :strictly_minimum_phase
+
+    # A zero exactly on an FFT bin costs no accuracy, whatever the slope of the remainder there
+    wide = _kaiser_sinc_lowpass(255, 0.2, 8.0)
+    for k in (410, 1475, 3686)
+        @test factor_minimum_phase_zero_extraction(_conv3(wide, 2π * k / 8192)).autocorr_rel_residual < 1e-12
+    end
 
     # The selector uses it where the plain cepstrum fails; inputs it cannot treat are refused, not approximated
     @test factor_minimum_phase_a9(lp; method=MP_AUTO_A9).method_used == MP_UNIT_CIRCLE_EXTRACTION
@@ -78,11 +85,28 @@ end
         @test all(<(-100.0), r.gate3["notch_depth_db"])
         @test r.gate3["notch_hz"] == [5000.0, 12000.0]
         @test r.schur_status == "strictly_minimum_phase"
+        @test r.gate3["pd_lift_mode"] == "zero_extraction"
         for f in (100.0, 1000.0, 8000.0, 20000.0) # away from the notches the filter follows the analog prototype
             ref = prod(abs(1 - (f / f0)^2) / hypot(1 - (f / f0)^2, f / f0 / 2.0) for f0 in (5000.0, 12000.0))
             @test abs(20log10(_abs_h(r.taps_q, 2π * f / 48000.0) / ref)) < 0.25
         end
     end
+    @test all(<(-100.0), compile_recipe(recipe("nt_q23", notch, "minimum", "Q1.23"), joinpath(tmp, "out_q23"); render_plots=false).gate3["notch_depth_db"])
+    windowed = compile_recipe(recipe("nt_linear", notch, "linear", "Q1.31"), joinpath(tmp, "out_linear"); render_plots=false).taps_q
+    @test all(f0 -> 20log10(_abs_h(windowed, 2π * f0 / 48000.0)) > -30.0, (5000.0, 12000.0))
+    crowded = "parametric_eq = [" * join(["{kind = \"notch\", fc_hz = $(f)000.0, gain_db = 0.0, q = 2.0}" for f in 1:4], ", ") * "]"
+    @test_throws "4 notches need at least 9 taps" compile_recipe(recipe("nt_crowded", crowded, "minimum", "Q2.30"; n=7), joinpath(tmp, "out_crowded"); render_plots=false)
+    too_long = recipe("lp_too_long", "passband_edge = 0.30\nstopband_edge = 0.40", "minimum", "Q1.31"; n=4097)
+    @test_throws "certified up to 4096 taps" check_recipe(too_long)
+
+    # Wider margins and the lift overflow this format: the factor that fits is kept instead of aborting
+    h = design_remez_lowpass(63, 0.7π, 0.85π; target_stopband_db=100.0).taps_f64
+    h .*= (1 - 2.0^-23) / maximum(abs, factor_minimum_phase_zero_extraction(h).taps)
+    RR = PhaseCraft.RecipeRunner
+    ws = PhaseCraft.SpectralFFTL.SpectralWorkspace(4096)
+    freqs = [(k - 1) * 48000.0 / 4096 for k in 1:(ws.n_rfft)]
+    @test RR._factor_minphase_proto(h, 63, freqs, 48000.0, ws, (0.7, 0.85), nothing, RR._parse_qformat("Q1.23"))[2].mode == "zero_extraction"
+
     # Above 1024 taps the zeros are too close to the circle for the argument principle: the exact step-down is used
     long, lin = map(("minimum", "linear")) do policy
         compile_recipe(recipe("lp_long_$policy", "passband_edge = 0.30\nstopband_edge = 0.40", policy, "Q1.31"; n=1201), joinpath(tmp, "out_long_$policy"); render_plots=false)

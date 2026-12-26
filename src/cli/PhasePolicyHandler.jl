@@ -39,8 +39,8 @@ function _estimate_proto_floor_db(h_proto::Vector{Float64}, freqs::Vector{Float6
 end
 
 # The factors here have zeros down to 1e-8 from the unit circle, closer than the argument principle resolves, so the
-# exact step-down replaces it up to 4096 taps (about 7 s); beyond that nothing is certified and the recipe is refused.
-_certify_exact(h) = certify_minphase_auto(h; max_exact_taps=4096)
+# exact step-down replaces it up to MAX_MINPHASE_TAPS (about 7 s there); the normalizer refuses longer recipes.
+_certify_exact(h) = certify_minphase_auto(h; max_exact_taps=MAX_MINPHASE_TAPS)
 _is_minphase(h)::Bool = _certify_exact(h).status == :strictly_minimum_phase
 
 # Adaptive Olivier & Barnard (2022) PD waterfall lift: preserves deep stopbands (-120..-180 dB)
@@ -89,30 +89,36 @@ function _factor_minphase_proto(h_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_
     lifted(note="") = (r = _factor_pd_adaptive(h_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt);
         (r[1], (lift_db=r[2], mode=r[3], zero_margin=nothing, note=note)))
     pd_lift_opt === nothing || return lifted()
-    survives(h) = _is_minphase(Float64.(quantize_taps_to_int64(h, q_coeff)) ./ ldexp(1.0, q_coeff.frac_bits))
-    n = min(n_taps, length(h_proto)) # a windowed prototype for an even n_taps has one tap more, dropped as the lift does
-    split = try
-        _linear_phase_split(h_proto)[2]
-    catch e
-        e isa ErrorException || rethrow()
-        return lifted(e.msg)
-    end
-    best = nothing
-    for margin in (1e-8, 1e-6, 1e-5, 1e-4)
-        h = _join_unit_circle_zeros(split, length(h_proto), margin)[1:n]
-        _is_minphase(h) || continue
-        cand = (h, (lift_db=nothing, mode="zero_extraction", zero_margin=margin, note=""))
-        survives(h) && return cand
-        best === nothing && (best = cand)
-    end
-    best === nothing && return lifted()
-    alt = try
-        lifted()
+    # A wider margin or a lift also raises the peak tap, so a candidate can fail here by overflowing the format
+    survives(h) = try
+        _is_minphase(Float64.(quantize_taps_to_int64(h, q_coeff)) ./ ldexp(1.0, q_coeff.frac_bits))
     catch e
         e isa ArgumentError || rethrow()
-        return best
+        false
     end
-    return survives(alt[1]) ? alt : best
+    n = min(n_taps, length(h_proto)) # a windowed prototype for an even n_taps has one tap more, dropped as the lift does
+    best, note = nothing, "no zero radius kept the extracted factor minimum phase"
+    try
+        split = _linear_phase_split(h_proto)[2]
+        for margin in (1e-8, 1e-6, 1e-5, 1e-4)
+            h = _join_unit_circle_zeros(split, length(h_proto), margin)[1:n]
+            _is_minphase(h) || continue
+            cand = (h, (lift_db=nothing, mode="zero_extraction", zero_margin=margin, note=""))
+            survives(h) && return cand
+            best === nothing && (best = cand)
+        end
+    catch e
+        e isa ErrorException || rethrow() # the extraction refused this prototype
+        note = e.msg
+    end
+    best === nothing && return lifted(note)
+    try
+        alt = lifted()
+        survives(alt[1]) && return alt
+    catch e
+        e isa ArgumentError || rethrow() # no lift was minimum phase
+    end
+    return best
 end
 
 _exact_notches(rspec::AbstractDict, lp_edges, fs_hz::Float64) = lp_edges !== nothing ? ParametricEQBand[] :
@@ -125,6 +131,8 @@ function _build_notch_proto(recipe::AbstractDict, mag_rfft::Vector{Float64}, not
     signed = Float64[mag_rfft[k] * prod(b -> freqs[k] < b.fc_hz ? 1.0 : -1.0, notches) for k in eachindex(freqs)]
     h = _build_lin_proto(recipe, signed, ws, n_taps, nothing, target_sb_db)
     N = length(h)
+    length(notches) < (N + 1) ÷ 2 || throw(ArgumentError(
+        "$(length(notches)) notches need at least $(2 * length(notches) + 1) taps, got n_taps=$n_taps"))
     root_w = sqrt.(kaiser_window(N, _proto_kaiser_beta(target_sb_db)))
     V = Float64[cos(2π * b.fc_hz / fs_hz * (i - (N + 1) / 2)) for i in 1:N, b in notches]
     F = qr(root_w .* V)
@@ -254,9 +262,8 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     proto(n) = isempty(notches) ? _build_lin_proto(recipe, mag_rfft, ws, n, lp_edges, target_sb_db) :
         _build_notch_proto(recipe, mag_rfft, notches, freqs, fs_hz, ws, n, target_sb_db)
     function minphase_taps()
-        h = proto(n_taps)
         # The window gives an odd length: for an even n_taps the last tap is dropped, except with a notch, which that would fill
-        length(h) > n_taps && !isempty(notches) && (h = proto(n_taps - 1))
+        h = proto(iseven(n_taps) && !isempty(notches) ? n_taps - 1 : n_taps)
         h_mp, how = _factor_minphase_proto(h, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt, q_coeff)
         return [h_mp; zeros(n_taps - length(h_mp))], how
     end

@@ -74,21 +74,23 @@ function _split_unit_circle_zeros(h::Vector{Float64}, sym::Bool)::_UnitCircleSpl
                 push!(zs, _refine_zero(A, w[k], w[k + 1], amp[k], amp[k + 1]))
             end
         end
-        lg = Vector{Float64}(undef, n)
-        for k in 1:n
-            wk, ak = w[k], amp[k]
-            # On a zero the remainder is 0/0; it is smooth, and even about 0 and pi, so its value 1e-9 rad away serves
-            if (k == 1 && at_dc > 0) || (k == n && at_nyquist > 0) || _hits_zero(zs, wk)
-                wk += k == n ? -1e-9 : 1e-9
-                ak = A(wk)
-            end
-            s = log(abs(Float64(ak)))
+        function log_remainder(x::Double64, ax::Double64)::Float64
+            s = log(abs(Float64(ax)))
             for z in zs
-                s -= log(abs(4.0 * sin(Float64(wk + z) / 2) * sin(Float64(wk - z) / 2)))
+                s -= log(abs(4.0 * sin(Float64(x + z) / 2) * sin(Float64(x - z) / 2)))
             end
-            at_dc > 0 && (s -= at_dc * log(2.0 * sin(Float64(wk) / 2)))
-            at_nyquist > 0 && (s -= at_nyquist * log(2.0 * sin(Float64(Double64(π) - wk) / 2)))
-            lg[k] = s
+            at_dc > 0 && (s -= at_dc * log(2.0 * sin(Float64(x) / 2)))
+            at_nyquist > 0 && (s -= at_nyquist * log(2.0 * sin(Float64(Double64(π) - x) / 2)))
+            return s
+        end
+        # On a zero the remainder is 0/0 but smooth. Both neighbours are averaged, since one alone is off by its slope and
+        # that single sample raises a flat floor under the whole cepstrum; about 0 and pi it is even, and one is enough.
+        beside(x) = log_remainder(x, A(x))
+        lg = map(1:n) do k
+            k == 1 && at_dc > 0 && return beside(w[k] + 1e-9)
+            k == n && at_nyquist > 0 && return beside(w[k] - 1e-9)
+            _hits_zero(zs, w[k]) && return 0.5 * (beside(w[k] + 1e-9) + beside(w[k] - 1e-9))
+            return log_remainder(w[k], amp[k])
         end
         all(isfinite, lg) || throw(ErrorException("Unit-circle zero extraction: the remainder still vanishes on the grid"))
         ws.spec_buf .= lg
@@ -152,7 +154,7 @@ about `1e-6` to stay inside after the taps are rounded. The Schur-Cohn step-down
 argument principle cannot resolve zeros this close to the circle. `regularization_gamma` reports the margin.
 
 Throws `ArgumentError` if `h_proto` is not linear phase, and `ErrorException` if the remainder is not strictly
-positive (zeros of even order other than at z = 1 or -1), instead of returning an approximate factor.
+positive (zeros of even order inside `(0, pi)`, or of order 3 or more at `z = 1` or `-1`), instead of returning an approximate factor.
 """
 function factor_minimum_phase_zero_extraction(
     h_proto::AbstractVector{Float64};
