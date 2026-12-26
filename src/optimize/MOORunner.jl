@@ -83,6 +83,9 @@ struct _PrecomputedGrid
     baseline_erb_rms_db::Float64
 end
 
+# The search leaves the first 62.5% of the span between the band and Nyquist as transition
+stopband_start_hz(c) = c.band_high_hz + 0.625 * max(0.5 * c.fs_hz - c.band_high_hz, 1.0)
+
 function _build_eval_grid(spec::FIRDesignSpec, n_fft::Int)::_PrecomputedGrid
     c = spec.constraints
     n_rfft = (n_fft >> 1) + 1
@@ -101,7 +104,7 @@ function _build_eval_grid(spec::FIRDesignSpec, n_fft::Int)::_PrecomputedGrid
     targ_db = makima_interp(spec.target.freqs_hz, spec.target.mag_db, freqs)
     erb_w = compute_erb_weights(freqs, c.band_low_hz, c.band_high_hz)
     band_mask = Bool[c.band_low_hz <= f <= c.band_high_hz for f in freqs]
-    stop_start = c.band_high_hz + 0.625 * max(0.5 * c.fs_hz - c.band_high_hz, 1.0)
+    stop_start = stopband_start_hz(c)
     stop_mask = Bool[f >= stop_start for f in freqs]
 
     w_sum = 0.0

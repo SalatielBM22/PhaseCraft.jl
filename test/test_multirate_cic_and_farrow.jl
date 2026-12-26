@@ -45,6 +45,18 @@ using PhaseCraft.FarrowAndSplines
         @test comp.cascade_passband_ripple_db < 0.05
         @test comp.cascade_stopband_atten_db > 55.0
 
+        # The cascade written as one FIR at the CIC input rate has the response of the two factors, for any R, M and N
+        for (n, R, M) in ((5, 16, 1), (3, 5, 2), (1, 2, 1), (6, 64, 1)), taps in ([0.25, -0.5, 1.0, -0.5, 0.25], comp.taps)
+            spec = CICSpec(n, R, M)
+            h = cic_cascade_taps(spec, taps)
+            @test length(h) == (length(taps) - 1) * R + 1 + n * (R * M - 1)
+            @test sum(h) ≈ sum(taps)
+            for w in (0.0, 0.3, 1.7, Float64(π))
+                fir = abs(sum(taps[k] * cis(-w * (k - 1)) for k in eachindex(taps)))
+                @test isapprox(abs(sum(h[k] * cis(-w / R * (k - 1)) for k in eachindex(h))), fir * cic_magnitude_response(spec, w); atol=1e-12)
+            end
+        end
+
         comp_qr = design_cic_compensation_fir(cic, 31, 0.40 * π, 0.65 * π; method=:wls_qr, irls_iters=3)
         @test comp_qr.cascade_passband_ripple_db < 0.15
         @test comp_qr.cascade_stopband_atten_db > 50.0

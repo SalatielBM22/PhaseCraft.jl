@@ -51,7 +51,7 @@ const RECIPE_ROUTES = Dict{Symbol, Dict{String, Set{String}}}(
         specification=_CURVE * _GAIN_LIMITS * "max_erb_rms_error_db parametric_eq preamp_db rew_filters_file measurement.file",
         design="method n_grid parametrization n_sections minimum_phase r_max phase_weight iterations n_starts",
         quantization="coeff_format fixed_point_state_audit"),
-    :cic_comp => _keys(specification=_EDGES * "min_stopband_atten_db output_sample_rate_hz cic",
+    :cic_comp => _keys(specification=_LOWPASS * "output_sample_rate_hz cic",
         design="topology n_taps pb_weight sb_weight",
         quantization=_FORMATS, exports=_FPGA * "rust_layout"),
     :half_band => _keys(specification="passband_edge min_stopband_atten_db max_passband_ripple_db output_sample_rate_hz",

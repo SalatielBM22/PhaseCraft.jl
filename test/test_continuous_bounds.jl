@@ -301,18 +301,50 @@ end
         @info "CLI continuous_post_quantization_bound" recipe = fname nominal_db = cb["nominal_worst_db"] upper_db = cb["worst_upper_bound_db"] margin_db = cb["inter_sample_margin_db"]
     end
 
-    # The isolated CIC compensator has no stopband target of its own: telemetry, not a pass
+    # The CIC and its compensator are certified together, as one FIR at the CIC input rate
+    cic_toml = read(joinpath(cb_recipes, "cic_compensation_ddc.toml"), String)
     r_cic = compile_recipe(joinpath(cb_recipes, "cic_compensation_ddc.toml"), joinpath(tmp_cb, "cic"); render_plots=false)
-    cb_cic = JSON3.read(read(r_cic.report_path, String), Dict{String, Any})["continuous_post_quantization_bound"]
-    @test haskey(cb_cic, "passed") && cb_cic["passed"] === nothing
-    @test cb_cic["status"] == "telemetry_only"
+    rep_cic = JSON3.read(read(r_cic.report_path, String), Dict{String, Any})
+    cb_cic, cp_cic = rep_cic["continuous_post_quantization_bound"], rep_cic["continuous_passband_bound"]
+    @test cb_cic["status"] == cp_cic["status"] == "certified_pass"
+    @test cb_cic["certified_on"] == cp_cic["certified_on"] == "cic_cascade_of_quantized_manifest_taps"
+    @test -rep_cic["quantized_stopband_atten_db"] - 1e-3 <= cb_cic["worst_upper_bound_db"] <= -rep_cic["quantized_stopband_atten_db"] + 0.5
+    @test rep_cic["quantized_passband_ripple_db"] - 1e-6 <= cp_cic["ripple_upper_bound_db"] <= 0.1
+    for (tag, from, to) in (("sb", "min_stopband_atten_db = 40.0", "min_stopband_atten_db = $(rep_cic["quantized_stopband_atten_db"] - 1e-4)"),
+        ("pb", "max_passband_ripple_db = 0.1", "max_passband_ripple_db = 1e-4"))
+        write(joinpath(tmp_cb, "cic_$tag.toml"), replace(cic_toml, from => to))
+        blocked = joinpath(tmp_cb, "cic_$(tag)_blocked")
+        # The grid check alone would let the first one through: only the continuous bound refuses it
+        @test_throws ProductionExportBlockedError compile_recipe(joinpath(tmp_cb, "cic_$tag.toml"), blocked; render_plots=false)
+        @test !isdir(blocked) || isempty(readdir(blocked))
+    end
+
+    # The search judges attenuation from the mean passband gain; its winner is certified against the same reference
+    for fname in ("demo_harman_eq.toml", "sparse_fir_rust_nostd.toml")
+        r = compile_recipe(joinpath(cb_recipes, fname), joinpath(tmp_cb, splitext(fname)[1]); render_plots=false)
+        json = hasproperty(r, :json_path) ? r.json_path : r.exports.json
+        cb = JSON3.read(read(json, String), Dict{String, Any})["continuous_post_quantization_bound"]
+        @test cb["status"] == "certified_pass"
+        atten = cb["mean_passband_gain_db"] - cb["worst_upper_bound_db"]
+        @test isapprox(atten, r.moo.winner.stopband_atten_db; atol=0.1)
+    end
+    # Same filter, scaled: the verdict follows the mean passband gain, not the absolute stopband level
+    limits(sb) = (fs_hz=48_000.0, band_low_hz=20.0, band_high_hz=4_000.0, min_stopband_atten_db=sb)
+    gate(h, sb) = PhaseCraft.RecipeRunner._certify_search_stopband(h, limits(sb), "scaled FIR")
+    d0 = gate(h_lp, 40.0)
+    for g in (0.01, 1.0, 100.0)
+        d = gate(g .* h_lp, 40.0)
+        atten = d["mean_passband_gain_db"] - d["worst_upper_bound_db"]
+        @test isapprox(atten, d0["mean_passband_gain_db"] - d0["worst_upper_bound_db"]; atol=1e-6)
+        @test gate(g .* h_lp, atten - 0.01)["status"] == "certified_pass"
+        @test_throws ProductionExportBlockedError gate(g .* h_lp, atten + 0.01)
+    end
 
     # A passband limit these topologies cannot certify is rejected, never silently dropped
     rational_toml = "schemaVersion = \"0.3.0\"\nname = \"rational\"\nworkflow = \"MULTIRATE_FIR\"\n" *
         "[specification]\nfs_hz = 44100.0\noutput_sample_rate_hz = 48000\nmin_stopband_atten_db = 90.0\n" *
         "[design]\ntopology = \"rational_sinc\"\ntransition_ratio = 0.25\n"
     for (topo, toml) in (
-        ("cic_comp", read(joinpath(cb_recipes, "cic_compensation_ddc.toml"), String)),
         ("multistage", read(joinpath(cb_recipes, "multistage_decimator_8x_ds32_shaped.toml"), String)),
         ("rational_sinc", rational_toml),
     )

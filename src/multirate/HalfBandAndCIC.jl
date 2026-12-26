@@ -12,6 +12,7 @@ export HalfBandResult,
     design_halfband_vaidyanathan_nguyen,
     cic_exact_width,
     cic_magnitude_response,
+    cic_cascade_taps,
     cic_inverse_sinc_target,
     design_cic_compensation_fir
 
@@ -157,6 +158,26 @@ function cic_magnitude_response(cic::CICSpec, w_low::Float64)::Float64
     den = R * M * sin(w_low / (2.0 * R))
     abs(den) < 1e-15 && return 1.0
     return abs(num / den)^cic.n_stages
+end
+
+"""
+    cic_cascade_taps(cic::CICSpec, taps::Vector{Float64}) -> Vector{Float64}
+
+The CIC followed by the low-rate FIR `taps`, written as one FIR at the CIC input rate (noble identity), with the CIC
+DC gain normalized to `1.0`. Low-rate frequency `w` is `w / R` here. Fixed-point taps are summed exactly in
+`BigFloat(256)`; only the result is rounded to `Float64`.
+"""
+function cic_cascade_taps(cic::CICSpec, taps::Vector{Float64})::Vector{Float64}
+    R, L = cic.rate_change_R, cic.rate_change_R * cic.diff_delay_M
+    return setprecision(BigFloat, 256) do
+        h = zeros(BigFloat, (length(taps) - 1) * R + 1)
+        h[1:R:end] .= taps
+        for _ in 1:cic.n_stages # integrator, then comb: a moving sum of L samples
+            s = cumsum(vcat(h, zeros(BigFloat, L - 1)))
+            h = s .- vcat(zeros(BigFloat, L), s[1:(end - L)])
+        end
+        Float64.(h ./ BigFloat(L)^cic.n_stages)
+    end
 end
 
 """

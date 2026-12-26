@@ -184,6 +184,7 @@ function export_metadata_json(
     audits::Vector{QuantizationAudit},
     out_path::AbstractString;
     bigfloat_rel_err::Float64=NaN,
+    continuous_bound::Union{Nothing,AbstractDict}=nothing,
 )::String
     mkpath(dirname(out_path))
     w = moo.winner
@@ -292,6 +293,7 @@ function export_metadata_json(
             "true_peak_dbtp" => abnt_round(w.true_peak_dbtp, 2),
             "stopband_atten_db" => abnt_round(w.stopband_atten_db, 2),
         ),
+        "continuous_post_quantization_bound" => continuous_bound,
         "bigfloat_oracle_rel_err" => isnan(bigfloat_rel_err) ? nothing : bigfloat_rel_err,
         "constraints" => constraint_checks,
         "quantization_audit" => fwl_list,
@@ -406,6 +408,7 @@ function export_all_artifacts(
     out_dir::AbstractString;
     stem::AbstractString=spec.name,
     bigfloat_rel_err::Float64=NaN,
+    continuous_bound::Union{Nothing,AbstractDict}=nothing,
 )
     mkpath(out_dir)
     n_fft = max(2048, next_pow2(4 * spec.constraints.n_max))
@@ -425,6 +428,7 @@ function export_all_artifacts(
         audits,
         joinpath(out_dir, "$(stem)_metrology.json");
         bigfloat_rel_err=bigfloat_rel_err,
+        continuous_bound=continuous_bound,
     )
     md_path, tex_path = export_ibge_tables(spec, moo, audits, out_dir, stem)
 

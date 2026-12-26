@@ -18,7 +18,7 @@ Reproducible, *apples-to-apples* comparison harness evaluating both **`PhaseCraf
 
 ## Measured Results ([run `51711458935`](https://github.com/SalatielBM22/PhaseCraft.jl/actions/runs/51711458935))
 
-GitHub Actions `ubuntu-latest` (Linux x86_64), commit `4a2c376`: `PhaseCraft.jl v0.1.0` (Julia `1.11.9`) vs. `scipy.signal v1.18.1` (Virtanen et al., 2020; NumPy `2.5.5`, Python `3.12.16`). Both tap sets are `Q1.23` and audited by the same certifier. Stopband columns are nominal grid peak / continuous upper bound; passband ripple is the continuous upper bound. In the `_lifted` row, the `PhaseCraft.jl` columns repeat `minphase_pd_63`. Raw data: [`comparison_compact.json`](results/comparison_compact.json).
+GitHub Actions `ubuntu-latest` (Linux x86_64), commit `4a2c376`: `PhaseCraft.jl v0.1.0` (Julia `1.11.9`) vs. `scipy.signal v1.18.1` (Virtanen et al., 2020; NumPy `2.5.5`, Python `3.12.16`). Both tap sets are `Q1.23` and audited by the same certifier. Stopband columns are nominal grid peak / continuous upper bound; passband ripple is the continuous upper bound. In the `_lifted` row, the `PhaseCraft.jl` columns repeat `minphase_pd_63`. Times cover floating-point synthesis only (no quantization, certification or manifest), in a warm process: one call is discarded, then the median of 7 (`lpf`, `halfband`), 5 (`minphase`) or 3 (`hpf`) calls is taken, with the same protocol for both tools. Raw data: [`comparison_compact.json`](results/comparison_compact.json).
 
 | Case | `PhaseCraft.jl` stopband (dB) | `scipy.signal` stopband (dB) | Passband ripple PC / SciPy (dB) | Median time PC / SciPy (ms) | `minAcc` PC / SciPy | Structure | NumPy vs. `FFTL.jl` (dB) |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- | ---: |

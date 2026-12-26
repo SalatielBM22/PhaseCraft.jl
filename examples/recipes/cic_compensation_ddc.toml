@@ -10,6 +10,7 @@ workflow = "MULTIRATE_FIR"
 fs_hz = 768000.0
 passband_edge = 0.25
 stopband_edge = 0.45
+max_passband_ripple_db = 0.1
 min_stopband_atten_db = 40.0
 
 [specification.cic]
