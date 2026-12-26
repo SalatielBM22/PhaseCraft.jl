@@ -14,7 +14,7 @@ flowchart TB
   L4["Layer 4: Exporters & Analysis (src/export/, src/analysis/)<br/>ManifestV0Exporter · ExportGate · Rust / SV / Amaranth · rePhase-compat · LatexExport · RealizationAnalysis<br/>Compositions: ParametricWorkbench · AutoPlanner"]
   L3["Layer 3: Independent Verification & Certification (src/verify/)<br/>OracleBMOA BigFloat(256) · PlantValidation · IIRFixedPointAudit Int128"]
   L2["Layer 2: Optimize (src/optimize/)<br/>OptimizationMOO (HotMetrics, MOORunner, MCDM) · SparseConvexFIR"]
-  L1["Layer 1: Synthesis, Phase, Multirate & Quantization<br/>solvers: WindowCatalog, Remez, WLS, ParametricEQ/PhaseEQ, MultiWayCrossover, WarpedFIR, Convex/SOCP<br/>phase: SchurCohn, OperatorC, SpectralFactorization, OSM bridge<br/>multirate: HalfBand, CIC, Farrow, IFIR/FRM, RRC/PFB · quantize: Qm.n, CSD"]
+  L1["Layer 1: Synthesis, Phase, Multirate & Quantization<br/>solvers: WindowCatalog, Remez, WLS, ParametricEQ/PhaseEQ, MultiWayCrossover, WarpedFIR, Convex/SOCP<br/>phase: SchurCohn, OperatorC, SpectralFactorization, ZeroExtraction, OSM bridge<br/>multirate: HalfBand, CIC, Farrow, IFIR/FRM, RRC/PFB · quantize: Qm.n, CSD"]
   L0["Layer 0: Core Contracts, Spectral Primitives & Acoustic IO<br/>src/core/ (Spec, Contracts, SpectralFFTL threads=1, BatchedSpectral)<br/>src/io/ (AcousticImporters, ImpulseMeasurementIO: REW, OSM, FRD, WAV)"]
 
   CLI --> L5 --> L4 --> L3 --> L2 --> L1 --> L0

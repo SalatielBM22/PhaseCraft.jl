@@ -42,5 +42,6 @@ Terms used across the code, the schemas and the documentation:
 * **Schroeder Frequency:** $f_S \approx 2000\sqrt{T_{60}/V}$ Hz; below it a room behaves as discrete modes, whose spatial nulls are not minimum phase and must not be boosted.
 * **Schur–Cohn Certification:** Root-free step-down reflection-coefficient test ($|k_m| < 1 - \text{tol}$) in `BigFloat(256)` certifying minimum-phase zero confinement without companion-matrix root-finding.
 * **TPDF Dither:** 2 LSB peak-to-peak Triangular Probability Density Function dither (Lipshitz, Wannamaker & Vanderkooy, 1992) eliminating quantization distortion and noise modulation.
+* **Unit-Circle Zero Extraction:** Minimum-phase factorization that divides the zeros with $|z| = 1$ out of a linear-phase FIR, factors the strictly positive remainder with Kolmogorov, and puts the zeros back at radius $1 - m$ (`ZeroExtraction.jl`).
 * **VJP (Vector-Jacobian Product):** The reverse-mode pullback $\bar x = J^{\mathsf T}\bar y$ of an operator; `AdjointFFTL.jl` implements it in closed form for `rfft`, smooth group delay and the 4x true peak.
 * **Waterfall Point:** Smallest strict positive-definite lift $\gamma = \tau + \epsilon$ above $|\lambda_{\min}|$ where Olivier–Barnard PD Cholesky + Orchard–Willson residual collapses to the `binary64` floor.

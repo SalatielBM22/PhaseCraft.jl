@@ -14,9 +14,11 @@ using ..PhaseEngine: PHASE_POLICY_MINIMUM, PHASE_POLICY_NATURAL, PHASE_POLICY_AR
     EVIDENCE_KNOWN_MODEL, EVIDENCE_RECONSTRUCTED_MINIMUM,
     REF_FRAME_INTRINSIC, NUM_VALID, NUM_FLOOR, classify_phase_validity,
     build_phase_target, build_natural_phase_target, compute_operator_c,
-    synthesize_prescribed_phase_fir, certify_minphase_auto, apply_causalization
+    synthesize_prescribed_phase_fir, certify_minphase_auto, apply_causalization,
+    _linear_phase_split, _join_unit_circle_zeros
 using ..TfsAndApodizing: build_tfs_phase_blend, compute_oscillatory_preringing_db, _factor_pd_minphase_kolmogorov
 using ..FilipRemez: design_remez_lowpass
+using ..WindowCatalog: kaiser_window
 using ..CrossoversAndPhase: eval_crossover_response
 using ..FixedPoint: QFormatSpec, compute_preringing_db
 using ..ManifestV0Exporter: ManifestBankSpec, quantize_taps_to_int64
@@ -36,6 +38,11 @@ function _estimate_proto_floor_db(h_proto::Vector{Float64}, freqs::Vector{Float6
     return 20.0 * log10(max(s[q_idx], 1e-15))
 end
 
+# The factors here have zeros down to 1e-8 from the unit circle, closer than the argument principle resolves, so the
+# exact step-down replaces it up to 4096 taps (about 7 s); beyond that nothing is certified and the recipe is refused.
+_certify_exact(h) = certify_minphase_auto(h; max_exact_taps=4096)
+_is_minphase(h)::Bool = _certify_exact(h).status == :strictly_minimum_phase
+
 # Adaptive Olivier & Barnard (2022) PD waterfall lift: preserves deep stopbands (-120..-180 dB)
 # without silent -100 dB truncation, escalating +10 dB up to -80 dB only if Schur-Cohn fails.
 # Explicit `pd_lift_opt` is never overwritten and fails closed on non-minimum-phase certification.
@@ -53,7 +60,7 @@ function _factor_pd_adaptive(
         (isfinite(lift_db) && lift_db <= -40.0) ||
             throw(ArgumentError("[specification.phase].pd_lift_db must be finite and <= -40.0 dB (got $lift_db)"))
         h_mp = _factor_pd_minphase_kolmogorov(h_lin_proto, n_taps; pd_lift_db=lift_db, n_fft=ws.n_fft)
-        sc = certify_minphase_auto(h_mp)
+        sc = _certify_exact(h_mp)
         sc.status == :strictly_minimum_phase || throw(ArgumentError(
             "Explicit [specification.phase].pd_lift_db=$lift_db dB failed Schur-Cohn certification (status=$(sc.status), max_k=$(sc.max_reflection_coeff))"
         ))
@@ -64,7 +71,7 @@ function _factor_pd_adaptive(
     sc = nothing
     while true
         h_mp = _factor_pd_minphase_kolmogorov(h_lin_proto, n_taps; pd_lift_db=lift_db, n_fft=ws.n_fft)
-        sc = certify_minphase_auto(h_mp)
+        sc = _certify_exact(h_mp)
         sc.status == :strictly_minimum_phase && return (h_mp, lift_db, "auto", sc)
         lift_db >= -80.0 - 1e-9 && break
         lift_db = min(lift_db + 10.0, -80.0)
@@ -74,14 +81,72 @@ function _factor_pd_adaptive(
     ))
 end
 
+# Minimum-phase taps of a linear-phase prototype. Without an explicit lift, the unit-circle zeros are extracted (|H| to
+# Float64 accuracy) and return just inside the circle, at the smallest margin that is still minimum phase after
+# quantization; the lift, which raises the whole floor, is the fallback. If neither survives quantization, the more
+# accurate factor is kept and the report states the status of the quantized taps, as before.
+function _factor_minphase_proto(h_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt, q_coeff)
+    lifted(note="") = (r = _factor_pd_adaptive(h_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt);
+        (r[1], (lift_db=r[2], mode=r[3], zero_margin=nothing, note=note)))
+    pd_lift_opt === nothing || return lifted()
+    survives(h) = _is_minphase(Float64.(quantize_taps_to_int64(h, q_coeff)) ./ ldexp(1.0, q_coeff.frac_bits))
+    n = min(n_taps, length(h_proto)) # a windowed prototype for an even n_taps has one tap more, dropped as the lift does
+    split = try
+        _linear_phase_split(h_proto)[2]
+    catch e
+        e isa ErrorException || rethrow()
+        return lifted(e.msg)
+    end
+    best = nothing
+    for margin in (1e-8, 1e-6, 1e-5, 1e-4)
+        h = _join_unit_circle_zeros(split, length(h_proto), margin)[1:n]
+        _is_minphase(h) || continue
+        cand = (h, (lift_db=nothing, mode="zero_extraction", zero_margin=margin, note=""))
+        survives(h) && return cand
+        best === nothing && (best = cand)
+    end
+    best === nothing && return lifted()
+    alt = try
+        lifted()
+    catch e
+        e isa ArgumentError || rethrow()
+        return best
+    end
+    return survives(alt[1]) ? alt : best
+end
+
+_exact_notches(rspec::AbstractDict, lp_edges, fs_hz::Float64) = lp_edges !== nothing ? ParametricEQBand[] :
+    unique(b -> b.fc_hz, filter(b -> b.enabled && b.kind == BAND_NOTCH && 0.0 < b.fc_hz < 0.5 * fs_hz, _parse_eq_bands(rspec)))
+
+# A window fills the cusp of |H| at a notch (about -18 dB left at Q = 2, 255 taps). The amplitude of a real zero changes
+# sign there, so the signed target is smooth; the smallest window-weighted correction (by QR) then makes A(w0) = 0.
+function _build_notch_proto(recipe::AbstractDict, mag_rfft::Vector{Float64}, notches, freqs::Vector{Float64},
+    fs_hz::Float64, ws::SpectralWorkspace, n_taps::Int, target_sb_db::Float64)::Vector{Float64}
+    signed = Float64[mag_rfft[k] * prod(b -> freqs[k] < b.fc_hz ? 1.0 : -1.0, notches) for k in eachindex(freqs)]
+    h = _build_lin_proto(recipe, signed, ws, n_taps, nothing, target_sb_db)
+    N = length(h)
+    root_w = sqrt.(kaiser_window(N, _proto_kaiser_beta(target_sb_db)))
+    V = Float64[cos(2π * b.fc_hz / fs_hz * (i - (N + 1) / 2)) for i in 1:N, b in notches]
+    F = qr(root_w .* V)
+    return h .- root_w .* (Matrix(F.Q) * (F.R' \ (V' * h)))
+end
+
+# The half main lobe of the prototype window is the narrowest notch the filter can draw
+function _notch_warnings(notches, fs_hz::Float64, n_taps::Int, target_sb_db::Float64)::Vector{String}
+    lobe = hypot(1.0, _proto_kaiser_beta(target_sb_db) / π)
+    return String["notch at $(b.fc_hz) Hz: $n_taps taps draw it wider than f0/Q = $(round(b.fc_hz / b.q; digits=1)) Hz; about $(ceil(Int, lobe * fs_hz * b.q / b.fc_hz)) taps are needed"
+                  for b in notches if n_taps < lobe * fs_hz * b.q / b.fc_hz]
+end
+
+_proto_kaiser_beta(sb_db::Float64)::Float64 = sb_db > 67.0 ? clamp(0.1102 * (sb_db + 5.0 - 8.7), 6.5, 20.0) : 6.5
+
 function _build_lin_proto(recipe::AbstractDict, mag_rfft::Vector{Float64}, ws::SpectralWorkspace, n_taps::Int, lp_edges, target_sb_db::Float64)::Vector{Float64}
     rdes = _block(recipe, "design")
     sm = lowercase(String(get(rdes, "resolved_method", "")))
     if sm == "remez" && lp_edges !== nothing
         return design_remez_lowpass(n_taps, lp_edges[1], lp_edges[2]; target_stopband_db=target_sb_db).taps_f64
     end
-    beta = target_sb_db > 67.0 ? clamp(0.1102 * (target_sb_db + 5.0 - 8.7), 6.5, 20.0) : 6.5
-    return synthesize_linear_windowed(mag_rfft, ws, n_taps; window_type=:kaiser, kaiser_beta=beta)
+    return synthesize_linear_windowed(mag_rfft, ws, n_taps; window_type=:kaiser, kaiser_beta=_proto_kaiser_beta(target_sb_db))
 end
 
 function _parse_ref_iir(rspec::AbstractDict)::Union{Nothing, CrossoverSpec}
@@ -167,6 +232,15 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     pd_raw = get(pha, "pd_lift_db", nothing)
     pd_lift_opt = pd_raw === nothing ? nothing : Float64(pd_raw)
 
+    q_str = uppercase(String(get(rqnt, "coeff_format", "Q1.23")))
+    q_coeff = if q_str in ("FLOAT64", "Q1.31", "DS32")
+        QFormatSpec(1, 31)
+    elseif q_str == "FLOAT32"
+        QFormatSpec(1, 23)
+    else
+        _parse_qformat(q_str)
+    end
+
     min_tgt = build_phase_target(PHASE_POLICY_MINIMUM, mag_rfft, fs_hz, ws)
     phi_min = min_tgt.intrinsic_phase_rad
     d_lin = 0.5 * Float64(n_taps - 1)
@@ -175,8 +249,17 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     d_req = Float64(get(rspec, "target_delay_samples", clamp(0.25 * (n_taps - 1), 2.0, d_lin)))
 
     op_c_max_dev = 0.0
-    eff_pd_lift_db::Union{Nothing, Float64} = nothing
-    pd_lift_mode = "not_applicable"
+    fac = (lift_db=nothing, mode="not_applicable", zero_margin=nothing, note="")
+    notches = _exact_notches(rspec, lp_edges, fs_hz)
+    proto(n) = isempty(notches) ? _build_lin_proto(recipe, mag_rfft, ws, n, lp_edges, target_sb_db) :
+        _build_notch_proto(recipe, mag_rfft, notches, freqs, fs_hz, ws, n, target_sb_db)
+    function minphase_taps()
+        h = proto(n_taps)
+        # The window gives an odd length: for an even n_taps the last tap is dropped, except with a notch, which that would fill
+        length(h) > n_taps && !isempty(notches) && (h = proto(n_taps - 1))
+        h_mp, how = _factor_minphase_proto(h, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt, q_coeff)
+        return [h_mp; zeros(n_taps - length(h_mp))], how
+    end
     phi_target = zeros(Float64, ws.n_rfft)
     delay_used = d_lin
     h_f64 = if policy == "linear"
@@ -186,13 +269,11 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     elseif policy == "minimum"
         delay_used = 0.0
         phi_target = copy(phi_min)
-        h_lin_proto = _build_lin_proto(recipe, mag_rfft, ws, n_taps, lp_edges, target_sb_db)
-        h_mp, eff_pd_lift_db, pd_lift_mode, _ = _factor_pd_adaptive(h_lin_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt)
+        h_mp, fac = minphase_taps()
         h_mp
     elseif policy == "maximum"
         delay_used = Float64(n_taps - 1)
-        h_lin_proto = _build_lin_proto(recipe, mag_rfft, ws, n_taps, lp_edges, target_sb_db)
-        h_mp, eff_pd_lift_db, pd_lift_mode, _ = _factor_pd_adaptive(h_lin_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt)
+        h_mp, fac = minphase_taps()
         phi_target = apply_causalization(-phi_min, freqs, fs_hz, Float64(n_taps - 1))
         reverse(h_mp)
     elseif policy == "natural"
@@ -210,8 +291,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
             evidence_items=items, baseline_phase_rad=phi_min)
         phi_target = apply_causalization(tgt.intrinsic_phase_rad, freqs, fs_hz, 0.0)
         if ref_iir === nothing
-            h_lin_proto = _build_lin_proto(recipe, mag_rfft, ws, n_taps, lp_edges, target_sb_db)
-            h_mp, eff_pd_lift_db, pd_lift_mode, _ = _factor_pd_adaptive(h_lin_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt)
+            h_mp, fac = minphase_taps()
             h_mp
         else
             synthesize_prescribed_phase_fir(mag_rfft, tgt, n_taps, fs_hz, ws; delay_samples=0.0, taper_fraction=0.0)
@@ -251,14 +331,6 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     end
 
     # Quantize & Gate 3 certification
-    q_str = uppercase(String(get(rqnt, "coeff_format", "Q1.23")))
-    q_coeff = if q_str in ("FLOAT64", "Q1.31", "DS32")
-        QFormatSpec(1, 31)
-    elseif q_str == "FLOAT32"
-        QFormatSpec(1, 23)
-    else
-        _parse_qformat(q_str)
-    end
     taps_int = quantize_taps_to_int64(h_f64, q_coeff)
     h_q = Float64.(taps_int) ./ ldexp(1.0, q_coeff.frac_bits)
 
@@ -279,14 +351,14 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     end
 
     sc_cert = if policy in ("minimum", "natural")
-        certify_minphase_auto(h_q)
+        _certify_exact(h_q)
     elseif policy == "maximum"
-        certify_minphase_auto(reverse(h_q))
+        _certify_exact(reverse(h_q))
     else
         nothing
     end
     schur_status = sc_cert === nothing ? "not_applicable" : string(sc_cert.status)
-    schur_max_k = sc_cert === nothing ? nothing : sc_cert.max_reflection_coeff
+    schur_max_k = sc_cert === nothing || isnan(sc_cert.max_reflection_coeff) ? nothing : sc_cert.max_reflection_coeff
 
     # Emit verified manifest v0.1.0 through fail-closed ExportGate before writing any bytes or invoking GlobalExporter.
     sym = h_q == reverse(h_q) ? "EVEN_SYMMETRIC" : "NONE"
@@ -298,7 +370,8 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     elseif policy == "linear"
         ("HOUSEHOLDER_QR_WLS", "synthesize_linear_windowed")
     elseif policy in ("minimum", "maximum") || (policy == "natural" && ref_iir === nothing)
-        ("CONVEX_AUTOCORR_PD_CHOLESKY_OW", "pd_lifted_kolmogorov_factorization")
+        ("CONVEX_AUTOCORR_PD_CHOLESKY_OW",
+            fac.mode == "zero_extraction" ? "unit_circle_zero_extraction" : "pd_lifted_kolmogorov_factorization")
     elseif policy == "natural"
         # Frozen v0.1.0 schema lacks PRESCRIBED_PHASE_IFFT; exact backend recorded in report.synthesis_backend.
         ("HOUSEHOLDER_QR_WLS", "synthesize_prescribed_phase_fir")
@@ -349,13 +422,22 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         "preringing_peak_db" => prering_peak_db,
         "preringing_osc_db" => prering_osc_db,
         "operator_c_max_unit_dev" => op_c_max_dev,
-        "effective_pd_lift_db" => eff_pd_lift_db,
-        "pd_lift_mode" => pd_lift_mode,
+        "effective_pd_lift_db" => fac.lift_db,
+        "pd_lift_mode" => fac.mode,
+        "unit_circle_zero_margin" => fac.zero_margin,
         "coeff_format" => q_str,
         "schur_cohn_status" => schur_status,
         "schur_cohn_max_k" => schur_max_k,
         "solver_warnings" => get(rdes, "warnings", String[]),
     )
+    isempty(fac.note) || (rep["solver_warnings"] = [rep["solver_warnings"]; "$(fac.note); the positive-definite lift was used"])
+    if fac.mode != "not_applicable" && !isempty(notches)
+        depth = Float64[20.0 * log10(max(abs(sum(h_q[i] * cis(-2π * b.fc_hz / fs_hz * (i - 1)) for i in 1:n_taps)), 1e-15)) for b in notches]
+        rep["notch_hz"], rep["notch_depth_db"] = Float64[b.fc_hz for b in notches], depth
+        rep["solver_warnings"] = [rep["solver_warnings"]; _notch_warnings(notches, fs_hz, n_taps, target_sb_db)]
+        fac.mode == "zero_extraction" ||
+            push!(rep["solver_warnings"], "the positive-definite lift limits the notch depth to $(round(maximum(depth); digits=1)) dB")
+    end
     cb !== nothing && (rep["continuous_post_quantization_bound"] = _continuous_bound_report_dict(cb))
     pb_bands !== nothing && (rep["continuous_passband_bound"] = _continuous_passband_report_dict(
         certify_manifest_continuous_passband(manifest, pb_bands; max_passband_ripple_db=pb_max)))
