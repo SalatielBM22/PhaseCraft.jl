@@ -49,6 +49,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Craven, P. G. (2004). Antialias filters and system transient response at high sample rates. *J. Audio Eng. Soc.*, 52(3), 216–242. AES E-Library ID `12992`.
 * D'Appolito, J. A. (1987). Active realization of multiway all-pass crossover systems. *J. Audio Eng. Soc.*, 35(4), 239–245. AES E-Library ID `5213`.
 * Damera-Venkata, N., Evans, B. L., & McCaslin, S. R. (2000). Design of optimal minimum-phase digital FIR filters using discrete Hilbert transforms. *IEEE Trans. Signal Process.*, 48(5), 1491–1495. DOI [`10.1109/78.840000`](https://doi.org/10.1109/78.840000).
+* Goodman, T. N. T., Micchelli, C. A., Rodriguez, G., & Seatzu, S. (1997). Spectral factorization of Laurent polynomials. *Adv. Comput. Math.*, 7(4), 429–454. DOI [`10.1023/A:1018915407202`](https://doi.org/10.1023/A:1018915407202).
 * Härmä, A., Karjalainen, M., Savioja, L., Välimäki, V., Laine, U. K., & Huopaniemi, J. (2000). Frequency-warped signal processing for audio applications. *J. Audio Eng. Soc.*, 48(11), 1011–1031.
 * Hatziantoniou, P. D., & Mourjopoulos, J. N. (2000). Generalized fractional-octave smoothing of audio and acoustic responses. *J. Audio Eng. Soc.*, 48(4), 259–280.
 * Herrmann, O., & Schüssler, H. W. (1970). Design of nonrecursive digital filters with minimum phase. *Electron. Lett.*, 6(11), 329–330. DOI [`10.1049/el:19700232`](https://doi.org/10.1049/el:19700232).
@@ -71,6 +72,7 @@ All DOIs, arXiv identifiers, authors, volumes, issues, page ranges, and publicat
 * Orchard, H. J., & Willson, A. N. (2003). On the computation of a minimum-phase spectral factor. *IEEE Trans. Circuits Syst. I*, 50(3), 365–375. DOI [`10.1109/TCSI.2003.808851`](https://doi.org/10.1109/TCSI.2003.808851).
 * Pei, S.-C., & Jaw, S.-B. (1989). Computation of discrete Hilbert transform through fast Hartley transform. *IEEE Trans. Circuits Syst.*, 36(9), 1251–1252. DOI [`10.1109/31.34675`](https://doi.org/10.1109/31.34675).
 * Pei, S.-C., & Lin, H.-S. (2006). Minimum-phase FIR filter design using real cepstrum. *IEEE Trans. Circuits Syst. II*, 53(10), 1113–1117. DOI [`10.1109/TCSII.2006.882193`](https://doi.org/10.1109/TCSII.2006.882193).
+* Sayed, A. H., & Kailath, T. (2001). A survey of spectral factorization methods. *Numer. Linear Algebra Appl.*, 8(6–7), 467–496. DOI [`10.1002/nla.250`](https://doi.org/10.1002/nla.250).
 * Schroeder, M. R. (1962). Frequency-correlation functions of frequency responses in rooms. *J. Acoust. Soc. Am.*, 34(12), 1819–1823. DOI [`10.1121/1.1909136`](https://doi.org/10.1121/1.1909136).
 * Schur, J. (1917). Über Potenzreihen, die im Innern des Einheitskreises beschränkt sind. *Journal für die reine und angewandte Mathematik*, 147, 205–232. DOI [`10.1515/crll.1917.147.205`](https://doi.org/10.1515/crll.1917.147.205).
 * Small, R. H. (1973). Vented-box loudspeaker systems — Part I: Small-signal analysis. *J. Audio Eng. Soc.*, 21(5), 363–372.

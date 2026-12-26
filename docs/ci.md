@@ -37,6 +37,8 @@ Every row below is computed automatically on each push over **deterministic synt
 | Result | Configuration | Measured | Test requires | Test file |
 | :--- | :--- | :--- | :--- | :--- |
 | Farrow ASRC imaging | Modified Farrow $N = 10$, $P = 5$, $\alpha = 0.22$, 48 → 96 kHz, `Q5.23` banks (recipe) | ≤ −149.7 dB (unquantized design: ≤ −155.4 dB) | < −140 dB | `test_adversarial_metrology_and_cli.jl` |
+| Minimum phase with unit-circle zeros | Zero extraction on 10 linear-phase FIRs (types I–IV; lowpass, highpass, band-stop, notch; 31–255 taps) | Autocorrelation residual < 10⁻¹² (< 10⁻⁹ with a double zero at DC), all strictly minimum phase | same bounds | `test_unit_circle_zeros.jl` |
+| Exact notch in a recipe | RBJ notches at 5 and 12 kHz, $Q = 2$, 255 taps, minimum phase | −145.0 and −152.0 dB in `Q1.31` (−105.0 and −112.4 dB in `Q1.23`; a windowed target alone: −18.6 and −26.1 dB) | < −100 dB (`Q1.31`) | `test_unit_circle_zeros.jl` |
 | CIC + compensation | CIC $N = 5$, $R = 16$; 31-tap compensation FIR (Remez) | 67.1 dB stopband, 0.008 dB ripple (WLS-QR: 57.9 dB) | > 55 dB, < 0.05 dB (WLS-QR: > 50 dB) | `test_multirate_cic_and_farrow.jl` |
 | FRM | Lowpass 0.40π → 0.42π and 0.40π → 0.41π, 60 dB | 1.9× and 2.8× fewer multipliers, ≥ 60.7 dB | ≥ 1.8× and ≥ 2.5×, ≥ 60 dB | `test_socp_csd_ifir_frm.jl` |
 | IFIR | Lowpass 0.04π → 0.06π, 60 dB | 3.3× fewer multipliers, 60.9 dB | ≥ 3.0×, ≥ 60 dB | `test_socp_csd_ifir_frm.jl` |

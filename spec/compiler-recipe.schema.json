@@ -178,7 +178,7 @@
             "pd_lift_db": {
               "type": "number",
               "maximum": -40.0,
-              "description": "Optional explicit Olivier-Barnard positive-definite spectral lift floor in dB (<= -40.0). Omit for adaptive auto-lift clamped to [-220, -100] dB with +10 dB waterfall escalation up to -80 dB."
+              "description": "Optional explicit Olivier-Barnard positive-definite spectral lift floor in dB (<= -40.0). Omit to extract the unit-circle zeros instead, with an adaptive lift clamped to [-220, -100] dB (+10 dB escalation up to -80 dB) as fallback."
             },
             "reference_iir_prototype": {
               "type": "object",
