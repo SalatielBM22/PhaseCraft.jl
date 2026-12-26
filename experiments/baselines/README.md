@@ -48,6 +48,10 @@ GitHub Actions `ubuntu-latest` (Linux x86_64), commit `4a2c376`: `PhaseCraft.jl 
 
 The structural difference in this case therefore comes from the lift, not from the factorization: with the same lift the two tools agree. These values come from the same CI run as the table above. `max_zero_radius` is the largest eigenvalue modulus of the `Float64` companion matrix, a diagnostic; the Schur–Cohn status is the verdict.
 
+## Minimum-Phase Factorization Alternatives (ADR-0004)
+
+[`run_minphase_factorization.jl`](run_minphase_factorization.jl) factors the same three Remez prototypes with zeros on the unit circle by zero extraction, by the Riccati equation (ordered generalized Schur form, with and without Newton refinement), by Bauer's method and by an SDP, and checks when the matrix $P$ of the KYP inequality carries the factor. The results and their reading are in [ADR-0004](../../docs/adr/0004-unit-circle-zero-extraction-for-minimum-phase.md); raw data: [`minphase_factorization.json`](results/minphase_factorization.json). The run takes about 1 minute and only prints the results; `--full` adds the $N = 61$ SDP (about 5 minutes) and writes the file. It is not part of CI.
+
 ## Certification Benchmark (600 Filters)
 
 [`run_certification_benchmark.jl`](run_certification_benchmark.jl) asks how often a discrete grid misses the real stopband peak, and whether the continuous envelope ever does. It draws 600 deterministic designs (`MersenneTwister(20261222)`): 5 orders × 3 formats (`Q1.15`, `Q1.17`, `Q1.23`) × 5 families (Remez lowpass, Remez highpass, Kaiser/Albrecht windowed, half-band, minimum-phase PD) × 8 repetitions. For each quantized filter it compares:
@@ -90,6 +94,9 @@ julia --project=. experiments/baselines/run_phasecraft_baselines.jl \
 # 4. Certification benchmark (no SciPy needed; a few minutes on a phone, writes
 #    results/certification_600_summary.json)
 julia --project=. experiments/baselines/run_certification_benchmark.jl
+
+# 5. Factorization alternatives of ADR-0004 (writes results/minphase_factorization.json)
+julia --project=. experiments/baselines/run_minphase_factorization.jl --full
 ```
 
-If `scipy` is absent in a constrained local environment (for example Termux on Android), `run_scipy_baselines.py` exits with code `2` and prints `pip install numpy scipy` without fabricating any output. Generated files under `results/` are git-ignored, except the published summaries `certification_600_summary.json` and `comparison_compact.json`; external comparison tables belong in publications only after executing both runners and `--audit-external` in a clean Linux/WSL2 environment with `scipy` (and optionally `DSP.jl`) installed.
+If `scipy` is absent in a constrained local environment (for example Termux on Android), `run_scipy_baselines.py` exits with code `2` and prints `pip install numpy scipy` without fabricating any output. Generated files under `results/` are git-ignored, except the published summaries `certification_600_summary.json`, `comparison_compact.json` and `minphase_factorization.json`; external comparison tables belong in publications only after executing both runners and `--audit-external` in a clean Linux/WSL2 environment with `scipy` (and optionally `DSP.jl`) installed.

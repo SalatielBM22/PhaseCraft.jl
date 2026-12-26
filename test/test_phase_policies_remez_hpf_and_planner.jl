@@ -234,12 +234,21 @@ end
             end
             @test check_recipe(rec_deep)["specification"]["phase"]["policy"] == deep_pol
             r_deep = compile_recipe(rec_deep, joinpath(tmp, "out_deep_$(deep_pol)"); render_plots=false)
-            @test r_deep.gate3["pd_lift_mode"] == "auto"
-            @test r_deep.gate3["effective_pd_lift_db"] < -120.0
-            @test r_deep.gate3["stopband_atten_db"] >= 120.0
+            # Which of the two factorizations survives Q1.31 depends on the last bits of the taps, so on the CPU; the result does not
+            @test r_deep.gate3["pd_lift_mode"] in ("zero_extraction", "auto")
+            @test r_deep.gate3["stopband_atten_db"] >= 140.0
             @test r_deep.schur_status == "strictly_minimum_phase"
-            @info "Deep -149 dB adaptive PD lift ($deep_pol)" effective_pd_lift_db=r_deep.gate3["effective_pd_lift_db"] stopband_atten_db=r_deep.gate3["stopband_atten_db"] schur_max_k=r_deep.gate3["schur_cohn_max_k"]
+            @info "Deep -149 dB minimum phase ($deep_pol)" mode=r_deep.gate3["pd_lift_mode"] stopband_atten_db=r_deep.gate3["stopband_atten_db"] schur_max_k=r_deep.gate3["schur_cohn_max_k"]
         end
+
+        # The adaptive lift itself, without the extraction in front of it
+        h_deep = design_remez_lowpass(127, 0.25π, 0.40π; target_stopband_db=140.0).taps_f64
+        ws_deep = PhaseCraft.SpectralFFTL.SpectralWorkspace(4096)
+        f_deep = [(k - 1) * 48000.0 / 4096 for k in 1:(ws_deep.n_rfft)]
+        _, lift_deep, mode_deep, sc_deep = PhaseCraft.RecipeRunner._factor_pd_adaptive(h_deep, 127, f_deep, 48000.0, ws_deep, (0.25π, 0.40π), nothing)
+        @test mode_deep == "auto"
+        @test lift_deep < -120.0
+        @test sc_deep.status == :strictly_minimum_phase
 
         # Explicit pd_lift_db override (valid, fail-closed ExportGate mismatch, & invalid extreme)
         rec_ov = joinpath(tmp, "phase_ov.toml")

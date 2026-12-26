@@ -1,0 +1,194 @@
+{
+    "generated_utc": "2026-12-26T22:42:15.065",
+    "julia": "1.12.7",
+    "cpu": "sapphirerapids",
+    "arch": "x86_64",
+    "blas_threads": 1,
+    "cases": [
+        {
+            "N": 31,
+            "stop": 0.5,
+            "sb": 80
+        },
+        {
+            "N": 61,
+            "stop": 0.42,
+            "sb": 80
+        },
+        {
+            "N": 101,
+            "stop": 0.4,
+            "sb": 100
+        }
+    ],
+    "results": [
+        {
+            "method": "zero_extraction",
+            "N": 31,
+            "residual": 7.024734324421546e-16,
+            "seconds": 0.0086,
+            "note": "",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "riccati_ordered_schur",
+            "N": 31,
+            "residual": 3.6909150410793795e-12,
+            "seconds": 0.0088,
+            "note": "",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "riccati_wilson_newton_double64",
+            "N": 31,
+            "residual": 3.34772826512962e-13,
+            "seconds": 0.01,
+            "note": "6 steps",
+            "schur_cohn": "non_minimum_phase"
+        },
+        {
+            "method": "bauer",
+            "N": 31,
+            "residual": 1.0068240902865702e-5,
+            "seconds": 0.00059,
+            "note": "order 992",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "bauer",
+            "N": 31,
+            "residual": 6.992226410323843e-7,
+            "seconds": 0.0024,
+            "note": "order 3968",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "gram_sdp_clarabel",
+            "N": 31,
+            "residual": 2.8000928022346404e-5,
+            "seconds": 1.3,
+            "note": "ALMOST_OPTIMAL",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "zero_extraction",
+            "N": 61,
+            "residual": 1.3843469582007768e-15,
+            "seconds": 0.018,
+            "note": "",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "riccati_ordered_schur",
+            "N": 61,
+            "residual": 7.430915784311318e-11,
+            "seconds": 0.054,
+            "note": "",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "riccati_wilson_newton_double64",
+            "N": 61,
+            "residual": 3.529229217678778e-16,
+            "seconds": 0.058,
+            "note": "6 steps",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "bauer",
+            "N": 61,
+            "residual": 1.3170709374547675e-5,
+            "seconds": 0.0036,
+            "note": "order 1952",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "bauer",
+            "N": 61,
+            "residual": 9.944268790870485e-7,
+            "seconds": 0.015,
+            "note": "order 7808",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "gram_sdp_clarabel",
+            "N": 61,
+            "residual": 2.951127577968668e-5,
+            "seconds": 220,
+            "note": "ALMOST_OPTIMAL",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "zero_extraction",
+            "N": 101,
+            "residual": 3.0904382622555708e-15,
+            "seconds": 0.029,
+            "note": "",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "riccati_ordered_schur",
+            "N": 101,
+            "residual": 2.7489223586287325e-8,
+            "seconds": 0.2,
+            "note": "",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "riccati_wilson_newton_double64",
+            "N": 101,
+            "residual": 7.998821387182426e-10,
+            "seconds": 0.22,
+            "note": "6 steps",
+            "schur_cohn": "non_minimum_phase"
+        },
+        {
+            "method": "bauer",
+            "N": 101,
+            "residual": 1.3215891698788502e-5,
+            "seconds": 0.02,
+            "note": "order 3232",
+            "schur_cohn": "non_minimum_phase"
+        },
+        {
+            "method": "bauer",
+            "N": 101,
+            "residual": 6.674286175906433e-7,
+            "seconds": 0.088,
+            "note": "order 12928",
+            "schur_cohn": "non_minimum_phase"
+        },
+        {
+            "method": "riccati_ordered_schur (R > 0)",
+            "N": 31,
+            "residual": 3.960103404103747e-15,
+            "seconds": 0.011,
+            "note": "",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "kyp_p_feasible (R > 0)",
+            "N": 31,
+            "residual": 0.9726828523059876,
+            "seconds": 0.32,
+            "note": "",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "kyp_p_extremal (R > 0)",
+            "N": 31,
+            "residual": 2.597556174979678e-8,
+            "seconds": 1.7,
+            "note": "",
+            "schur_cohn": "strictly_minimum_phase"
+        },
+        {
+            "method": "orchard_willson (R > 0)",
+            "N": 31,
+            "residual": 6.302472247263225e-7,
+            "seconds": 0.0017,
+            "note": "",
+            "schur_cohn": "strictly_minimum_phase"
+        }
+    ]
+}

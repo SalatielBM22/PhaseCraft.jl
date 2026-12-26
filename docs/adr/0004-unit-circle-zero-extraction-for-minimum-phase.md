@@ -21,17 +21,24 @@ Equiripple and windowed stopbands, band-stop filters and notches have zeros on $
 
 ## Alternatives Measured
 
-Autocorrelation residual on Remez lowpass prototypes with zeros on the unit circle (Julia 1.12, `Float64` unless stated):
+Autocorrelation residual (and time) on the same Remez lowpass prototypes, all with zeros on the unit circle. Reproduce with [`run_minphase_factorization.jl`](../../experiments/baselines/run_minphase_factorization.jl) `--full`; raw data in [`minphase_factorization.json`](../../experiments/baselines/results/minphase_factorization.json) (Julia 1.12.7, x86_64, one BLAS thread, median of 5 runs except the SDP; the times are indicative).
 
-| Method | $N = 31$ | $N = 61$ | $N = 101$ | Notes |
-| :--- | :--- | :--- | :--- | :--- |
-| **Zero extraction** ($m = 10^{-8}$) | 1.6·10⁻¹⁵ | 3.7·10⁻¹⁵ | 7.6·10⁻¹⁵ | 0.02 to 0.03 s |
-| Riccati equation by ordered generalized Schur | 3.7·10⁻¹² | 7.4·10⁻¹¹ | 2.7·10⁻⁸ | $O(N^3)$; at machine precision only without unit-circle zeros |
-| Bauer (banded Cholesky, `Double64`) | 7.0·10⁻⁷ (order 3 968) | not run | 6.6·10⁻⁷ (order 12 928) | algebraic convergence, about 1/order² |
-| SDP for the Gram matrix (`Clarabel`) | 2.8·10⁻⁵ (5 to 9 s) | 3.0·10⁻⁵ (222 s) | not run | `ALMOST_OPTIMAL` |
+| Method | $N = 31$ | $N = 61$ | $N = 101$ |
+| :--- | :--- | :--- | :--- |
+| **Zero extraction** ($m = 10^{-8}$) | 7.0·10⁻¹⁶ (9 ms) | 1.4·10⁻¹⁵ (18 ms) | 3.1·10⁻¹⁵ (29 ms) |
+| Riccati equation by ordered generalized Schur | 3.7·10⁻¹² (9 ms) | 7.4·10⁻¹¹ (54 ms) | 2.7·10⁻⁸ (0.20 s) |
+| The same, then 6 Wilson–Newton steps in `Double64` | 3.3·10⁻¹³ † (10 ms) | 3.5·10⁻¹⁶ (58 ms) | 8.0·10⁻¹⁰ † (0.22 s) |
+| Bauer, matrix order $32N$ | 1.0·10⁻⁵ (0.6 ms) | 1.3·10⁻⁵ (4 ms) | 1.3·10⁻⁵ † (20 ms) |
+| Bauer, matrix order $128N$ | 7.0·10⁻⁷ (2 ms) | 9.9·10⁻⁷ (15 ms) | 6.7·10⁻⁷ † (88 ms) |
+| SDP for the Gram matrix (`Clarabel`, `ALMOST_OPTIMAL`) | 2.8·10⁻⁵ (1.3 s) | 3.0·10⁻⁵ (220 s) | not run |
 
+† The factor failed the strict Schur–Cohn test.
+
+* **The comparison favors the extraction by construction, and that is the point of it:** it receives the linear-phase prototype, whose zeros on the circle are simple. The other methods receive the autocorrelation, where the same zeros are double and therefore ill-conditioned. A problem that starts from an autocorrelation cannot use the extraction.
+* **Riccati** is at rounding level when the spectrum is strictly positive (4.0·10⁻¹⁵ at $N = 31$). With zeros on the circle it loses digits as $N$ grows. Newton refinement can recover them ($N = 61$, where it beats the extraction), but not reliably.
+* **Bauer** converges as about 1/order²: 4 times the order leaves 13 to 20 times less residual.
 * **`HiGHS`** solves LP, QP and MILP; the factorization is none of them.
-* **Reading the taps from the matrix $P$ of the KYP-SDP** in `ConvexAutocorr.jl` does not work: any feasible $P$ satisfies the constraint, and the solver returns an interior one, not the extremal solution that carries the factor (residual 0.91 at $N = 31$).
+* **Reading the taps from the matrix $P$ of the KYP-SDP** needs the extremal $P$, not any feasible one. On a strictly positive spectrum ($N = 31$), a merely feasible $P$ gives residual 0.97, and minimizing $P_{11}$ gives 2.6·10⁻⁸. `ConvexAutocorr.jl` optimizes the design, not $P$, so its own $P$ does not carry the factor. A second SDP would be more accurate than Orchard–Willson with its default lift (6.3·10⁻⁷), at about 1000 times the time (1.7 s against 1.7 ms).
 
 ## Consequences
 
