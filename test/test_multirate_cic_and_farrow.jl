@@ -85,6 +85,9 @@ using PhaseCraft.FarrowAndSplines
         @test far.passband_ripple_db < 0.001
         @test far.max_phase_err_rad < 1e-6
 
+        # Unbounded, the LP returned |c_5| = 11.2 (Julia 1.11) or 19.1 (1.12, overflowing the recipe's Q5.23)
+        @test maximum(maximum(abs, cp) for cp in far.subfilters) < 8.0
+
         # Transposed Farrow for arbitrary decimation
         tfar = design_transposed_farrow(8, 4, 0.20; n_images=3, n_phases_audit=64)
         @test tfar.is_transposed == true

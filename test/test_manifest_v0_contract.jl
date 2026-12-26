@@ -144,7 +144,7 @@ end
         far = design_modified_farrow(10, 5, 0.22; n_images=4, pb_weight=1.0, sb_weight=1.0, n_phases_audit=128)
         @test far.worst_case_imaging_db < -140.0
 
-        # Q5.23 (28-bit signed, covers [-16, 16) for max |C_5| ~ 11.2): Q6.18 realizes only ~ -124 dB imaging
+        # Q5.23 (28-bit signed) covers the |c| <= 8 bound of the design LP; Q6.18 realizes only ~ -120 dB imaging
         q_in = QFormatSpec(1, 23)    # Q1.23 (24-bit audio)
         q_coeff = QFormatSpec(5, 23) # Q5.23 (28-bit signed)
 

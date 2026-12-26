@@ -214,7 +214,9 @@ function _synthesize_farrow_core(
     set_attribute(model, "tol_gap_rel", 1e-12)
     set_attribute(model, "tol_feas", 1e-12)
 
-    @variable(model, c[0:degree_P, 1:K])
+    # The basis is nearly singular: unbounded, the solver stalls at arbitrary banks that can overflow Q5.23 (+-16).
+    # Where the bound is active (extreme n_taps, P or alpha) it costs minimax error, e.g. 0.6 dB at N = 4, P = 7
+    @variable(model, -8.0 <= c[0:degree_P, 1:K] <= 8.0)
     @variable(model, delta >= 0.0)
     @objective(model, Min, delta)
 
