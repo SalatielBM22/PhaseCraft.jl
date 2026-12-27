@@ -171,7 +171,7 @@ function check_judge()
     for mag in (fill(NaN, 9), fill(-Inf, 9))
         isnan(plotted_error_db(Dict("freqs_hz" => 1.0:9.0, "mag_db" => mag), flat)) || error("the judge accepts a plot of $(mag[1])")
     end
-    0.99 < pole_radius([1.0, 0.0, 0.0, 0.970299]) < 0.9901 && !isempty(judge(Dict{String, Any}("pole_radius" => 1.0), Dict("specification" => Dict(), "design" => Dict()))) ||
+    0.9899 < pole_radius([1.0, 0.0, 0.0, 0.970299]) < 0.9901 && !isempty(judge(Dict{String, Any}("pole_radius" => 1.0), Dict("specification" => Dict(), "design" => Dict()))) ||
         error("the judge accepts a pole on the unit circle")
 end
 
