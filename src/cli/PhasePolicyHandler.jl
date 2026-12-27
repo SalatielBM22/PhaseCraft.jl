@@ -45,8 +45,9 @@ end
 _certify_exact(h) = certify_minphase_auto(h; max_exact_taps=MAX_MINPHASE_TAPS)
 _is_minphase(h)::Bool = _certify_exact(h).status == :strictly_minimum_phase
 
-# Adaptive Olivier & Barnard (2022) PD waterfall lift: preserves deep stopbands (-120..-180 dB)
-# without silent -100 dB truncation, escalating +10 dB up to -80 dB only if Schur-Cohn fails or `survives` refuses the taps.
+# Adaptive strictly PD lift (strict as in Olivier & Barnard, 2022; the levels are ours): preserves deep stopbands
+# (-120..-180 dB) without silent -100 dB truncation, escalating +10 dB up to -80 dB only if Schur-Cohn fails or
+# `survives` refuses the taps.
 # Explicit `pd_lift_opt` is never overwritten and fails closed on non-minimum-phase certification.
 function _factor_pd_adaptive(
     h_lin_proto::Vector{Float64},

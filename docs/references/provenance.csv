@@ -28,7 +28,7 @@ lipshitz1992dither,1,fulltext_verified,1992,triangular dither of 2 LSB peak to p
 mian1982cepstrum,2,abstract_only,1982,equiripple minimum-phase FIR design without root finding,ai_assistant,2026-12-27
 neuvo1984ifir,2,abstract_only,1984,interpolated FIR filters,ai_assistant,2026-12-27
 nocedal2006optimization,2,abstract_only,2nd ed. 2006,augmented Lagrangian and L-BFGS,ai_assistant,2026-12-27
-olivier2022minphase,1,abstract_only,2022 (online),zero-residual factorization when the linear-phase filter matrix is positive definite,ai_assistant,2026-12-27
+olivier2022minphase,1,fulltext_verified,2022 (publisher version in the NWU repository),"strict lift gamma = tau + eps, Cholesky start, then Levenberg-Marquardt; our margin is fixed, theirs is found by a sweep",ai_assistant,2026-12-27
 pachon2009barycentric,1,fulltext_verified,"Oxford report 08/20 (2008), preprint of the 2009 article",Remez exchange on barycentric interpolants,ai_assistant,2026-12-27
 rump2010verification,1,fulltext_verified,author's corrected copy of the 2010 article,bounds from directed rounding,ai_assistant,2026-12-27
 simper2013svf,1,fulltext_verified,2013,"state-variable filter algorithm, same equations as the code",ai_assistant,2026-12-27

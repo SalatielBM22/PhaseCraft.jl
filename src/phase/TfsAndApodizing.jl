@@ -280,8 +280,8 @@ function _factor_pd_minphase_kolmogorov(
     n_fft::Int=0,
 )::Vector{Float64}
     # Strictly positive-definite power spectrum P(ω) = |H_proto(ω)|^2 + ε_pd > 0 everywhere
-    # (Olivier & Barnard, 2022 waterfall-lifting principle). Zero unit-circle singularities ->
-    # exact length-N Fejér–Riesz factor with all zeros strictly inside |z| < 1 (no DC normalization).
+    # (strict, as Olivier & Barnard, 2022 require; the level is our choice, not their waterfall point).
+    # Zero unit-circle singularities -> exact length-N Fejér–Riesz factor with all zeros strictly inside |z| < 1 (no DC normalization).
     M_cep = n_fft > 0 ? next_pow2(max(n_fft, 32 * n_taps)) : next_pow2(max(16_384, 32 * n_taps))
     ws = SpectralWorkspace(M_cep)
     H_p = eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, h_proto)
