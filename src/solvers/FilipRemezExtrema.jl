@@ -299,10 +299,12 @@ function design_filip_remez(
 end
 
 function _require_level(r::FilipRemezResult)
-    r.leveling_gap <= 1e-2 || throw(ErrorException("Remez exchange did not level the error for n_taps = $(length(r.taps_f64)) " *
-        "(largest error is $(round(1.0 + r.leveling_gap; sigdigits=3)) times the reference error). If a transition band is " *
-        "wide, its response is free to grow without limit: use fewer taps or narrow it"))
-    return r
+    r.leveling_gap <= 1e-2 && return r
+    big_tap, times = maximum(abs, r.taps_f64), round(1.0 + r.leveling_gap; sigdigits=3)
+    cause = r.max_error > 1.01 * r.delta ? "the exchange did not converge" :
+        "Float64 taps cannot hold it: the largest is $(round(big_tap; sigdigits=3)). Narrow a free transition band, use fewer taps or lower the weights"
+    throw(ErrorException("Remez exchange did not level the error for n_taps = $(length(r.taps_f64)): " *
+        "the largest error is $times times the declared $(round(r.delta; sigdigits=3)), and $cause"))
 end
 
 function design_remez_lowpass(n_taps::Int, wp::Real, ws::Real; pb_weight::Real=1.0, sb_weight::Real=1.0, auto_adjust_parity::Bool=false, kw...)
