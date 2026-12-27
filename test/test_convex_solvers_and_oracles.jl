@@ -54,6 +54,17 @@ using PhaseCraft.OracleBMOA
         @test mp_lp.factor.lifted_rel_residual < 1e-10
         @test mp_lp.factor.autocorr_rel_residual < 1e-4
 
+        # Band edges between two points of the uniform grid: the ripple limit holds there too
+        for design in (design_convex_autocorr_lp, design_convex_autocorr_kyp_sdp), wp in (0.10π, 0.203π)
+            r = design(15, wp, wp + 0.2π; passband_ripple_db=0.3).r_lags
+            db(w) = 10log10(r[1] + 2sum(r[k + 1] * cos(k * w) for k in 1:14))
+            @test maximum(abs ∘ db, range(0.0, wp; length=2000)) < 0.302
+        end
+
+        # Narrow transition: the valleys between grid points must be positive too, not only the grid
+        r = design_convex_autocorr_lp(65, 0.30π, 0.32π).r_lags
+        @test minimum(w -> r[1] + 2sum(r[k + 1] * cos(k * w) for k in 1:64), range(0, π; length=40_001)) > 0.0
+
         # Exact KYP-SDP (D = r[0]/2)
         mp_sdp = design_convex_minphase_fir(11, 0.28 * π, 0.52 * π; formulation=:kyp_sdp, passband_ripple_db=0.3, intersample_eps=1e-6, gamma_eps=1e-5)
         @test mp_sdp.autocorr.formulation == :kyp_sdp

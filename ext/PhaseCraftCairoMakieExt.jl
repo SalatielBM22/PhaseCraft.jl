@@ -6,7 +6,7 @@ module PhaseCraftCairoMakieExt
 
 using CairoMakie
 using PhaseCraft.MetrologyExport: fmt_ptbr
-import PhaseCraft.PlotsABNT: render_abnt_figures
+import PhaseCraft.PlotsABNT: render_abnt_figures, render_abnt_sheet
 
 const MM = 72 / 25.4
 const WIDTH = 160MM
@@ -335,9 +335,36 @@ end
 """Join each value to its unit and to its symbol with no-break spaces, so a line never ends between them."""
 no_break(s) = replace(s, r"(\d) (?=dB|ms|kHz|%)" => SubstitutionString("\\1\u00a0"), " = " => "\u00a0=\u00a0")
 
+origin_text(b) = join(filter(!isempty, ["PhaseCraft.jl", b["algorithm"], "fs = $(pt(b["fs_hz"] / 1000.0, 1)) kHz"]), ", ")
+
+function render_abnt_sheet(b::Dict{String, Any}, path::String, title::String)
+    plan = figure_plan(b)
+    columns = ([], []) # each panel goes to the shorter column, in the order the figures are numbered
+    filled(c) = sum(p -> p[2], c; init=0)
+    foreach(p -> push!(argmin(filled, columns), p), plan)
+    with_theme(theme()) do
+        fig = Figure()
+        Label(fig[1, 1:2], no_break(title); font=:bold, fontsize=11, tellwidth=false)
+        for (j, column) in enumerate(columns)
+            side = fig[2, j] = GridLayout(; valign=:top, width=WIDTH)
+            for (i, (_, height, _, caption, draw!)) in enumerate(column)
+                letter = 'a' + findfirst(p -> p[4] == caption, plan) - 1
+                body = side[2i, 1] = GridLayout(; height=height * MM)
+                note = draw!(body, b)
+                Label(side[2i - 1, 1], no_break("$letter) $(first(split(caption, ":")))" * (isempty(note) ? "" : " ($note)"));
+                    font=:bold, fontsize=9, word_wrap=true, tellwidth=false)
+            end
+        end
+        Label(fig[3, 1:2], no_break("Fonte: Elaborado pelo autor ($(origin_text(b)))."); fontsize=8, tellwidth=false)
+        resize_to_layout!(fig)
+        save(path, fig; px_per_unit=1.5)
+    end
+    return path
+end
+
 function render_abnt_figures(b::Dict{String, Any}, out_dir::String, prefix::String)
     files = Dict{Symbol, NamedTuple{(:pdf, :svg, :png), NTuple{3, String}}}()
-    origin = join(filter(!isempty, ["PhaseCraft.jl", b["algorithm"], "fs = $(pt(b["fs_hz"] / 1000.0, 1)) kHz"]), ", ")
+    origin = origin_text(b)
     with_theme(theme()) do
         for (i, (key, height, stem, title, draw!)) in enumerate(figure_plan(b))
             fig = Figure(; size=(WIDTH, height * MM))

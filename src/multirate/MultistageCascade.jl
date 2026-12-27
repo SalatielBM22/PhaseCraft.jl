@@ -24,8 +24,7 @@ export MultistageUpsamplerSpec,
 """
     MultistageUpsamplerSpec
 
-Specification for a multistage power-of-two (`×2..×32`) high-rejection 1D FIR upsampling cascade
-(Vaidyanathan, 1993):
+Specification for a multistage power-of-two (`×2..×32`) high-rejection 1D FIR upsampling cascade:
 * **Stage 0 (base rate `1× fs_in`):** narrow-transition shaping filter (`:kaiser` using
   `BigFloat(256)` Bessel `I_0` for `> 200 dB`, `:remez`, or `:custom` taps).
 * **Stages 1..K (`×2` half-band chain):** progressively shorter exact structural-zero half-band

@@ -70,6 +70,15 @@ end
         @test r_hp257n.leveling_gap <= 1e-2
         @info "FilipRemez ultra-narrow HPF N=257 (15->28 Hz @ 48 kHz)" gap=r_hp257n.leveling_gap bits=r_hp257n.precision_bits iters=r_hp257n.iterations used_single=r_hp257n.used_single_exchange elapsed_s=round(t_hp257n; digits=2)
 
+        # Deep stopband: the exchange must keep small lobes that sit beside much larger ones of opposite sign
+        r_deep = design_remez_lowpass(255, 0.26 * π, 0.34 * π)
+        @test r_deep.leveling_gap <= 1e-6 && !r_deep.used_single_exchange
+        @test _dtft_mag(r_deep.taps_f64, 0.34 * π) <= 1.001 * r_deep.delta
+
+        # A free transition band with a gain of thousands: delta must hold for the coefficients, not only for the exchange
+        r_asym = design_remez_bandpass(255, 0.20π, 0.22π, 0.45π, 0.55π; w_s1=10.0, w_p=1.0, w_s2=100.0)
+        @test maximum(w -> 100.0 * _dtft_mag(r_asym.taps_f64, w), range(0.55π, π; length=4001)) <= 1.01 * r_asym.delta
+
         # 3. Fail-closed Type-II parity rejection & auto_adjust_parity promotion (HPF & BSF)
         @test_throws ArgumentError design_remez_highpass(64, 0.25 * π, 0.35 * π)
         @test_throws ArgumentError design_remez_bandstop(64, 0.20 * π, 0.30 * π, 0.50 * π, 0.60 * π)
@@ -109,6 +118,14 @@ end
         @test r_hil4.filter_type == :type4
         h4_errs = [abs(_dtft(r_hil4.taps_f64, w) - (-im) * cis(-w * 15.5)) for w in range(0.10π, 0.98π; length=64)]
         @test maximum(h4_errs) < 0.08
+    end
+
+    @testset "FilipRemez keeps a ripple below Float64 resolution" begin
+        for (n, wp, ws) in ((31, 0.01, 0.9), (255, 0.2, 0.5))
+            h = PhaseCraft.FilipRemez.design_remez_lowpass(n, wp * π, ws * π).taps_f64
+            @test maximum(w -> abs(sum(h[k] * cis(-w * (k - 1)) for k in 1:n)), range(ws * π, π; length=500)) < 1e-12
+        end
+        @test design_filip_remez(11, [RemezBand(0.0, Float64(π), 1.0, 1.0)]).taps_f64 ≈ [zeros(5); 1.0; zeros(5)]
     end
 
     @testset "[specification.phase] Policies via FIR_SYNTHESIS (incl. Operator C & natural)" begin

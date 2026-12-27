@@ -85,7 +85,7 @@ using Random
         @test_throws ArgumentError hypervolume(zeros(1, 5), ones(5))
         @test_throws ArgumentError hypervolume(zeros(1, 2), [1.0, Inf])
 
-        # Exact IGD+ checks (Ishibuchi et al. 2015)
+        # Exact IGD+ checks
         @test igd_plus([1.0 2.0; 2.0 1.0], [1.0 2.0; 2.0 1.0]) == 0.0
         @test igd_plus([0.5 0.5], [1.0 2.0; 2.0 1.0]) == 0.0 # weakly dominates Z
         @test isapprox(igd_plus([2.0 3.0], [1.0 1.0]), sqrt(5.0); rtol=1e-14)

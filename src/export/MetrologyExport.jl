@@ -118,15 +118,17 @@ end
     export_wav_artifacts(taps_f64, fs_hz, out_dir, stem) -> (wav64_path, wav24_path)
 
 Write the impulse response as IEEE Float64 and PCM24 WAV files (`ImpulseWriters`: rounded half to even, no dither).
+PCM24 holds [-1, 1): for a filter with a larger tap only the Float64 file is written and `wav24_path` is `nothing`.
 """
 function export_wav_artifacts(
     taps_f64::AbstractVector{Float64},
     fs_hz::Float64,
     out_dir::AbstractString,
     stem::AbstractString,
-)::Tuple{String, String}
+)::Tuple{String, Union{Nothing, String}}
     write(fmt) = only(write_impulse_file([Vector(taps_f64)], fs_hz, fmt, out_dir, stem))
-    return (write(IMPULSE_WAV_F64), write(IMPULSE_WAV_PCM24))
+    fits = all(h -> -1.0 <= h <= 1.0 - 2.0^-23, taps_f64)
+    return (write(IMPULSE_WAV_F64), fits ? write(IMPULSE_WAV_PCM24) : nothing)
 end
 
 """

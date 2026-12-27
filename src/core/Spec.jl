@@ -211,7 +211,7 @@ end
     harman_target_db(freqs_hz::AbstractVector{Float64}) -> Vector{Float64}
 
 Original synthetic analytic approximation of an over-ear preference curve inspired by
-Olive, Welti & Khonsaripour (2018) (dB, normalized near 1 kHz = 0 dB; not published Harman table data).
+published listener preferences (dB, normalized near 1 kHz = 0 dB; not published Harman table data).
 """
 function harman_target_db(freqs_hz::AbstractVector{Float64})::Vector{Float64}
     out = Vector{Float64}(undef, length(freqs_hz))

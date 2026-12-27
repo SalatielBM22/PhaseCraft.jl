@@ -101,7 +101,7 @@ end
 
 """
     certify_taps_continuous_stopband(h, stopbands_rad; label, target_stopband_db=nothing, fail_closed=false,
-                                     n_fft=0, max_n_fft=262_144) -> NamedTuple
+                                     n_fft=0, max_n_fft=4_194_304) -> NamedTuple
 
 The certificate of `certify_manifest_continuous_stopband` for a response that is not one manifest bank, such as a
 CIC cascade (`cic_cascade_taps`). `label` names the filter in the error; the grid options are those of
@@ -114,7 +114,7 @@ function certify_taps_continuous_stopband(
     target_stopband_db::Union{Nothing,Real}=nothing,
     fail_closed::Bool=false,
     n_fft::Int=0,
-    max_n_fft::Int=262_144,
+    max_n_fft::Int=4_194_304,
 )
     isempty(stopbands_rad) && throw(ArgumentError("stopbands_rad must contain at least one (w_lo, w_hi) band"))
     req_db = target_stopband_db === nothing ? nothing : Float64(target_stopband_db)

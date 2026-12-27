@@ -186,7 +186,7 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
             topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
             synthesis="HOUSEHOLDER_QR_WLS", fs_in=fs_i, fs_out=fs_i,
             q_in=q_io, q_coeff=q_coeff, q_out=q_io,
-            banks=[ManifestBankSpec("$(sanitize_snake_ident(spec.name))_moo", sym, taps_int)],
+            banks=[ManifestBankSpec("search_main", sym, taps_int)],
             ripple_db=moo.winner.max_band_err_db, atten_db=max(0.0, moo.winner.stopband_atten_db),
             schur_ref=sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing,
             targets=tgts, spdx=spdx,
@@ -231,7 +231,8 @@ function _run_convex_autocorr_recipe(recipe, out_dir, targets, spdx, sm::String)
     q = _parse_qformat(String(get(rqnt, "coeff_format", "Q1.23")))
     form = sm == "kyp_sdp" ? :kyp_sdp : :lp
     res = design_convex_minphase_fir(n_taps, wp, ws; formulation=form,
-        passband_ripple_db=0.5 * Float64(get(rspec, "max_passband_ripple_db", 0.5)), # +-r is 2r peak to peak
+        # +-r is 2r peak to peak. The solver touches its limit on a grid; the 2 % leave room between the points and for rounding
+        passband_ripple_db=0.49 * Float64(get(rspec, "max_passband_ripple_db", 0.5)),
         intersample_eps=Float64(get(rdes, "intersample_eps", form === :kyp_sdp ? 1e-7 : 1e-8)))
     taps_int = quantize_taps_to_int64(res.taps, q)
     sc = certify_minphase_auto(_dequantize(taps_int, q); bits=256)
@@ -294,7 +295,7 @@ function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
         "direct_rounding_stopband_atten_db" => r.direct_stopband_atten_db, "gain_db_vs_direct" => r.gain_db_vs_direct,
         "csd_digits_lsb_first" => [Int.(d) for d in r.csd_digits])
     return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FIR_SYNTHESIS", r.taps_int, q, wp, ws; synthesis="FWL_MILP",
-        quantization_method="CSD_MCM_EXACT", report=rep), (design=r, solver_method=sm))
+        quantization_method="CSD_MCM_EXACT", report=rep, gain=r.scale_alpha), (design=r, solver_method=sm))
 end
 
 function _synthetic_positions(n::Int)

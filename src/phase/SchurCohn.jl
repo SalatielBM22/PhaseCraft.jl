@@ -52,8 +52,8 @@ end
 """
     certify_schur_cohn(h; bits=256) -> SchurCohnCertification
 
-Conservative root-free Schur-Cohn step-down reflection-coefficient certification (Schur 1917;
-Cohn 1922; Jury 1964) in extended `BigFloat` precision (`bits=256` default). Avoids ill-conditioned
+Conservative root-free Schur-Cohn step-down reflection-coefficient certification
+in extended `BigFloat` precision (`bits=256` default). Avoids ill-conditioned
 companion-matrix polynomial root-finding (`np.roots` failure above N ~ 128).
 """
 function certify_schur_cohn(
@@ -146,7 +146,7 @@ end
 """
     certify_minphase_argument_principle(h; oversample=8) -> SchurCohnCertification
 
-`O(N log N)` minimum-phase check for orders where the `O(N^2)` `BigFloat` step-down is impractical. On the
+`O(N log N)` minimum-phase test, not a certificate, for orders where the `O(N^2)` `BigFloat` step-down is impractical. On the
 `FFTL` spectrum (`n_fft = next_pow2(oversample * N)`) `|H|` must stay above `1e-12 max|H|` and the unwrapped
 phase over `[0, pi]` must end where it starts: every zero outside the unit circle (or leading delay) adds
 `-pi`. Status `:argument_principle_minphase` or `:non_minimum_phase`; no reflection coefficients are computed
@@ -161,23 +161,23 @@ function certify_minphase_argument_principle(h::AbstractVector{<:Real}; oversamp
     mag = abs.(H)
     lo, hi = extrema(mag)
     phi = unwrap_phase!(similar(mag), H)
-    # shortcut: a zero closer than ~pi/n_fft to the unit circle can fool the unwrap; raise oversample for such filters
+    # shortcut: a zero outside the unit circle but closer to it than ~pi/n_fft can pass; use certify_schur_cohn when that matters
     ok = lo > 1e-12 * hi && round(Int, (phi[end] - phi[1]) / π) == 0
     return SchurCohnCertification(ok ? :argument_principle_minphase : :non_minimum_phase, NaN, lo / hi, 0, N - 1)
 end
 
 """
-    certify_minphase_auto(h; bits=256, max_exact_taps=1024, oversample=8) -> SchurCohnCertification
+    certify_minphase_auto(h; bits=256, max_exact_taps=4096, oversample=8) -> SchurCohnCertification
 
 Single entry point for minimum-phase certification at any order: the exact `BigFloat(bits)` Schur-Cohn
-step-down (`O(N^2)`) when `length(h) <= max_exact_taps` or when it stops at step 1 (`|k_M| = |h_N / h_1| >= 1`,
+step-down (`O(N^2)`, about 6 s at 4096 taps) when `length(h) <= max_exact_taps` or when it stops at step 1 (`|k_M| = |h_N / h_1| >= 1`,
 e.g. symmetric taps); otherwise `certify_minphase_argument_principle` (`O(N log N)`, status
 `:argument_principle_minphase`, no reflection coefficients).
 """
 function certify_minphase_auto(
     h::AbstractVector{<:Real};
     bits::Int=256,
-    max_exact_taps::Int=1024,
+    max_exact_taps::Int=4096,
     oversample::Int=8,
 )::SchurCohnCertification
     exact = length(h) <= max_exact_taps || abs(h[end]) >= abs(h[1])

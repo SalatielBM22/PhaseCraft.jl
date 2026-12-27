@@ -9,6 +9,7 @@ using PhaseCraft.GlobalExporter: EXPORT_CAPABILITY_MATRIX, export_global_targets
 using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
 using PhaseCraft.RecipeRunner: CANONICAL_WORKFLOWS, list_workflows, normalize_recipe, compile_recipe, check_recipe
 using PhaseCraft.AutoPlanner: plan_solver_budget
+using PhaseCraft.RealizedDatasets: sampled_ir_dataset
 
 const CW_ROOT = normpath(joinpath(@__DIR__, ".."))
 const CW_RECIPES = joinpath(CW_ROOT, "examples", "recipes")
@@ -206,7 +207,7 @@ end
         workflow = "FRACTIONAL_DELAY"
 
         [specification]
-        fs_hz = 48000.0
+        fs_hz = 44100.0
         passband_edge = 0.75
         target_delay_samples = 4.35
 
@@ -231,7 +232,7 @@ end
         workflow = "FRACTIONAL_DELAY"
 
         [specification]
-        fs_hz = 48000.0
+        fs_hz = 44100.0
 
         [design]
         method = "omoms5"
@@ -243,6 +244,8 @@ end
         omr = compile_recipe(om_rec, joinpath(tmp, "om"))
         @test omr.workflow == "FRACTIONAL_DELAY" && omr.method == :omoms5
         @test isfile(omr.global_exports[:wav][1])
+        # The plots of a sampled response use the rate of the recipe
+        @test all(r -> sampled_ir_dataset(r, r.workflow, "x").fs_hz == 44_100.0, (tr, omr))
     end
 
     @testset "GlobalExporter Capability Matrix & Simultaneous Multi-Target Emission" begin

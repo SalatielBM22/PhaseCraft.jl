@@ -16,7 +16,9 @@ using ..PhaseEngine: PHASE_POLICY_MINIMUM, PHASE_POLICY_NATURAL, PHASE_POLICY_AR
     build_phase_target, build_natural_phase_target, compute_operator_c,
     synthesize_prescribed_phase_fir, certify_minphase_auto, apply_causalization,
     _linear_phase_split, _join_unit_circle_zeros
-using ..TfsAndApodizing: build_tfs_phase_blend, compute_oscillatory_preringing_db, _factor_pd_minphase_kolmogorov
+using ..TfsAndApodizing: build_tfs_phase_blend, compute_oscillatory_preringing_db, _factor_pd_minphase_kolmogorov, _kaiser_sinc_lowpass
+using ..MultistageCascade: _kaiser_beta_from_db
+using ..Synthesis: build_target_grid
 using ..FilipRemez: design_remez_lowpass
 using ..WindowCatalog: kaiser_window
 using ..CrossoversAndPhase: eval_crossover_response
@@ -44,7 +46,7 @@ _certify_exact(h) = certify_minphase_auto(h; max_exact_taps=MAX_MINPHASE_TAPS)
 _is_minphase(h)::Bool = _certify_exact(h).status == :strictly_minimum_phase
 
 # Adaptive Olivier & Barnard (2022) PD waterfall lift: preserves deep stopbands (-120..-180 dB)
-# without silent -100 dB truncation, escalating +10 dB up to -80 dB only if Schur-Cohn fails.
+# without silent -100 dB truncation, escalating +10 dB up to -80 dB only if Schur-Cohn fails or `survives` refuses the taps.
 # Explicit `pd_lift_opt` is never overwritten and fails closed on non-minimum-phase certification.
 function _factor_pd_adaptive(
     h_lin_proto::Vector{Float64},
@@ -53,7 +55,8 @@ function _factor_pd_adaptive(
     fs_hz::Float64,
     ws::SpectralWorkspace,
     lp_edges,
-    pd_lift_opt::Union{Nothing, Float64},
+    pd_lift_opt::Union{Nothing, Float64};
+    survives=h -> true,
 )
     if pd_lift_opt !== nothing
         lift_db = Float64(pd_lift_opt)
@@ -68,14 +71,18 @@ function _factor_pd_adaptive(
     end
     proto_floor_db = _estimate_proto_floor_db(h_lin_proto, freqs, fs_hz, ws, lp_edges)
     lift_db = clamp(proto_floor_db - 20.0, -220.0, -100.0)
-    sc = nothing
+    sc = first_ok = nothing
     while true
         h_mp = _factor_pd_minphase_kolmogorov(h_lin_proto, n_taps; pd_lift_db=lift_db, n_fft=ws.n_fft)
         sc = _certify_exact(h_mp)
-        sc.status == :strictly_minimum_phase && return (h_mp, lift_db, "auto", sc)
+        if sc.status == :strictly_minimum_phase
+            survives(h_mp) && return (h_mp, lift_db, "auto", sc)
+            first_ok === nothing && (first_ok = (h_mp, lift_db, "auto", sc))
+        end
         lift_db >= -80.0 - 1e-9 && break
         lift_db = min(lift_db + 10.0, -80.0)
     end
+    first_ok === nothing || return first_ok
     throw(ArgumentError(
         "Adaptive PD lift failed Schur-Cohn certification up to -80.0 dB (proto_floor_db=$proto_floor_db, last status=$(sc.status), max_k=$(sc.max_reflection_coeff))"
     ))
@@ -86,9 +93,6 @@ end
 # quantization; the lift, which raises the whole floor, is the fallback. If neither survives quantization, the more
 # accurate factor is kept and the report states the status of the quantized taps, as before.
 function _factor_minphase_proto(h_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt, q_coeff)
-    lifted(note="") = (r = _factor_pd_adaptive(h_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt);
-        (r[1], (lift_db=r[2], mode=r[3], zero_margin=nothing, note=note)))
-    pd_lift_opt === nothing || return lifted()
     # A wider margin or a lift also raises the peak tap, so a candidate can fail here by overflowing the format
     survives(h) = try
         _is_minphase(Float64.(quantize_taps_to_int64(h, q_coeff)) ./ ldexp(1.0, q_coeff.frac_bits))
@@ -96,6 +100,9 @@ function _factor_minphase_proto(h_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_
         e isa ArgumentError || rethrow()
         false
     end
+    lifted(note="") = (r = _factor_pd_adaptive(h_proto, n_taps, freqs, fs_hz, ws, lp_edges, pd_lift_opt; survives);
+        (r[1], (lift_db=r[2], mode=r[3], zero_margin=nothing, note=note)))
+    pd_lift_opt === nothing || return lifted()
     n = min(n_taps, length(h_proto)) # a windowed prototype for an even n_taps has one tap more, dropped as the lift does
     best, note = nothing, "no zero radius kept the extracted factor minimum phase"
     try
@@ -153,6 +160,11 @@ function _build_lin_proto(recipe::AbstractDict, mag_rfft::Vector{Float64}, ws::S
     sm = lowercase(String(get(rdes, "resolved_method", "")))
     if sm == "remez" && lp_edges !== nothing
         return design_remez_lowpass(n_taps, lp_edges[1], lp_edges[2]; target_stopband_db=target_sb_db).taps_f64
+    elseif lp_edges !== nothing
+        # Kaiser's rule: the attenuation that this length reaches over the transition. A higher beta would only widen it.
+        reach_db = 2.285 * (n_taps - 1) * (lp_edges[2] - lp_edges[1]) + 7.95
+        beta = _kaiser_beta_from_db(min(target_sb_db + 5.0, reach_db))
+        return _kaiser_sinc_lowpass(n_taps, (lp_edges[1] + lp_edges[2]) / 4π, beta)
     end
     return synthesize_linear_windowed(mag_rfft, ws, n_taps; window_type=:kaiser, kaiser_beta=_proto_kaiser_beta(target_sb_db))
 end
@@ -167,21 +179,15 @@ function _parse_ref_iir(rspec::AbstractDict)::Union{Nothing, CrossoverSpec}
     return CrossoverSpec(fam, pt, ord, fc; phase_mode=:minimum, fc_high_hz=get(raw, "fc_high_hz", nothing))
 end
 
-function _build_phase_target_mag(recipe::AbstractDict, base_dir::AbstractString, freqs::Vector{Float64}, fs_hz::Float64, ws::SpectralWorkspace, ref_iir, mag_floor::Float64)
+function _build_phase_target_mag(recipe::AbstractDict, base_dir::AbstractString, freqs::Vector{Float64}, fs_hz::Float64, ws::SpectralWorkspace, ref_iir, n_taps::Int, target_sb_db::Float64)
     rspec = _block(recipe, "specification")
+    mag_floor = 10.0^(-target_sb_db / 20.0)
     if haskey(rspec, "passband_edge") && haskey(rspec, "stopband_edge")
         wp, ws_e = _edges(recipe)
-        mag = Float64[
-            let w = 2π * f / fs_hz
-                if w <= wp
-                    1.0
-                elseif w >= ws_e
-                    mag_floor
-                else
-                    max(0.5 * (1.0 + cos(π * (w - wp) / (ws_e - wp))), mag_floor)
-                end
-            end for f in freqs
-        ]
+        # The target is what a linear-phase filter of this length reaches: a drawn transition would be widened again
+        # The floor lies 60 dB below the goal, because the minimum phase in the passband depends on the stopband as well
+        h = _build_lin_proto(recipe, Float64[], ws, n_taps, (wp, ws_e), target_sb_db)
+        mag = max.(abs.(eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, h)), 1e-3 * mag_floor)
         mask = Bool[2π * f / fs_hz <= wp for f in freqs]
         return mag, mask, (wp, ws_e)
     end
@@ -235,8 +241,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     freqs = Float64[(k - 1) * fs_hz / n_fft for k in 1:(ws.n_rfft)]
     ref_iir = _parse_ref_iir(rspec)
     target_sb_db = max(Float64(get(rspec, "min_stopband_atten_db", 100.0)), 100.0)
-    mag_floor = 10.0^(-target_sb_db / 20.0)
-    mag_rfft, pb_mask, lp_edges = _build_phase_target_mag(recipe, base_dir, freqs, fs_hz, ws, ref_iir, mag_floor)
+    mag_rfft, pb_mask, lp_edges = _build_phase_target_mag(recipe, base_dir, freqs, fs_hz, ws, ref_iir, n_taps, target_sb_db)
     pd_raw = get(pha, "pd_lift_db", nothing)
     pd_lift_opt = pd_raw === nothing ? nothing : Float64(pd_raw)
 
@@ -322,7 +327,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     elseif policy == "apodizing"
         delay_used = apo_r * d_lin
         phi_target = apply_causalization((1.0 - apo_r) .* phi_min, freqs, fs_hz, delay_used)
-        synthesize_apodizing(mag_rfft, ws, n_taps; alpha=apo_r, kaiser_beta=6.0, mag_floor=mag_floor)
+        synthesize_apodizing(mag_rfft, ws, n_taps; alpha=apo_r, kaiser_beta=6.0)
     else # "low_delay"
         delay_used = d_req
         if lp_edges !== nothing && n_taps <= 1_025
@@ -375,7 +380,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     syn_enum, syn_backend = if policy == "linear" && sm_req == "remez" && lp_edges !== nothing
         ("FILIP_REMEZ", "design_remez_lowpass")
     elseif policy == "linear"
-        ("HOUSEHOLDER_QR_WLS", "synthesize_linear_windowed")
+        ("HOUSEHOLDER_QR_WLS", lp_edges === nothing ? "synthesize_linear_windowed" : "kaiser_sinc_lowpass")
     elseif policy in ("minimum", "maximum") || (policy == "natural" && ref_iir === nothing)
         ("CONVEX_AUTOCORR_PD_CHOLESKY_OW",
             fac.mode == "zero_extraction" ? "unit_circle_zero_extraction" : "pd_lifted_kolmogorov_factorization")
@@ -403,7 +408,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         quantization_method="ROUND_HALF_TO_EVEN",
         fs_in=fs_i, fs_out=fs_i,
         q_in=q_io, q_coeff=q_coeff, q_out=q_io,
-        banks=[ManifestBankSpec("$(name)_$(policy)", sym, taps_int)],
+        banks=[ManifestBankSpec("phase_$(policy)", sym, taps_int)],
         ripple_db=maximum(mag_err_db) - minimum(mag_err_db), atten_db=something(sb_atten_db, 0.0),
         schur_ref=(sc_cert !== nothing && sc_cert.status == :strictly_minimum_phase) ? sc_cert.max_reflection_coeff : nothing,
         targets=targets, spdx=spdx, families=_families(recipe),

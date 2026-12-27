@@ -24,7 +24,7 @@ export MultistageDecimatorSpec,
     MultistageDecimatorSpec
 
 Specification for a multistage power-of-two (`÷2..÷32`) high-rejection 1D FIR decimating cascade
-(reversed noble-identity dual of `MultistageUpsamplerSpec`, Vaidyanathan 1993):
+(reversed noble-identity dual of `MultistageUpsamplerSpec`):
 * **Stages 1..K (`÷2` half-band chain):** execute from `fs_in` down to `2 * fs_out` with progressively
   sharper half-band filters (shortest/widest stage first at the highest rate to minimize MACs/s).
   Every stage has exact DC gain `1.0` and exact structural zeros at non-center even 1-based taps.

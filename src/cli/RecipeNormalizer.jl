@@ -218,6 +218,13 @@ function _check_sizes(spec::AbstractDict, des::AbstractDict, route::Symbol)
     route === :lagrange_farrow && get(des, "farrow_degree", 3) > 5 && refuse("lagrange_farrow supports [design].farrow_degree 1 to 5")
     r = get(_block(spec, "cic"), "rate_change", 1)
     r == 1 || round(Int, spec["fs_hz"]) % r == 0 || refuse("[specification.cic].rate_change = $r does not divide fs_hz = $(spec["fs_hz"])")
+    route === :rational_sinc && !(get(_block(des, "window"), "kind", "kaiser") in ("kaiser", "albrecht")) &&
+        refuse("rational_sinc supports [design.window].kind \"kaiser\" or \"albrecht\"")
+    # These magnitude splits have no causal analog prototype, so only linear phase reproduces them
+    split(x, mode) = get(x, "family", "") in ("brickwall", "hermite_c2", "horbach_keele") && mode != "linear" &&
+        refuse("Crossover family \"$(x["family"])\" needs phase_mode \"linear\"")
+    foreach(x -> split(x, get(x, "phase_mode", "linear")), get(spec, "crossovers", ()))
+    split(_block(spec, "multiway_crossover"), get(des, "phase_mode", "linear"))
     m = _block(spec, "measurement")
     haskey(m, "weights") && length(m["weights"]) != length(get(m, "files", ())) &&
         refuse("[specification.measurement].weights needs one value per entry of files")

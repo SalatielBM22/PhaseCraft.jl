@@ -23,6 +23,9 @@ using PhaseCraft.SparseAndFWL: FWLMILPResult
         @test certify_minphase_auto(small).status == :strictly_minimum_phase && certify_minphase_auto(small).bits == 256
         @test certify_minphase_auto(mp).status == :argument_principle_minphase && certify_minphase_auto(mp).bits == 0
         @test certify_minphase_auto(lin).bits == 256 # symmetric: the exact step-down stops at |k_M| = 1
+        # a zero pair 1e-8 outside the circle passes the sampled test; at this order the exact step-down must decide
+        outside = [1.0; -2.8900083504561347; 3.2910075354105213; -1.8950041932280675; 0.5000000099999999; zeros(1095)]
+        @test certify_minphase_auto(outside).status == :non_minimum_phase
         @test certify_minphase_auto(small; max_exact_taps=100).status == :argument_principle_minphase # ceiling override
         res = compile_parametric_workbench(wb(8193, :minphase_kolmogorov))
         desired = FrequencyResponse(res.freqs_hz, [20 * log10(max(abs(h), 1e-12)) for h in res.H_target])

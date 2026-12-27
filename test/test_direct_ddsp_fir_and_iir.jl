@@ -129,7 +129,7 @@ end
         @test isfinite(verify_adjoint_kernels_noalloc!(gg, aw, u, N, beta)) # static @check_allocs proof
         @test _ddsp_hot_allocs(gg, aw, h, u, N, beta) == 0
 
-        # F03 regression: PHR inequality AL (Nocedal & Wright 2006, Eq. 17.65) stays bounded when g < -λ/ρ
+        # F03 regression: PHR inequality AL (Nocedal & Wright, 2006) stays bounded when g < -λ/ρ
         λ, ρ, g_neg = 2.5, 4.0, -5.0
         @test DiffFIRMultiPoint._al(λ, ρ, g_neg) == -(λ^2) / (2.0 * ρ)
         @test DiffFIRMultiPoint._al_slope(λ, ρ, g_neg) == 0.0

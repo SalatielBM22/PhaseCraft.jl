@@ -122,7 +122,7 @@ end
     design_rrc_filter(sps, rolloff, span_symbols; window_kind=:rectangular, window_beta=0.0,
                       coeff_format=QFormatSpec(1, 23)) -> PulseShapingResult
 
-Closed-form Root-Raised Cosine (RRC; Proakis & Salehi 2008) pulse-shaping FIR with exact handling
+Closed-form Root-Raised Cosine (RRC) pulse-shaping FIR with exact handling
 of both singularities (`t = 0` and `|t| = 1 / (4α)`), unit energy (`∑ h² = 1`), and post-quantization audit.
 """
 function design_rrc_filter(
@@ -203,7 +203,7 @@ _kaiser_beta_for_atten(att::Float64) = att > 50.0 ? 0.1102 * (att - 8.7) :
 """
     run_pfb_analysis(branches_f64, x; oversample_factor=1) -> Matrix{ComplexF64}
 
-Execute an `M`-channel DFT-polyphase analysis filter bank (`FFTL.jl`; Harris, Dick & Rice 2003):
+Execute an `M`-channel DFT-polyphase analysis filter bank (`FFTL.jl`):
 commutator + `M` subfilters `E_m[r] = p[r*M + m]` + `M`-point inverse DFT (`M * ifft`).
 """
 function run_pfb_analysis(

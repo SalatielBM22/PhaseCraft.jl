@@ -24,7 +24,7 @@ export NoiseShaperSpec,
 
 Specification for convex synthesis of a monic FIR error-feedback Noise Transfer Function (NTF)
 `H_NTF(z) = 1 + sum_{k=1}^K c_k z^{-k}` for PCM requantization with 2-LSB TPDF dither
-(Lipshitz, Wannamaker & Vanderkooy, 1992; Laakso & Hartimo, 1992; Goulart & Chen, 2026).
+ (Lipshitz, Wannamaker & Vanderkooy, 1992; Laakso & Hartimo, 1992).
 
 Scope note: Strictly targets linear error-feedback PCM requantization (`16..24`-bit); nonlinear
 1-bit Sigma-Delta (DSD) modulators are intentionally outside this convex formulation.
@@ -90,7 +90,7 @@ end
 
 Evaluate a strictly positive perceptual noise-weighting curve `W(f)` (mean-normalized to `1.0`):
 * `:terhardt_quiet` (and compatibility alias `:psychoacoustic_f`): Terhardt (1979, *Hearing Res.*
-  1(2):155–182, Eq. 1) inverse threshold-in-quiet approximation clamped to a `-60 dB` (`1e-6`)
+  1(2):155–182) inverse threshold-in-quiet approximation clamped to a `-60 dB` (`1e-6`)
   floor — NOT an ISO 226:2023 table lookup or Wannamaker (1992) F-weighting.
 * `:audible_band`: flat high weight over `audible_band_hz` with smooth roll-off above it.
 * `:custom`: evaluates `custom_weight_fn(f)` clamped to `>= 1e-6`.
@@ -126,7 +126,7 @@ function psychoacoustic_weight_curve(
             end
         end
     elseif profile in (:terhardt_quiet, :psychoacoustic_f)
-        # Terhardt (1979, Eq. 1) threshold-in-quiet minimum (~ -4.98 dB near 3.32 kHz);
+        # Terhardt (1979) threshold-in-quiet minimum (~ -4.98 dB near 3.32 kHz);
         # fk clamped to [0.02, 20.0] smoothly saturates at the -60 dB (1e-6) floor above ~15.3 kHz.
         terhardt_db(fk) = 3.64 * fk^(-0.8) - 6.5 * exp(-0.6 * (fk - 3.3)^2) + 1e-3 * fk^4
         t_min = minimum(terhardt_db, range(2.5, 4.5; length=401))
@@ -246,7 +246,7 @@ function design_pcm_noise_shaper(
     aud_pow = isempty(aud_idx) ? 1.0 : sum(abs2(H_ntf[k]) for k in aud_idx) / length(aud_idx)
     aud_gain_db = 10.0 * log10(max(aud_pow, 1e-30))
 
-    # Jensen / Szego / Gerzon & Craven (1989) conservation integral: (1/pi) * int_0^pi ln|H_NTF(w)| dw (== 0 iff min-phase)
+    # Jensen / Szego / Gerzon-Craven conservation integral: (1/pi) * int_0^pi ln|H_NTF(w)| dw (== 0 iff min-phase)
     jensen = sum(tr_e[k] * log(max(abs(H_ntf[k]), 1e-30)) for k in 1:(ws.n_rfft)) / Float64(ws.n_rfft - 1)
 
     cbound = bound_fir_band_continuous(h_ntf, 0.0, Float64(π); n_fft=n_eval)
@@ -268,7 +268,7 @@ function design_pcm_noise_shaper(
     )
 end
 
-# SplitMix64 PRNG (Steele, Lea & Flood, 2014, OOPSLA, DOI:10.1145/2660193.2660195)
+# SplitMix64 PRNG (DOI:10.1145/2660193.2660195)
 @inline function _splitmix64_next(state::UInt64)::Tuple{UInt64,UInt64}
     s = state + 0x9e3779b97f4a7c15
     z = s
@@ -283,7 +283,7 @@ end
 """
     requantize_pcm_shaped(x, feedback_coeffs, target_bits; seed=UInt64(20261217), dither=true) -> (y_int, y_norm)
 
-Time-domain PCM requantizer with 2-LSB peak-to-peak TPDF dither (`SplitMix64`, Steele, Lea & Flood 2014,
+Time-domain PCM requantizer with 2-LSB peak-to-peak TPDF dither (`SplitMix64`,
 bit-exact with `export_rust_pcm_noise_shaper`), monic error feedback `H_NTF(z) = 1 + sum c_k z^{-k}`
 (`v[n] = x[n] + sum c_k e[n - k]`, `e[n] = y[n] - v[n]`), and explicit two's-complement saturation
 `[-2^(B-1), 2^(B-1)-1]`.

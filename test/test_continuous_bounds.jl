@@ -21,6 +21,13 @@ using PhaseCraft.SpectralFFTL: SpectralWorkspace, eval_freq_response!
 end
 
 @testset "Continuous-Frequency Analytic FIR Bounds (Peano/Lipschitz + IEEE-754 + NBR 5891)" begin
+    # The stopband peak of this filter is proved in exact arithmetic (experiments/formal_proof): the envelope lies just above it
+    proof = JSON3.read(read(joinpath(@__DIR__, "..", "experiments", "formal_proof", "certificate.json"), String))
+    exact(s) = //(parse.(BigInt, split(s, "/"))...)
+    proved = proof.lowpass.stopband_peak
+    envelope = bound_fir_band_continuous(proof.lowpass.taps_int ./ 2.0^23, π / 3, Float64(π); n_fft=65536).continuous_upper_mag
+    @test exact(proved.upper) <= envelope <= 1.01 * exact(proved.upper)
+
     # 1. Deep-stopband Type-I linear-phase Remez LPF
     bands = [
         RemezBand(0.0, 0.20 * π, 1.0, 1.0),

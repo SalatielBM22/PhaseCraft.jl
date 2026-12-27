@@ -17,6 +17,11 @@ using WAV
         @test fmt_ptbr(-1.25, 2; unicode_minus=true) == "−1,25"
     end
 
+    @testset "A tap outside [-1, 1) leaves out the PCM24 file" begin
+        wav64, wav24 = export_wav_artifacts([0.25, 1.5, 0.25], 48_000.0, mktempdir(), "loud")
+        @test vec(WAV.wavread(wav64)[1]) == [0.25, 1.5, 0.25] && wav24 === nothing
+    end
+
     @testset "End-to-End Pipeline, WAV/JSON/CSV/IBGE & Vector ABNT Plots" begin
         out_dir = mktempdir()
         recipe = joinpath(out_dir, "e2e.toml")

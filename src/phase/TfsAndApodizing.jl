@@ -24,7 +24,7 @@ export TfsSpec,
 
 Specification for an original PhaseCraft Time-Frequency Selective (TFS, Linear-to-Minimum Split) 1D FIR lowpass filter:
 * Strictly linear phase (constant group delay) below `f_linear_end_hz` (`f_1`);
-* Smooth transition across `[f_linear_end_hz, f_minphase_start_hz]` (`C^2` for `:smootherstep` [Perlin 2002],
+* Smooth transition across `[f_linear_end_hz, f_minphase_start_hz]` (`C^2` for `:smootherstep` [Perlin],
   `C^1` for `:raised_cosine`);
 * Minimum phase anchored with zero constant phase offset above `f_minphase_start_hz` (`f_2`),
   pushing high-frequency cutoff ringing to post-ringing without Hilbert-transform pre-ringing.
@@ -91,7 +91,7 @@ end
     ApodizingSpec
 
 Specification for an original PhaseCraft strictly minimum-phase anti-pre-ringing apodizing FIR formulation
-(inspired by Craven 2004 and Olivier & Barnard 2022 waterfall PD lifting).
+(with the PD lifting of Olivier & Barnard 2022).
 Places a steep minimum-phase cutoff just below `effective_nyquist_hz` (default `fs_hz / 2`;
 set to e.g. `22_050.0` Hz for 44.1 kHz masters inside 88.2/96 kHz containers) to attenuate
 upstream brick-wall pre-ringing while keeping playback oscillatory pre-ringing at zero.
@@ -160,7 +160,8 @@ end
 Measure peak oscillatory pre-ringing in dB relative to the main impulse peak, excluding the
 monotonic same-sign causal onset of the main lobe itself (so a band-limited strictly minimum-phase
 lowpass filter whose main lobe rises monotonically over samples `1..k_peak` reports `-140.0` dB
-rather than misclassifying its own causal rise time as pre-ringing).
+rather than misclassifying its own causal rise time as pre-ringing). The main lobe is the first one within 1 dB of the
+largest sample: where the delay varies with frequency, the pulse has several lobes of nearly the same height.
 """
 function compute_oscillatory_preringing_db(h::AbstractVector{<:Real})::Float64
     isempty(h) && return -140.0
@@ -171,7 +172,12 @@ function compute_oscillatory_preringing_db(h::AbstractVector{<:Real})::Float64
             pk_val, pk_idx = a, i
         end
     end
-    (pk_val <= 0.0 || pk_idx <= 1) && return -140.0
+    pk_val <= 0.0 && return -140.0
+    pk_idx = findfirst(i -> abs(h[i]) >= 0.8912509381337456 * pk_val, eachindex(h))
+    while pk_idx < length(h) && sign(h[pk_idx + 1]) == sign(h[pk_idx]) && abs(h[pk_idx + 1]) > abs(h[pk_idx])
+        pk_idx += 1
+    end
+    pk_idx <= 1 && return -140.0
     sgn = sign(Float64(h[pk_idx]))
     onset = pk_idx
     @inbounds while onset > 1
@@ -306,7 +312,7 @@ Synthesize an original PhaseCraft certified 1D Time-Frequency Selective (TFS, Li
 1. Designs the reference Type-I/II Kaiser-windowed sinc magnitude prototype `|H_proto(ω)|`.
 2. Reconstructs smooth intrinsic minimum phase `φ_min(ω)` from `sqrt(|H_proto(ω)|^2 + 10^-20)`
    via Kolmogorov folded real cepstrum.
-3. Blends the implemented **phase** directly (`C^2` for `:smootherstep` [Perlin 2002], `C^1` for `:raised_cosine`):
+3. Blends the implemented **phase** directly (`C^2` for `:smootherstep` [Perlin], `C^1` for `:raised_cosine`):
    `φ_TFS(ω) = (1 - w(ω)) * (-ω * D_lin) + w(ω) * (φ_min(ω) - ω * D_hf)`,
    choosing `D_lin = D_hf - φ_min(ω_mid) / ω_mid` so the high-frequency cutoff band `[f_2, fs/2]`
    retains exact minimum phase with zero constant offset.
@@ -356,7 +362,7 @@ function design_tfs_fir(spec::TfsSpec; n_fft::Int=0)::TfsFilterResult
 
     H_real = eval_freq_response!(Vector{ComplexF64}(undef, n_rfft), ws, h)
     gd_real = group_delay_samples!(Vector{Float64}(undef, n_rfft), ws, h)
-    # Kaiser (1974) transition half-width: Δω ≈ (A - 7.95) / (2.285 * (N - 1)), A ≈ β / 0.1102 + 8.7 (for β > 4.55)
+    # Kaiser transition half-width: Δω ≈ (A - 7.95) / (2.285 * (N - 1)), A ≈ β / 0.1102 + 8.7 (for β > 4.55)
     a_kaiser = spec.kaiser_beta > 4.5512 ? (spec.kaiser_beta / 0.1102 + 8.7) : (21.0 + 6.37 * spec.kaiser_beta)
     df_half = max(0.5 * (a_kaiser - 7.95) / (2.285 * max(N - 1, 1)) * spec.fs_hz / (2π), 0.04 * spec.fc_hz)
     f_pb_hi = max(0.5 * spec.fc_hz, spec.fc_hz - 1.2 * df_half)
@@ -391,7 +397,7 @@ end
     design_apodizing_minphase_fir(spec::ApodizingSpec; n_fft=0) -> ApodizingFilterResult
 
 Synthesize and certify an original PhaseCraft strictly minimum-phase anti-pre-ringing apodizing FIR
-(PD-lifted formulation inspired by Craven 2004 and Olivier & Barnard 2022).
+(PD lifting of Olivier & Barnard 2022).
 * `:kaiser_minphase`: designs an `N`-tap Kaiser-windowed sinc prototype at `spec.fc_hz` and
   factors its strictly positive-definite lifted power spectrum `|H(ω)|^2 + 10^(pd_lift_db/10)`
   into an `N`-tap minimum-phase FIR (no root-finding, no DC-gain normalization).

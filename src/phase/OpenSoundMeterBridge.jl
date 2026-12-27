@@ -54,7 +54,7 @@ function _kolmogorov_phase(fm, mag_db, freqs_hz, fs_hz; n_fft::Int=1 << 15)
     end
 end
 
-# Frequency-domain approximation (NOT time-domain FDW of Karjalainen & Paatero 2001): bandwidth f / n_cycles
+# Frequency-domain approximation (NOT time-domain frequency-dependent windowing): bandwidth f / n_cycles
 # smoothing of the unit excess-phase phasor with trapezoidal quadrature weight df for non-uniform/log grids.
 # Coherence-derived weights keep incoherent bins (room reflections) from steering the result; zero total weight keeps raw.
 function _fdw_smooth(e::Vector{ComplexF64}, f::AbstractVector{Float64}, w::Vector{Float64}, n_cycles::Float64)
