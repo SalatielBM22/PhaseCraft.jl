@@ -3,22 +3,27 @@
 
 # External Baseline Harness (`experiments/baselines/`)
 
-Reproducible, *apples-to-apples* comparison harness evaluating both **`PhaseCraft.jl`** and **`scipy.signal`** under the **exact same post-quantization metrological ruler**: `Q1.23` convergent round-half-to-even quantization, continuous-frequency Peano/Lipschitz envelopes (`ContinuousBounds.jl` with IEEE Std 754-2019 outward rounding), `minAccBitsL1Bound` bit-growth sizing, and `BigFloat(256)` Schur–Cohn certification.
+Reproducible, *apples-to-apples* comparison harness evaluating **`PhaseCraft.jl`**, **`scipy.signal`** and **MATLAB** (Signal Processing and DSP System Toolbox) under the **exact same post-quantization metrological ruler**: `Q1.23` convergent round-half-to-even quantization, continuous-frequency Peano/Lipschitz envelopes (`ContinuousBounds.jl` with IEEE Std 754-2019 outward rounding), `minAccBitsL1Bound` bit-growth sizing, and `BigFloat(256)` Schur–Cohn certification.
 
 ## Canonical Benchmark Cases
 
 | Case ID | Problem | Order $N$ | Band Spec | Dedicated Checks |
 | :--- | :--- | ---: | :--- | :--- |
 | `lpf_minimax_65` | Classical minimax LPF | 65 | $f_p = 0.20\thinspace f_s$, $f_s^{\text{stop}} = 0.26\thinspace f_s$ | Continuous stopband/passband bounds + median synthesis time |
+| `lpf_minimax_65_designfilt` | Same as `lpf_minimax_65`, designed with `designfilt` instead of `firpm` | 65 | same bands | MATLAB only |
+| `lpf_ls_65` | Least-squares LPF | 65 | same bands as `lpf_minimax_65` | WLS-QR vs. `firls` in both tools |
 | `hpf_narrow_257` | Narrow audio HPF | 257 | `25 → 45 Hz @ 48 kHz` | `FilipRemez` precision ladder vs. `scipy.signal.remez` convergence |
 | `hpf_narrow_1025` | Very narrow audio HPF | 1 025 | `25 → 45 Hz @ 48 kHz` | `FilipRemez` precision ladder vs. `scipy.signal.remez` convergence |
 | `minphase_pd_63` | Minimum-phase LPF ($\ge 60\text{ dB}$) | 63 | $f_p = 0.20\thinspace f_s$, $f_s^{\text{stop}} = 0.28\thinspace f_s$ | `BigFloat(256)` Schur–Cohn (`status`, `max_k`), `max_zero_radius` + continuous bounds |
 | `minphase_pd_63_lifted` | Same as `minphase_pd_63`, with the `-100 dB` PD lift also applied in SciPy | 63 | same bands | Same checks; compared against the `PhaseCraft.jl` result of `minphase_pd_63` |
+| `minphase_pd_63_direct` | Minimum-phase minimax design without a linear-phase prototype (`firgr`) | 63 | same bands as `minphase_pd_63` | MATLAB only |
 | `halfband_decim_31` | Half-band decimator | 31 | $f_p = 0.20\thinspace f_s$, $f_s^{\text{stop}} = 0.30\thinspace f_s$ | Exact post-quantization structural zeros + `minAccBitsL1Bound` |
+
+No MATLAB result is published yet: the tables below cover `PhaseCraft.jl` and `scipy.signal` only, so the MATLAB-only cases and `lpf_ls_65` have no row.
 
 ## Measured Results ([run `51711458935`](https://github.com/SalatielBM22/PhaseCraft.jl/actions/runs/51711458935))
 
-GitHub Actions `ubuntu-latest` (Linux x86_64), commit `4a2c376`: `PhaseCraft.jl v0.1.0` (Julia `1.11.9`) vs. `scipy.signal v1.18.1` (Virtanen et al., 2020; NumPy `2.5.5`, Python `3.12.16`). Both tap sets are `Q1.23` and audited by the same certifier. Stopband columns are nominal grid peak / continuous upper bound; passband ripple is the continuous upper bound. In the `_lifted` row, the `PhaseCraft.jl` columns repeat `minphase_pd_63`. Times cover floating-point synthesis only (no quantization, certification or manifest), in a warm process: one call is discarded, then the median of 7 (`lpf`, `halfband`), 5 (`minphase`) or 3 (`hpf`) calls is taken, with the same protocol for both tools. Raw data: [`comparison_compact.json`](results/comparison_compact.json).
+GitHub Actions `ubuntu-latest` (Linux x86_64), commit `4a2c376`: `PhaseCraft.jl v0.1.0` (Julia `1.11.9`) vs. `scipy.signal v1.18.1` (NumPy `2.5.5`, Python `3.12.16`). Both tap sets are `Q1.23` and audited by the same certifier. Stopband columns are nominal grid peak / continuous upper bound; passband ripple is the continuous upper bound. In the `_lifted` row, the `PhaseCraft.jl` columns repeat `minphase_pd_63`. Times cover floating-point synthesis only (no quantization, certification or manifest), in a warm process: one call is discarded, then the median of 7 (`lpf`, `halfband`), 5 (`minphase`) or 3 (`hpf`) calls is taken, with the same protocol for both tools. Raw data: [`comparison_compact.json`](results/comparison_compact.json).
 
 | Case | `PhaseCraft.jl` stopband (dB) | `scipy.signal` stopband (dB) | Passband ripple PC / SciPy (dB) | Median time PC / SciPy (ms) | `minAcc` PC / SciPy | Structure | NumPy vs. `FFTL.jl` (dB) |
 | :--- | ---: | ---: | ---: | ---: | ---: | :--- | ---: |
@@ -87,16 +92,24 @@ julia --project=. experiments/baselines/run_phasecraft_baselines.jl
 # 2. Run scipy.signal baselines (requires numpy and scipy)
 python3 experiments/baselines/run_scipy_baselines.py
 
-# 3. Audit SciPy's quantized Q1.23 taps with the exact same PhaseCraft certifier
-julia --project=. experiments/baselines/run_phasecraft_baselines.jl \
-  --audit-external experiments/baselines/results/scipy_baselines.json
+# 3. Run the MATLAB baselines (Signal Processing Toolbox and DSP System Toolbox)
+matlab -batch "cd experiments/baselines; run_matlab_baselines"
 
-# 4. Certification benchmark (no SciPy needed; a few minutes on a phone, writes
+# 4. Audit the quantized Q1.23 taps of the other tools with the exact same PhaseCraft certifier (one file or more)
+julia --project=. experiments/baselines/run_phasecraft_baselines.jl --audit-external \
+  experiments/baselines/results/scipy_baselines.json experiments/baselines/results/matlab_baselines.json
+
+# 5. Print the comparison table and cross-check the spectra with NumPy
+python3 experiments/baselines/compare_baselines.py
+
+# 6. Certification benchmark (no SciPy needed; a few minutes on a phone, writes
 #    results/certification_600_summary.json)
 julia --project=. experiments/baselines/run_certification_benchmark.jl
 
-# 5. Factorization alternatives of ADR-0004 (writes results/minphase_factorization.json)
+# 7. Factorization alternatives of ADR-0004 (writes results/minphase_factorization.json)
 julia --project=. experiments/baselines/run_minphase_factorization.jl --full
 ```
+
+Without a MATLAB license, open a pull request that changes the harness or start the `run-baselines` workflow by hand: MathWorks licenses the products for public repositories on GitHub Actions.
 
 If `scipy` is absent in a constrained local environment (for example Termux on Android), `run_scipy_baselines.py` exits with code `2` and prints `pip install numpy scipy` without fabricating any output. Generated files under `results/` are git-ignored, except the published summaries `certification_600_summary.json`, `comparison_compact.json` and `minphase_factorization.json`; external comparison tables belong in publications only after executing both runners and `--audit-external` in a clean Linux/WSL2 environment with `scipy` (and optionally `DSP.jl`) installed.

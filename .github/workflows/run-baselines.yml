@@ -35,7 +35,7 @@ jobs:
       - uses: matlab-actions/run-command@v3
         with:
           command: cd experiments/baselines, run_matlab_baselines
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: matlab-designs
           path: experiments/baselines/results/matlab_baselines.json
@@ -58,7 +58,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install --upgrade pip numpy scipy
       - run: julia --project=. -e 'using Pkg; Pkg.instantiate()'
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: matlab-designs
           path: experiments/baselines/results
@@ -73,7 +73,7 @@ jobs:
       - name: Comparison table and NumPy cross-check
         run: python3 experiments/baselines/compare_baselines.py | tee -a "$GITHUB_STEP_SUMMARY"
       - run: cat experiments/baselines/results/comparison_compact.json
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: phasecraft-external-baselines
           path: experiments/baselines/results/

@@ -6,7 +6,7 @@
 * **Status:** Accepted
 * **Date:** 2026-12-15
 * **Deciders:** SalatielBM22 (`PhaseCraft`)
-* **References:** Parnas (*Commun. ACM* 15(12), 1972); Ousterhout (*A Philosophy of Software Design*, 2018); Cockburn (2005, Ports & Adapters).
+* **Pattern:** ports and adapters (hexagonal architecture).
 
 ## Context
 

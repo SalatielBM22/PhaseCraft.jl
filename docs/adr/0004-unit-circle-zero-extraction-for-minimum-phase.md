@@ -6,7 +6,7 @@
 * **Status:** Accepted
 * **Date:** 2026-12-26
 * **Deciders:** SalatielBM22 (`PhaseCraft`)
-* **References:** Kolmogorov (1941); Goodman, Micchelli, Rodriguez & Seatzu (*Adv. Comput. Math.* 7(4), 1997, DOI `10.1023/A:1018915407202`); Sayed & Kailath (*Numer. Linear Algebra Appl.* 8(6–7), 2001, DOI `10.1002/nla.250`); Olivier & Barnard (*IET Signal Process.* 17(1), 2022, DOI `10.1049/sil2.12166`).
+* **References:** Olivier & Barnard (*IET Signal Process.* 17(1), 2022, DOI `10.1049/sil2.12166`).
 
 ## Context
 

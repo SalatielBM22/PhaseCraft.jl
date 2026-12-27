@@ -183,7 +183,7 @@ function _audit_external(path::AbstractString)::Dict{String, Any}
     audited = Dict{String, Any}[]
     for raw in data["cases"]
         nm = String(raw["case"])
-        haskey(_CASE_SPECS, nm) || continue
+        haskey(_CASE_SPECS, nm) || throw(ArgumentError("Unknown case '$nm' in $path"))
         if haskey(raw, "error") || !haskey(raw, "taps_f64")
             push!(audited, Dict{String, Any}(
                 "case" => nm,

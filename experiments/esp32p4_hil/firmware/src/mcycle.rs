@@ -3,7 +3,7 @@
 
 //! Rollover-safe 64-bit RISC-V `mcycle` reader for empirical cycle telemetry.
 //!
-//! IMPORTANT (Wilhelm et al., 2008): `mcycle` deltas measure empirical per-block
+//! IMPORTANT: `mcycle` deltas measure empirical per-block
 //! execution latency on silicon, NOT a formal static WCET proof.
 
 #[cfg(target_arch = "riscv32")]
