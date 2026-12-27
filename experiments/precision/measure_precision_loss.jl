@@ -27,12 +27,12 @@ const Q = Rational{BigInt}
 exact(v) = Q.(v)
 rows = NamedTuple[]
 # max |Δh|, and a bound of |ΔH(e^jw)| at every w: sum |Δh| for taps, |Δr0| + 2 sum |Δr_k| for the lags of an even autocorrelation,
-# and nothing for values that are not coefficients of a polynomial in z^-1 (of :none)
+# which is a change of the power |H|^2 (10log10), and nothing for values that are not coefficients of a polynomial in z^-1 (of :none)
 function row!(stage, what, a, b; note="", of=:taps)
     d = abs.(exact(a) .- exact(b))
     l1 = of == :none ? nothing : Float64(of == :lags ? 2sum(d) - d[1] : sum(d))
     push!(rows, (stage=stage, step=what, max_tap_error=Float64(maximum(d)), response_error=l1,
-        response_error_db=l1 === nothing || l1 == 0 ? nothing : 20log10(l1), note=note))
+        response_error_db=l1 === nothing || l1 == 0 ? nothing : (of == :lags ? 10 : 20) * log10(l1), note=note))
 end
 
 # 1. Ingestion: decimal text -> Float64

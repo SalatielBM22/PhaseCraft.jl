@@ -28,17 +28,17 @@ This page says where a coefficient loses bits between the recipe and the filter 
 
 ## Measured Loss
 
-The filter is a 63-tap Remez lowpass (passband to π/6, stopband from π/3) unless the row says otherwise. "Largest change of the response" is $\sum_n \lvert \Delta h[n] \rvert$, which no frequency can exceed. For the lags of an autocorrelation it is the change of the power spectrum, at most $\lvert \Delta r_0 \rvert + 2 \sum_{k \ge 1} \lvert \Delta r_k \rvert$. A dash marks values that are not the taps of an FIR filter, for which this sum bounds nothing.
+The filter is a 63-tap Remez lowpass (passband to π/6, stopband from π/3) unless the row says otherwise. "Largest change of the response" is $\sum_n \lvert \Delta h[n] \rvert$, which no frequency can exceed. For the lags of an autocorrelation it is the change of the power spectrum, stated in dB of power and at most $\lvert \Delta r_0 \rvert + 2 \sum_{k \ge 1} \lvert \Delta r_k \rvert$. A dash marks values that are not the taps of an FIR filter, for which this sum bounds nothing.
 
 | Stage | Step | Largest error of one value | Largest change of the response | Note |
 |---|---|---|---|---|
 | ingest | TOML decimals 0.1875, 0.1, 0.05 -> Float64 | 5.55e-18 | — | error in the number itself, not in taps |
 | solve | Remez N=63, Float64 against BigFloat(256) | 5.44e-13 | 1.01e-11 (-219.9 dB) | solver stopped at 53 bits |
 | solve | Remez N=63, BigFloat(256) taps -> Float64 | 1.36e-17 | 7.24e-17 (-322.8 dB) | first rounding of an escalated design |
-| solve | Autocorrelation LP N=16, Clarabel Float64 against BigFloat(256) | 1.40e-09 | 1.79e-08 (-154.9 dB) | stopping tolerance 1e-10, not rounding; change of the power spectrum |
+| solve | Autocorrelation LP N=16, Clarabel Float64 against BigFloat(256) | 1.40e-09 | 1.79e-08 (-77.5 dB) | stopping tolerance 1e-10, not rounding; change of the power spectrum |
 | solve | WLS Householder QR N=63, Float64 against BigFloat(256) | 9.41e-15 | 1.70e-13 (-255.4 dB) |  |
-| solve | Spectral factorization N=16, h⋆h against r with its lift | 3.58e-17 | 1.25e-16 (-318.0 dB) | change of the power spectrum |
-| solve | Spectral factorization N=16, positive lift of r0 | 2.67e-07 | 2.67e-07 (-131.5 dB) | deliberate: gamma_eps*r0, not rounding; change of the power spectrum |
+| solve | Spectral factorization N=16, h⋆h against r with its lift | 3.58e-17 | 1.25e-16 (-159.0 dB) | change of the power spectrum |
+| solve | Spectral factorization N=16, positive lift of r0 | 2.67e-07 | 2.67e-07 (-65.7 dB) | deliberate: gamma_eps*r0, not rounding; change of the power spectrum |
 | solve | Lagrange N=10, BigFloat(256) -> Float64 against exact | 4.30e-17 | 8.23e-17 (-321.7 dB) |  |
 | solve | Thiran N=8, BigFloat(256) -> Float64 against exact | 1.20e-17 | — | coefficients of a denominator |
 | quantize | Q1.15 | 1.49e-05 | 4.95e-04 (-66.1 dB) |  |

@@ -29,7 +29,7 @@
             "step": "Autocorrelation LP N=16, Clarabel Float64 against BigFloat(256)",
             "max_tap_error": 1.3970824091709147e-9,
             "response_error": 1.7898565413313526e-8,
-            "response_error_db": -154.94363553464729,
+            "response_error_db": -77.47181776732364,
             "note": "stopping tolerance 1e-10, not rounding; change of the power spectrum"
         },
         {
@@ -45,7 +45,7 @@
             "step": "Spectral factorization N=16, h*h against r with its lift",
             "max_tap_error": 3.5791486997062674e-17,
             "response_error": 1.2538150747847085e-16,
-            "response_error_db": -318.03533025771185,
+            "response_error_db": -159.01766512885592,
             "note": "change of the power spectrum"
         },
         {
@@ -53,7 +53,7 @@
             "step": "Spectral factorization N=16, positive lift of r0",
             "max_tap_error": 2.6719314319592753e-7,
             "response_error": 2.6719314319592753e-7,
-            "response_error_db": -131.4634938214135,
+            "response_error_db": -65.73174691070675,
             "note": "deliberate: gamma_eps*r0, not rounding; change of the power spectrum"
         },
         {
