@@ -214,7 +214,7 @@ function synthesize_apodizing(
     h = Vector{Float64}(undef, N)
     @inbounds for i in 1:N
         # A minimum phase starts at full height, so the fade before the peak grows with the linear part of the phase
-        wi = i < peak_idx ? 1.0 - a + a * w_left[i] : (i == peak_idx ? 1.0 : w_right[right_len + 1 + (i - peak_idx)])
+        wi = i < peak_idx ? w_left[i]^a : (i == peak_idx ? 1.0 : w_right[right_len + 1 + (i - peak_idx)])
         h[i] = ws.real_buf[i] * wi
     end
     return h

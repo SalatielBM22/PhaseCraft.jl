@@ -38,7 +38,7 @@ function _certify_search_stopband(h_q::Vector{Float64}, c, label)
     # The fine grid leaves almost no margin, so only a filter that really misses the limit is refused
     cb = certify_taps_continuous_stopband(h_q, [(w_stop, Float64(π))]; label=label,
         target_stopband_db=gain - c.min_stopband_atten_db, fail_closed=true, n_fft=1 << 18)
-    return merge(_continuous_bound_report_dict(cb; certified_on="quantized_taps"), Dict("mean_passband_gain_db" => gain))
+    return merge(_continuous_bound_report_dict(cb; certified_on="quantized_taps", gain=exp10(gain / 20.0)), Dict("mean_passband_gain_db" => gain))
 end
 
 function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_dir::AbstractString, targets, spdx)

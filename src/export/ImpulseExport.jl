@@ -59,6 +59,7 @@ function _write_artifacts(chans, fs_hz, formats, out_dir, stem, dither, seed, he
         throw(ArgumentError("dither=true has no effect: none of the formats is an integer format"))
     end
     # All files or none: a coefficient that does not fit one format must not leave the others behind
+    formats = unique(formats)
     return mktempdir(mkpath(out_dir)) do tmp
         written = [fmt => fmt == IMPULSE_C_HEADER ? [header(joinpath(tmp, stem * _FILE_SUFFIX[fmt]))] :
             write_impulse_file(chans, fs_hz, fmt, tmp, stem; dither=dither && haskey(_INTEGER_BITS, fmt), seed=seed) for fmt in formats]
@@ -67,7 +68,7 @@ function _write_artifacts(chans, fs_hz, formats, out_dir, stem, dither, seed, he
     end
 end
 
-_header_floats(chans, c_type) = [c_type == "float" ? Float32.(realize_impulse_taps(h, IMPULSE_WAV_F32)) : h for h in chans]
+_header_floats(chans, c_type) = [c_type == "float" ? Float32.(realize_impulse_taps(h, IMPULSE_WAV_F32)) : realize_impulse_taps(h, IMPULSE_WAV_F64) for h in chans]
 
 """
     export_impulse_bundle(taps, report::PlantValidationReport, out_dir, stem; formats, channels=1, taps_right=nothing,

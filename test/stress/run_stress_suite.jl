@@ -53,6 +53,7 @@ end
 function inside(h)
     a = Rational{BigInt}.(h)
     while length(a) > 1
+        iszero(a[1]) && return false
         k = a[end] / a[1]
         abs(k) < 1 || return false
         a = [(a[i] - k * a[end+1-i]) for i in 1:(length(a)-1)]
@@ -309,6 +310,7 @@ group("ddsp") do
         cert = certify_sos(r, f, t)
         rad = maximum(s -> maximum(abs, eigvals([-s.a1 -s.a2; 1.0 0.0])), cert.sections_q)
         case = "iir $par fc=$fc Q=$q r_max=$rmax"
+        # 2^-28 is enough for complex poles, as these are; rounding can move a double real pole by 2^-15
         check!(case, "stable after quantization; polar form also inside r_max, up to the coefficient step 2^-30", rad < 1 && (par != :pole_zero_polar || rad < rmax + 2.0^-28);
             pole_radius=rad)
         H(x) = (z = cispi(-2x / 48000); cert.gain_q * prod((s.b0 + s.b1 * z + s.b2 * z^2) / (1 + s.a1 * z + s.a2 * z^2) for s in cert.sections_q))
