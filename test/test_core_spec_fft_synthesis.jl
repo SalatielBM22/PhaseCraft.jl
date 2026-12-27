@@ -163,6 +163,12 @@ end
         h = PhaseCraft.Synthesis.synthesize_apodizing(mag, PhaseCraft.SpectralFFTL.SpectralWorkspace(1024), 33; alpha=0.0)
         @test h[1:3] ≈ zeros_inside atol = 0.01
     end
+    # Near alpha = 1 the left window must still fall smoothly to its edge: a step of 1 - alpha there cost 7 dB
+    let ws = PhaseCraft.SpectralFFTL.SpectralWorkspace(4096), mag = [k <= 513 ? 1.0 : 1e-6 for k in 1:2049]
+        h = PhaseCraft.Synthesis.synthesize_apodizing(mag, ws, 127; alpha=0.95, kaiser_beta=12.0)
+        H = PhaseCraft.SpectralFFTL.eval_freq_response!(zeros(ComplexF64, ws.n_rfft), ws, h)
+        @test maximum(abs, @view H[700:end]) < 10^(-70 / 20)
+    end
 
     @testset "All Phase Classes, Householder-QR WLS/IRLS & Quantization" begin
         fr = synthetic_transducer_fr(48_000.0; n_points=512)
