@@ -199,6 +199,9 @@ function _audit_external(path::AbstractString)::Dict{String, Any}
             check_minphase=spec.mp, check_halfband_zeros=spec.hb,
             synth_median_ms=haskey(raw, "synth_median_ms") ? Float64(raw["synth_median_ms"]) : nothing,
             taps_already_int=taps_int)
+        # A passband with a zero in it has an infinite ripple: the tool returned taps, but no filter for these bands
+        all(v -> !(v isa AbstractFloat) || isfinite(v), values(c)) || (c = Dict{String, Any}(
+            "case" => nm, "status" => "external_solver_error", "error" => "the taps are not a filter for these bands"))
         push!(audited, c)
     end
     return Dict{String, Any}(
