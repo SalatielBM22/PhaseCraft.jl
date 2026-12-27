@@ -17,6 +17,7 @@ export PhasePolicyMode,
     MP_ORCHARD_WILLSON_PD,
     MP_KOLMOGOROV_FFT,
     MP_KOLMOGOROV_SIMPSON,
+    MP_UNIT_CIRCLE_EXTRACTION,
     PhaseEvidenceKind,
     EVIDENCE_KNOWN_MODEL,
     EVIDENCE_MEASURED,
@@ -86,6 +87,7 @@ end
     MP_ORCHARD_WILLSON_PD = 4
     MP_KOLMOGOROV_FFT = 5
     MP_KOLMOGOROV_SIMPSON = 6
+    MP_UNIT_CIRCLE_EXTRACTION = 7
 end
 
 @enum PhaseEvidenceKind::UInt8 begin

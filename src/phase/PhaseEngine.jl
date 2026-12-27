@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 module PhaseEngine
 
+using DoubleFloats: Double64
 using LinearAlgebra
 using ..Spec
 using ..SpectralFFTL
@@ -25,6 +26,7 @@ export SchurCohnCertification,
     factor_minimum_phase_pei_lin,
     factor_minimum_phase_mian_nainer,
     factor_minimum_phase_orchard_willson,
+    factor_minimum_phase_zero_extraction,
     herrmann_schuessler_power_poly,
     factor_minimum_phase_a9,
     kolmogorov_simpson_minphase_oracle,
@@ -41,6 +43,7 @@ include("SchurCohn.jl")
 include("OperatorC.jl")
 include("OpenSoundMeterBridge.jl")
 include("SpectralFactorization.jl")
+include("ZeroExtraction.jl")
 include("ArbitraryPhase.jl")
 
 end # module PhaseEngine
