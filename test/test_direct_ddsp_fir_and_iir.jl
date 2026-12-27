@@ -291,7 +291,7 @@ end
         y_svf = reduce((acc, s) -> _ddsp_simper_svf(s, acc), svf.svf; init=x)
         y_sos = eval_sos_time_domain(svf.sections, svf.gain, x)
         @test norm(y_svf - y_sos) / norm(y_sos) < 1e-10
-        @test_throws ArgumentError quantize_sos_fixed(svf.sections, 1.0, QFormatSpec(1, 31)) # |a1| >= 1 never truncated
+        @test_throws "more integer bits" quantize_sos_fixed(svf.sections, 1.0, QFormatSpec(1, 31)) # |a1| >= 1 never truncated
         @test_throws "by more than 6.0 dB" quantize_sos_fixed(svf.sections, 4.0) # only the gain is too large
         # CodegenCommon governance (SPDX allowlist, sanitized identifiers) also guards the SOS export
         @test_throws ArgumentError export_sos_rust_const(svf, joinpath(mktempdir(), "bad.rs"); spdx_license="Proprietary")

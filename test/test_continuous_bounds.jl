@@ -333,6 +333,7 @@ end
         cb = JSON3.read(read(json, String), Dict{String, Any})["continuous_post_quantization_bound"]
         @test cb["status"] == "certified_pass"
         atten = cb["mean_passband_gain_db"] - cb["worst_upper_bound_db"]
+        @test 0 <= atten - only(cb["bands"])["stopband_atten_lower_db"] <= 1.001e-4 # from the passband, rounded down at 4 digits
         @test isapprox(atten, r.moo.winner.stopband_atten_db; atol=0.1)
     end
     # Same filter, scaled: the verdict follows the mean passband gain, not the absolute stopband level

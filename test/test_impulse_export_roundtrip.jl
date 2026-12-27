@@ -165,7 +165,9 @@ const ALL_IMPULSE_FORMATS = instances(ImpulseExportFormat)
         @test sort(unique(length.(readdir.(filter(isdir, readdir(tmp; join=true)))))) == [0, 3] # all files or none
         foreach(d -> rm(d; recursive=true), readdir(tmp; join=true))
         @test_throws ArgumentError export_impulse_bundle(m, tmp, "grid"; formats=(IMPULSE_WAV_F64, IMPULSE_C_HEADER), taps_right=fill(exp2(-40), length(big)))
+        @test_throws ArgumentError export_impulse_bundle(m, tmp, "nan"; formats=(IMPULSE_C_HEADER,), c_type="double", taps_right=fill(NaN, length(big)))
         @test isempty(readdir(tmp)) # nothing left behind
+        @test length(export_impulse_bundle(m, mktempdir(), "twice"; formats=(IMPULSE_WAV_F64, IMPULSE_WAV_F64)).paths) == 1
         @test isfile(only(export_impulse_bundle(m, tmp, "ok"; formats=(IMPULSE_C_HEADER,)).paths[IMPULSE_C_HEADER]))
         off_grid = fill(exp2(-40), length(big))
         @test_throws ArgumentError export_impulse_bundle(m, tmp, "grid"; formats=(IMPULSE_C_HEADER,), taps_right=off_grid)
