@@ -61,9 +61,14 @@ function h = minphase(proto, lift)
     p(numel(proto)) = p(numel(proto)) + lift;
     if lift > 0
         h = firminphase(p);
-    else
-        h = firminphase(p, 2 * nnz(abs(abs(roots(proto)) - 1) < 1e-6));
+        return
     end
+    pairs = nnz(abs(abs(roots(proto)) - 1) < 1e-6);
+    for nz = [2 * pairs, pairs]  % the documentation does not say whether a double zero counts once or twice
+        h = firminphase(p, nz);
+        if numel(h) == numel(proto), return, end
+    end
+    error('firminphase returned %d taps instead of %d', numel(h), numel(proto))
 end
 
 % Round half to even written out, so it does not depend on the release of MATLAB
