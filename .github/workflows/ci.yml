@@ -67,6 +67,8 @@ jobs:
         run: python3 scripts/lint_markdown_math.py
       - name: Bibliography & BibTeX 1-to-1 sync audit
         run: python3 scripts/check_bib_sync.py
+      - name: Exact proof of a compiled filter (rational arithmetic)
+        run: python3 experiments/formal_proof/verify_certificate.py
 
   recipe-schema:
     name: Recipe schema

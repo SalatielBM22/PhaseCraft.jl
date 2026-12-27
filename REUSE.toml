@@ -40,6 +40,10 @@ path = [
   "experiments/**/host/**",
   "experiments/baselines/*.jl",
   "experiments/baselines/*.py",
+  "experiments/formal_proof/certificate.json",
+  "experiments/formal_proof/lean/lake-manifest.json",
+  "experiments/formal_proof/lean/lean-toolchain",
+  "experiments/precision/precision_loss.json",
 ]
 SPDX-FileCopyrightText = "Copyright © 2026 SalatielBM22"
 SPDX-License-Identifier = "MPL-2.0"
