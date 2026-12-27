@@ -30,3 +30,5 @@ experiments/baselines/results/*
 !experiments/baselines/results/certification_600_summary.json
 !experiments/baselines/results/comparison_compact.json
 !experiments/baselines/results/minphase_factorization.json
+# Lean build products of experiments/formal_proof/lean
+.lake/
