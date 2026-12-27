@@ -5,6 +5,7 @@ module RealizedDatasets
 
 using ..RealizationAnalysis: PoleZeroAnalysis, RealizationDataset, allpass_pole_zero, analyze_realization, warped_pole_zero
 using ..WarpedFIR: eval_wfir_time_domain
+using ..ExportGate: manifest_bank_rate_hz
 
 export manifest_prototype, warped_fir_dataset, sampled_ir_dataset
 
@@ -21,12 +22,10 @@ function manifest_prototype(manifest::AbstractDict; ways=nothing)
     scale = exp2(Int(payload["fixedPoint"]["coeffFormat"]["fracBits"]))
     fs_in, fs_out = Float64(payload["clocking"]["inputSampleRateHz"]), Float64(payload["clocking"]["outputSampleRateHz"])
     if topo == "FIR_POLYPHASE" && startswith(String(banks[1]["bankId"]), "stage")
-        # Decimator stage k runs at fs_in / 2^(k-1), upsampler stage k (from 0) at fs_in * 2^k
         top = max(fs_in, fs_out)
         h = [1.0]
         for (k, b) in enumerate(banks)
-            step = fs_in > fs_out ? 1 << (k - 1) : round(Int, top / fs_in) >> (k - 1)
-            h = _cascade_stage(h, Float64.(b["tapsInt"]) ./ scale, step)
+            h = _cascade_stage(h, Float64.(b["tapsInt"]) ./ scale, round(Int, top / manifest_bank_rate_hz(payload, k)))
         end
         return (taps=h, fs_hz=top, topology="FIR_MULTISTAGE")
     end
@@ -37,9 +36,7 @@ function manifest_prototype(manifest::AbstractDict; ways=nothing)
     else
         Float64[Float64(t) / scale for t in banks[1]["tapsInt"]]
     end
-    # A rational resampler filters at L * fs_in; a folded decimator and the sub-filters of a transposed Farrow, at the output rate
-    fs = banks[1]["bankId"] == "sinc_main" ? Float64(lcm(Int(fs_in), Int(fs_out))) :
-        topo == "FARROW_TRANSPOSED" || (topo == "FIR_SYMMETRIC_FOLDED" && fs_in > fs_out) ? fs_out : fs_in
+    fs = topo == "FIR_POLYPHASE" && length(banks) > 1 ? fs_in : manifest_bank_rate_hz(payload, 1)
     return (taps=taps, fs_hz=fs, topology=topo)
 end
 

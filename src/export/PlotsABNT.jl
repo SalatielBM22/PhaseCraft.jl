@@ -176,7 +176,7 @@ Figures for the result of any of the 6 canonical CLI workflows (see `generate_ab
 """
 function generate_abnt_plots_from_recipe_result(res, out_dir::AbstractString, stem::AbstractString; sheet_title::Union{Nothing, String}=nothing)
     wf = hasproperty(res, :workflow) ? String(res.workflow) : "FIR_SYNTHESIS"
-    if hasproperty(res, :plots) && res.plots !== nothing
+    if sheet_title === nothing && hasproperty(res, :plots) && res.plots !== nothing
         return res.plots
     elseif wf == "IIR_SYNTHESIS"
         ds = analyze_sos_realization(res.certification.sections_q, res.certification.gain_q, res.result.fs_hz; svf=res.result.svf, name=stem)

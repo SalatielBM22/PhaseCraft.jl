@@ -14,14 +14,26 @@ struct ImpulseExportReceipt
     forced_override::Bool
 end
 
+"""Rate in Hz at which the taps of bank `k` of a manifest payload run, which for a rate converter need not be the input or the output rate."""
+function manifest_bank_rate_hz(payload::AbstractDict, k::Int)::Float64
+    fs_in, fs_out = Float64(payload["clocking"]["inputSampleRateHz"]), Float64(payload["clocking"]["outputSampleRateHz"])
+    topo, bank_id = String(payload["topology"]), String(payload["banks"][k]["bankId"])
+    # Decimator stage k runs at fs_in / 2^(k-1), upsampler stage k (from 0) at fs_in * 2^k
+    startswith(bank_id, "stage") && return fs_in * exp2(fs_in > fs_out ? 1 - k : k - 1)
+    bank_id == "sinc_main" && return Float64(lcm(Int(fs_in), Int(fs_out))) # a rational resampler filters at L * fs_in
+    topo == "FIR_HALF_BAND" && return max(fs_in, fs_out)
+    # A folded decimator, the sub-filters of a transposed Farrow and the branches of a filter bank run at the output rate
+    decimates = fs_in > fs_out && topo in ("FIR_SYMMETRIC_FOLDED", "FIR_POLYPHASE")
+    return topo == "FARROW_TRANSPOSED" || decimates ? fs_out : fs_in
+end
+
 function _extract_manifest_bank(manifest::AbstractDict, bank_index::Int)
     payload = manifest["payload"]
     banks = payload["banks"]
     1 <= bank_index <= length(banks) || throw(BoundsError(banks, bank_index))
     frac_bits = Int(payload["fixedPoint"]["coeffFormat"]["fracBits"])
     taps_f64 = Float64[Float64(Int64(t)) / ldexp(1.0, frac_bits) for t in banks[bank_index]["tapsInt"]]
-    fs_hz = Float64(payload["clocking"]["outputSampleRateHz"])
-    return taps_f64, fs_hz, String(banks[bank_index]["bankId"])
+    return taps_f64, manifest_bank_rate_hz(payload, bank_index), String(banks[bank_index]["bankId"])
 end
 
 # What the file of `format` holds. A C header is exact unless it was asked for `float`.
@@ -42,16 +54,19 @@ function _artifact_records(chans, paths, c_type, dither, seed)::Dict{String,Any}
 end
 
 function _write_artifacts(chans, fs_hz, formats, out_dir, stem, dither, seed, header::Function)
-    # Refuse what does not fit before writing anything
-    foreach(fmt -> fmt == IMPULSE_C_HEADER || foreach(h -> realize_impulse_taps(h, fmt), chans), formats)
     if dither && !any(fmt -> haskey(_INTEGER_BITS, fmt), formats)
         throw(ArgumentError("dither=true has no effect: none of the formats is an integer format"))
     end
-    return Dict{ImpulseExportFormat, Vector{String}}(fmt => fmt == IMPULSE_C_HEADER ?
-        [header(joinpath(out_dir, stem * _FILE_SUFFIX[fmt]))] :
-        write_impulse_file(chans, fs_hz, fmt, out_dir, stem; dither=dither && haskey(_INTEGER_BITS, fmt), seed=seed)
-        for fmt in formats)
+    # All files or none: a coefficient that does not fit one format must not leave the others behind
+    return mktempdir(mkpath(out_dir)) do tmp
+        written = [fmt => fmt == IMPULSE_C_HEADER ? [header(joinpath(tmp, stem * _FILE_SUFFIX[fmt]))] :
+            write_impulse_file(chans, fs_hz, fmt, tmp, stem; dither=dither && haskey(_INTEGER_BITS, fmt), seed=seed) for fmt in formats]
+        Dict{ImpulseExportFormat, Vector{String}}(
+            fmt => [mv(f, joinpath(out_dir, basename(f)); force=true) for f in files] for (fmt, files) in written)
+    end
 end
+
+_header_floats(chans, c_type) = [c_type == "float" ? Float32.(realize_impulse_taps(h, IMPULSE_WAV_F32)) : h for h in chans]
 
 """
     export_impulse_bundle(taps, report::PlantValidationReport, out_dir, stem; formats, channels=1, taps_right=nothing,
@@ -81,7 +96,7 @@ function export_impulse_bundle(
     impl = report.implementation
     crc_hex = @sprintf("0x%08X", impl.coefficients_crc32)
     sha = impl.coefficients_fingerprint_sha256
-    header(p) = write_c_header([c_type == "float" ? Float32.(h) : h for h in chans], c_type, p;
+    header(p) = write_c_header(_header_floats(chans, c_type), c_type, p;
         array_name=array_name, fs_hz=impl.fs_hz, sha256=sha, crc32_hex=crc_hex, comments=String[
             "Non-zero taps: $(impl.n_nonzero)",
             "Closed-Loop ERB RMS Error: $(abnt_round(report.weighted_erb_rms_mag_err_db, 3)) dB",
@@ -172,7 +187,7 @@ function export_impulse_bundle(
         end
     end
     header(p) = write_c_header(
-        c_type == "float" ? [Float32.(h) for h in chans] : c_type == "double" ? chans : [_manifest_words(h, frac_bits, total_bits) for h in chans],
+        isempty(c_type) ? [_manifest_words(h, frac_bits, total_bits) for h in chans] : _header_floats(chans, c_type),
         isempty(c_type) ? (total_bits <= 16 ? "int16_t" : total_bits <= 32 ? "int32_t" : "int64_t") : c_type, p;
         array_name=array_name, fs_hz=fs_hz, sha256=sha, crc32_hex=crc_hex, frac_bits=isempty(c_type) ? frac_bits : nothing,
         comments=String[
@@ -188,7 +203,7 @@ function export_impulse_bundle(
         "generated_utc" => Dates.format(now(UTC), dateformat"yyyy-mm-ddTHH:MM:SSZ"),
         "manifestId" => manifest["manifestId"], "projectScope" => manifest["projectScope"],
         "topology" => manifest["payload"]["topology"], "bankId" => bank_id,
-        "outputSampleRateHz" => round(Int, fs_hz), "channels" => length(chans),
+        "sampleRateHz" => round(Int, fs_hz), "channels" => length(chans),
         "payloadSha256" => sha, "tapsBinarySha256" => manifest["integrity"]["tapsBinarySha256"],
         "crc32_f32_le" => crc_hex, "artifacts" => _artifact_records(chans, paths, c_type, dither, seed),
     )
