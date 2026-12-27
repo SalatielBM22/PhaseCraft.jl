@@ -10,7 +10,7 @@
 
 **A filter designed in `Float64` is not the filter that runs.**
 
-`PhaseCraft.jl` (`v0.1.0`, pre-release) is an offline, deterministic **post-quantization certification compiler** for 1D digital filters. Given a declarative TOML contract, it synthesizes fixed-point or extended-precision coefficients, **certifies continuously over every $\omega \in [\omega_a, \omega_b]$ with outward-rounded analytic envelopes** (not just on an FFT grid) that the **quantized** taps $h_Q$ of a single-stage FIR, or of a CIC with its compensator, still meet the stopband limit of the recipe and, where it gives band edges, the passband ripple limit. It bounds the accumulator with an exact $L_1$ norm, seals the taps in a dual-SHA-256 manifest, and emits bit-exact (`0 LSB`) fixed-point code for `#![no_std]` Rust, IEEE Std 1800-2017 SystemVerilog, and Amaranth HDL. Multistage cascades and long rational resamplers are audited on a dense grid instead ([by topology](#certified-core-vs-applications--extensions)). If any check fails, `ExportGate` blocks emission and writes zero bytes.
+`PhaseCraft.jl` (`v0.1.0`, pre-release: [what is still open](#open-before-v010)) is an offline, deterministic **post-quantization certification compiler** for 1D digital filters. Given a declarative TOML contract, it synthesizes fixed-point or extended-precision coefficients, **certifies continuously over every $\omega \in [\omega_a, \omega_b]$ with outward-rounded analytic envelopes** (not just on an FFT grid) that the **quantized** taps $h_Q$ of a single-stage FIR, or of a CIC with its compensator, still meet the stopband limit of the recipe and, where it gives band edges, the passband ripple limit. It bounds the accumulator with an exact $L_1$ norm, seals the taps in a dual-SHA-256 manifest, and emits bit-exact (`0 LSB`) fixed-point code for `#![no_std]` Rust, IEEE Std 1800-2017 SystemVerilog, and Amaranth HDL. Multistage cascades and long rational resamplers are audited on a dense grid instead ([by topology](#certified-core-vs-applications--extensions)). If any check fails, `ExportGate` blocks emission and writes zero bytes.
 
 ## Certified Core vs. Applications & Extensions
 
@@ -70,7 +70,7 @@ flowchart LR
   G -- "FAIL" --> X["Blocked (0 bytes written)"]
 ```
 
-Every pull request and every merge to `main` run `Pkg.test` (`--check-bounds=yes`), 18 schema-validated recipes, independent Python manifest verification, `verilator --lint-only -Wall`, `iverilog` + Amaranth `0 LSB` simulation, Yosys Artix-7 (`xc7`) synthesis, and `rustc --edition=2024 -D warnings` (full 21-case synthetic regression & Yosys `xc7` tables in [`docs/ci.md`](docs/ci.md)):
+The main workflow ([`ci.yml`](.github/workflows/ci.yml)) runs on every pull request and on every push to `main`: `Pkg.test` (`--check-bounds=yes`), 18 schema-validated recipes, independent Python manifest verification, `verilator --lint-only -Wall`, `iverilog` + Amaranth `0 LSB` simulation, Yosys Artix-7 (`xc7`) synthesis, and `rustc --edition=2024 -D warnings` (full 21-case synthetic regression & Yosys `xc7` tables in [`docs/ci.md`](docs/ci.md)). Four heavier workflows run on demand and on pull requests that change their files: [`stress`](.github/workflows/stress.yml), [`formal-proof`](.github/workflows/formal-proof.yml) (Lean 4), [`run-baselines`](.github/workflows/run-baselines.yml) (SciPy and MATLAB) and [`atlas`](.github/workflows/atlas.yml).
 
 | Case (Verified in CI / `Pkg.test`) | Quantized Realization | Post-Quantization Certificate / Hardware Evidence |
 | :--- | :--- | :--- |
@@ -79,15 +79,25 @@ Every pull request and every merge to `main` run `Pkg.test` (`--check-bounds=yes
 | `cic_compensation_ddc.toml` | `Q2.16`, `R = 16`, `N_cic = 5`, `N_comp = 31` | `0 LSB` parity (`iverilog`, Amaranth, `rustc`); Yosys `xc7`: `16 DSP48E1`, `132 LUTs`, `491 FFs`. CIC and compensator together: continuous stopband `-51.71 dB` nominal / **`-51.40 dB` outward upper bound** ≤ `-40 dB`; passband gate `certified_pass`: ripple `0.0114 dB` nominal / **`0.0116 dB` upper bound** ≤ `0.1 dB` |
 | `ExportGate` adversarial (`Q1.7` vs. `-60 dB`) | Intentionally coarse taps | **Blocked (`ProductionExportBlockedError`)**: `-27.87 dB` continuous upper bound, zero bytes emitted |
 
-*IFIR/FRM:* the reported `1.9×–3.3×` multiplier reduction refers to the staged factorization. The current RTL emitter instantiates the equivalent single-stage FIR (`manifest bank = equivalent single-stage taps`), so the emitted RTL does not realize that saving.
+*IFIR/FRM:* the reported `1.9×–3.3×` multiplier reduction refers to the staged factorization. The current RTL emitter instantiates the equivalent single-stage FIR (`manifest bank = equivalent single-stage taps`), so the emitted RTL does not realize that saving. Staged RTL is deferred until after v0.1.0.
 
 ## Validation Status & Known Boundaries
 
 | Layer | Current Status (`v0.1.0`) | Scope & Honest Limit |
 | :--- | :--- | :--- |
 | **1. Internal & Cross-Tool Verification** | **Automated in CI** | `BigFloat(256)` oracles, `ContinuousBounds.jl` (Peano/Lipschitz + Higham $\gamma_{4N}$ + IEEE Std 754-2019 outward rounding), `0 LSB` RTL/Rust simulation, Yosys `xc7` cell inference. |
-| **2. External Baselines (`scipy.signal`, MATLAB)** | **Measured** ([run `52118266556`](https://github.com/SalatielBM22/PhaseCraft.jl/actions/runs/52118266556)) | `PhaseCraft.jl` vs. `scipy.signal` and MATLAB R2025b under the same `Q1.23` `ContinuousBounds` + Schur–Cohn ruler (main cases below; details in [`experiments/baselines/`](experiments/baselines/README.md)). Synthesis time favors SciPy in every case. |
+| **1a. Exact Proof** | **Proved for two filters** ([`formal_proof/`](experiments/formal_proof/README.md)) | Rational arithmetic (Python `Fraction`) proves the stopband and passband limits of a 63-tap `Q1.23` lowpass for every real frequency, that the `ContinuousBounds.jl` envelope is not below its true peak, and that all 62 zeros of a 63-tap minimum-phase filter are inside the unit circle. Lean 4 with Mathlib proves the first claim only. The proof is about these taps, not about the compiler. |
+| **1b. Large-Scale Validation** | **Measured** ([atlas](docs/validation/schema-coverage.md), [stress suite](docs/validation/stress-results.md)) | 1 205 filters measured again from the delivered files, without the code of `src/`; 2 061 invalid recipes refused; 233 stress checks met. For 341 of the filters (multi-band and fitted equalizers, notches, warped FIR, band-pass and multi-way crossovers) no response limit is measured: the delivered file is compared with its plot, and the poles of an IIR are checked, but whether the response is the one asked for is judged by the compiler alone. |
+| **2. External Baselines (`scipy.signal`, MATLAB)** | **Measured** ([`comparison_compact.json`](experiments/baselines/results/comparison_compact.json)) | `PhaseCraft.jl` vs. `scipy.signal` and MATLAB R2025b under the same `Q1.23` `ContinuousBounds` + Schur–Cohn ruler (main cases below; details in [`experiments/baselines/`](experiments/baselines/README.md)). Synthesis time favors SciPy in every case. |
 | **3. Physical Silicon & Analog/Acoustic Bench** | **Planned / staged** ([`esp32p4_hil/`](experiments/esp32p4_hil/README.md), [`fpga_bench/`](experiments/fpga_bench/README.md)) | Strictly separated into 3 layers: (1) digital `0 LSB` + `mcycle` profiling on ESP32-P4 and P&R timing closure ($F_{\max}$/WNS via Vivado/`openXC7`), (2) analog loopback calibrated by $H(z) = 1$ bypass with GUM uncertainty, (3) acoustics as application demo only. |
+
+### Open Before v0.1.0
+
+| Open item | State today |
+| :--- | :--- |
+| Human audit of the bibliography | 0 of 40 entries reviewed by a person: every row of [`provenance.csv`](docs/references/provenance.csv) says `verified_by = ai_assistant`. 15 sources were read in full and 25 by abstract only. Four of those 25 support constants or formulas in the code: Higham (2002), Glasberg & Moore (1990), Terhardt (1979) and Joe & Kuo (2008). |
+| ESP32-P4 measurements | Firmware and host harness written; no result from the board published. |
+| FPGA measurements (`XC7A50T`) | RTL, constraints and build script written; no place-and-route timing and no loopback measurement published. |
 
 **External baseline** (`ubuntu-latest`, Linux x86_64; `PhaseCraft.jl v0.1.0` on Julia `1.11.9` vs. `scipy.signal v1.18.1` / NumPy `2.5.5` and MATLAB `R2025b`; `Q1.23` taps; stopband nominal / continuous upper bound):
 

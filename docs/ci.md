@@ -47,7 +47,7 @@ Runner facts: `ubuntu-latest` is Ubuntu 26.04 (`iverilog`, `verilator`, `yosys`)
 
 ## Formal Proof (`.github/workflows/formal-proof.yml`)
 
-[`../.github/workflows/formal-proof.yml`](../.github/workflows/formal-proof.yml) builds the Lean 4 proof of [`../experiments/formal_proof/README.md`](../experiments/formal_proof/README.md) with Mathlib, on demand and on pull requests that change it. The exact-arithmetic Python checker of the same certificate runs in the `docs` job of every push.
+[`../.github/workflows/formal-proof.yml`](../.github/workflows/formal-proof.yml) builds the Lean 4 proof of [`../experiments/formal_proof/README.md`](../experiments/formal_proof/README.md) with Mathlib, on demand and on pull requests that change it. The exact-arithmetic Python checker of the same certificate runs in the `docs` job of `ci.yml`.
 
 ## Validation Atlas (`.github/workflows/atlas.yml`)
 
