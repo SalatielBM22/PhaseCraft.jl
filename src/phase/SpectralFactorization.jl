@@ -3,8 +3,8 @@
 # Minimum-Phase Spectral Factorization (Problems B & C)
 # Strict invariants:
 # - Zero DC-gain normalization (valid for HPF, BPF, notch, arbitrary EQ).
-# - Olivier-Barnard (2022) strictly PD Cholesky + Orchard-Willson (2003) LM at waterfall point.
-# - Mian-Nainer (1982) order-scaled off-circle complex cepstrum & Pei-Lin (2006) real cepstrum.
+# - Olivier-Barnard (2022) strictly PD Cholesky + Orchard-Willson LM at waterfall point.
+# - Mian-Nainer (1982) order-scaled off-circle complex cepstrum & Pei-Lin real cepstrum.
 
 struct MinimumPhaseFactorResult
     taps::Vector{Float64}
@@ -34,7 +34,7 @@ end
 """
     factor_minimum_phase_pei_lin(h_proto; n_fft=0, mag_floor=1e-12, certify_bits=256) -> MinimumPhaseFactorResult
 
-Problem B: Pei & Lin (2006, IEEE TCAS-II) real-cepstrum same-length minimum-phase FIR conversion.
+Problem B: Pei-Lin real-cepstrum same-length minimum-phase FIR conversion.
 Zero phase unwrapping, zero root-finding, NO DC-gain normalization (valid for HPF/BPF/notch/EQ).
 """
 function factor_minimum_phase_pei_lin(
@@ -297,7 +297,7 @@ end
 """
     herrmann_schuessler_power_poly(h_lin, delta_2; gamma_eps=1e-9) -> Vector{Float64}
 
-Problem C: Herrmann-Schuessler (1970) + Olivier-Barnard (2022) strictly positive-definite lifting
+Problem C: Herrmann-Schuessler + Olivier-Barnard (2022) strictly positive-definite lifting
 of a `(2N-1)`-tap Type-I linear-phase equiripple prototype `h_lin` into a strictly positive
 power polynomial `p[n]` ready for PD Cholesky + Orchard-Willson spectral factorization.
 """

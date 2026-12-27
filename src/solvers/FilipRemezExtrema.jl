@@ -38,11 +38,12 @@ end
 function _refine_peak_omega(err_w::Function, w_l::T, w_m::T, w_r::T, e_m::T)::Tuple{T, T} where {T<:AbstractFloat}
     inv_phi = T(0.3819660112501051) # (3 - sqrt(5)) / 2
     a, b, xm, em_raw = w_l, w_r, w_m, e_m
+    sg = sign(e_m)
     fm = abs(e_m)
     tol_br = eps(T) * T(64)
     for _ in 1:6
         (b - a) <= tol_br * max(one(T), abs(xm)) && break
-        el, er = abs(err_w(a)), abs(err_w(b))
+        el, er = sg * err_w(a), sg * err_w(b)
         denom = (a - xm) * (el - er) - (a - b) * (el - fm)
         xn = if abs(denom) > eps(T) * T(16)
             num = (a - xm)^2 * (el - er) - (a - b)^2 * (el - fm)
@@ -52,7 +53,7 @@ function _refine_peak_omega(err_w::Function, w_l::T, w_m::T, w_r::T, e_m::T)::Tu
             xm - a > b - xm ? xm - inv_phi * (xm - a) : xm + inv_phi * (b - xm)
         end
         en_raw = err_w(xn)
-        fn = abs(en_raw)
+        fn = sg * en_raw
         if fn >= fm
             xn < xm ? (b = xm) : (a = xm)
             xm, em_raw, fm = xn, en_raw, fn
@@ -92,8 +93,10 @@ function _scan_extrema_omega(
         ev = T[err_w(w) for w in uniq]
         push!(cand_w, uniq[1]); push!(cand_e, ev[1])
         @inbounds for j in 2:(length(uniq) - 1)
+            # Signed comparison: a small lobe beside a much larger one of opposite sign is still an extremum
+            sg = sign(ev[j])
             aj = abs(ev[j])
-            if aj >= abs(ev[j - 1]) && aj >= abs(ev[j + 1]) && aj > eps(T) * T(16)
+            if aj >= sg * ev[j - 1] && aj >= sg * ev[j + 1] && aj > eps(T) * T(16)
                 wr, er = _refine_peak_omega(err_w, uniq[j - 1], uniq[j], uniq[j + 1], ev[j])
                 push!(cand_w, wr); push!(cand_e, er)
             end
@@ -247,7 +250,7 @@ Angular-omega barycentric adaptation inspired by Filip (2016, ACM TOMS 43(1)) an
 across Linear-Phase Types I-IV. Uses dense angular-omega extrema scan, safeguarded parabolic/golden-section
 peak refinement, DCT-I tap recovery, deterministic 2-cycle detection with single-point exchange fallback, and
 staged precision escalation (`Float64` -> `BigFloat(128)` -> `BigFloat(256)`). Does NOT use Filip's Chebyshev
-colleague matrix eigenvalues or Clenshaw evaluation.
+colleague matrix eigenvalues or Clenshaw evaluation. Throws `ErrorException` if the error is still not level to 1 percent.
 """
 function design_filip_remez(
     n_taps::Int,
@@ -290,6 +293,8 @@ function design_filip_remez(
         _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
     end
     (best === nothing || (isfinite(r256.leveling_gap) && (!isfinite(best.leveling_gap) || r256.leveling_gap < best.leveling_gap))) && (best = r256)
+    best.leveling_gap <= 1e-2 || throw(ErrorException("Remez exchange did not level the error for n_taps = $n_eff " *
+        "(largest error is $(round(1.0 + best.leveling_gap; sigdigits=3)) times the reference error)"))
     return best
 end
 

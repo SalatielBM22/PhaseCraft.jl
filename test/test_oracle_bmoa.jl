@@ -81,15 +81,15 @@ using PhaseCraft.OracleBMOA
         @test any(r.mechanism === :fma_contraction for r in b_nt.families)
     end
 
-    @testset "FFTL BigFloat Parity vs Independent Direct DFT & Knopp (2026) Error Floor" begin
+    @testset "FFTL BigFloat Parity vs Independent Direct DFT & Published Error Floor" begin
         h = Float64[sin(0.37 * k) / (1.0 + 0.1 * k) for k in 1:29]
         par = verify_fftl_bigfloat_parity(h; bits=256)
         @test par.rel_err_fftl_bf_vs_direct_dft_bf < 1e-65
-        # Knopp (2026, arXiv:2612.00427v1) reports <= 7.3 * eps for Float64 FFTL; assert safely above 7.3*eps
+        # arXiv:2612.00427v1 (by the FFTL author) reports <= 7.3 * eps for Float64 FFTL; assert safely above 7.3*eps
         @test par.rel_err_f64_vs_direct_dft_bf < 1e-14
         @test 7.3 * eps(Float64) < 1e-14
 
-        # F15 regression: Muller et al. (2018, Ch. 2) ulp(0) = 2^-1074 and exact BigFloat exponent boundary
+        # F15 regression: ulp(0) = 2^-1074 and exact BigFloat exponent boundary
         setprecision(BigFloat, 256) do
             @test fractional_ulp_error(0.0, BigFloat(0)) == 0.0
             @test fractional_ulp_error(Float64(ldexp(1.0, -1074)), BigFloat(0)) == 1.0

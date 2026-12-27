@@ -5,7 +5,7 @@
 """
     makima_interp(x, y, xq) -> Vector{Float64}
 
-Modified Akima piecewise cubic Hermite interpolation (Akima 1970; Moler & Ionita 2019).
+Modified Akima piecewise cubic Hermite interpolation.
 Avoids overshoot on flat plateaus (0/0 guard) and undulates less than a cubic spline elsewhere.
 """
 function makima_interp(
@@ -198,7 +198,7 @@ end
     smooth_fdw(freqs_hz, mag_db; cycles=15.0) -> Vector{Float64}
 
 Frequency-domain approximation (narrow fractional-octave power-domain magnitude proxy, NOT
-time-domain FDW of Karjalainen & Paatero 2001 or Hatziantoniou & Mourjopoulos 2000).
+time-domain frequency-dependent windowing).
 """
 function smooth_fdw(
     freqs_hz::AbstractVector{Float64},

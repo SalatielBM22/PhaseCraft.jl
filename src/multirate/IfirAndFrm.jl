@@ -48,7 +48,7 @@ end
 """
     kaiser_fir_length(dp, ds, transition_rad) -> Int
 
-Kaiser (1974) length estimate `N = (-20 log10 sqrt(dp ds) - 13) / (14.6 dw / 2pi) + 1`, rounded up to odd.
+Kaiser length estimate `N = (-20 log10 sqrt(dp ds) - 13) / (14.6 dw / 2pi) + 1`, rounded up to odd.
 """
 function kaiser_fir_length(dp::Real, ds::Real, transition_rad::Real)::Int
     n = ceil(Int, (-20 * log10(sqrt(dp * ds)) - 13) / (14.6 * transition_rad / (2π)) + 1)

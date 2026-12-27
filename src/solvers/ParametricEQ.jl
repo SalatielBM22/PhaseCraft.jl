@@ -187,7 +187,7 @@ end
 
 Analytically evaluate a single `ParametricEQBand` across `freqs_hz` in either `:linear`
 (zero-phase real magnitude) or `:minimum` (exact s-plane Hurwitz prototypes following
-Bristow-Johnson 2005 RBJ Audio EQ Cookbook, or Kolmogorov minimum phase).
+the RBJ Audio EQ Cookbook, or Kolmogorov minimum phase).
 Note: `EQ_PROPORTIONAL_Q` uses a PhaseCraft heuristic (`q * max(|gain_db|/12.0, 0.15)`).
 """
 function eval_eq_band_response(

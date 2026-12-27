@@ -82,7 +82,7 @@ function emit_manifest_v0_bundle(
     stopbands_rad::Union{Nothing, AbstractVector{<:Tuple{Real, Real}}}=nothing,
     max_stopband_db::Union{Nothing, Real}=nothing,
     passbands_rad::Union{Nothing, AbstractVector{<:Tuple{Real, Real}}}=nothing,
-    max_passband_ripple_db::Union{Nothing, Real}=nothing,
+    max_passband_ripple_db::Union{Nothing, Real}=nothing, gain::Float64=1.0,
 )
     rdes, rexp = _block(recipe, "design"), _block(recipe, "export")
     ulps = 0.0
@@ -110,7 +110,7 @@ function emit_manifest_v0_bundle(
         fabric_clock_hz=Int(get(rexp, "fabric_clock_hz", 98_304_000)),
         input_format=q_in, coeff_format=q_coeff, accumulator_format=q_acc, output_format=q_out,
         rounding_mode="CONVERGENT_HALF_TO_EVEN", overflow_policy="SYMMETRIC_SATURATE",
-        parhi_schedule=parhi, banks=banks,
+        nominal_passband_gain_decimal=gain == 1.0 ? "1.0" : @sprintf("%.17f", gain), parhi_schedule=parhi, banks=banks,
     )
     # Fail-closed continuous stopband/passband gate BEFORE creating directories or writing any artifact bytes.
     assert_export_allowed(manifest; stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db,
@@ -169,14 +169,14 @@ end
 
 # Shared tail for lowpass FIR workflows (IFIR/FRM, SOCP, CSD/FWL)
 function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp, ws; synthesis, report,
-        quantization_method="ROUND_HALF_TO_EVEN", schur_ref::Union{Nothing, Float64}=nothing)
+        quantization_method="ROUND_HALF_TO_EVEN", schur_ref::Union{Nothing, Float64}=nothing, gain::Float64=1.0)
     rspec, rqnt = _block(recipe, "specification"), _block(recipe, "quantization")
     name = String(recipe["name"])
-    m = _measure_lowpass_db(_dequantize(taps_int, q_coeff), wp, ws)
+    m = _measure_lowpass_db(_dequantize(taps_int, q_coeff) ./ gain, wp, ws) # attenuation counts from the passband
     _check_min_atten(recipe, m.atten_db)
     req_sb = Float64(get(rspec, "min_stopband_atten_db", 0.0))
     sb_bands = req_sb > 0.0 ? [(ws, Float64(π))] : nothing
-    sb_max = req_sb > 0.0 ? -req_sb : nothing
+    sb_max = req_sb > 0.0 ? 20.0 * log10(gain) - req_sb : nothing
     pb_bands, pb_max = [(0.0, wp)], _passband_limit_db(recipe)
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
     fs = _fs_in(recipe)
@@ -184,7 +184,7 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
         synthesis=synthesis, quantization_method=quantization_method, fs_in=fs, fs_out=fs,
         q_in=_parse_qformat(get(rqnt, "input_format", "Q1.23")), q_coeff=q_coeff,
         q_out=_parse_qformat(get(rqnt, "output_format", "Q1.23")), banks=[ManifestBankSpec("$(lowercase(wf))_main", sym, taps_int)],
-        ripple_db=m.ripple_db, atten_db=m.atten_db, schur_ref=schur_ref, targets=targets, spdx=spdx, families=_families(recipe),
+        ripple_db=m.ripple_db, atten_db=m.atten_db, schur_ref=schur_ref, targets=targets, spdx=spdx, families=_families(recipe), gain=gain,
         stopbands_rad=sb_bands, max_stopband_db=sb_max, passbands_rad=pb_bands, max_passband_ripple_db=pb_max)
     cp = certify_manifest_continuous_passband(out.manifest, pb_bands; max_passband_ripple_db=pb_max)
     cb = certify_manifest_continuous_stopband(out.manifest, [(ws, Float64(π))];
@@ -331,6 +331,8 @@ function _run_rational_sinc_recipe(recipe::AbstractDict, out_dir::AbstractString
     fs_out = Float64(_req(rspec, "output_sample_rate_hz", "specification"))
     L = Int(get(rspec, "interp_factor", round(Int, fs_out)))
     M = Int(get(rspec, "decim_factor", round(Int, fs_in)))
+    fs_in * L == fs_out * M || throw(ArgumentError(
+        "[specification] interp_factor/decim_factor = $L/$M does not turn $fs_in Hz into $fs_out Hz"))
     win = Symbol(lowercase(String(get(_block(rdes, "window"), "kind", "kaiser"))))
     adb = Float64(get(rspec, "min_stopband_atten_db", 80.0))
     tr = Float64(get(rdes, "transition_ratio", 0.1))
@@ -357,6 +359,7 @@ function _run_rational_sinc_recipe(recipe::AbstractDict, out_dir::AbstractString
         "n_proto_taps" => res.n_proto_taps, "taps_per_phase" => res.taps_per_phase,
         "max_phase_dc_err" => res.max_phase_dc_err, "quantized_stopband_atten_db" => atten_db, "quantized_passband_ripple_db" => ripple_db,
         "certification_method" => String(cert_method),
+        "realization_note" => "the prototype has a DC gain of 1; the resampler multiplies its output by L to keep the level",
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     ret = merge((workflow="MULTIRATE_FIR",

@@ -87,7 +87,7 @@ function _enbw_bins(kind::Symbol; beta::Real=6.5)::Float64
     return length(w) * sum(abs2, w) / sum(w)^2
 end
 
-# Kaiser (1974) length estimate for attenuation `a_db` over transition `df_hz`
+# Kaiser length estimate for attenuation `a_db` over transition `df_hz`
 _kaiser_taps(a_db::Float64, df_hz::Float64, fs::Float64)::Int =
     a_db > 21.0 ? ceil(Int, (a_db - 7.95) / (14.36 * df_hz / fs)) + 1 : ceil(Int, 0.9222 * fs / df_hz) + 1
 

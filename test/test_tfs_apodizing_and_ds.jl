@@ -71,7 +71,7 @@ end
         @test max_mag_diff_db < 0.05
     end
 
-    @testset "Minimum-Phase Apodizing FIR (Anti-Pre-Ringing, Craven 2004)" begin
+    @testset "Minimum-Phase Apodizing FIR (Anti-Pre-Ringing)" begin
         @test 18_000.0 <= apodizing_default_cutoff_hz(22_050.0) <= 20_510.0
 
         # 1. Native 44.1 kHz Kaiser minimum-phase apodizer

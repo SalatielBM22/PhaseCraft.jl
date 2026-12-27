@@ -21,7 +21,7 @@ const MW_SCHEMA = joinpath(MW_ROOT, "spec", "dsp-coeff-manifest.schema.json")
 const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
 
 @testset "WAV Quasi-Anechoic IR, Keele Splice, MultiWayCrossover & WarpedFIR" begin
-    @testset "ImpulseMeasurementIO: Peak Detection, Quasi-Anechoic Gating & Keele (1974) Splice" begin
+    @testset "ImpulseMeasurementIO: Peak Detection, Quasi-Anechoic Gating & Keele Splice" begin
         fs = 48_000.0
         n_samp = 2048
         # Synthetic IR: unit direct pulse at 4.0 ms (sample 193) + -6 dB reflection at 12.0 ms (sample 577)
@@ -61,7 +61,7 @@ const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
         auto_rec = load_measurement_auto(wav_path)
         @test auto_rec.source_format == :wav_ir
 
-        # Keele (1974) splice: S_port / S_d = 0.25 -> sqrt(S_port/S_d) = 0.5 -> +20 log10(1 + 0.5) = +3.5218 dB in-phase sum
+        # Keele splice: S_port / S_d = 0.25 -> sqrt(S_port/S_d) = 0.5 -> +20 log10(1 + 0.5) = +3.5218 dB in-phase sum
         f_nf = exp.(range(log(15.0), log(1000.0); length=128))
         cone = MeasurementRecord(FrequencyResponse(f_nf, fill(0.0, length(f_nf)), zeros(length(f_nf))), nothing, :csv, :rad, Dict{String, String}())
         port = MeasurementRecord(FrequencyResponse(f_nf, fill(0.0, length(f_nf)), zeros(length(f_nf))), nothing, :csv, :rad, Dict{String, String}())
@@ -93,7 +93,7 @@ const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
         @test res_3lin.sum_audit.is_allpass_sum && !res_3lin.sum_audit.passband_null_detected
         @test res_3lin.sum_audit.max_sum_gd_spread_ms < 0.05
 
-        # 2. 3-way LR4 :minimum with exact D'Appolito (1987) all-pass tree
+        # 2. 3-way LR4 :minimum with exact D'Appolito all-pass tree
         spec_3min = MultiWayCrossoverSpec(
             "lr4_3way_min"; fs_hz=fs, n_taps=1025, crossover_freqs_hz=[300.0, 3000.0],
             family=:linkwitz_riley, order=4, phase_mode=:minimum, window_kind=:tukey, window_alpha=0.25,

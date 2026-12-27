@@ -402,6 +402,13 @@ end
     @testset "BibTeX sync audit & reproducible reference case-study bundle (--smoke)" begin
         if Sys.which("python3") !== nothing
             @test success(`python3 $(joinpath(AN_ROOT, "scripts", "check_bib_sync.py"))`)
+            # The gate refuses a theorem number for a source known by its abstract only
+            probe = "import check_bib_sync as c; L = {'a': 'abstract_only', 'f': 'fulltext_verified'}; " *
+                    "assert c.pointer_errors('X (2002, Lemma 3.5)', [(0, 7, 'a')], L); " *
+                    "assert c.pointer_errors('Eq. (3) of X (2002)', [(11, 19, 'a')], L); " *
+                    "assert not c.pointer_errors('X (2002, Lemma 3.5)', [(0, 7, 'f')], L); " *
+                    "assert all(c.CITATION_RE.search(t) for t in ('Getreuer 2011', 'Getreuer (2011)', 'Getreuer, 2011'))"
+            @test success(setenv(`python3 -c $probe`; dir=joinpath(AN_ROOT, "scripts")))
         end
         tmp_cases = mktempdir()
         cases_script = joinpath(AN_ROOT, "scripts", "reproduce_case_studies.jl")

@@ -21,14 +21,13 @@ across every frequency `ω ∈ [w_lo_rad, w_hi_rad]` (not only at discrete FFT g
 Combines:
 1. 1st-order phase-centered Lipschitz bound `|H(ω) - H(ω_k)| <= (Δω/2) * L_1(h; c_1)`
    where `L_1(h; c) = sum(|n - c| * |h[n]|)` and `c_1` is the `|h|`-weighted median;
-2. 2nd-order Peano-kernel / Green's-function linear-interpolation bound on each subinterval
-   `[θ_j, θ_{j+1}]` (Davis, 1975, Ch. III):
+2. 2nd-order remainder of linear interpolation on each subinterval `[θ_j, θ_{j+1}]` of width `<= Δω`. The remainder is
+   the integral of `H_c2''` against a Green's function whose own integral is at most `Δω^2 / 8`, so
    `|H_c2(ω) - H_c2,lin(ω)| <= (Δω^2 / 8) * L_2(h; c_2)` where `L_2(h; c) = sum((n - c)^2 * |h[n]|)`
    and `c_2` is the `|h|`-weighted centroid;
 3. Conservative IEEE Std 754-2019 floating-point error padding and directed outward rounding
-   (`γ_k = k*u/(1 - k*u)` summation inflation per Higham, 2002, Ch. 3–4; `nextfloat`/`prevfloat`
-   outward bounds per Rump, 2010; a-priori FFT forward-error term per Higham, 2002, §24.1, and
-   Schatzman, 1996; see `_fp_pad`).
+   (`γ_k = k*u/(1 - k*u)` summation inflation in the notation of Higham, 2002; `nextfloat`/`prevfloat`
+   outward bounds in the manner of Rump, 2010; a-priori FFT forward-error term derived in `_fp_pad`).
 
 For exact semi-infinite non-negativity of trigonometric polynomials without grid sampling,
 contrast with KYP-SDP / Gram-matrix formulations in `ConvexAutocorr.jl` (Dumitrescu, 2017).
@@ -79,7 +78,7 @@ struct ContinuousBoundSummary
     continuous_passband_ripple_db::Float64
 end
 
-# Higham (2002, Ch. 3-4) forward rounding factor γ_k = k*u / (1 - k*u), u = eps(Float64)/2,
+# Forward rounding factor (Higham, 2002) γ_k = k*u / (1 - k*u), u = eps(Float64)/2,
 # rounded upward via nextfloat (Rump, 2010).
 @inline function _higham_gamma_up(k_ops::Int)::Float64
     k = max(16.0, Float64(k_ops))
@@ -120,7 +119,7 @@ and `||h||_1` for real FIR `h`.
 
 Note on IEEE Std 754-2019 rigor: any `c1, c2 ∈ ℝ` preserves mathematical validity of the
 phase-centered envelope (`|e^{jωc} H(ω)| = |H(ω)|`). The returned `l1_deriv`, `l2_second_deriv`,
-and `l1_norm` are inflated by Higham's `1 + γ_{4N}` factor and `nextfloat` (Higham, 2002, Ch. 4;
+and `l1_norm` are inflated by Higham's `1 + γ_{4N}` factor and `nextfloat` (Higham, 2002;
 Rump, 2010) so recursive Float64 summation cannot underestimate any bound constant.
 """
 function fir_lipschitz_constants(h::AbstractVector{<:Real})
@@ -206,10 +205,9 @@ rotation, `max(64, 8N + 8*log2(M)) * eps * ||h||_1`, to first order in `u = eps/
 
 - **FFT, `<= 5.9*log2(M)*eps*||h||_1`.** Each of the `log2(M)` radix-2 levels multiplies a path from
   `h[n]` to `H[k]` by one twiddle and one addition: `sqrt(2)*γ_2 + μ + u <= 5.9u` for twiddles with
-  `μ <= 2u` (Higham, 2002, Lemma 3.5 and §24.1; Schatzman, 1996). Summing `|h[n]|` over the paths gives
-  `||h||_1`; the real-input split step at most doubles it. This is the componentwise counterpart of
-  Higham's normwise Theorem 24.2. It assumes a Cooley-Tukey/Stockham power-of-two FFT with directly
-  evaluated twiddles, which `FFTL.jl` is (`cispi` tables, radices 2/4/8/16).
+  `μ <= 2u`, where `sqrt(2)*γ_2` bounds a complex product because each of its two parts sums two rounded real
+  products. Summing `|h[n]|` over the paths gives `||h||_1`; the real-input split step at most doubles it.
+  It assumes a Cooley-Tukey/Stockham power-of-two FFT with directly evaluated twiddles, which `FFTL.jl` is (`cispi` tables, radices 2/4/8/16).
 - **Everything else, `<= 8N*eps*||h||_1`.** Direct endpoint sums (`~2.1N*eps`), or node rounding plus the
   `cis(w*c2)` rotation (`~4.8N*eps`), plus `Float64.(h)` conversion (`<= 0.5*eps`).
 
@@ -304,7 +302,7 @@ function bound_fir_band_continuous(
     m1 = (m1_analytic == 0.0 && fp_pad == 0.0) ? 0.0 : nextfloat(m1_analytic + fp_pad)
     m2 = (m2_analytic == 0.0 && fp_pad == 0.0) ? 0.0 : nextfloat(m2_analytic + fp_pad)
 
-    # Exact continuous upper bound (Davis, 1975, Ch. III; Rump, 2010):
+    # Exact continuous upper bound (Rump, 2010):
     # |H(ω)| <= min(grid_max + m1, grid_max + m2)
     u1 = (grid_max == 0.0 && m1 == 0.0) ? 0.0 : nextfloat(grid_max + m1)
     u2 = (grid_max == 0.0 && m2 == 0.0) ? 0.0 : nextfloat(grid_max + m2)
@@ -359,7 +357,7 @@ function bound_fir_band_continuous_hz(
 end
 
 """
-    certify_fir_stopband_continuous(h, w_lo_rad, w_hi_rad, min_atten_db; n_fft=0, max_n_fft=262_144) -> NamedTuple
+    certify_fir_stopband_continuous(h, w_lo_rad, w_hi_rad, min_atten_db; n_fft=0, max_n_fft=4_194_304) -> NamedTuple
 
 Verify rigorously that `20*log10(|H(e^{jω})|) <= -min_atten_db` for EVERY continuous
 `ω ∈ [w_lo_rad, w_hi_rad]` (not merely on discrete FFT bins).
@@ -374,7 +372,7 @@ function certify_fir_stopband_continuous(
     w_hi_rad::Real,
     min_atten_db::Real;
     n_fft::Int=0,
-    max_n_fft::Int=262_144,
+    max_n_fft::Int=4_194_304,
 )
     req = Float64(min_atten_db)
     isfinite(req) || throw(ArgumentError("min_atten_db must be finite"))

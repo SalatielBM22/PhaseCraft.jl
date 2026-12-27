@@ -247,6 +247,9 @@ end
         csd = compile_recipe(p, joinpath(tmp, "csd"))
         @test csd.manifest["oracleProvenance"]["quantizationMethod"] == "CSD_MCM_EXACT"
         rep = JSON3.read(read(csd.report_path, String))
+        # The search scales the passband, so the manifest states that gain and the attenuation counts from it
+        @test parse(Float64, csd.manifest["payload"]["bitGrowthAndGain"]["nominalPassbandGainDecimal"]) ≈ rep["scale_alpha"]
+        @test csd.realized.atten_db ≈ rep["csd_stopband_atten_db_rel_alpha"] atol = 0.1
         @test rep["gain_db_vs_direct"] > 0.0 && all(d -> count(!=(0), d) <= 3, rep["csd_digits_lsb_first"])
         _cli_check_artifacts(csd, joinpath(tmp, "csd"))
 
@@ -329,5 +332,52 @@ end
         moo = compile_recipe(p, joinpath(tmp, "eq"); render_plots=false)
         @test moo.workflow == "FIR_SYNTHESIS" && moo.moo.spectral_backend == :batched
         @test moo.bigfloat_rel_err < 1e-12
+    end
+
+    # Each recipe here once passed check_recipe and then failed, or was refused although a filter meets it
+    @testset "Defects found by the schema atlas" begin
+        tmp = mktempdir()
+        run(name, body) = (p = _cli_write_recipe(tmp, name, body); check_recipe(p); compile_recipe(p, joinpath(tmp, name); render_plots=false))
+        lowpass = "workflow = \"FIR_SYNTHESIS\"\n[specification]\nfs_hz = 48000.0\npassband_edge = 0.2\nstopband_edge = 0.4\n"
+        # The bank of the manifest was named after the recipe, and a dot or a long name broke its schema
+        @test run("lowpass_0.2_" * "x"^49, lowpass * "phase = {policy = \"linear\"}\n[design]\nn_taps = 31\n").manifest_path !== nothing
+        @test_throws ArgumentError check_recipe(_cli_write_recipe(tmp, "x"^62, lowpass * "[design]\nmethod = \"wls_qr\"\nn_taps = 31\n"))
+        # The band edge fell between two points of the grid of the solver
+        @test run("lp_ripple", lowpass * "max_passband_ripple_db = 0.6\n[design]\nmethod = \"convex_lp\"\nn_taps = 21\n").manifest_path !== nothing
+        # The window widened a transition that was already drawn smooth: 30 dB where this length reaches 98 dB
+        for policy in ("linear", "minimum")
+            @test run("steep_$policy", replace(lowpass, "0.4" => "0.3") * "min_stopband_atten_db = 95.0\nphase = {policy = \"$policy\"}\n[design]\nn_taps = 127\n").manifest_path !== nothing
+        end
+        # A pure delay has reflection coefficient 0
+        @test run("integer_delay", """
+            workflow = "FRACTIONAL_DELAY"
+            [specification]
+            fs_hz = 48000.0
+            target_delay_samples = 2.0
+            passband_edge = 0.6
+            [design]
+            method = "wls_allpass"
+            order = 2
+            [export]
+            targets = ["manifest"]
+            """).manifest_path !== nothing
+        # Natural phase from a measurement called a function that was not imported
+        write(joinpath(tmp, "m.csv"), join(("$f,$(3sin(log(f))),0.0\n" for f in exp.(range(log(10.0), log(23000.0); length=300)))))
+        @test run("natural_measured", """
+            workflow = "FIR_SYNTHESIS"
+            [specification]
+            fs_hz = 48000.0
+            target = "flat"
+            measurement = {file = "m.csv", phase_unit = "deg"}
+            phase = {policy = "natural"}
+            [design]
+            n_taps = 255
+            """).manifest_path !== nothing
+        @test_throws ArgumentError check_recipe(_cli_write_recipe(tmp, "brickwall_minimum", """
+            workflow = "ACOUSTIC_WORKBENCH"
+            [specification]
+            fs_hz = 48000.0
+            crossovers = [{family = "brickwall", pass_type = "low_pass", fc_hz = 1000.0, phase_mode = "minimum"}]
+            """))
     end
 end

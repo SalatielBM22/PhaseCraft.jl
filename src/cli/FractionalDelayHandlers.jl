@@ -109,7 +109,7 @@ function _run_allpass_fd_recipe(recipe::AbstractDict, out_dir::AbstractString, m
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     spdx = validate_spdx_license(String(get(rexp, "spdx_license", "MPL-2.0")))
     ret = (workflow="FRACTIONAL_DELAY",
-        method=method, design=res, sampled_ir=ir, manifest_path=nothing, report_path=rpath)
+        method=method, design=res, sampled_ir=ir, fs_hz=fs_hz, manifest_path=nothing, report_path=rpath)
     gx = _apply_global_export(recipe, res, out_dir; stem=name, ir_class=:allpass_iir, spdx=spdx,
         fs_hz=fs_hz, sampled_ir=ir, recipe_result=ret)
     mpath = (gx !== nothing && haskey(gx, :manifest)) ? gx[:manifest][1] : nothing
@@ -132,7 +132,7 @@ function _run_omoms5_recipe(recipe::AbstractDict, out_dir::AbstractString)
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     spdx = validate_spdx_license(String(get(rexp, "spdx_license", "MPL-2.0")))
     ret = (workflow="FRACTIONAL_DELAY",
-        method=:omoms5, poles=poles, sampled_ir=ir, manifest_path=nothing, report_path=rpath)
+        method=:omoms5, poles=poles, sampled_ir=ir, fs_hz=fs_hz, manifest_path=nothing, report_path=rpath)
     gx = _apply_global_export(recipe, ir, out_dir; stem=name, ir_class=:omoms_spline, spdx=spdx,
         fs_hz=fs_hz, sampled_ir=ir, recipe_result=ret)
     return merge(ret, (global_exports=gx,))

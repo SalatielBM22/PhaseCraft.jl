@@ -45,21 +45,29 @@ function _build_symmetric_p(r_lags::AbstractVector{<:Real})::Vector{Float64}
     return p
 end
 
+# Smallest value of the power spectrum on [0, pi]: grid, then golden-section search in every valley of it. The grid alone
+# misses the tip of a narrow valley, and the spectrum would stay slightly negative there.
 function _eval_min_power_spectrum(r_lags::AbstractVector{<:Real}, n_dense::Int)::Float64
-    n = length(r_lags)
-    min_val = Inf
-    @inbounds for k in 0:n_dense
-        w = π * k / n_dense
-        s = Float64(r_lags[1])
-        for t in 1:(n - 1)
-            s += 2.0 * Float64(r_lags[t + 1]) * cos(t * w)
+    r = Float64.(r_lags)
+    R(w) = r[1] + 2.0 * sum(r[t + 1] * cos(t * w) for t in 1:(length(r) - 1); init=0.0)
+    s = [R(π * k / n_dense) for k in 0:n_dense]
+    min_val = minimum(s)
+    g = (sqrt(5.0) - 1.0) / 2.0
+    for k in 2:n_dense
+        s[k] <= s[k - 1] && s[k] <= s[k + 1] || continue
+        a, b = π * (k - 2) / n_dense, π * k / n_dense
+        for _ in 1:30
+            x, y = b - g * (b - a), a + g * (b - a)
+            R(x) < R(y) ? (b = y) : (a = x)
         end
-        if s < min_val
-            min_val = s
-        end
+        min_val = min(min_val, R(0.5 * (a + b)))
     end
     return min_val
 end
+
+# Without the exact band edges, where the ripple peaks, the solution exceeds the limits between the last grid point and the edge
+_uniform_grid_with_edges(::Type{T}, K::Int, wp::Float64, ws::Float64) where {T<:AbstractFloat} =
+    sort!(unique!(vcat(T[T(π) * T(k) / T(K) for k in 0:K], T(wp), T(ws))))
 
 function _make_clarabel_model(::Type{T}) where {T<:AbstractFloat}
     if T === Float64
@@ -84,7 +92,7 @@ end
     design_convex_autocorr_lp(n_taps, wp, ws; passband_ripple_db=0.2, n_grid=0,
                               intersample_eps=1e-9, precision=Float64) -> ConvexAutocorrResult
 
-Fejer-Riesz convex autocorrelation LP (Wu, Boyd & Vandenberghe 1996, 1999) over `JuMP + Clarabel`
+Fejer-Riesz convex autocorrelation LP (Wu, Boyd & Vandenberghe 1999) over `JuMP + Clarabel`
 supporting both `Float64` and `BigFloat`. Enforces dense grid `N_grid >= 15 * n_taps` and strict
 intersample non-negativity margin `R(w_k) >= intersample_eps > 0`.
 """
@@ -132,7 +140,7 @@ function design_convex_autocorr_lp(
         )))
     else
         K = n_grid > 0 ? n_grid : max(16 * n_taps, 160)
-        T[T(π) * T(k) / T(K) for k in 0:K]
+        _uniform_grid_with_edges(T, K, wp, ws)
     end
     K = length(omegas) - 1
 
@@ -246,8 +254,8 @@ end
     design_convex_autocorr_kyp_sdp(n_taps, wp, ws; passband_ripple_db=0.25, n_grid=0,
                                    intersample_eps=1e-7, precision=Float64) -> ConvexAutocorrResult
 
-KYP-SDP Fejer-Riesz formulation (Wu, Boyd & Vandenberghe 1996, 1999; Dumitrescu 2017) over
-`JuMP + Clarabel`. Guarantees **grid-free global non-negativity** `R(w) - intersample_eps >= 0`
+KYP-SDP Fejer-Riesz formulation (Wu, Boyd & Vandenberghe 1999; Dumitrescu 2017) over
+`JuMP + Clarabel`. The exact LMI implies `R(w) - intersample_eps >= 0`
 for all `w in [0, pi]` via the Positive-Real half-spectrum
 `F(z) = (r[0] - eps)/2 + sum_{t=1}^{n-1} r[t] z^{-t}` with **`D = (r[0] - eps) / 2`**
 (so `D + D' = r[0] - eps`, never doubling DC!). Passband and stopband magnitude bounds remain
@@ -268,7 +276,7 @@ function design_convex_autocorr_kyp_sdp(
 
     m_dim = n_taps - 1
     K = max(n_grid, 10 * n_taps, 120)
-    omegas = T[T(π) * T(k) / T(K) for k in 0:K]
+    omegas = _uniform_grid_with_edges(T, K, wp, ws)
 
     u_pb = T(10.0^(passband_ripple_db / 10.0))
     l_pb = inv(u_pb)

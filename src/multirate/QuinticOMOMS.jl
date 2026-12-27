@@ -50,7 +50,7 @@ function omoms5_poles(; bigfloat_bits::Int=256)
     end
 end
 
-# Exact mirror-symmetric boundary causal + anti-causal pole pass (Unser, 1999; Getreuer, 2011).
+# Exact mirror-symmetric boundary causal + anti-causal pole pass (Getreuer, 2011).
 # Uses the closed-form periodic mirror factor 1 / (1 - z^{2M-2}) so knot interpolation holds to
 # machine precision even for short vectors (M >= 2), with zero truncation bias.
 function _causal_anticausal_pole_exact!(c::Vector{Float64}, z_pole::Float64)
@@ -94,7 +94,7 @@ end
 
 Exact Blu, Thévenaz & Unser (2001, *IEEE TIP* 10(7):1069–1080) quintic O-MOMS causal +
 anti-causal all-pole IIR prefilter with `BigFloat(bigfloat_bits)` poles and exact mirror-symmetric
-boundary initialization (Unser 1999; Getreuer 2011). Guarantees exact knot interpolation `|s(k) - x[k]| < 1e-13`.
+boundary initialization (Getreuer 2011). Guarantees exact knot interpolation `|s(k) - x[k]| < 1e-13`.
 """
 function omoms5_prefilter(x::AbstractVector{<:Real}; bigfloat_bits::Int=256)::Vector{Float64}
     isempty(x) && return Float64[]

@@ -349,6 +349,18 @@ function _solve_filip_core(
     vals = T[_barycentric_eval_omega(T(j) * pi_T / T(L), wi_b, s2i_b, c2i_b, yi_b, bwi_b, tol_w) for j in 0:L]
     a_cos = _dct1_from_vals(vals)
     taps_T = _taps_from_cosine_poly(a_cos, ftype, n_taps)
+    # A free transition band can reach thousands of times the passband, and the coefficients then lose the levelled error.
+    # The gap reported is therefore that of the coefficients at the reference, and a loss there calls for more precision.
+    # An error at the rounding level of Float64 coefficients cannot be levelled further, and counts as level.
+    a64 = Float64.(a_cos)
+    noise = 64.0 * eps(Float64) * sum(abs, a64)
+    max_err_b <= noise * min(1.0, Float64(minimum(w -> eval_dw_hat_w(w)[2], bw_ref))) && (best_gap = 0.0)
+    for w in bw_ref
+        d, wt = eval_dw_hat_w(w)
+        err = Float64(abs(d - sum(a64[k + 1] * cos(k * w) for k in 0:L)))
+        gap = err <= noise ? 0.0 : Float64(wt) * err / max(Float64(abs(rho_b)), floatmin(Float64)) - 1.0
+        best_gap = max(best_gap, gap)
+    end
     return FilipRemezResult{T}(
         taps_T, Float64.(taps_T), ftype, Float64(abs(rho_b)), Float64(max_err_b),
         best_gap, iters, T === Float64 ? 53 : precision(BigFloat), Float64.(bw_ref), used_single,

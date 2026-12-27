@@ -46,7 +46,7 @@ end
     synthesize_minphase_dhct(mag_rfft, ws, N; mag_floor=1e-12) -> Vector{Float64}
 
 Problem A: Purely real minimum-phase FIR synthesis via Bracewell's Discrete Hartley / Cosine Transform
-(Pei & Jaw 1989) using `FFTL.plan_r2r(..., FFTL.DHT; threads=1)` with zero complex arithmetic.
+using `FFTL.plan_r2r(..., FFTL.DHT; threads=1)` with zero complex arithmetic.
 """
 function synthesize_minphase_dhct(
     mag_rfft::AbstractVector{Float64},
@@ -163,8 +163,8 @@ end
 """
     synthesize_apodizing(mag_rfft, ws, N; alpha=0.2, kaiser_beta=6.0, mag_floor=1e-12) -> Vector{Float64}
 
-Original intermediate-phase blend (not Craven 2004; see `TfsAndApodizing.jl` for the PD-lifted
-minimum-phase apodizing formulation inspired by Craven 2004 + Olivier & Barnard 2022): continuous
+Original intermediate-phase blend (see `TfsAndApodizing.jl` for the PD-lifted
+minimum-phase apodizing formulation with the lifting of Olivier & Barnard 2022): continuous
 interpolation `alpha in [0, 1]` between minimum phase (`alpha = 0`) and linear phase (`alpha = 1`).
 """
 function synthesize_apodizing(

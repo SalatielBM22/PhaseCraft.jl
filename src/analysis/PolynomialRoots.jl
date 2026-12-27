@@ -33,8 +33,8 @@ end
 Finite zeros of `H(z) = Σ h[n] z^-n` and the multiplicity of its pole at `z = 0`.
 
 Companion-matrix eigenvalues are only the starting point: they are ill-conditioned for high orders
-with zeros near `|z| = 1` (Chen & Parks, 1986), so every root is refined by the simultaneous
-iterations of Aberth (1973) in `Double64`. `max_radius` is the largest a-posteriori inclusion radius
+with zeros near `|z| = 1`, so every root is refined by the simultaneous
+Aberth iterations in `Double64`. `max_radius` is the largest a-posteriori inclusion radius
 `d * |p(z)/p'(z)|`: a disc of that radius around each returned value holds an exact zero of `H`, up to `Double64` rounding.
 """
 function fir_zeros(h::AbstractVector{<:Real}; max_iter::Int=40)

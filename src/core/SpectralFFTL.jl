@@ -203,8 +203,7 @@ end
 """
     hilbert_analytic!(analytic_out, ws, x) -> Vector{ComplexF64}
 
-Compute the discrete-time analytic signal `x_a[n] = x[n] + j H{x[n]}` (Marple 1999,
-*IEEE TSP* 47(9):2600-2603) using `FFTL.jl` for Energy Time Curve (ETC) computation.
+Compute the discrete-time analytic signal `x_a[n] = x[n] + j H{x[n]}` using `FFTL.jl` for Energy Time Curve (ETC) computation.
 """
 function hilbert_analytic!(
     analytic_out::Vector{ComplexF64},
@@ -345,7 +344,7 @@ end
     kolmogorov_trapezoidal_minphase_oracle(log_mag_fn, omegas; n_subdiv=128, n_harm=64, bits=256) -> Vector{BigFloat}
 
 Zero-FFT Kolmogorov minimum-phase oracle in `BigFloat(bits)` using the periodic trapezoidal rule
-(Trefethen & Weideman 2014, SIAM Review 56(3):385-458, DOI 10.1137/130932132). For the smooth even periodic
+(it converges geometrically for analytic periodic integrands). For the smooth even periodic
 `L(theta) = ln|H(e^{j theta})|` (`log_mag_fn` receives `BigFloat` angles), the folded rule on `[0, pi]` with
 `M = n_subdiv` panels gives `c_n = (2/M) [L(0)/2 + sum_{k=1}^{M-1} L(pi k/M) cos(pi k n/M) + (-1)^n L(pi)/2]`
 whose only error is aliasing (`c_n + c_{2M-n} + ...`): exponential in `M`, unlike composite Simpson 1/3.

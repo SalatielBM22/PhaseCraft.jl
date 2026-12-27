@@ -173,7 +173,7 @@ function _synthesize_complex_wls_irls_qr(
             sw2[K + k] = s
         end
         h_new = qr(A .* sw2) \ (b .* sw2)
-        if iter > 1 && lp > 2.0 # Burrus, Barreto & Selesnick (1994) IRLS damping
+        if iter > 1 && lp > 2.0 # Burrus-Barreto-Selesnick IRLS damping
             tau = 1.0 / (lp - 1.0)
             h .= tau .* h_new .+ (1.0 - tau) .* h
         else

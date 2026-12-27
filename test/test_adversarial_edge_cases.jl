@@ -90,7 +90,7 @@ end
         err_bass_hyb = rms_db(res_hyb.H_realized, res_hyb.H_target, bass)
         err_bass_lin = rms_db(H_real_lin, res_hyb.H_target, bass)
         @test err_bass_hyb < err_bass_lin
-        # Damped Burrus-Barreto-Selesnick (1994) L_4 IRLS converges to rms_band_err_db ≈ 0.59 dB (L_4 fixed pt ≈ 0.56 dB)
+        # Damped Burrus-Barreto-Selesnick L_4 IRLS converges to rms_band_err_db ≈ 0.59 dB (L_4 fixed pt ≈ 0.56 dB)
         # while cutting peak band error from 9.79 dB (L_2) to < 7.0 dB
         @test res_hyb.rms_band_err_db < 0.75
         @test res_hyb.max_band_err_db < 7.0

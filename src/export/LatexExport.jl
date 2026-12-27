@@ -183,7 +183,7 @@ function _write_model_eq_tex(path::AbstractString, meta::NamedTuple, ds::Realiza
         elseif method in ("thiran_allpass", "wls_allpass") || startswith(topo, "ALLPASS")
             ord = (report isa AbstractDict && haskey(report, "order")) ? Int(report["order"]) : max(ds.n_taps_or_sections, 1)
             d_s = (report isa AbstractDict && haskey(report, "delay_samples")) ? _fmt_num(report["delay_samples"], 4, style) : "D"
-            ref = method == "thiran_allpass" ? "Thiran, 1971" : "Laakso et al., 1996"
+            ref = method == "thiran_allpass" ? "Thiran" : "Laakso et al., 1996"
             println(io, "\\begin{equation}\n  H(z) = \\frac{z^{-$(ord)} A(z^{-1})}{A(z)} = \\frac{\\sum_{k=0}^{$(ord)} a_{$(ord)-k} z^{-k}}{\\sum_{k=0}^{$(ord)} a_k z^{-k}}, \\quad a_0 = 1, \\quad D = $(d_s)\n\\end{equation}")
             println(io, "\\noindent ", pt ? "Filtro passa-tudo racional de atraso fracionário ($(ref))." : "Rational all-pass fractional-delay filter ($(ref)).")
         elseif method == "omoms5" || startswith(topo, "OMOMS")
@@ -193,8 +193,8 @@ function _write_model_eq_tex(path::AbstractString, meta::NamedTuple, ds::Realiza
             M = (report isa AbstractDict && haskey(report, "n_channels")) ? Int(report["n_channels"]) : max(meta.n_banks, 2)
             K = (report isa AbstractDict && haskey(report, "taps_per_channel")) ? Int(report["taps_per_channel"]) : max(ds.n_taps_or_sections ÷ M, 1)
             println(io, "\\begin{equation}\n  H(z) = \\sum_{m=0}^{$(M - 1)} z^{-m}\\,E_m(z^{$(M)}), \\quad E_m(z) = \\sum_{r=0}^{$(K - 1)} p_q[r\\,$(M) + m]\\,z^{-r}\n\\end{equation}")
-            println(io, "\\noindent ", pt ? "Canalizador DFT-polifásico de $(M) canais (Harris, Dick \\& Rice, 2003)." :
-                "$(M)-channel DFT-polyphase filter bank channelizer (Harris, Dick \\& Rice, 2003).")
+            println(io, "\\noindent ", pt ? "Canalizador DFT-polifásico de $(M) canais." :
+                "$(M)-channel DFT-polyphase filter bank channelizer.")
         elseif wf == "ACOUSTIC_WORKBENCH" && meta.n_banks > 1
             println(io, "\\begin{equation}\n  H_{\\mathrm{sum}}(z) = \\sum_{w=1}^{$(max(meta.n_banks, 2))} H_w(z), \\quad H_w(z) = \\sum_{n=0}^{$(ds.n_taps_or_sections - 1)} h_{w,q}[n]\\,z^{-n}\n\\end{equation}")
         elseif startswith(topo, "FARROW") || (wf == "FRACTIONAL_DELAY" && !(startswith(topo, "IIR_") || startswith(topo, "SVF_")))
@@ -308,9 +308,10 @@ function export_latex_bundle(
     vm, fp, bg, clk, ps = prov["verifiedMetrics"], payload["fixedPoint"], payload["bitGrowthAndGain"], payload["clocking"], payload["parhiSchedule"]
     banks, topo = payload["banks"], String(payload["topology"])
     cf = fp["coeffFormat"]; frac = Int(cf["fracBits"])
-    taps_q, fs_filter, _ = manifest_prototype(manifest; ways=mw_res === nothing ? nothing : mw_res.ways)
+    taps_q, fs_filter, realized = manifest_prototype(manifest; ways=mw_res === nothing ? nothing : mw_res.ways)
 
     ds = analyze_realization(taps_q, fs_filter; name=stem, topology=topo, target_H=target_H)
+    n_stored = realized == "FIR_MULTISTAGE" ? sum(b -> length(b["tapsInt"]), banks) : length(taps_q)
     budgets = get(ps, "targetResourceBudgets", Any[])
     dsp_str = isempty(budgets) ? "---" : join(["$(b["maxDspSlices"]) ($(b["siliconFamily"]))" for b in budgets[1:min(2, length(budgets))]], ", ")
     wf_str = isempty(workflow) ? String(prov["synthesisMethod"]) : String(workflow)
@@ -323,7 +324,7 @@ function export_latex_bundle(
     end
     meta = (
         name=String(stem), workflow=wf_str, topology=topo, fs_hz=fs_filter,
-        length_str="$(length(taps_q)) taps" * (length(banks) > 1 ? " ($(length(banks)) banks)" : ""),
+        length_str="$(n_stored) taps" * (length(banks) > 1 ? " ($(length(banks)) banks)" : ""),
         n_banks=length(banks), coeff_format="Q$(cf["intBits"]).$(frac)",
         min_acc_bits="$(bg["minAccBitsL1Bound"]) bits", dsp_slices=dsp_str,
         ripple_db=get(vm, "passbandRippleDb", nothing), stopband_db=get(vm, "stopbandAttenuationDb", nothing),
