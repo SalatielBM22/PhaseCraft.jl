@@ -26,7 +26,7 @@ function delivered(recipe, dir, manifest_path)
     if wf == "IIR_SYNTHESIS"
         r = report()
         H(f) = (z = cispi(-2f / fs); r["q2_30_gain"] * prod(evalpoly(z, (s["b0"], s["b1"], s["b2"])) / evalpoly(z, (1.0, s["a1"], s["a2"])) for s in r["q2_30_sections"]))
-        return (; H, fs, structure="IIR", banks=Vector{Float64}[], floor_db=-80.0)
+        return (; H, fs, structure="IIR", banks=Vector{Float64}[], floor_db=-80.0, denominators=[[1.0, s["a1"], s["a2"]] for s in r["q2_30_sections"]])
     elseif wf == "WARPED_FIR"
         l, w = report()["lambda_q"], only(m.banks)
         warped(f) = (z = cispi(-2f / fs); evalpoly((z - l) / (1 - l * z), w))
@@ -34,7 +34,7 @@ function delivered(recipe, dir, manifest_path)
     elseif get(recipe["design"], "method", "") in ("thiran_allpass", "wls_allpass")
         r = report()
         allpass(f) = (z = cispi(-2f / fs); evalpoly(z, Tuple(r["b"])) / evalpoly(z, Tuple(r["a"])))
-        return (; H=allpass, fs, structure="all-pass", banks=Vector{Float64}[], floor_db=-80.0)
+        return (; H=allpass, fs, structure="all-pass", banks=Vector{Float64}[], floor_db=-80.0, denominators=[Float64.(r["a"])])
     elseif get(recipe["design"], "method", "") == "omoms5"
         h = vec(WAV.wavread(only(rows("f64.wav")))[1])
         return (; H=f -> at(h, 2π * f / fs), fs, structure="sampled kernel", banks=[h], floor_db=-100.0)
@@ -50,19 +50,21 @@ function delivered(recipe, dir, manifest_path)
         cascade(f) = prod(at(b, 2π * f / r) for (b, r) in zip(m.banks, rates))
         return (; H=cascade, fs=top, structure="cascade", banks=m.banks, floor_db=-100.0)
     end
-    rate = haskey(spec, "cic") ? m.fs_out : m.ids[1] == "sinc_main" ? Float64(lcm(Int(m.fs_in), Int(m.fs_out))) : m.fs_in
+    rate = haskey(spec, "cic") ? m.fs_out : m.ids[1] == "sinc_main" ? Float64(lcm(Int(m.fs_in), Int(m.fs_out))) :
+        m.topology == "FIR_HALF_BAND" ? max(m.fs_in, m.fs_out) : m.fs_in
     h = only(m.banks)
     # A searched FLOAT32 or FLOAT64 filter is plotted as such, and its manifest rounds the taps again to integers
     floor_db = haskey(recipe["design"], "phase_classes") && startswith(recipe["quantization"]["coeff_format"], "FLOAT") ? -60.0 : -100.0
     return (; H=f -> at(h, 2π * f / rate), fs=rate, structure="FIR", banks=m.banks, floor_db, gain=m.gain)
 end
 
-"""Largest difference in dB between the plotted magnitude and the delivered filter, where the plot is above the floor."""
+"""Largest difference in dB between the plotted magnitude and the delivered filter, where the plot is above the floor. NaN for a plot with nothing to compare."""
 function plotted_error_db(freq, d)
     f, mag = Float64.(freq["freqs_hz"]), Float64.(freq["mag_db"])
+    all(isfinite, mag) || return NaN
     top = maximum(mag)
     picks = filter(k -> mag[k] > top + d.floor_db, unique(round.(Int, grid(1, length(f), 97))))
-    return maximum(k -> abs(db(d.H(f[k])) - mag[k]), picks; init=0.0)
+    return maximum(k -> abs(db(d.H(f[k])) - mag[k]), picks; init=isempty(picks) ? NaN : 0.0)
 end
 
 """
@@ -97,7 +99,7 @@ function bands(recipe, d)
         edge = min(fs_in, fs_out) / 2
         return (H=d.H, pass=(0.0, (1 - des["transition_ratio"]) * edge), stops=[(edge, half)], gain=1.0)
     elseif wp !== nothing && ws !== nothing
-        return (H=d.H, pass=(0.0, wp * half), stops=[(ws * half, half)], gain=d.gain) # only the CSD search states another gain than 1
+        return (H=d.H, pass=(0.0, wp * half), stops=[(ws * half, half)], gain=get(des, "method", "") == "csd_local_search" ? d.gain : 1.0)
     end
     return nothing
 end
@@ -136,17 +138,24 @@ function measure(result, recipe, data, dir)
         n = d.structure == "Farrow" ? 400 : 16 * maximum(length, d.banks)
         merge!(out, band_numbers(b, n))
     end
+    haskey(d, :denominators) && (out["pole_radius"] = maximum(pole_radius, d.denominators))
     levels = fixed_levels(recipe)
     isempty(levels) || (out["level_error_db"] = maximum(((f, want),) -> abs(db(d.H(f)) - want), levels))
     if d.structure == "all-pass"
         # A Thiran all-pass has the requested delay at DC by definition; a least-squares one spreads its error over the band
         delay, edge = recipe["specification"]["target_delay_samples"], recipe["specification"]["passband_edge"]
         off(w) = abs(angle(d.H(w * d.fs / 2π) * cis(w * delay))) / w
-        out["delay_error_samples"] = recipe["design"]["method"] == "thiran_allpass" ? off(0.01π) :
-            maximum(off, grid(0.01, edge * π, 400)) - JSON3.read(read(only(filter(endswith("_report.json"), readdir(dir; join=true))), String))["max_phase_delay_err"]
+        out["delay_error_samples"] = recipe["design"]["method"] == "thiran_allpass" ? off(0.01π) : maximum(off, grid(0.01, edge * π, 400))
+        recipe["design"]["method"] == "thiran_allpass" || (out["stated_delay_error_samples"] = JSON3.read(read(only(filter(endswith("_report.json"), readdir(dir; join=true))), String))["max_phase_delay_err"])
         out["gain_error_db"] = maximum(f -> abs(db(d.H(f))), grid(0, d.fs / 2, 200))
     end
     return out
+end
+
+"""Largest pole magnitude of `1 / (a[1] + a[2] z^-1 + ...)`, from the eigenvalues of the companion matrix."""
+function pole_radius(a)
+    n = length(a) - 1
+    return maximum(abs, eigvals([i == 1 ? -a[j + 1] / a[1] : Float64(i == j + 1) for i in 1:n, j in 1:n]))
 end
 
 """The judge itself must refuse filters that are plainly wrong: all zeros, a scaled impulse, and a limit that nobody measured."""
@@ -158,6 +167,12 @@ function check_judge()
         isempty(judge(band_numbers(b, 100), recipe)) && error("the judge accepts the broken filter $h")
     end
     isempty(judge(Dict{String, Any}(), recipe)) && error("the judge accepts a limit that was not measured")
+    flat = (H=f -> 1.0, floor_db=-60.0)
+    for mag in (fill(NaN, 9), fill(-Inf, 9))
+        isnan(plotted_error_db(Dict("freqs_hz" => 1.0:9.0, "mag_db" => mag), flat)) || error("the judge accepts a plot of $(mag[1])")
+    end
+    0.99 < pole_radius([1.0, 0.0, 0.0, 0.970299]) < 0.9901 && !isempty(judge(Dict{String, Any}("pole_radius" => 1.0), Dict("specification" => Dict(), "design" => Dict()))) ||
+        error("the judge accepts a pole on the unit circle")
 end
 
 """The rules that a filter breaks. An attenuation, ripple or imaging limit that the recipe states and nothing measured is itself a failure, and so is a NaN. The other limits are left to the compiler."""
@@ -170,7 +185,10 @@ function judge(m, recipe)
     gain_tol = max(0.1, 1.001 * get(spec, "max_passband_ripple_db", 0.0), get(recipe["design"], "method", "") == "lagrange_farrow" ? 0.4 : 0.0)
     need("gain_error_db", <(gain_tol), "dB of passband gain error")
     need("level_error_db", <(0.5), "dB of error at the frequency that the recipe fixes")
-    need("delay_error_samples", <(0.01), "samples of delay error")
+    need("pole_radius", <(1), "is the largest pole magnitude")
+    # The error that a least-squares all-pass spreads over the band must be the one that the report states
+    stated = get(m, "stated_delay_error_samples", 0.0)
+    need("delay_error_samples", x -> abs(x - stated) < 0.01 && x < 0.5, "samples of delay error, stated $stated (a plain delay line reaches 0.5)")
     for (limit, key, met, stated) in (("min_stopband_atten_db", "attenuation_db", (x, l) -> x >= l - 1e-6, >(0)), ("max_passband_ripple_db", "ripple_db", (x, l) -> x <= l + 1e-6, isfinite),
         ("max_imaging_db", "attenuation_db", (x, l) -> x >= -l - 1e-6, isfinite))
         haskey(spec, limit) && stated(spec[limit]) || continue

@@ -125,6 +125,8 @@ def main():
     ints = lambda name: [int(v) for v in re.search(rf"def {name} : List ℤ :=\s*\[(.*?)\]", lean, re.S).group(1).split(",")]
     require(ints("taps") == taps and ints("stopBreaks") == lp["stopband_breakpoints"] and ints("passBreaks") == lp["passband_breakpoints"],
             "FormalProof.lean is about the same taps and breakpoints")
+    require(f"/ 2 ^ {bits} * Complex.exp" in lean and f"upper 0) {den} stopBreaks" in lean and f"[2 ^ {bits} * (1 + {1 / delta} * target)]" in lean,
+            "FormalProof.lean uses the same coefficient format, limit and breakpoint denominator")
     print("PASS")
 
 

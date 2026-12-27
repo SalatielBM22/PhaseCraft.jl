@@ -49,6 +49,17 @@ function refused(f)
     end
 end
 
+# Exact Schur-Cohn step-down in rationals: true if every zero is strictly inside the circle
+function inside(h)
+    a = Rational{BigInt}.(h)
+    while length(a) > 1
+        k = a[end] / a[1]
+        abs(k) < 1 || return false
+        a = [(a[i] - k * a[end+1-i]) for i in 1:(length(a)-1)]
+    end
+    return true
+end
+
 # |H(e^jw)| by direct summation
 function mag(h, w)
     s, c = 0.0, 0.0
@@ -136,7 +147,7 @@ group("conic") do
         R(w) = r[1] + 2sum(r[k+1] * cos(k * w) for k in 1:(N-1))
         low = -peak(w -> -R(w), 0.0, π, 64N)
         check!(case, "the power spectrum stays positive between grid points", low > 0; minimum=low, status=d.autocorr.status)
-        check!(case, "strictly minimum phase", d.schur_cohn.status == :strictly_minimum_phase; max_k=d.schur_cohn.max_reflection_coeff)
+        check!(case, "strictly minimum phase", inside(d.taps); max_k=d.schur_cohn.max_reflection_coeff)
         p = stop_peak(d.taps, ws * π, π)
         claimed = sqrt(d.autocorr.objective_value + 2e-6 * r[1]) # stopband of the program plus the positive-definite lift
         check!(case, "stopband no worse than the solver's optimum plus the lift", p < 1.05 * claimed; measured_db=db(p), claimed_db=db(claimed))
@@ -157,7 +168,7 @@ group("integer") do
         d = design_sparse_fir_reweighted_l1_lp(N, wp * π, ws * π; delta_p=dp, delta_s=ds)
         p, e = stop_peak(d.taps, ws * π, π), pass_error(d.taps, 0.0, wp * π)
         check!("sparse LP N=$N", "reported band errors are the measured ones within 2 percent",
-            p < 1.02 * d.max_stopband_err && e < 1.02 * d.max_passband_err; stopband=p, reported=d.max_stopband_err, zeros=N - d.n_active)
+            abs(p / d.max_stopband_err - 1) < 0.02 && abs(e / d.max_passband_err - 1) < 0.02; stopband=p, reported=d.max_stopband_err, passband=e, reported_passband=d.max_passband_err, zeros=N - d.n_active)
         check!("sparse LP N=$N", "limits kept within 2 percent after pruning", p < 1.02ds && e < 1.02dp; stopband=p, passband=e)
     end
     for (N, bits, wp, ws) in ((21, 11, 0.25, 0.45), (31, 13, 0.25, 0.40), (41, 15, 0.3, 0.4))
@@ -298,8 +309,12 @@ group("ddsp") do
         cert = certify_sos(r, f, t)
         rad = maximum(s -> maximum(abs, eigvals([-s.a1 -s.a2; 1.0 0.0])), cert.sections_q)
         case = "iir $par fc=$fc Q=$q r_max=$rmax"
-        check!(case, "stable after quantization; polar form also inside r_max", rad < 1 && (par != :pole_zero_polar || r.max_pole_radius < rmax);
-            pole_radius=rad, erb_error_db=cert.erb_err_q_db)
+        check!(case, "stable after quantization; polar form also inside r_max, up to the coefficient step 2^-30", rad < 1 && (par != :pole_zero_polar || rad < rmax + 2.0^-28);
+            pole_radius=rad)
+        H(x) = (z = cispi(-2x / 48000); cert.gain_q * prod((s.b0 + s.b1 * z + s.b2 * z^2) / (1 + s.a1 * z + s.a2 * z^2) for s in cert.sections_q))
+        rms(v) = sqrt(sum(abs2, v) / length(v))
+        left, start = rms(db.(abs.(H.(f))) .- t), rms(t)
+        check!(case, "the quantized sections come closer to the target than no filter at all", left < start; rms_error_db=left, without_filter_db=start)
     end
 end
 
@@ -317,7 +332,7 @@ group("multirate") do
         top = peak(w -> mag(h, w / R), 0.0, wp, 400)
         low = -peak(w -> -mag(h, w / R), 0.0, wp, 400)
         s = peak(w -> mag(h, w / R), ws, π, 400)
-        check!("cic R=$R stages=$stages M=$M", "ripple and stopband of the chain as reported, within 0.02 and 0.5 dB",
+        check!("cic R=$R stages=$stages M=$M", "ripple and stopband of the chain as reported, within 0.02 and 0.5 dB (a stopband below -200 dB counts as -200)",
             abs(db(top / low) - d.cascade_passband_ripple_db) < 0.02 && abs(max(db(s), -200) + min(d.cascade_stopband_atten_db, 200)) < 0.5; # Float64 sums say nothing below -200 dB
            
             ripple_db=db(top / low), reported_ripple_db=d.cascade_passband_ripple_db, stopband_db=db(s), reported_stopband_db=-d.cascade_stopband_atten_db)
@@ -327,8 +342,11 @@ group("multirate") do
     for (N, wp) in ((31, 0.40), (127, 0.45), (255, 0.48))
         d = design_halfband_vaidyanathan_nguyen(N, wp * π)
         p, e = stop_peak(d.taps, (1 - wp) * π, π), pass_error(d.taps, 0.0, wp * π)
-        check!("half-band N=$N", "exact zeros, and both bands have the same error (power symmetry)",
-            all(i -> iszero(d.taps[i]), ((N + 1) ÷ 2 + 2):2:N) && abs(p / e - 1) < 1e-3; stopband_db=db(p), reported_db=-d.stopband_atten_db)
+        c = (N + 1) ÷ 2
+        check!("half-band N=$N", "centre tap 1/2, exact zeros at every other tap on both sides, and symmetry",
+            abs(d.taps[c] - 0.5) < 1e-12 && all(k -> iszero(d.taps[c + k]) && iszero(d.taps[c - k]), 2:2:(c - 1)) && d.taps == reverse(d.taps); centre=d.taps[c])
+        check!("half-band N=$N", "both bands have the same error (power symmetry), the stopband is as reported within 0.1 dB and below -20 dB",
+            abs(p / e - 1) < 1e-3 && abs(db(p) + d.stopband_atten_db) < 0.1 && db(p) < -20; stopband_db=db(p), reported_db=-d.stopband_atten_db)
     end
     for (N, P, alpha) in ((8, 3, 0.4), (12, 5, 0.4), (16, 6, 0.6))
         d = design_modified_farrow(N, P, alpha)
@@ -336,10 +354,9 @@ group("multirate") do
             h = eval_modified_farrow_taps(d.subfilters, mu - 0.5)
             delay = N / 2 - 1 + mu
             err = peak(w -> abs(sum(h[n] * cis(-w * (n - 1)) for n in 1:N) - cis(-w * delay)), 0.0, alpha * π, 300)
-            back = peak(w -> abs(sum(h[n] * cis(-w * (n - 1)) for n in 1:N) - cis(-w * (N / 2 - mu))), 0.0, alpha * π, 300)
             limit = 2 * (10^(d.passband_ripple_db / 20) - 1) + 2 * d.max_phase_err_rad + 1e-9
-            check!("farrow N=$N P=$P mu=$mu", "one of the two delay directions holds within the reported ripple and phase error",
-                min(err, back) <= limit; error=min(err, back), limit=limit)
+            check!("farrow N=$N P=$P mu=$mu", "delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response",
+                err <= min(limit, 0.1); error=err, limit=limit)
         end
     end
     for N in (3, 7, 11), frac in (1e-6, 0.5, 1 - 1e-6)
@@ -381,16 +398,6 @@ group("zeros") do
     poly(fs...) = reduce((a, b) -> [sum(a[i] * b[n-i+1] for i in max(1, n - length(b) + 1):min(n, length(a))) for n in 1:(length(a)+length(b)-1)], fs)
     pair(w) = [1.0, -2cos(w), 1.0]
     base = [0.05, 0.2, 0.6, 0.2, 0.05] # positive amplitude, no zero on the circle
-    # Exact Schur-Cohn step-down in rationals, written here: true if every zero is strictly inside the circle
-    function inside(h)
-        a = Rational{BigInt}.(h)
-        while length(a) > 1
-            k = a[end] / a[1]
-            abs(k) < 1 || return false
-            a = [(a[i] - k * a[end+1-i]) for i in 1:(length(a)-1)]
-        end
-        return true
-    end
     cases = [ # (description, prototype, can the method factor it?)
         ("simple zeros at 12 frequencies", poly(base, (pair(w) for w in range(1.2, 3.0; length=12))...), true),
         ("double zero at pi", poly(base, [1.0, 1.0], [1.0, 1.0]), true),

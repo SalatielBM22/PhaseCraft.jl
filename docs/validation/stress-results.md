@@ -92,15 +92,15 @@ Each row compares a claim of the compiler with a measurement that shares no code
 
 | Case | Rule | Measured | Result |
 |---|---|---|---|
-| sparse LP N=65 | reported band errors are the measured ones within 2 percent | reported = 0.00261646; stopband = 0.00261659; zeros = 16 | met |
+| sparse LP N=65 | reported band errors are the measured ones within 2 percent | passband = 0.00871045; reported = 0.00261646; reported_passband = 0.00870994; stopband = 0.00261659; zeros = 16 | met |
 | sparse LP N=65 | limits kept within 2 percent after pruning | passband = 0.00871045; stopband = 0.00261659 | met |
-| sparse LP N=127 | reported band errors are the measured ones within 2 percent | reported = 0.00239054; stopband = 0.00239069; zeros = 38 | met |
+| sparse LP N=127 | reported band errors are the measured ones within 2 percent | passband = 0.00795178; reported = 0.00239054; reported_passband = 0.00795191; stopband = 0.00239069; zeros = 38 | met |
 | sparse LP N=127 | limits kept within 2 percent after pruning | passband = 0.00795178; stopband = 0.00239069 | met |
-| sparse LP N=255 | reported band errors are the measured ones within 2 percent | reported = 0.00941742; stopband = 0.00941757; zeros = 100 | met |
+| sparse LP N=255 | reported band errors are the measured ones within 2 percent | passband = 0.0188235; reported = 0.00941742; reported_passband = 0.0188192; stopband = 0.00941757; zeros = 100 | met |
 | sparse LP N=255 | limits kept within 2 percent after pruning | passband = 0.0188235; stopband = 0.00941757 | met |
 | milp N=21 Q1.11 | integer taps, never worse than rounding the continuous optimum | fallback = false; milp_db = -40.9639; rounding_db = -40.0776; status = OPTIMAL | met |
-| milp N=31 Q1.13 | integer taps, never worse than rounding the continuous optimum | fallback = false; milp_db = -43.2157; rounding_db = -42.7048; status = TIME_LIMIT | met |
-| milp N=41 Q1.15 | integer taps, never worse than rounding the continuous optimum | fallback = false; milp_db = -39.5396; rounding_db = -39.4973; status = TIME_LIMIT | met |
+| milp N=31 Q1.13 | integer taps, never worse than rounding the continuous optimum | fallback = false; milp_db = -43.2441; rounding_db = -42.7048; status = TIME_LIMIT | met |
+| milp N=41 Q1.15 | integer taps, never worse than rounding the continuous optimum | fallback = false; milp_db = -39.5401; rounding_db = -39.4973; status = TIME_LIMIT | met |
 
 ## refusal
 
@@ -113,7 +113,7 @@ Each row compares a claim of the compiler with a measurement that shares no code
 | kyp_sdp N=15 at 120 dB | refused, and no file is delivered | error = ArgumentError: Quantized realization stopband attenuation 5.17 dB < required 120.0 dB; files =  | met |
 | wls_qr N=15 at 120 dB | refused, and no file is delivered | error = ArgumentError: Quantized realization stopband attenuation 7.72 dB < required 120.0 dB; files =  | met |
 | milp N=15 at 120 dB | refused, and no file is delivered | error = ArgumentError: Quantized realization stopband attenuation 12.26 dB < required 120.0 dB; files =  | met |
-| csd_local_search N=15 at 120 dB | refused, and no file is delivered | error = ArgumentError: Quantized realization stopband attenuation 14.88 dB < required 120.0 dB; files =  | met |
+| csd_local_search N=15 at 120 dB | refused, and no file is delivered | error = ArgumentError: Quantized realization stopband attenuation 12.26 dB < required 120.0 dB; files =  | met |
 | remez N=15 at 120 dB | refused, and no file is delivered | error = ProductionExportBlockedError: Production export blocked: quantized manifest bank phase_linear violated continuous stopband bound in [0.9425, 3.1416] rad/sample:; files =  | met |
 | minimum phase N=15 at 120 dB | refused, and no file is delivered | error = ProductionExportBlockedError: Production export blocked: quantized manifest bank phase_minimum violated continuous stopband bound in [0.9425, 3.1416] rad/sample; files =  | met |
 | half-band N=15 at 120 dB | refused, and no file is delivered | error = ArgumentError: Quantized realization stopband attenuation 32.47 dB < required 120.0 dB; files =  | met |
@@ -164,7 +164,7 @@ Each row compares a claim of the compiler with a measurement that shares no code
 
 ## ddsp
 
-36 checks, 0 failed.
+44 checks, 0 failed.
 
 | Case | Rule | Measured | Result |
 |---|---|---|---|
@@ -196,44 +196,55 @@ Each row compares a claim of the compiler with a measurement that shares no code
 | ddsp 8 positions minimum budget=3x60 boost<=6.0 dB | accepted only if the error of the quantized taps went down | result_db = 4.37915; start_db = 4.38796 | met |
 | ddsp 8 positions minimum budget=3x60 boost<=6.0 dB | a result called feasible keeps the gain limit | gain_db = -2.04864; limit_db = 6 | met |
 | ddsp 8 positions minimum budget=3x60 boost<=6.0 dB | integer multiples of the Q1.23 step | taps = 255 | met |
-| iir pole_zero_polar fc=40.0 Q=20.0 r_max=0.998 | stable after quantization; polar form also inside r_max | erb_error_db = 0.354219; pole_radius = 0.998 | met |
-| iir cytomic_svf fc=40.0 Q=20.0 r_max=0.998 | stable after quantization; polar form also inside r_max | erb_error_db = 0.111253; pole_radius = 0.999739 | met |
-| iir pole_zero_polar fc=60.0 Q=30.0 r_max=0.998 | stable after quantization; polar form also inside r_max | erb_error_db = 0.44392; pole_radius = 0.99697 | met |
-| iir cytomic_svf fc=60.0 Q=30.0 r_max=0.998 | stable after quantization; polar form also inside r_max | erb_error_db = 0.0442412; pole_radius = 0.999605 | met |
-| iir pole_zero_polar fc=100.0 Q=10.0 r_max=0.9995 | stable after quantization; polar form also inside r_max | erb_error_db = 0.341886; pole_radius = 0.9995 | met |
-| iir cytomic_svf fc=100.0 Q=10.0 r_max=0.9995 | stable after quantization; polar form also inside r_max | erb_error_db = 0.43494; pole_radius = 0.999734 | met |
-| iir pole_zero_polar fc=12000.0 Q=25.0 r_max=0.998 | stable after quantization; polar form also inside r_max | erb_error_db = 0.0500358; pole_radius = 0.98585 | met |
-| iir cytomic_svf fc=12000.0 Q=25.0 r_max=0.998 | stable after quantization; polar form also inside r_max | erb_error_db = 0.178524; pole_radius = 0.993858 | met |
+| iir pole_zero_polar fc=40.0 Q=20.0 r_max=0.998 | stable after quantization; polar form also inside r_max, up to the coefficient step 2^-30 | pole_radius = 0.998 | met |
+| iir pole_zero_polar fc=40.0 Q=20.0 r_max=0.998 | the quantized sections come closer to the target than no filter at all | rms_error_db = 0.743522; without_filter_db = 0.903741 | met |
+| iir cytomic_svf fc=40.0 Q=20.0 r_max=0.998 | stable after quantization; polar form also inside r_max, up to the coefficient step 2^-30 | pole_radius = 0.999739 | met |
+| iir cytomic_svf fc=40.0 Q=20.0 r_max=0.998 | the quantized sections come closer to the target than no filter at all | rms_error_db = 0.232244; without_filter_db = 0.903741 | met |
+| iir pole_zero_polar fc=60.0 Q=30.0 r_max=0.998 | stable after quantization; polar form also inside r_max, up to the coefficient step 2^-30 | pole_radius = 0.99697 | met |
+| iir pole_zero_polar fc=60.0 Q=30.0 r_max=0.998 | the quantized sections come closer to the target than no filter at all | rms_error_db = 0.783626; without_filter_db = 0.92204 | met |
+| iir cytomic_svf fc=60.0 Q=30.0 r_max=0.998 | stable after quantization; polar form also inside r_max, up to the coefficient step 2^-30 | pole_radius = 0.999605 | met |
+| iir cytomic_svf fc=60.0 Q=30.0 r_max=0.998 | the quantized sections come closer to the target than no filter at all | rms_error_db = 0.0254293; without_filter_db = 0.92204 | met |
+| iir pole_zero_polar fc=100.0 Q=10.0 r_max=0.9995 | stable after quantization; polar form also inside r_max, up to the coefficient step 2^-30 | pole_radius = 0.9995 | met |
+| iir pole_zero_polar fc=100.0 Q=10.0 r_max=0.9995 | the quantized sections come closer to the target than no filter at all | rms_error_db = 0.507202; without_filter_db = 1.91635 | met |
+| iir cytomic_svf fc=100.0 Q=10.0 r_max=0.9995 | stable after quantization; polar form also inside r_max, up to the coefficient step 2^-30 | pole_radius = 0.999734 | met |
+| iir cytomic_svf fc=100.0 Q=10.0 r_max=0.9995 | the quantized sections come closer to the target than no filter at all | rms_error_db = 0.644136; without_filter_db = 1.91635 | met |
+| iir pole_zero_polar fc=12000.0 Q=25.0 r_max=0.998 | stable after quantization; polar form also inside r_max, up to the coefficient step 2^-30 | pole_radius = 0.98585 | met |
+| iir pole_zero_polar fc=12000.0 Q=25.0 r_max=0.998 | the quantized sections come closer to the target than no filter at all | rms_error_db = 0.0292872; without_filter_db = 0.808569 | met |
+| iir cytomic_svf fc=12000.0 Q=25.0 r_max=0.998 | stable after quantization; polar form also inside r_max, up to the coefficient step 2^-30 | pole_radius = 0.993858 | met |
+| iir cytomic_svf fc=12000.0 Q=25.0 r_max=0.998 | the quantized sections come closer to the target than no filter at all | rms_error_db = 0.151412; without_filter_db = 0.808569 | met |
 
 ## multirate
 
-41 checks, 0 failed.
+44 checks, 0 failed.
 
 | Case | Rule | Measured | Result |
 |---|---|---|---|
-| cic R=32 stages=5 M=1 | ripple and stopband of the chain as reported, within 0.02 and 0.5 dB | reported_ripple_db = 5.2172e-07; reported_stopband_db = -150.437; ripple_db = 5.2172e-07; stopband_db = -150.437 | met |
+| cic R=32 stages=5 M=1 | ripple and stopband of the chain as reported, within 0.02 and 0.5 dB (a stopband below -200 dB counts as -200) | reported_ripple_db = 5.21723e-07; reported_stopband_db = -150.448; ripple_db = 5.21723e-07; stopband_db = -150.448 | met |
 | cic R=32 stages=5 M=1 | register width covers the largest possible sum | bits = 41 | met |
-| cic R=32 stages=5 M=2 | ripple and stopband of the chain as reported, within 0.02 and 0.5 dB | reported_ripple_db = 8.30865e-12; reported_stopband_db = -289.972; ripple_db = 8.33179e-12; stopband_db = -288.654 | met |
+| cic R=32 stages=5 M=2 | ripple and stopband of the chain as reported, within 0.02 and 0.5 dB (a stopband below -200 dB counts as -200) | reported_ripple_db = 8.31057e-12; reported_stopband_db = -289.973; ripple_db = 8.35686e-12; stopband_db = -288.586 | met |
 | cic R=32 stages=5 M=2 | register width covers the largest possible sum | bits = 46 | met |
-| cic R=8 stages=3 M=1 | ripple and stopband of the chain as reported, within 0.02 and 0.5 dB | reported_ripple_db = 0.00225883; reported_stopband_db = -77.7051; ripple_db = 0.00225884; stopband_db = -77.7049 | met |
+| cic R=8 stages=3 M=1 | ripple and stopband of the chain as reported, within 0.02 and 0.5 dB (a stopband below -200 dB counts as -200) | reported_ripple_db = 0.00225899; reported_stopband_db = -77.7187; ripple_db = 0.002259; stopband_db = -77.7186 | met |
 | cic R=8 stages=3 M=1 | register width covers the largest possible sum | bits = 25 | met |
-| cic R=64 stages=6 M=1 | ripple and stopband of the chain as reported, within 0.02 and 0.5 dB | reported_ripple_db = 1.26543e-10; reported_stopband_db = -222.752; ripple_db = 1.26587e-10; stopband_db = -222.751 | met |
+| cic R=64 stages=6 M=1 | ripple and stopband of the chain as reported, within 0.02 and 0.5 dB (a stopband below -200 dB counts as -200) | reported_ripple_db = 1.26645e-10; reported_stopband_db = -222.752; ripple_db = 1.26676e-10; stopband_db = -222.751 | met |
 | cic R=64 stages=6 M=1 | register width covers the largest possible sum | bits = 52 | met |
-| half-band N=31 | exact zeros, and both bands have the same error (power symmetry) | reported_db = -57.3694; stopband_db = -57.3694 | met |
-| half-band N=127 | exact zeros, and both bands have the same error (power symmetry) | reported_db = -104.65; stopband_db = -104.65 | met |
-| half-band N=255 | exact zeros, and both bands have the same error (power symmetry) | reported_db = -86.7429; stopband_db = -86.7429 | met |
-| farrow N=8 P=3 mu=0.0 | one of the two delay directions holds within the reported ripple and phase error | error = 0.00140327; limit = 0.00606584 | met |
-| farrow N=8 P=3 mu=1.0e-9 | one of the two delay directions holds within the reported ripple and phase error | error = 0.00140327; limit = 0.00606584 | met |
-| farrow N=8 P=3 mu=0.5 | one of the two delay directions holds within the reported ripple and phase error | error = 0.000951325; limit = 0.00606584 | met |
-| farrow N=8 P=3 mu=0.999999999 | one of the two delay directions holds within the reported ripple and phase error | error = 0.00140327; limit = 0.00606584 | met |
-| farrow N=12 P=5 mu=0.0 | one of the two delay directions holds within the reported ripple and phase error | error = 7.75276e-06; limit = 3.29571e-05 | met |
-| farrow N=12 P=5 mu=1.0e-9 | one of the two delay directions holds within the reported ripple and phase error | error = 7.75276e-06; limit = 3.29571e-05 | met |
-| farrow N=12 P=5 mu=0.5 | one of the two delay directions holds within the reported ripple and phase error | error = 3.26848e-06; limit = 3.29571e-05 | met |
-| farrow N=12 P=5 mu=0.999999999 | one of the two delay directions holds within the reported ripple and phase error | error = 7.75276e-06; limit = 3.29571e-05 | met |
-| farrow N=16 P=6 mu=0.0 | one of the two delay directions holds within the reported ripple and phase error | error = 7.33274e-05; limit = 0.00026875 | met |
-| farrow N=16 P=6 mu=1.0e-9 | one of the two delay directions holds within the reported ripple and phase error | error = 7.33274e-05; limit = 0.00026875 | met |
-| farrow N=16 P=6 mu=0.5 | one of the two delay directions holds within the reported ripple and phase error | error = 1.09692e-05; limit = 0.00026875 | met |
-| farrow N=16 P=6 mu=0.999999999 | one of the two delay directions holds within the reported ripple and phase error | error = 7.33274e-05; limit = 0.00026875 | met |
+| half-band N=31 | centre tap 1/2, exact zeros at every other tap on both sides, and symmetry | centre = 0.5 | met |
+| half-band N=31 | both bands have the same error (power symmetry), the stopband is as reported within 0.1 dB and below -20 dB | reported_db = -57.3694; stopband_db = -57.3694 | met |
+| half-band N=127 | centre tap 1/2, exact zeros at every other tap on both sides, and symmetry | centre = 0.5 | met |
+| half-band N=127 | both bands have the same error (power symmetry), the stopband is as reported within 0.1 dB and below -20 dB | reported_db = -104.65; stopband_db = -104.65 | met |
+| half-band N=255 | centre tap 1/2, exact zeros at every other tap on both sides, and symmetry | centre = 0.5 | met |
+| half-band N=255 | both bands have the same error (power symmetry), the stopband is as reported within 0.1 dB and below -20 dB | reported_db = -86.7429; stopband_db = -86.7429 | met |
+| farrow N=8 P=3 mu=0.0 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 0.00140327; limit = 0.00606584 | met |
+| farrow N=8 P=3 mu=1.0e-9 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 0.00140327; limit = 0.00606584 | met |
+| farrow N=8 P=3 mu=0.5 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 0.000951325; limit = 0.00606584 | met |
+| farrow N=8 P=3 mu=0.999999999 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 0.00140327; limit = 0.00606584 | met |
+| farrow N=12 P=5 mu=0.0 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 7.75276e-06; limit = 3.29571e-05 | met |
+| farrow N=12 P=5 mu=1.0e-9 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 7.75276e-06; limit = 3.29571e-05 | met |
+| farrow N=12 P=5 mu=0.5 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 3.26848e-06; limit = 3.29571e-05 | met |
+| farrow N=12 P=5 mu=0.999999999 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 7.75276e-06; limit = 3.29571e-05 | met |
+| farrow N=16 P=6 mu=0.0 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 7.33274e-05; limit = 0.00026875 | met |
+| farrow N=16 P=6 mu=1.0e-9 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 7.33274e-05; limit = 0.00026875 | met |
+| farrow N=16 P=6 mu=0.5 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 1.09692e-05; limit = 0.00026875 | met |
+| farrow N=16 P=6 mu=0.999999999 | delay N/2 - 1 + mu within the reported ripple and phase error, and within 0.1 of the ideal response | error = 7.33274e-05; limit = 0.00026875 | met |
 | lagrange N=3 D=1.000001 | moments up to order N vanish | largest = 1.76465e-23 | met |
 | lagrange N=3 D=1.5 | moments up to order N vanish | largest = 0 | met |
 | lagrange N=3 D=1.9999989999999999 | moments up to order N vanish | largest = 1.76465e-23 | met |
