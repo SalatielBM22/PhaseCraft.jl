@@ -280,11 +280,11 @@ function report(out)
     wanted = filter(contains(" = "), want)
     counts = Dict(w => count(u -> w in u, uses) for w in wanted)
     open(joinpath(out, "atlas_summary.csv"), "w") do io
-        println(io, "number,group,name,workflow,method,coeff_format,size,plot_error_db,passband_ripple_db,passband_gain_error_db,attenuation_db,level_error_db,delay_error_samples,ok")
+        println(io, "number,group,name,workflow,method,coeff_format,size,plot_error_db,passband_ripple_db,passband_gain_error_db,attenuation_db,level_error_db,delay_error_samples,pole_radius,ok")
         for r in rows
             number(k) = haskey(r, k) && r[k] isa Real ? @sprintf("%.4g", r[k]) : ""
             println(io, join((r["number"], r["group"], r["name"], r["recipe"]["workflow"], get(r["recipe"]["design"], "method", ""), get(r["recipe"]["quantization"], "coeff_format", ""), get(r, "size", ""),
-                number.(("response_error_db", "ripple_db", "gain_error_db", "attenuation_db", "level_error_db", "delay_error_samples"))..., r["ok"]), ","))
+                number.(("response_error_db", "ripple_db", "gain_error_db", "attenuation_db", "level_error_db", "delay_error_samples", "pole_radius"))..., r["ok"]), ","))
         end
     end
     open(io -> JSON3.pretty(io, (filters=length(rows), met=length(good), options=length(want), options_used=length(want) - length(missed), missed=missed, choices=counts)), joinpath(out, "coverage.json"), "w")

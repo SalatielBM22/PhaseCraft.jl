@@ -13,16 +13,16 @@ The atlas compiled 1205 recipes and 1205 of them passed. Together they use all 1
 
 ## What is measured
 
-The script reads the coefficients back from the delivered files and evaluates the response by direct sums, without the code of `src/`: the integers of the manifest, the quantized sections of the report for an IIR and for an all-pass, and the exported WAV for the sampled O-MOMS kernel. A cascade is the product of its stages, a CIC compensator is measured together with the CIC, and a Farrow structure as the continuous-time response of its interpolator. A filter passes when:
+The script reads the coefficients back from the delivered files and evaluates the response by direct sums, without the code of `src/`: the integers of the manifest, the quantized sections of the report for an IIR, the `Float64` coefficients of the report for an all-pass, and the exported WAV for the sampled O-MOMS kernel. A cascade is the product of its stages, a CIC compensator is measured together with the CIC, and a Farrow structure as the continuous-time response of its interpolator. A filter passes when:
 
 1. the plotted magnitude is within 0.01 dB of that response, down to 100 dB below the peak for FIR structures, 80 dB for IIR, all-pass and crossovers, and 60 dB for warped FIR, whose plot uses a truncated impulse response, and for searched floating-point taps, which the manifest rounds again;
 2. the stopband attenuation, relative to the passband gain that the filter should have, and the passband ripple meet the limits that the recipe states. If one of these limits was not measured, that counts as a failure;
 3. the passband gain is within 0.1 dB of its nominal value, or within the ripple limit where that is larger, or within 0.4 dB for a Lagrange interpolator, which droops by definition. The nominal value is 1, except for the CSD search, where it is the scale that the manifest declares;
 4. a lone equalizer band, shelf or crossover has the level that its definition fixes at one frequency, within 0.5 dB: the gain of the band, or -3 dB (Butterworth) and -6 dB (Linkwitz-Riley) at the corner;
-5. an all-pass has unit gain; a Thiran one has the requested delay near DC within 0.01 samples, and the largest delay error of a least-squares one in its band exceeds the error that the report states by less than 0.01 samples;
+5. an all-pass has unit gain; a Thiran one has the requested delay near DC within 0.01 samples, and the largest delay error of a least-squares one in its band is the one that the report states within 0.01 samples, and below the 0.5 samples of a plain delay line; the poles of an all-pass or IIR lie inside the unit circle;
 6. the manifest, where the route writes one, passes `verify_manifest`.
 
-Before each run the script checks that these rules refuse an all-zero filter, a scaled impulse and an unmeasured limit.
+Before each run the script checks that these rules refuse an all-zero filter, a scaled impulse, an unmeasured limit, a plot without numbers and a pole on the unit circle.
 
 ## What is not measured here
 
@@ -35,12 +35,12 @@ Before each run the script checks that these rules refuse an all-zero filter, a 
 
 | Group | Filters | Length or order | Attenuation (dB) | Passband ripple (dB) | Largest plot error (dB) |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| Phase policies | 324 | 63 to 1023 | 41.0 to 144.7 | 0.0 to 0.099 | 1.3e-10 |
+| Phase policies | 324 | 63 to 1023 | 41.0 to 144.7 | 0.0 to 0.099 | 1.4e-10 |
 | Solvers | 142 | 15 to 81 | 28.3 to 70.0 | 0.0053 to 0.6616 | 1.7e-10 |
 | Search | 70 | 18 to 189 |  |  | 2.4e-03 |
 | Gradient descent | 109 | 2 to 1023 |  |  | 1.0e-10 |
 | Multirate | 145 | 15 to 20480 | 32.5 to 166.4 | 0.0 to 0.4133 | 1.2e-09 |
-| Fractional delay | 97 | 2 to 257 | 36.7 to 148.5 | 0.0 to 0.3472 | 4.4e-11 |
+| Fractional delay | 97 | 2 to 257 | 36.7 to 147.8 | 0.0 to 0.3472 | 4.4e-11 |
 | Warped FIR | 49 | 24 to 65 |  |  | 4.7e-13 |
 | Acoustic workbench | 222 | 255 to 2049 |  |  | 4.0e-10 |
 | Export options | 47 | 2 to 15360 | 28.3 to 111.6 | 0.0001 to 0.6616 | 1.1e-10 |
