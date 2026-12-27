@@ -318,10 +318,11 @@ throws instead of saturating (`|a1| < 2` needs `Q2.30`; `Q1.31` would require sc
 function quantize_sos_fixed(sections, gain::Real, qfmt::QFormatSpec=QFormatSpec(2, 30))
     flat = Float64[getfield(s, f) for s in sections for f in fieldnames(BiquadSection)]
     lim = ldexp(1.0, qfmt.int_bits - 1)
+    # The sections share the gain of the target, so x dB less of it takes x / n dB off each numerator
+    excess_db = max(20log10(abs(gain) / lim), length(sections) * 20log10(maximum(abs, flat) / lim))
     all(v -> abs(v) < lim, flat) && abs(gain) < lim ||
-        throw(ArgumentError("SOS coefficient or gain outside Q$(qfmt.int_bits).$(qfmt.frac_bits) range [-$lim, $lim). The sections share the " *
-            "gain of the target: lower it (preamp_db in a recipe) by more than " *
-            "$(round(length(sections) * 20log10(maximum(abs, flat) / lim); digits=1)) dB"))
+        throw(ArgumentError("SOS coefficient or gain outside Q$(qfmt.int_bits).$(qfmt.frac_bits) range [-$lim, $lim). Lower the " *
+            "gain of the target (preamp_db in a recipe) by more than $(round(excess_db; digits=1)) dB"))
     vq, ints = quantize_qmn(flat, qfmt)
     gq, gi = quantize_qmn([Float64(gain)], qfmt)
     secs = [BiquadSection(vq[5s - 4:5s]...) for s in eachindex(sections)]
