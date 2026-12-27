@@ -4,33 +4,33 @@
             "stage": "ingest",
             "step": "TOML decimals 0.1875, 0.1, 0.05 -> Float64",
             "max_tap_error": 5.551115123125783e-18,
-            "response_error": 8.326672684688674e-18,
-            "response_error_db": -341.59057013598607,
+            "response_error": null,
+            "response_error_db": null,
             "note": "error in the number itself, not in taps"
         },
         {
             "stage": "solve",
             "step": "Remez N=63, Float64 against BigFloat(256)",
-            "max_tap_error": 8.659999738816388e-13,
-            "response_error": 1.695427822495026e-11,
-            "response_error_db": -215.41441388426878,
+            "max_tap_error": 5.435372413673579e-13,
+            "response_error": 1.0101871402644035e-11,
+            "response_error_db": -219.911963287603,
             "note": "solver stopped at 53 bits"
         },
         {
             "stage": "solve",
             "step": "Remez N=63, BigFloat(256) taps -> Float64",
-            "max_tap_error": 1.3574586948406813e-17,
-            "response_error": 7.243248364414575e-17,
+            "max_tap_error": 1.3574586948406916e-17,
+            "response_error": 7.243248364414602e-17,
             "response_error_db": -322.8013324596044,
             "note": "first rounding of an escalated design"
         },
         {
             "stage": "solve",
             "step": "Autocorrelation LP N=16, Clarabel Float64 against BigFloat(256)",
-            "max_tap_error": 6.834991071364297e-10,
-            "response_error": 4.742744476920595e-9,
-            "response_error_db": -166.4794054608008,
-            "note": "stopping tolerance 1e-10, not rounding"
+            "max_tap_error": 1.3970824091709147e-9,
+            "response_error": 1.7898565413313526e-8,
+            "response_error_db": -154.94363553464729,
+            "note": "stopping tolerance 1e-10, not rounding; change of the power spectrum"
         },
         {
             "stage": "solve",
@@ -42,19 +42,19 @@
         },
         {
             "stage": "solve",
-            "step": "Spectral factorization N=16, h*h against r (r0 lift removed)",
-            "max_tap_error": 5.1929981440473994e-17,
-            "response_error": 7.224365236725842e-17,
-            "response_error_db": -322.82400611688956,
-            "note": "error in autocorrelation lags"
+            "step": "Spectral factorization N=16, h*h against r with its lift",
+            "max_tap_error": 3.5791486997062674e-17,
+            "response_error": 1.2538150747847085e-16,
+            "response_error_db": -318.03533025771185,
+            "note": "change of the power spectrum"
         },
         {
             "stage": "solve",
             "step": "Spectral factorization N=16, positive lift of r0",
-            "max_tap_error": 2.6639020001861215e-7,
-            "response_error": 2.6639020001861215e-7,
-            "response_error_db": -131.48963512127534,
-            "note": "deliberate: gamma_eps*r0, not rounding"
+            "max_tap_error": 2.6719314319592753e-7,
+            "response_error": 2.6719314319592753e-7,
+            "response_error_db": -131.4634938214135,
+            "note": "deliberate: gamma_eps*r0, not rounding; change of the power spectrum"
         },
         {
             "stage": "solve",
@@ -68,72 +68,72 @@
             "stage": "solve",
             "step": "Thiran N=8, BigFloat(256) -> Float64 against exact",
             "max_tap_error": 1.1957136633580035e-17,
-            "response_error": 1.7253876182766058e-17,
-            "response_error_db": -335.26226645740405,
-            "note": ""
+            "response_error": null,
+            "response_error_db": null,
+            "note": "coefficients of a denominator"
         },
         {
             "stage": "quantize",
             "step": "Q1.15",
-            "max_tap_error": 1.4904589947121365e-5,
-            "response_error": 0.0004946487726207618,
-            "response_error_db": -66.11406128412976,
+            "max_tap_error": 1.490458989538302e-5,
+            "response_error": 0.0004946487681173571,
+            "response_error_db": -66.11406136320825,
             "note": ""
         },
         {
             "stage": "quantize",
             "step": "Q1.17",
-            "max_tap_error": 3.7381063990749724e-6,
-            "response_error": 0.00012808404719193175,
-            "response_error_db": -77.8500991612265,
+            "max_tap_error": 3.7381066352905334e-6,
+            "response_error": 0.00012808404699092568,
+            "response_error_db": -77.85009917485752,
             "note": ""
         },
         {
             "stage": "quantize",
             "step": "Q1.23",
-            "max_tap_error": 5.8042336163077095e-8,
-            "response_error": 1.9707079371726862e-6,
-            "response_error_db": -114.10755468511505,
+            "max_tap_error": 5.8042176121161936e-8,
+            "response_error": 1.970708256611877e-6,
+            "response_error_db": -114.10755327718783,
             "note": ""
         },
         {
             "stage": "quantize",
             "step": "Q1.31",
-            "max_tap_error": 2.2738255722742906e-10,
-            "response_error": 7.699530554123592e-9,
-            "response_error_db": -162.27071506530058,
+            "max_tap_error": 2.2729512716423983e-10,
+            "response_error": 7.698723554311565e-9,
+            "response_error_db": -162.27162549465993,
             "note": ""
         },
         {
             "stage": "quantize",
             "step": "Q2.30",
-            "max_tap_error": 4.592136679595904e-10,
-            "response_error": 1.439304971443577e-8,
-            "response_error_db": -156.83694349052314,
+            "max_tap_error": 4.590586253142015e-10,
+            "response_error": 1.439263745265832e-8,
+            "response_error_db": -156.83719228502164,
             "note": ""
         },
         {
             "stage": "quantize",
             "step": "Q5.23",
-            "max_tap_error": 5.8042336163077095e-8,
-            "response_error": 1.9707079371726862e-6,
-            "response_error_db": -114.10755468511505,
+            "max_tap_error": 5.8042176121161936e-8,
+            "response_error": 1.970708256611877e-6,
+            "response_error_db": -114.10755327718783,
             "note": ""
         },
         {
             "stage": "quantize",
             "step": "Float32",
-            "max_tap_error": 2.6164311273113583e-9,
-            "response_error": 1.7126917183919157e-8,
-            "response_error_db": -155.32641604541925,
+            "max_tap_error": 2.616733496552115e-9,
+            "response_error": 1.7124690017090375e-8,
+            "response_error_db": -155.32754562308804,
             "note": ""
         },
         {
             "stage": "quantize",
             "step": "DS32 (Float32 pair)",
             "max_tap_error": 5.551115123125783e-17,
-            "response_error": 2.4793670805670076e-16,
-            "response_error_db": -312.11318338749464,
+            "response_error": 2.1505827717607784e-16,
+            "response_error_db": -313.34887675271455,
             "note": ""
         },
         {
@@ -147,9 +147,9 @@
         {
             "stage": "file",
             "step": "IMPULSE_WAV_F32",
-            "max_tap_error": 2.6164311273113583e-9,
-            "response_error": 1.7126917183919157e-8,
-            "response_error_db": -155.32641604541925,
+            "max_tap_error": 2.616733496552115e-9,
+            "response_error": 1.7124690017090375e-8,
+            "response_error_db": -155.32754562308804,
             "note": ""
         },
         {
@@ -163,17 +163,17 @@
         {
             "stage": "file",
             "step": "IMPULSE_WAV_PCM24",
-            "max_tap_error": 5.8042336163077095e-8,
-            "response_error": 1.9707079371726862e-6,
-            "response_error_db": -114.10755468511505,
+            "max_tap_error": 5.8042176121161936e-8,
+            "response_error": 1.970708256611877e-6,
+            "response_error_db": -114.10755327718783,
             "note": ""
         },
         {
             "stage": "file",
             "step": "IMPULSE_WAV_PCM16",
-            "max_tap_error": 1.4904589947121365e-5,
-            "response_error": 0.0004946487726207618,
-            "response_error_db": -66.11406128412976,
+            "max_tap_error": 1.490458989538302e-5,
+            "response_error": 0.0004946487681173571,
+            "response_error_db": -66.11406136320825,
             "note": ""
         },
         {
@@ -187,9 +187,9 @@
         {
             "stage": "file",
             "step": "IMPULSE_BIN_F32",
-            "max_tap_error": 2.6164311273113583e-9,
-            "response_error": 1.7126917183919157e-8,
-            "response_error_db": -155.32641604541925,
+            "max_tap_error": 2.616733496552115e-9,
+            "response_error": 1.7124690017090375e-8,
+            "response_error_db": -155.32754562308804,
             "note": ""
         },
         {
@@ -211,48 +211,48 @@
         {
             "stage": "file",
             "step": "IMPULSE_WAV_PCM32",
-            "max_tap_error": 2.2738255722742906e-10,
-            "response_error": 7.699530554123592e-9,
-            "response_error_db": -162.27071506530058,
+            "max_tap_error": 2.2729512716423983e-10,
+            "response_error": 7.698723554311565e-9,
+            "response_error_db": -162.27162549465993,
             "note": ""
         },
         {
             "stage": "file",
             "step": "IMPULSE_BIN_INT32",
-            "max_tap_error": 2.2738255722742906e-10,
-            "response_error": 7.699530554123592e-9,
-            "response_error_db": -162.27071506530058,
+            "max_tap_error": 2.2729512716423983e-10,
+            "response_error": 7.698723554311565e-9,
+            "response_error_db": -162.27162549465993,
             "note": ""
         },
         {
             "stage": "file",
             "step": "IMPULSE_BIN_INT16",
-            "max_tap_error": 1.4904589947121365e-5,
-            "response_error": 0.0004946487726207618,
-            "response_error_db": -66.11406128412976,
+            "max_tap_error": 1.490458989538302e-5,
+            "response_error": 0.0004946487681173571,
+            "response_error_db": -66.11406136320825,
             "note": ""
         },
         {
             "stage": "run",
             "step": "Fixed point: Int128 sum, then one half-to-even shift to Q1.23",
             "max_tap_error": 5.9534954743867274e-8,
-            "response_error": 5.9534954743867274e-8,
-            "response_error_db": -144.50455944341252,
+            "response_error": null,
+            "response_error_db": null,
             "note": "error of one output sample"
         },
         {
             "stage": "run",
             "step": "Float32 loop, same Q1.23 taps",
             "max_tap_error": 1.2735358723148238e-7,
-            "response_error": 1.2735358723148238e-7,
-            "response_error_db": -137.89977635081192,
+            "response_error": null,
+            "response_error_db": null,
             "note": "error of one output sample"
         },
         {
             "stage": "run",
             "step": "Float64 loop, same Q1.23 taps",
             "max_tap_error": 0,
-            "response_error": 0,
+            "response_error": null,
             "response_error_db": null,
             "note": "error of one output sample"
         }
@@ -261,7 +261,7 @@
         "fft_node_error": 2.8619924258982127e-16,
         "reserved_margin": 2.109506861895747e-13,
         "margin_ratio": 737.076325851455,
-        "continuous_upper": 4.713175065276311e-5,
+        "continuous_upper": 3.3450664732344845e-5,
         "proved_peak_upper": 3.3413688495e-5
     }
 }

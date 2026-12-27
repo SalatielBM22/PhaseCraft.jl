@@ -5,7 +5,7 @@
 
 This page says where a coefficient loses bits between the recipe and the filter that runs, how many it loses, and which check covers the loss. The numbers come from [`measure_precision_loss.jl`](../../experiments/precision/measure_precision_loss.jl), which compares values as exact rationals.
 
-**In short:** the coefficients are cut once on purpose, when they are stored in the format the recipe asks for. For a 63-tap lowpass in `Q1.23` that changes the response by at most −114 dB. The solver in front of that step is within −215 dB of a 256-bit solution, and the integer arithmetic after it is exact until one final rounding of the output sample.
+**In short:** the coefficients are cut once on purpose, when they are stored in the format the recipe asks for. For a 63-tap lowpass in `Q1.23` that changes the response by at most −114 dB. The solver in front of that step is within −219 dB of a 256-bit solution, and the integer arithmetic after it is exact until one final rounding of the output sample.
 
 ## Where Bits Are Lost
 
@@ -28,19 +28,19 @@ This page says where a coefficient loses bits between the recipe and the filter 
 
 ## Measured Loss
 
-The filter is a 63-tap Remez lowpass (passband to π/6, stopband from π/3) unless the row says otherwise. "Largest change of the response" is $\sum_n \lvert \Delta h[n] \rvert$, which no frequency can exceed.
+The filter is a 63-tap Remez lowpass (passband to π/6, stopband from π/3) unless the row says otherwise. "Largest change of the response" is $\sum_n \lvert \Delta h[n] \rvert$, which no frequency can exceed. For the lags of an autocorrelation it is the change of the power spectrum, at most $\lvert \Delta r_0 \rvert + 2 \sum_{k \ge 1} \lvert \Delta r_k \rvert$. A dash marks values that are not the taps of an FIR filter, for which this sum bounds nothing.
 
 | Stage | Step | Largest error of one value | Largest change of the response | Note |
 |---|---|---|---|---|
-| ingest | TOML decimals 0.1875, 0.1, 0.05 -> Float64 | 5.55e-18 | 8.33e-18 (-341.6 dB) | error in the number itself, not in taps |
-| solve | Remez N=63, Float64 against BigFloat(256) | 8.66e-13 | 1.70e-11 (-215.4 dB) | solver stopped at 53 bits |
+| ingest | TOML decimals 0.1875, 0.1, 0.05 -> Float64 | 5.55e-18 | — | error in the number itself, not in taps |
+| solve | Remez N=63, Float64 against BigFloat(256) | 5.44e-13 | 1.01e-11 (-219.9 dB) | solver stopped at 53 bits |
 | solve | Remez N=63, BigFloat(256) taps -> Float64 | 1.36e-17 | 7.24e-17 (-322.8 dB) | first rounding of an escalated design |
-| solve | Autocorrelation LP N=16, Clarabel Float64 against BigFloat(256) | 6.83e-10 | 4.74e-09 (-166.5 dB) | stopping tolerance 1e-10, not rounding |
+| solve | Autocorrelation LP N=16, Clarabel Float64 against BigFloat(256) | 1.40e-09 | 1.79e-08 (-154.9 dB) | stopping tolerance 1e-10, not rounding; change of the power spectrum |
 | solve | WLS Householder QR N=63, Float64 against BigFloat(256) | 9.41e-15 | 1.70e-13 (-255.4 dB) |  |
-| solve | Spectral factorization N=16, h⋆h against r (r0 lift removed) | 5.19e-17 | 7.22e-17 (-322.8 dB) | error in autocorrelation lags |
-| solve | Spectral factorization N=16, positive lift of r0 | 2.66e-07 | 2.66e-07 (-131.5 dB) | deliberate: gamma_eps*r0, not rounding |
+| solve | Spectral factorization N=16, h⋆h against r with its lift | 3.58e-17 | 1.25e-16 (-318.0 dB) | change of the power spectrum |
+| solve | Spectral factorization N=16, positive lift of r0 | 2.67e-07 | 2.67e-07 (-131.5 dB) | deliberate: gamma_eps*r0, not rounding; change of the power spectrum |
 | solve | Lagrange N=10, BigFloat(256) -> Float64 against exact | 4.30e-17 | 8.23e-17 (-321.7 dB) |  |
-| solve | Thiran N=8, BigFloat(256) -> Float64 against exact | 1.20e-17 | 1.73e-17 (-335.3 dB) |  |
+| solve | Thiran N=8, BigFloat(256) -> Float64 against exact | 1.20e-17 | — | coefficients of a denominator |
 | quantize | Q1.15 | 1.49e-05 | 4.95e-04 (-66.1 dB) |  |
 | quantize | Q1.17 | 3.74e-06 | 1.28e-04 (-77.9 dB) |  |
 | quantize | Q1.23 | 5.80e-08 | 1.97e-06 (-114.1 dB) |  |
@@ -48,7 +48,7 @@ The filter is a 63-tap Remez lowpass (passband to π/6, stopband from π/3) unle
 | quantize | Q2.30 | 4.59e-10 | 1.44e-08 (-156.8 dB) |  |
 | quantize | Q5.23 | 5.80e-08 | 1.97e-06 (-114.1 dB) |  |
 | quantize | Float32 | 2.62e-09 | 1.71e-08 (-155.3 dB) |  |
-| quantize | DS32 (Float32 pair) | 5.55e-17 | 2.48e-16 (-312.1 dB) |  |
+| quantize | DS32 (Float32 pair) | 5.55e-17 | 2.15e-16 (-313.3 dB) |  |
 | quantize | Double rounding BigFloat -> Float64 -> Q1.23 against BigFloat -> Q1.23 | 0 (exact) | 0 (exact) |  |
 | file | IMPULSE_WAV_F32 | 2.62e-09 | 1.71e-08 (-155.3 dB) |  |
 | file | IMPULSE_WAV_F64 | 0 (exact) | 0 (exact) |  |
@@ -61,9 +61,9 @@ The filter is a 63-tap Remez lowpass (passband to π/6, stopband from π/3) unle
 | file | IMPULSE_WAV_PCM32 | 2.27e-10 | 7.70e-09 (-162.3 dB) |  |
 | file | IMPULSE_BIN_INT32 | 2.27e-10 | 7.70e-09 (-162.3 dB) |  |
 | file | IMPULSE_BIN_INT16 | 1.49e-05 | 4.95e-04 (-66.1 dB) |  |
-| run | Fixed point: Int128 sum, then one half-to-even shift to Q1.23 | 5.95e-08 | 5.95e-08 (-144.5 dB) | error of one output sample |
-| run | Float32 loop, same Q1.23 taps | 1.27e-07 | 1.27e-07 (-137.9 dB) | error of one output sample |
-| run | Float64 loop, same Q1.23 taps | 0 (exact) | 0 (exact) | error of one output sample |
+| run | Fixed point: Int128 sum, then one half-to-even shift to Q1.23 | 5.95e-08 | — | error of one output sample |
+| run | Float32 loop, same Q1.23 taps | 1.27e-07 | — | error of one output sample |
+| run | Float64 loop, same Q1.23 taps | 0 (exact) | — | error of one output sample |
 
 What the numbers say:
 
