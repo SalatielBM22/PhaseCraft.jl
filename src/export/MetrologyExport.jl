@@ -8,12 +8,13 @@ using LinearAlgebra
 using Printf
 using Random
 using Statistics
-using WAV
 using ..Spec
 using ..SpectralFFTL
 using ..Synthesis
 using ..MCDM
 using ..OptimizationMOO
+using ..Contracts: IMPULSE_WAV_F64, IMPULSE_WAV_PCM24
+using ..ImpulseWriters: write_impulse_file
 
 export QuantizationAudit,
     abnt_round,
@@ -114,35 +115,18 @@ function audit_quantization(
 end
 
 """
-    export_wav_artifacts(taps_f64, fs_hz, out_dir, stem; seed=UInt64(20260401)) -> (wav64_path, wav24_path)
+    export_wav_artifacts(taps_f64, fs_hz, out_dir, stem) -> (wav64_path, wav24_path)
 
-Export impulse response as both IEEE Float64 WAV (64-bit) and PCM24 WAV (24-bit integer with
-2 LSB TPDF dither for AES17-2020 linearity and zero harmonic distortion at low levels).
+Write the impulse response as IEEE Float64 and PCM24 WAV files (`ImpulseWriters`: rounded half to even, no dither).
 """
 function export_wav_artifacts(
     taps_f64::AbstractVector{Float64},
     fs_hz::Float64,
     out_dir::AbstractString,
-    stem::AbstractString;
-    seed::UInt64=UInt64(20260401),
+    stem::AbstractString,
 )::Tuple{String, String}
-    mkpath(out_dir)
-    wav64_path = joinpath(out_dir, "$(stem)_f64.wav")
-    wav24_path = joinpath(out_dir, "$(stem)_pcm24.wav")
-
-    # 64-bit IEEE float WAV
-    WAV.wavwrite(reshape(Float64.(taps_f64), :, 1), wav64_path; Fs=fs_hz, nbits=64, compression=WAV.WAVE_FORMAT_IEEE_FLOAT)
-
-    # 24-bit PCM WAV with TPDF dither (amplitude +/- 1 LSB = 2^-23)
-    rng = MersenneTwister(seed)
-    lsb = 2.0^(-23)
-    dithered = Vector{Float64}(undef, length(taps_f64))
-    @inbounds for i in eachindex(taps_f64)
-        tpdf = (rand(rng) - rand(rng)) * lsb
-        dithered[i] = clamp(taps_f64[i] + tpdf, -1.0, 1.0 - lsb)
-    end
-    WAV.wavwrite(reshape(dithered, :, 1), wav24_path; Fs=fs_hz, nbits=24, compression=WAV.WAVE_FORMAT_PCM)
-    return (wav64_path, wav24_path)
+    write(fmt) = only(write_impulse_file([Vector(taps_f64)], fs_hz, fmt, out_dir, stem))
+    return (write(IMPULSE_WAV_F64), write(IMPULSE_WAV_PCM24))
 end
 
 """
@@ -415,7 +399,7 @@ function export_all_artifacts(
     buf = EvalWorkerBuffer(n_fft, 4 * n_fft)
     audits = audit_quantization(moo.winner.taps, spec, buf)
 
-    wav64, wav24 = export_wav_artifacts(moo.winner.taps, spec.constraints.fs_hz, out_dir, stem; seed=moo.seed)
+    wav64, wav24 = export_wav_artifacts(moo.winner.taps, spec.constraints.fs_hz, out_dir, stem)
     csv_path = export_coefficients_csv(
         moo.winner.taps,
         moo.winner.taps_q,

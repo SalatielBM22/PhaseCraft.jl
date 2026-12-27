@@ -219,7 +219,7 @@ end
     @test_throws ProductionExportBlockedError assert_export_allowed(m_q7; stopbands_rad=[(0.35 * π, Float64(π))], max_stopband_db=-60.0)
     # F34 regression: fail-closed ExportGate blocks BEFORE creating output directory or writing any files
     blocked_dir = joinpath(mktempdir(), "must_not_exist")
-    @test_throws ProductionExportBlockedError PhaseCraft.ExportGate.export_rephase_bundle(
+    @test_throws ProductionExportBlockedError PhaseCraft.ExportGate.export_impulse_bundle(
         m_q7, blocked_dir, "blocked";
         stopbands_rad=[(0.35 * π, Float64(π))], max_stopband_db=-60.0,
     )

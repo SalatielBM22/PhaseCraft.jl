@@ -41,6 +41,7 @@ include("verify/ContinuousBounds.jl")
 include("phase/TfsAndApodizing.jl")
 
 # Layer 4: Exporters & Declarative CLI Runner
+include("export/ImpulseWriters.jl")
 include("export/MetrologyExport.jl")
 include("export/ManifestV0Exporter.jl")
 include("export/CodegenCommon.jl")

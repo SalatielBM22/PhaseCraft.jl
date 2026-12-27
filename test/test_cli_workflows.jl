@@ -314,7 +314,7 @@ end
         dfir = compile_recipe(p, joinpath(tmp, "dfir"))
         @test dfir.workflow == "FIR_SYNTHESIS" && dfir.solver_method == "adjoint_grad"
         @test length(dfir.manifest["payload"]["banks"][1]["tapsInt"]) == 255
-        @test all(isfile, values(dfir.rephase.paths))
+        @test all(isfile, Iterators.flatten(values(dfir.impulse.paths)))
         rep = JSON3.read(read(dfir.report_path, String))
         @test rep["observations"] == ["synthetic_p1", "synthetic_p2", "synthetic_p3"]
         sel = rep[dfir.result.accepted ? "proposal" : "warm_start"]

@@ -19,11 +19,12 @@ using ..MetrologyExport
 using ..PlotsABNT
 using ..Contracts: CodegenTargetFormat, CODEGEN_RUST_FIR, CODEGEN_RUST_FIR_DS32,
     CODEGEN_SV_PKG, CODEGEN_SV_FIR, CODEGEN_AMARANTH_FIR,
-    REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII
+    IMPULSE_WAV_F32, IMPULSE_WAV_F64, IMPULSE_TXT_ASCII
 using ..ManifestV0Exporter: verify_manifest_v0, write_manifest_v0
 using ..CodegenCommon: validate_spdx_license, sanitize_snake_ident
 using ..ExportGate: assert_export_allowed, certify_manifest_continuous_passband, certify_manifest_continuous_stopband,
-    certify_taps_continuous_passband, certify_taps_continuous_stopband, export_codegen_bundle, export_rephase_bundle
+    certify_taps_continuous_passband, certify_taps_continuous_stopband, export_codegen_bundle, export_impulse_bundle
+using ..ImpulseWriters: write_impulse_file
 using ..GlobalExporter: EXPORT_CAPABILITY_MATRIX, canonicalize_export_targets, check_export_capabilities, export_global_targets
 
 export load_recipe_dict,
@@ -81,7 +82,7 @@ const _EXPORT_CODEGEN_MAP = Dict{String, Vector{CodegenTargetFormat}}(
     "systemverilog" => [CODEGEN_SV_PKG, CODEGEN_SV_FIR],
     "amaranth" => [CODEGEN_AMARANTH_FIR],
 )
-const _NON_CODEGEN_EXPORT_TARGETS = Set(["manifest", "wav", "txt_rephase", "coe", "mem", "plots", "latex"])
+const _NON_CODEGEN_EXPORT_TARGETS = Set(["manifest", "wav", "txt", "coe", "mem", "plots", "latex"])
 
 """
     parse_recipe_codegen_config(recipe::AbstractDict) -> (targets::Vector{CodegenTargetFormat}, spdx_license::String)
