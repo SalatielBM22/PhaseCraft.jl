@@ -205,7 +205,8 @@ function synthesize_apodizing(
     end
     irfft!(ws.real_buf, ws, ws.spec_buf2)
 
-    peak_idx = clamp(round(Int, 1 + a * delay_lin), 1, N)
+    # The window is centred on the pulse, which the delay of the minimum phase puts later than `a * delay_lin`
+    peak_idx = argmax(i -> abs(ws.real_buf[i]), 1:N)
     left_len = peak_idx - 1
     right_len = N - peak_idx
     w_left = left_len > 0 ? kaiser_window(2 * left_len + 1, kaiser_beta) : Float64[]

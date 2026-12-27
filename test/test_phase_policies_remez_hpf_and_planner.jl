@@ -173,6 +173,7 @@ end
             r = results[pol]
             @test r.workflow == "FIR_SYNTHESIS"
             @test r.phase_policy == pol
+            @test pol == "low_delay" || (abs(sum(r.taps_q) - 1.0) < 1e-3 && r.gate3["stopband_atten_db"] > 60.0) # no policy loses level
             @test isfile(r.manifest_path) && isfile(r.report_path)
             @test r.gate3["pb_mag_rms_err_db"] < 1.0
         end

@@ -326,8 +326,11 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
         synthesize_prescribed_phase_fir(mag_rfft, tgt_ab, n_taps, fs_hz, ws; delay_samples=d_hf, taper_fraction=0.03)
     elseif policy == "apodizing"
         delay_used = apo_r * d_lin
-        phi_target = apply_causalization((1.0 - apo_r) .* phi_min, freqs, fs_hz, delay_used)
-        synthesize_apodizing(mag_rfft, ws, n_taps; alpha=apo_r, kaiser_beta=6.0)
+        # The target is already the response of a windowed filter: a second window would widen its transition
+        ab = ArbitraryPhaseBlend(fill(apo_r, ws.n_rfft), fill(1.0 - apo_r, ws.n_rfft), zeros(Float64, ws.n_rfft); anchor_phase_rad=0.0)
+        tgt_ap = build_phase_target(PHASE_POLICY_ARBITRARY, mag_rfft, fs_hz, ws; arbitrary_spec=ab)
+        phi_target = apply_causalization(tgt_ap.intrinsic_phase_rad, freqs, fs_hz, delay_used)
+        synthesize_prescribed_phase_fir(mag_rfft, tgt_ap, n_taps, fs_hz, ws; delay_samples=delay_used, taper_fraction=0.03)
     else # "low_delay"
         delay_used = d_req
         if lp_edges !== nothing && n_taps <= 1_025
@@ -390,7 +393,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     elseif policy == "mixed_tfs"
         ("HOUSEHOLDER_QR_WLS", "synthesize_prescribed_phase_fir_tfs")
     elseif policy == "apodizing"
-        ("HOUSEHOLDER_QR_WLS", "synthesize_apodizing")
+        ("HOUSEHOLDER_QR_WLS", "synthesize_prescribed_phase_fir")
     elseif lp_edges !== nothing && n_taps <= 1_025
         ("COMPLEX_SOCP_LOW_DELAY", "design_low_delay_fir_socp")
     else
