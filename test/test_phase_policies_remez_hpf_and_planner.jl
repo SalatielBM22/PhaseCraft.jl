@@ -87,6 +87,10 @@ end
         @test_throws "Float64 taps cannot hold it" design_filip_remez(101, wild)
         @test_throws "did not converge" design_remez_lowpass(65, 0.2π, 0.25π; precision_bits=256, max_iter=1)
 
+        # The rounding level follows the target, so a target can be scaled at will
+        scaled(g) = design_filip_remez(221, [RemezBand(0.0, 0.2π, g, 1.0), RemezBand(0.4π, Float64(π), 0.0, 1.0)]).taps_f64
+        @test all(g -> isapprox(scaled(g), g .* scaled(1.0); rtol=1e-9), (1e4, 1e-15))
+
         # 3. Fail-closed Type-II parity rejection & auto_adjust_parity promotion (HPF & BSF)
         @test_throws ArgumentError design_remez_highpass(64, 0.25 * π, 0.35 * π)
         @test_throws ArgumentError design_remez_bandstop(64, 0.20 * π, 0.30 * π, 0.50 * π, 0.60 * π)
