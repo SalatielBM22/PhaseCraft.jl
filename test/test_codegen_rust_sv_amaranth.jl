@@ -148,7 +148,7 @@ function _make_farrow_manifest()
     ), far
 end
 
-@testset "rePhase Writers & Drop-In Codegen (Rust / SystemVerilog / Amaranth)" begin
+@testset "Impulse Writers & Drop-In Codegen (Rust / SystemVerilog / Amaranth)" begin
     @testset "Exact 0-LSB Convergent Rounding (K=0/1/>=2), Saturation Policies & Fail-Closed Guards" begin
         # Exact round-half-to-even for K=0, K=1, K=2 across positive and negative .5 ties
         @test round_convergent_shift(Int128(-5), 0) == Int128(-5)

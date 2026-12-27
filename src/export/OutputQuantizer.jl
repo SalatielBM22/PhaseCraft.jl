@@ -94,7 +94,7 @@ function _apply_output_quantizer!(
         if target_bits == 16
             wavwrite(reshape(Int16.(y_int), :, 1), wav_p; Fs=max(1, round(Int, fs_out_hz)), nbits=16)
         else
-            wavwrite(reshape(Float64.(y_int) ./ scale, :, 1), wav_p; Fs=max(1, round(Int, fs_out_hz)), nbits=24, compression=WAVE_FORMAT_PCM)
+            wavwrite(reshape(Int32.(y_int), :, 1), wav_p; Fs=max(1, round(Int, fs_out_hz)), nbits=24, compression=WAVE_FORMAT_PCM)
         end
         push!(get!(emitted, :wav, String[]), wav_p)
         wav_emitted = true

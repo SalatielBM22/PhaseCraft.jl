@@ -28,7 +28,7 @@ const WB_MANIFEST_SCHEMA = joinpath(WB_ROOT, "spec", "dsp-coeff-manifest.schema.
 const WB_RECIPE_SCHEMA = joinpath(WB_ROOT, "spec", "compiler-recipe.schema.json")
 const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
 
-@testset "Acoustic / rePhase Workbench Parity (Importers, Windows, EQ, Crossovers, Allpass, LT)" begin
+@testset "Acoustic Workbench Parity (Importers, Windows, EQ, Crossovers, Allpass, LT)" begin
     @testset "Acoustic Importers (REW, OpenSoundMeter + Coherence -> OperatorC, FRD, REW AutoEQ)" begin
         tmp = mktempdir()
 
@@ -415,7 +415,7 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
 
         # 1. Windowed Albrecht-6 compilation (1025 taps to resolve 40 Hz Linkwitz Transform at 48 kHz)
         wb_win = WorkbenchSpec(
-            "e2e_rephase_albrecht6"; fs_hz=48_000.0, n_taps=1025,
+            "e2e_impulse_albrecht6"; fs_hz=48_000.0, n_taps=1025,
             synthesis_method=:windowed, window_kind=:albrecht_6,
             rew_filters=bank, crossovers=[xo], linkwitz_transforms=[lt],
         )
@@ -425,7 +425,7 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
 
         # 2. Iterative Householder-QR WLS/IRLS compilation on compact N=257 taps
         wb_irls = WorkbenchSpec(
-            "e2e_rephase_irls"; fs_hz=48_000.0, n_taps=257,
+            "e2e_impulse_irls"; fs_hz=48_000.0, n_taps=257,
             synthesis_method=:iterative_wls_irls, irls_iters=3,
             eq_bands=[ParametricEQBand(BAND_PEAKING, 1000.0, -4.0, 2.0; algorithm=EQ_RAISED_COSINE, phase_mode=:linear)],
             crossovers=[xo],
@@ -435,7 +435,7 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         @test maximum(abs.(res_irls.taps_f64 .- reverse(res_irls.taps_f64))) < 1e-13
         @test res_irls.erb_rms_err_db < 1.0
 
-        # 3. Manifest v0.1.0 + Python verifier parity + rePhase + Rust Edition 2024 compilation
+        # 3. Manifest v0.1.0 + Python verifier parity + impulse files + Rust Edition 2024 compilation
         manifest = workbench_to_manifest_v0(res_win; manifest_id="workbench_albrecht6_v0", project_scope="SHARED")
         mpath = write_manifest_v0(joinpath(tmp, "wb.manifest.json"), manifest; schema_path=WB_MANIFEST_SCHEMA)
         py_res = JSON3.read(read(`python3 $WB_PY_VERIFIER $mpath $WB_MANIFEST_SCHEMA`, String), Dict{String, Any})
@@ -462,7 +462,7 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         run_res = compile_recipe(recipe_path, rec_out)
         @test run_res.workflow == "ACOUSTIC_WORKBENCH"
         @test isfile(run_res.manifest_path)
-        @test isfile(run_res.rephase.paths[REPHASE_WAV_F32])
+        @test isfile(only(run_res.impulse.paths[IMPULSE_WAV_F32]))
         @test run_res.codegen !== nothing && isfile(run_res.codegen.paths[CODEGEN_RUST_FIR])
     end
 

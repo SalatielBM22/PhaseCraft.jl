@@ -132,7 +132,7 @@ const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
         @test res_4h.ways[4].applied_delay_ms ≈ 1.2 atol = 1e-12
         @test res_4h.sum_audit.max_sum_ripple_db < 0.20
 
-        # 5. Multi-bank v0.1.0 manifest verified in Julia & Python + rePhase per-way export + LaTeX
+        # 5. Multi-bank v0.1.0 manifest verified in Julia & Python + per-way impulse export + LaTeX
         tmp = mktempdir()
         m = multiway_to_manifest_v0(res_3lin)
         @test length(m["payload"]["banks"]) == 3
@@ -141,8 +141,8 @@ const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
         py = JSON3.read(read(`python3 $MW_PY $mpath $MW_SCHEMA`, String), Dict{String, Any})
         @test py["status"] == "PASS" && py["banksCount"] == 3
 
-        receipts = export_multiway_rephase(res_3lin, joinpath(tmp, "rephase"); manifest=m)
-        @test length(receipts) == 3 && all(r -> all(isfile, values(r.paths)), receipts)
+        receipts = export_multiway_impulses(res_3lin, joinpath(tmp, "impulse"); manifest=m)
+        @test length(receipts) == 3 && all(r -> all(isfile, Iterators.flatten(values(r.paths))), receipts)
         lb = export_latex_bundle(m, joinpath(tmp, "latex"), "lr4_3way"; style=:ieee_en)
         @test isfile(lb.pgfplots_standalone_path)
     end

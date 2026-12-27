@@ -7,7 +7,7 @@ title: "PhaseCraft.jl: offline compilation and certification of digital filters"
 abstract: >-
   PhaseCraft.jl is an offline compiler for digital filters (FIR, multirate, sample-rate conversion and stable
   IIR cascades) written in Julia on FFTL.jl. It sizes and synthesizes filters from specifications or acoustic
-  measurements, re-certifies every quantized realization against BigFloat(256) oracles, and emits rePhase-compatible audio/FIR files,
+  measurements, re-certifies every quantized realization against BigFloat(256) oracles, and emits impulse-response files for convolvers,
   no_std Rust, SystemVerilog and Amaranth modules, and SHA-256-hashed coefficient manifests.
 authors:
   - family-names: Barbosa

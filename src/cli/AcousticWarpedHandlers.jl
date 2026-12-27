@@ -12,7 +12,7 @@ using ..CrossoversAndPhase: CrossoverSpec, AllpassSection, LinkwitzTransformSpec
 using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0, _active_band_mask
 using ..AutoPlanner: AutoPlanConfig, estimate_auto_f_res, plan_filter_dimensions, compile_multirate_set
 using ..MultiWayCrossover: CrossoverWaySpec, MultiWayCrossoverSpec, compile_multiway_crossover,
-    multiway_to_manifest_v0, export_multiway_rephase
+    multiway_to_manifest_v0, export_multiway_impulses
 using ..WarpedFIR: bark_warping_lambda, design_wfir, certify_wfir, export_wfir_rust_const
 
 function _parse_eq_bands(block::AbstractDict)::Vector{ParametricEQBand}
@@ -136,9 +136,9 @@ function _run_parametric_workbench_recipe(recipe::AbstractDict, base_dir::Abstra
     function emit(r, stem)
         m = workbench_to_manifest_v0(r; manifest_id="$(stem)_v0", project_scope=scope, coeff_format=q_c)
         p = write_manifest_v0(joinpath(out_dir, "$(stem).manifest.json"), m)
-        rp = export_rephase_bundle(m, out_dir, stem; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
+        rp = export_impulse_bundle(m, out_dir, stem; formats=(IMPULSE_WAV_F32, IMPULSE_WAV_F64, IMPULSE_TXT_ASCII))
         cg = isempty(tgts) ? nothing : export_codegen_bundle(m, out_dir, stem; targets=tgts, spdx_license=spdx)
-        return (manifest=m, manifest_path=p, rephase=rp, codegen=cg)
+        return (manifest=m, manifest_path=p, impulse=rp, codegen=cg)
     end
     rates = get(rspec, "target_sample_rates_hz", nothing)
     others = rates === nothing ? nothing : compile_multirate_set(wb, Float64.(rates); auto_plan=ap)
@@ -156,7 +156,7 @@ function _run_parametric_workbench_recipe(recipe::AbstractDict, base_dir::Abstra
     end
     ret = (workflow="ACOUSTIC_WORKBENCH", ways=1,
         result=res, manifest=main.manifest, manifest_path=main.manifest_path,
-        rephase=main.rephase, codegen=main.codegen, auto_plan=plan, rate_set=rate_set)
+        impulse=main.impulse, codegen=main.codegen, auto_plan=plan, rate_set=rate_set)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
         fs_hz=fs_hz, manifest=main.manifest, recipe_result=ret)
     return merge(ret, (global_exports=gx,))
@@ -205,7 +205,7 @@ function _run_multiway_recipe(recipe, base_dir, out_dir, targets, spdx)
     m = multiway_to_manifest_v0(res; manifest_id="$(name)_v0", project_scope=scope)
     assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
-    rp = export_multiway_rephase(res, out_dir; formats=(REPHASE_WAV_F32, REPHASE_TXT_ASCII))
+    rp = export_multiway_impulses(res, out_dir; formats=(IMPULSE_WAV_F32, IMPULSE_TXT_ASCII))
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
     sa = res.sum_audit
     rep = Dict{String, Any}(
@@ -222,7 +222,7 @@ function _run_multiway_recipe(recipe, base_dir, out_dir, targets, spdx)
     )
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     ret = (workflow="ACOUSTIC_WORKBENCH", ways=length(res.ways),
-        result=res, manifest=m, manifest_path=mpath, rephase=rp, codegen=cg, report_path=rpath)
+        result=res, manifest=m, manifest_path=mpath, impulse=rp, codegen=cg, report_path=rpath)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_multibank, spdx=spdx,
         fs_hz=fs, manifest=m, recipe_result=ret)
     return merge(ret, (global_exports=gx,))

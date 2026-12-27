@@ -13,8 +13,8 @@ using ..OracleBMOA: BMOAAuditSummary, run_bmoa_audit
 using ..RealizationAnalysis: RealizationDataset, analyze_realization
 using ..ManifestV0Exporter: ParhiScheduleSpec, ParhiFoldedEdge, SiliconResourceBudget, ManifestBankSpec,
     OracleProvenanceSpec, quantize_taps_to_int64, build_manifest_v0
-using ..Contracts: REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII
-using ..ExportGate: export_rephase_bundle, RePhaseExportReceipt
+using ..Contracts: IMPULSE_WAV_F32, IMPULSE_WAV_F64, IMPULSE_TXT_ASCII
+using ..ExportGate: export_impulse_bundle, ImpulseExportReceipt
 
 export CrossoverWaySpec,
     MultiWayCrossoverSpec,
@@ -23,7 +23,7 @@ export CrossoverWaySpec,
     MultiWayCrossoverResult,
     compile_multiway_crossover,
     multiway_to_manifest_v0,
-    export_multiway_rephase
+    export_multiway_impulses
 
 """Per-driver specification inside a coordinated 2-, 3-, or 4-way crossover."""
 struct CrossoverWaySpec
@@ -327,21 +327,21 @@ function multiway_to_manifest_v0(
 end
 
 """
-    export_multiway_rephase(res, out_dir; stem=res.spec.name, formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
+    export_multiway_impulses(res, out_dir; stem=res.spec.name, formats=(IMPULSE_WAV_F32, IMPULSE_WAV_F64, IMPULSE_TXT_ASCII))
 
-Export time-synchronized rePhase artifacts for every way (`<stem>_<way.name>.*`) gated through the verified multi-bank manifest.
+Export time-synchronized impulse-response files for every way (`<stem>_<way.name>.*`) gated through the verified multi-bank manifest.
 """
-function export_multiway_rephase(
+function export_multiway_impulses(
     res::MultiWayCrossoverResult,
     out_dir::AbstractString;
     stem::AbstractString=res.spec.name,
-    formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII),
+    formats=(IMPULSE_WAV_F32, IMPULSE_WAV_F64, IMPULSE_TXT_ASCII),
     manifest::Union{Nothing, AbstractDict}=nothing,
-)::Vector{RePhaseExportReceipt}
+)::Vector{ImpulseExportReceipt}
     mkpath(out_dir)
     m = manifest === nothing ? multiway_to_manifest_v0(res) : manifest
-    return RePhaseExportReceipt[
-        export_rephase_bundle(m, out_dir, "$(stem)_$(cw.spec.name)"; bank_index=cw.way_index, formats=formats)
+    return ImpulseExportReceipt[
+        export_impulse_bundle(m, out_dir, "$(stem)_$(cw.spec.name)"; bank_index=cw.way_index, formats=formats)
         for cw in res.ways
     ]
 end

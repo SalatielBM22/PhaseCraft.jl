@@ -5,9 +5,9 @@ module ExportGate
 using Dates
 using JSON3
 using Printf
-using Random
-using WAV
 using ..Contracts
+using ..ImpulseWriters
+using ..ImpulseWriters: _resolve_channels, _channel_seed, _FILE_SUFFIX, _INTEGER_BITS, write_c_header
 using ..PlantValidation
 using ..ContinuousBounds: ContinuousBandBound, bound_fir_band_continuous,
     certify_fir_stopband_continuous, summarize_continuous_bound
@@ -18,28 +18,16 @@ using ..CodegenRustDoubleSingle: export_rust_fir_double_single
 using ..CodegenSystemVerilog: export_sv_coeffs_pkg, export_sv_fir
 using ..CodegenAmaranth: export_amaranth_coeffs, export_amaranth_fir
 
-export RePhaseExportReceipt,
+export ImpulseExportReceipt,
     CodegenExportReceipt,
     assert_export_allowed,
     certify_manifest_continuous_passband,
     certify_manifest_continuous_stopband,
     certify_taps_continuous_passband,
     certify_taps_continuous_stopband,
-    export_rephase_artifact,
-    export_rephase_bundle,
+    export_impulse_bundle,
     export_codegen_artifact,
     export_codegen_bundle
-
-include("RePhaseWriters.jl")
-
-struct RePhaseExportReceipt
-    paths::Dict{RePhaseExportFormat, String}
-    manifest_path::String
-    sha256::String
-    crc32_hex::String
-    gate_status::ValidationStatus
-    forced_override::Bool
-end
 
 struct CodegenExportReceipt
     paths::Dict{CodegenTargetFormat, String}
@@ -287,138 +275,6 @@ function assert_export_allowed(
     return nothing
 end
 
-function export_rephase_artifact(
-    taps::AbstractVector{<:Real},
-    report::PlantValidationReport,
-    format::RePhaseExportFormat,
-    out_dir::AbstractString,
-    stem::AbstractString;
-    force::Bool=false,
-    seed::UInt64=UInt64(20260401),
-    array_name::String="fir_coefficients",
-    channels::Int=1,
-    taps_right::Union{Nothing,AbstractVector{<:Real}}=nothing,
-)::String
-    assert_export_allowed(report, taps; force=force)
-    h_l, h_r = _resolve_channels(Float64.(taps), channels, taps_right)
-    impl = report.implementation
-    crc_hex = @sprintf("0x%08X", impl.coefficients_crc32)
-    extra = String[
-        "Non-zero taps: $(impl.n_nonzero)",
-        "Closed-Loop ERB RMS Error: $(abnt_round(report.weighted_erb_rms_mag_err_db, 3)) dB",
-        "Max Group Delay: $(abnt_round(report.phase_audit.gd_max_ms, 3)) ms",
-        "Schur-Cohn ($(report.phase_audit.schur_cohn.bits)-bit): $(report.phase_audit.schur_cohn.status)",
-    ]
-    return _dispatch_rephase_write(
-        h_l, h_r, impl.fs_hz, format, out_dir, stem, seed,
-        p -> _write_c_header_lines(h_l, p, array_name, impl.fs_hz, impl.coefficients_fingerprint_sha256, crc_hex, extra),
-    )
-end
-
-function export_rephase_bundle(
-    taps::AbstractVector{<:Real},
-    report::PlantValidationReport,
-    out_dir::AbstractString,
-    stem::AbstractString;
-    formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_WAV_PCM24, REPHASE_TXT_ASCII),
-    force::Bool=false,
-    seed::UInt64=UInt64(20260401),
-    array_name::String="fir_coefficients",
-    channels::Int=1,
-    taps_right::Union{Nothing,AbstractVector{<:Real}}=nothing,
-)::RePhaseExportReceipt
-    assert_export_allowed(report, taps; force=force)
-    mkpath(out_dir)
-    paths = Dict{RePhaseExportFormat, String}(
-        fmt => export_rephase_artifact(
-            taps, report, fmt, out_dir, stem;
-            force=force, seed=seed, array_name=array_name, channels=channels, taps_right=taps_right,
-        ) for fmt in formats
-    )
-    manifest_path, crc_hex = _write_plant_qualification_json(
-        report, paths, out_dir, stem, force, taps_right === nothing ? channels : 2
-    )
-    return RePhaseExportReceipt(
-        paths, manifest_path, report.implementation.coefficients_fingerprint_sha256, crc_hex, report.status, force
-    )
-end
-
-function export_rephase_artifact(
-    manifest::AbstractDict,
-    format::RePhaseExportFormat,
-    out_dir::AbstractString,
-    stem::AbstractString;
-    bank_index::Int=1,
-    channels::Int=1,
-    taps_right::Union{Nothing,AbstractVector{<:Real}}=nothing,
-    seed::UInt64=UInt64(20260401),
-    array_name::String="fir_coefficients",
-    schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
-    stopbands_rad::Union{Nothing,AbstractVector{<:Tuple{Real,Real}}}=nothing,
-    max_stopband_db::Union{Nothing,Real}=nothing,
-)::String
-    assert_export_allowed(manifest; schema_path=schema_path,
-        stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db, bank_index=bank_index)
-    taps_f64, fs_hz, bank_id = _extract_manifest_bank(manifest, bank_index)
-    h_l, h_r = _resolve_channels(taps_f64, channels, taps_right)
-    sha = String(manifest["integrity"]["payloadSha256"])
-    crc_hex = @sprintf("0x%08X", coefficients_crc32(h_l))
-    cf = manifest["payload"]["fixedPoint"]["coeffFormat"]
-    extra = String[
-        "Manifest ID: $(manifest["manifestId"]) (Scope: $(manifest["projectScope"]))",
-        "Topology: $(manifest["payload"]["topology"]) | Bank: $(bank_id)",
-        "Fixed-Point Coeff Format: Q$(cf["intBits"]).$(cf["fracBits"]) ($(cf["totalBits"])-bit signed)",
-        "tapsBinarySha256: $(manifest["integrity"]["tapsBinarySha256"])",
-    ]
-    return _dispatch_rephase_write(
-        h_l, h_r, fs_hz, format, out_dir, stem, seed,
-        p -> _write_c_header_lines(h_l, p, array_name, fs_hz, sha, crc_hex, extra),
-    )
-end
-
-function export_rephase_bundle(
-    manifest::AbstractDict,
-    out_dir::AbstractString,
-    stem::AbstractString;
-    bank_index::Int=1,
-    formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_WAV_PCM32, REPHASE_TXT_ASCII),
-    channels::Int=1,
-    taps_right::Union{Nothing,AbstractVector{<:Real}}=nothing,
-    seed::UInt64=UInt64(20260401),
-    array_name::String="fir_coefficients",
-    schema_path::AbstractString=DEFAULT_MANIFEST_SCHEMA_PATH,
-    stopbands_rad::Union{Nothing,AbstractVector{<:Tuple{Real,Real}}}=nothing,
-    max_stopband_db::Union{Nothing,Real}=nothing,
-)::RePhaseExportReceipt
-    assert_export_allowed(manifest; schema_path=schema_path,
-        stopbands_rad=stopbands_rad, max_stopband_db=max_stopband_db, bank_index=bank_index)
-    mkpath(out_dir)
-    taps_f64, fs_hz, bank_id = _extract_manifest_bank(manifest, bank_index)
-    paths = Dict{RePhaseExportFormat, String}(
-        fmt => export_rephase_artifact(
-            manifest, fmt, out_dir, stem;
-            bank_index=bank_index, channels=channels, taps_right=taps_right,
-            seed=seed, array_name=array_name, schema_path=schema_path,
-        ) for fmt in formats
-    )
-    sha = String(manifest["integrity"]["payloadSha256"])
-    crc_hex = @sprintf("0x%08X", coefficients_crc32(taps_f64))
-    qual_path = joinpath(out_dir, "$(stem)_manifest_qualification.json")
-    qual = Dict(
-        "format_family" => "rePhase_from_dsp_coeff_manifest_v0",
-        "generated_utc" => Dates.format(now(UTC), dateformat"yyyy-mm-ddTHH:MM:SSZ"),
-        "manifestId" => manifest["manifestId"], "projectScope" => manifest["projectScope"],
-        "topology" => manifest["payload"]["topology"], "bankId" => bank_id,
-        "outputSampleRateHz" => round(Int, fs_hz), "channels" => taps_right === nothing ? channels : 2,
-        "payloadSha256" => sha, "tapsBinarySha256" => manifest["integrity"]["tapsBinarySha256"],
-        "crc32_f32_le" => crc_hex, "artifacts" => Dict(string(k) => basename(v) for (k, v) in paths),
-    )
-    open(qual_path, "w") do io
-        JSON3.pretty(io, qual)
-    end
-    return RePhaseExportReceipt(paths, qual_path, sha, crc_hex, VALIDATION_PASS, false)
-end
-
 """
     export_codegen_artifact(manifest, target::CodegenTargetFormat, out_dir, stem;
                             spdx_license="MPL-2.0", sv_interface=:valid_ready,
@@ -489,5 +345,7 @@ function export_codegen_bundle(
         String(spdx_license),
     )
 end
+
+include("ImpulseExport.jl")
 
 end # module ExportGate

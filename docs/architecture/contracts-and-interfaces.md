@@ -28,8 +28,8 @@ Every boundary between modules, and between this compiler and the code that cons
 
 ### B3 — Audio and codegen export
 
-* **From → to:** `src/verify/PlantValidation.jl` or a verified v0.1.0 manifest → `src/export/ExportGate.jl` (with `RePhaseWriters.jl`: 11 formats, mono or stereo) and the codegen bundle.
-* **Contract:** two entry points. From a validation report, the export is bound to the taps through `coefficients_fingerprint_sha256`. From a manifest, `export_rephase_bundle(manifest, ...)` / `export_codegen_bundle(manifest, ...)` export bank `bank_index`.
+* **From → to:** `src/verify/PlantValidation.jl` or a verified v0.1.0 manifest → `src/export/ExportGate.jl` (`ImpulseExport.jl` over `ImpulseWriters.jl`: 11 formats, mono or stereo) and the codegen bundle.
+* **Contract:** two entry points. From a validation report, the export is bound to the taps through `coefficients_fingerprint_sha256`. From a manifest, `export_impulse_bundle(manifest, ...)` / `export_codegen_bundle(manifest, ...)` export bank `bank_index`. A file holds the coefficients of the manifest or, if its number format cannot, the nearest values it can hold (round half to even, no dither unless `dither=true`). `*_qualification.json` states for each file whether it is exact and, if not, a bound of its response error at every frequency ($20\log_{10}\lVert \Delta h\rVert_1$ dB). A coefficient outside $[-1, 1)$ is refused by the integer formats. Stereo text becomes `_L.txt` and `_R.txt`.
 * **Checked by:** `assert_export_allowed`. With a report it rejects tampered taps (`ValidationArtifactMismatchError`, which `force` cannot override) and failed specs (`ProductionExportBlockedError`). With a manifest it runs `verify_manifest_v0` (schema, both SHA-256 hashes, L1/accumulator bounds, `outputRightShiftBits`, `intBits + fracBits`, and `foldedEdges`) before any byte is written.
 
 ### B4 — Solvers and phase engine
@@ -47,7 +47,7 @@ Every boundary between modules, and between this compiler and the code that cons
 ### B6 — Drop-in codegen & Global Exporter
 
 * **From → to:** `src/export/Codegen{Common,Rust,RustSparse,RustDoubleSingle,SystemVerilog,Amaranth}.jl` + centralized `src/export/GlobalExporter.jl` (called through `ExportGate` and all 6 canonical CLI workflows) → standalone Rust crates (fixed-point `Q` with `:auto | :dense | :sparse_unrolled | :sparse_indexed` layouts and `f32+f32` Double-Single `RUST_FIR_DS32`) and SystemVerilog / Amaranth designs.
-* **Contract:** a verified v0.1.0 manifest (`CodegenManifestIR`) and an `spdx_license` from an explicit allowlist; `GlobalExporter.export_global_targets` validates every requested target against `EXPORT_CAPABILITY_MATRIX` fail-closed before writing any byte (`:fir_single`, `:fir_multibank`, `:farrow_bank` → all 11 targets iterating per bank/way on multi-bank RTL; `:iir_sos`, `:allpass_iir`, `:warped_fir` → `manifest`, `wav`, `txt_rephase`, `rust_no_std`, `plots`, `latex`; `:omoms_spline` → `wav`, `txt_rephase`, `plots`, `latex`).
+* **Contract:** a verified v0.1.0 manifest (`CodegenManifestIR`) and an `spdx_license` from an explicit allowlist; `GlobalExporter.export_global_targets` validates every requested target against `EXPORT_CAPABILITY_MATRIX` fail-closed before writing any byte (`:fir_single`, `:fir_multibank`, `:farrow_bank` → all 11 targets iterating per bank/way on multi-bank RTL; `:iir_sos`, `:allpass_iir`, `:warped_fir` → `manifest`, `wav`, `txt`, `rust_no_std`, `plots`, `latex`; `:omoms_spline` → `wav`, `txt`, `plots`, `latex`).
 * **Checked by:** `verify_manifest_v0` before generation; `0 LSB` parity across `:dense`, `:sparse_unrolled`, and `:sparse_indexed` Rust layouts against the Julia `Int128` oracle (`test/test_canonical_workflows_and_sparse_rust.jl`); `BigFloat(256)` oracle parity (`< -240 dB` RMS error on BMOA stress stimulus) for `CodegenRustDoubleSingle`; `rustc --edition=2024 -D warnings`; `py_compile` + `verify_taps_hash()` for Amaranth; IEEE 1800-2017 audit, `verilator --lint-only -Wall`, and Yosys `XC7` post-synthesis resource audits in CI.
 
 ### B7 — Contract-driven sizing and batched spectra
@@ -125,7 +125,7 @@ With `method = "auto"`, `FIR_SYNTHESIS` uses `adjoint_grad` for several position
 
 **Global Export Capability Matrix (`EXPORT_CAPABILITY_MATRIX`, fail-closed in `GlobalExporter.jl`):**
 
-| IR Class | `manifest` | `wav` / `txt_rephase` | `rust_no_std` | `rust_ds32` | `systemverilog` / `amaranth` / `coe` / `mem` | `plots` / `latex` |
+| IR Class | `manifest` | `wav` / `txt` | `rust_no_std` | `rust_ds32` | `systemverilog` / `amaranth` / `coe` / `mem` | `plots` / `latex` |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | `:fir_single`, `:fir_multibank`, `:farrow_bank` | ✅ | ✅ | ✅ (`:auto/:dense/:sparse_*`) | ✅ | ✅ (per-bank/way for multibank) | ✅ |
 | `:iir_sos`, `:allpass_iir`, `:warped_fir` | ✅ (`v0.1.0`) | ✅ (sampled IR) | ✅ (structural const) | ❌ fail-closed | ❌ fail-closed | ✅ |

@@ -101,13 +101,8 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     end
 
     stem = spec.name
-    wav_f64 = joinpath(out_dir, "$(stem)_f64.wav")
-    wavwrite(reshape(sp.taps_q, :, 1), wav_f64; Fs=Int(round(fs)), nbits=64, compression=WAVE_FORMAT_IEEE_FLOAT)
-    wav_f32 = ""
-    if "wav" in exp_targets
-        wav_f32 = joinpath(out_dir, "$(stem)_f32.wav")
-        wavwrite(reshape(Float32.(sp.taps_q), :, 1), wav_f32; Fs=Int(round(fs)), nbits=32, compression=WAVE_FORMAT_IEEE_FLOAT)
-    end
+    wav_f64 = only(write_impulse_file([sp.taps_q], fs, IMPULSE_WAV_F64, out_dir, stem))
+    wav_f32 = "wav" in exp_targets ? only(write_impulse_file([sp.taps_q], fs, IMPULSE_WAV_F32, out_dir, stem)) : ""
 
     coeff_csv = joinpath(out_dir, "$(stem)_coefficients.csv")
     open(coeff_csv, "w") do io
@@ -347,7 +342,7 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
     assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write
     mkpath(out_dir)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
-    rp = export_rephase_bundle(m, out_dir, name; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
+    rp = export_impulse_bundle(m, out_dir, name; formats=(IMPULSE_WAV_F32, IMPULSE_WAV_F64, IMPULSE_TXT_ASCII))
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
     cert(x) = Dict{String, Any}(String(f) => getfield(x, f) for f in fieldnames(typeof(x)) if f != :taps_q)
     rep = Dict{String, Any}("workflow" => "FIR_SYNTHESIS",
@@ -357,7 +352,7 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
         "plant_validation_status" => string(res.plant.status), "observations" => [o.id for o in contract.observations])
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     ret = (workflow="FIR_SYNTHESIS", solver_method="adjoint_grad",
-        result=res, manifest=m, manifest_path=mpath, rephase=rp, codegen=cg, report_path=rpath)
+        result=res, manifest=m, manifest_path=mpath, impulse=rp, codegen=cg, report_path=rpath)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
         fs_hz=fs, manifest=m, recipe_result=ret)
     return merge(ret, (global_exports=gx,))
