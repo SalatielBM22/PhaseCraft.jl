@@ -39,7 +39,7 @@ STOP_WORDS = {"the", "and", "for", "with", "from", "using", "via", "into", "base
 _WORD = r"[A-ZÀ-Ž][a-zß-ž'’]+(?:[A-ZÀ-Ž][a-zß-ž]+)?"
 _NAME = rf"{_WORD}(?:-{_WORD})*"
 CITATION_RE = re.compile(
-    rf"(?<![\w`./-])({_NAME})((?:(?:, | & |, & |, and | and |–){_NAME})*)(?: et al\.)?,? \(?((?:18|19|20)\d\d)(?!\d| Hz)"
+    rf"(?<![\w`./-])({_NAME})((?:(?:, | & |, & |, and | and |–){_NAME})*)(?: et al\.|, (?:[A-Z]\. ?)+(?<! ))?,? \(?((?:18|19|20)\d\d)(?!\d| Hz)"
 )
 NOT_AUTHORS = {"edition", "schema", "draft", "rust"}  # "Edition 2024", "Draft 2020-12", ...
 
@@ -48,7 +48,7 @@ NOT_AUTHORS = {"edition", "schema", "draft", "rust"}  # "Edition 2024", "Draft 2
 TEXT_READ = {"fulltext_verified", "book_checked", "standard_checked"}
 ACCESS_LEVELS = TEXT_READ | {"abstract_only"}
 POINTER_RE = re.compile(
-    r"(?:§+|\b(?:Eqs?|Eqn|Thm|Ch|Sec|Alg|Fig|Prop|Cor|App|Tab|Def)\.|"
+    r"(?i:§+|\b(?:Eqs?|Eqn|Thm|Ch|Sec|Alg|Fig|Prop|Cor|App|Tab|Def)\.|"
     r"\b(?:Equation|Theorem|Lemma|Chapter|Section|Algorithm|Table|Figure|Proposition|Corollary|Clause|Annex|Appendix)s?)"
     r"\s*\(?(?:\d[\d.]*\d|\d|[IVX]+\b|[A-H]\b)"
 )
@@ -80,6 +80,13 @@ def pointer_errors(line: str, cited: list[tuple[int, int, str]], levels: dict[st
         if distance <= 80 and levels.get(key) not in TEXT_READ:
             errors.append(f"'{p.group(0)}' points into '{key}', which is {levels.get(key, 'not in provenance.csv')}")
     return errors
+
+
+def self_check() -> None:
+    levels = {"higham2002accuracy": "abstract_only"}
+    for text in ("Higham (2002, lemma 3.5)", "Higham, N. J. (2002), Lemma 3.5", "Eq. (3.4) of Higham (2002)"):
+        m = CITATION_RE.search(text)
+        assert m and pointer_errors(text, [(m.start(), m.end(), "higham2002accuracy")], levels), f"a pointer escapes in: {text}"
 
 
 def check_citations(
@@ -295,6 +302,7 @@ def parse_bib_entries(text: str) -> tuple[list[dict[str, object]], list[str]]:
 
 
 def main() -> int:
+    self_check()
     errors: list[str] = []
     if not MD_PATH.is_file():
         print(f"ERROR: Missing {MD_PATH}", file=sys.stderr)
