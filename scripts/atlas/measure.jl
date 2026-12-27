@@ -160,13 +160,15 @@ function check_judge()
     isempty(judge(Dict{String, Any}(), recipe)) && error("the judge accepts a limit that was not measured")
 end
 
-"""The rules that a filter breaks. A limit that the recipe states and nothing measured is itself a failure, and so is a NaN."""
+"""The rules that a filter breaks. An attenuation, ripple or imaging limit that the recipe states and nothing measured is itself a failure, and so is a NaN. The other limits are left to the compiler."""
 function judge(m, recipe)
     spec, broken = recipe["specification"], String[]
     need(key, ok, what) = haskey(m, key) && !ok(m[key]) && push!(broken, "$what: $(m[key])")
     need("plot_rate_ok", identity, "the plot uses another sample rate")
     need("response_error_db", <(0.01), "dB between the plot and the delivered file")
-    need("gain_error_db", <(max(1.0, 1.001 * get(spec, "max_passband_ripple_db", 0.0))), "dB of passband gain error")
+    # The droop of a linear or cubic Lagrange interpolator is part of its definition
+    gain_tol = max(0.1, 1.001 * get(spec, "max_passband_ripple_db", 0.0), get(recipe["design"], "method", "") == "lagrange_farrow" ? 0.4 : 0.0)
+    need("gain_error_db", <(gain_tol), "dB of passband gain error")
     need("level_error_db", <(0.5), "dB of error at the frequency that the recipe fixes")
     need("delay_error_samples", <(0.01), "samples of delay error")
     for (limit, key, met, stated) in (("min_stopband_atten_db", "attenuation_db", (x, l) -> x >= l - 1e-6, >(0)), ("max_passband_ripple_db", "ripple_db", (x, l) -> x <= l + 1e-6, isfinite),

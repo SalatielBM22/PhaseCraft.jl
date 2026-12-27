@@ -231,13 +231,20 @@ function write_docs(docs, out, rows, good, uses, wanted)
             The script reads the coefficients back from the delivered files and evaluates the response by direct sums, without the code of `src/`: the integers of the manifest, the quantized sections of the report for an IIR and for an all-pass, and the exported WAV for the sampled O-MOMS kernel. A cascade is the product of its stages, a CIC compensator is measured together with the CIC, and a Farrow structure as the continuous-time response of its interpolator. A filter passes when:
 
             1. the plotted magnitude is within 0.01 dB of that response, down to 100 dB below the peak for FIR structures, 80 dB for IIR, all-pass and crossovers, and 60 dB for warped FIR, whose plot uses a truncated impulse response, and for searched floating-point taps, which the manifest rounds again;
-            2. the stopband attenuation, relative to the passband gain that the filter should have, and the passband ripple meet the limits that the recipe states. A limit that was not measured counts as a failure;
-            3. the passband gain is within 1 dB of its nominal value, or within the ripple limit where that is larger;
+            2. the stopband attenuation, relative to the passband gain that the filter should have, and the passband ripple meet the limits that the recipe states. If one of these limits was not measured, that counts as a failure;
+            3. the passband gain is within 0.1 dB of its nominal value, or within the ripple limit where that is larger, or within 0.4 dB for a Lagrange interpolator, which droops by definition. The nominal value is 1, except for the CSD search, where it is the scale that the manifest declares;
             4. a lone equalizer band, shelf or crossover has the level that its definition fixes at one frequency, within 0.5 dB: the gain of the band, or -3 dB (Butterworth) and -6 dB (Linkwitz-Riley) at the corner;
             5. an all-pass has unit gain; a Thiran one has the requested delay near DC within 0.01 samples, and the largest delay error of a least-squares one in its band exceeds the error that the report states by less than 0.01 samples;
             6. the manifest, where the route writes one, passes `verify_manifest`.
 
-            Before each run the script checks that these rules refuse an all-zero filter, a scaled impulse and an unmeasured limit. An equalizer with several bands, or fitted to a measured curve, has no level fixed by definition, so only rules 1 and 6 apply to it: its fit error is judged by the compiler alone.
+            Before each run the script checks that these rules refuse an all-zero filter, a scaled impulse and an unmeasured limit.
+
+            ## What is not measured here
+
+            * $(count(r -> !any(k -> haskey(r, k), ("ripple_db", "attenuation_db", "level_error_db", "delay_error_samples")), good)) filters have no number of their own in the table, because no rule above fixes one: equalizers with several bands or fitted to a curve, notches, warped filters, band-pass and multi-way crossovers, and similar. Only rules 1 and 6 apply to them. They show that the plot matches the delivered file, not that the response is the one asked for; that is judged by the compiler alone.
+            * Every other limit of a recipe, such as ERB error, group delay, pre-ringing, true peak, boost and cut, is applied by the compiler alone.
+            * A choice counts as used when it stands in a recipe that passed. The atlas does not show that it changed the result.
+            * Apart from the WAV of the O-MOMS kernel, the exported files (Rust, SystemVerilog, WAV, LaTeX and others) are not read back here, and neither are the output quantizer and the floating-point forms of the coefficients. The test suite covers the formats.
 
             ## Groups
 
