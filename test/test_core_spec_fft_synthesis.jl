@@ -157,6 +157,13 @@ end
         @test max_k < 1.0
     end
 
+    @testset "Apodizing at alpha = 0 is the minimum phase itself" begin
+        zeros_inside = [1.0, 1.8, 0.81] # the first taps carry most of the energy, before the peak
+        mag = [abs(evalpoly(cispi(-2k / 1024), zeros_inside)) for k in 0:512]
+        h = PhaseCraft.Synthesis.synthesize_apodizing(mag, PhaseCraft.SpectralFFTL.SpectralWorkspace(1024), 33; alpha=0.0)
+        @test h[1:3] ≈ zeros_inside atol = 0.01
+    end
+
     @testset "All Phase Classes, Householder-QR WLS/IRLS & Quantization" begin
         fr = synthetic_transducer_fr(48_000.0; n_points=512)
         targ = FrequencyResponse(copy(fr.freqs_hz), harman_target_db(fr.freqs_hz))

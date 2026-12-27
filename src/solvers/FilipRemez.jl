@@ -351,14 +351,14 @@ function _solve_filip_core(
     taps_T = _taps_from_cosine_poly(a_cos, ftype, n_taps)
     # A free transition band can reach thousands of times the passband, and the coefficients then lose the levelled error.
     # The gap reported is therefore that of the coefficients at the reference, and a loss there calls for more precision.
-    # An error at the rounding level of Float64 coefficients cannot be levelled further, and counts as level.
+    # An error at the rounding level of the target itself, not of the coefficients, cannot be levelled and counts as level.
     a64 = Float64.(a_cos)
-    noise = 64.0 * eps(Float64) * sum(abs, a64)
+    noise = 64.0 * eps(Float64)
     max_err_b <= noise * min(1.0, Float64(minimum(w -> eval_dw_hat_w(w)[2], bw_ref))) && (best_gap = 0.0)
     for w in bw_ref
         d, wt = eval_dw_hat_w(w)
         err = Float64(abs(d - sum(a64[k + 1] * cos(k * w) for k in 0:L)))
-        gap = err <= noise ? 0.0 : Float64(wt) * err / max(Float64(abs(rho_b)), floatmin(Float64)) - 1.0
+        gap = err <= noise * max(1.0, abs(Float64(d))) ? 0.0 : Float64(wt) * err / max(Float64(abs(rho_b)), floatmin(Float64)) - 1.0
         best_gap = max(best_gap, gap)
     end
     return FilipRemezResult{T}(

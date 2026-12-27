@@ -79,6 +79,14 @@ end
         r_asym = design_remez_bandpass(255, 0.20π, 0.22π, 0.45π, 0.55π; w_s1=10.0, w_p=1.0, w_s2=100.0)
         @test maximum(w -> 100.0 * _dtft_mag(r_asym.taps_f64, w), range(0.55π, π; length=4001)) <= 1.01 * r_asym.delta
 
+        # A peak between the band edge and the next grid point must not escape the exchange (it was 2.5 percent above delta)
+        r_edge = design_filip_remez(61, [RemezBand(0.0, 0.1π, 1.0, 1.0), RemezBand(0.2π, 0.3π, 0.0, 1.0), RemezBand(0.5π, Float64(π), 1.0, 1.0)])
+        @test maximum(w -> abs(_dtft_mag(r_edge.taps_f64, w) - 1.0), range(0.5π, 0.51π; length=2001)) <= 1.0001 * r_edge.delta
+        # Taps of 1e21 in a free transition band cannot hold the error in Float64, and an exchange cut short is not a design
+        wild = [RemezBand(0.0, 0.05π, 1.0, 1.0), RemezBand(0.6π, 0.62π, 0.0, 1.0), RemezBand(0.63π, Float64(π), 1.0, 1.0)]
+        @test_throws "did not level" design_filip_remez(101, wild)
+        @test_throws "did not level" design_remez_lowpass(65, 0.2π, 0.25π; precision_bits=256, max_iter=1)
+
         # 3. Fail-closed Type-II parity rejection & auto_adjust_parity promotion (HPF & BSF)
         @test_throws ArgumentError design_remez_highpass(64, 0.25 * π, 0.35 * π)
         @test_throws ArgumentError design_remez_bandstop(64, 0.20 * π, 0.30 * π, 0.50 * π, 0.60 * π)
@@ -172,6 +180,11 @@ end
             results[pol] = compile_recipe(rec_path, out_dir; render_plots=false)
             r = results[pol]
             @test r.workflow == "FIR_SYNTHESIS"
+            if !occursin("parametric_eq", read(rec_path, String)) # drawn edges: the ripple is that of the taps, not a distance to the prototype
+                taps = Float64.(r.manifest["payload"]["banks"][1]["tapsInt"]) ./ 2.0^23
+                pass = 20 .* log10.(_dtft_mag.(Ref(taps), range(0.0, 0.25π; length=801)))
+                @test r.gate3["pb_mag_max_err_db"] ≈ maximum(abs, pass) rtol = 0.05
+            end
             @test r.phase_policy == pol
             @test pol == "low_delay" || (abs(sum(r.taps_q) - 1.0) < 1e-3 && r.gate3["stopband_atten_db"] > 60.0) # no policy loses level
             @test isfile(r.manifest_path) && isfile(r.report_path)

@@ -353,7 +353,9 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     gd_real = group_delay_samples!(Vector{Float64}(undef, ws.n_rfft), ws, h_q)
     pb_idx = findall(pb_mask)
     isempty(pb_idx) && (pb_idx = collect(1:ws.n_rfft))
-    mag_err_db = Float64[20.0 * log10(max(abs(H_real[k]), 1e-12) / max(mag_rfft[k], 1e-12)) for k in pb_idx]
+    # With drawn band edges the passband goal is 0 dB; `mag_rfft` is then only the filter that the phase was derived from
+    goal(k) = lp_edges === nothing ? max(mag_rfft[k], 1e-12) : 1.0
+    mag_err_db = Float64[20.0 * log10(max(abs(H_real[k]), 1e-12) / goal(k)) for k in pb_idx]
     ph_err_rad = Float64[abs(angle(cis(angle(H_real[k]) - phi_target[k]))) for k in pb_idx]
     gd_pb = gd_real[pb_idx]
     prering_peak_db = compute_preringing_db(h_q)

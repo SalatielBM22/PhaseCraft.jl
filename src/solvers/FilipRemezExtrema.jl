@@ -81,7 +81,9 @@ function _scan_extrema_omega(
         ref_in = T[w for w in w_ref if wa - tol_w <= w <= wb + tol_w]
         n_pts = max(64, ceil(Int, grid_density * max(length(ref_in), 2)))
         wg = T[wa + (wb - wa) * T(j) / T(n_pts - 1) for j in 0:(n_pts - 1)]
-        pts = vcat(wg, ref_in)
+        # A peak close to a band edge would hide inside the first or the last cell of the grid
+        near = T[(wg[2] - wa) / T(2)^s for s in 1:8]
+        pts = vcat(wg, ref_in, wa .+ near, wb .- near)
         for s in 1:(length(ref_in) - 1)
             push!(pts, T(0.5) * (ref_in[s] + ref_in[s + 1]))
         end
@@ -269,9 +271,9 @@ function design_filip_remez(
     sb_db = max(Float64(target_stopband_db), -20.0 * log10(max(target_stopband_delta, 1e-300)))
     if precision_bits > 64
         bits = max(precision_bits, 128)
-        return setprecision(BigFloat, bits) do
+        return _require_level(setprecision(BigFloat, bits) do
             _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
-        end
+        end)
     end
     need_bf256 = (sb_db > 180.0) || (target_stopband_delta < 1e-9)
     need_bf128 = (min_tr < 2e-3) || (sb_db > 140.0) || (target_stopband_delta < 1e-8)
@@ -293,9 +295,14 @@ function design_filip_remez(
         _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
     end
     (best === nothing || (isfinite(r256.leveling_gap) && (!isfinite(best.leveling_gap) || r256.leveling_gap < best.leveling_gap))) && (best = r256)
-    best.leveling_gap <= 1e-2 || throw(ErrorException("Remez exchange did not level the error for n_taps = $n_eff " *
-        "(largest error is $(round(1.0 + best.leveling_gap; sigdigits=3)) times the reference error)"))
-    return best
+    return _require_level(best)
+end
+
+function _require_level(r::FilipRemezResult)
+    r.leveling_gap <= 1e-2 || throw(ErrorException("Remez exchange did not level the error for n_taps = $(length(r.taps_f64)) " *
+        "(largest error is $(round(1.0 + r.leveling_gap; sigdigits=3)) times the reference error). If a transition band is " *
+        "wide, its response is free to grow without limit: use fewer taps or narrow it"))
+    return r
 end
 
 function design_remez_lowpass(n_taps::Int, wp::Real, ws::Real; pb_weight::Real=1.0, sb_weight::Real=1.0, auto_adjust_parity::Bool=false, kw...)
