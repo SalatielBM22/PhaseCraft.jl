@@ -1,7 +1,7 @@
 <!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 
-# A Compiled Filter, Proved
+# A Quantized Filter, Proved
 
 Other checks in this repository measure filters. This one proves a result about two of them, for every real frequency and without rounding:
 
@@ -16,7 +16,7 @@ python3 experiments/formal_proof/verify_certificate.py   # all three claims; sta
 cd experiments/formal_proof/lean && lake exe cache get && lake build   # claim 1, checked by Lean 4 with Mathlib
 ```
 
-`build_certificate.jl` compiles the filters and writes `certificate.json`. Nothing it says is trusted: both checkers start again from the integer taps.
+`build_certificate.jl` designs and quantizes the filters with the solvers of the compiler and writes `certificate.json`. Both checkers start again from the integer taps. Only the `ContinuousBounds.jl` envelope of claim 2 is read from the file, and compared with the proved peak.
 
 ## Why It Holds
 
@@ -32,7 +32,7 @@ where $T_k$ is the Chebyshev polynomial, $T_k(\cos\omega) = \cos k\omega$. The t
 
 **Positivity, first method.** For $t \ge 0$, $x = (a + bt)/(1 + t)$ runs over $[a, b)$. If $F$ has degree $n$, then $(1+t)^n F(x)$ is a polynomial in $t$. If all its coefficients are positive, it is positive for every $t \ge 0$, and so is $F$ on $[a, b)$. The certificate cuts the bands into 15 and 5 pieces on which this works. The last piece runs slightly past the band, so the endpoint is covered too.
 
-**Positivity, second method.** Sturm's theorem counts the real roots of $F$ in an interval from the sign changes of a sequence of remainders. The count is zero and $F$ is positive at one end, so $F$ is positive throughout. The Python checker uses both methods, and they share no code beyond evaluating a polynomial.
+**Positivity, second method.** Sturm's theorem counts the real roots of $F$ in an interval from the sign changes of a sequence of remainders. The count is zero and $F$ is positive at one end, so $F$ is positive throughout. The Python checker uses both methods, and they share only the construction and the evaluation of $F$.
 
 **Minimum phase.** The Schur–Cohn recursion divides out one zero at a time. All zeros are inside the unit circle exactly when every reflection coefficient has absolute value below 1. The recursion runs in fractions, so no tolerance is involved.
 
@@ -43,4 +43,4 @@ The Python script checks the arithmetic, and the paragraphs above connect it to 
 ## What Is Not Proved
 
 - The result is about these two sets of integer taps, not about the compiler. Another filter needs its own certificate.
-- It describes ideal arithmetic. That the generated code computes the same sum is covered by the bit-exact simulations in the tests.
+- It describes ideal arithmetic. That the generated code computes the same sum is checked by the bit-exact simulations of other filters in the tests, not here.

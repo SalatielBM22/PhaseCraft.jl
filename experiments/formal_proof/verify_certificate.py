@@ -116,7 +116,7 @@ def main():
     tight = all(horner(f, ends[0]) > 0 and sturm_roots(f, *ends) == 0 for f in ([up - p[0]] + [-c for c in p[1:]], [up + p[0]] + p[1:]))
     require(tight, f"the stopband peak is less than {float(up):.9e}")
     # Fraction(float) is exact, so this compares the Float64 envelope with proved numbers
-    require(F(cert["continuous_bounds_jl"]["upper"]) >= lo, "the ContinuousBounds.jl envelope is not below the proved peak")
+    require(F(cert["continuous_bounds_jl"]["upper"]) >= up, "the ContinuousBounds.jl envelope is not below the proved peak")
 
     mp = cert["minimum_phase"]["taps_int"]
     require(schur_cohn(mp), f"all {len(mp) - 1} zeros of the minimum-phase filter are strictly inside the unit circle")

@@ -6,7 +6,7 @@
 * **Status:** Accepted
 * **Date:** 2026-12-15
 * **Deciders:** SalatielBM22 (`PhaseCraft`)
-* **References:** Wu, Boyd & Vandenberghe (*IEEE CDC* 1996 / *ACCSC* 1999); Filip (*ACM TOMS* 43(1), 2016); Olivier & Barnard (*IET Signal Process.* 17(1), 2022, DOI `10.1049/sil2.12166`); Orchard & Willson (*IEEE TCAS-I* 50(3), 2003); Baran, Wei & Oppenheim (*IEEE TSP* 58(3), 2010); Kodek (*IEEE TASSP*, 1980; *Digital Signal Process.* 144, 2024, related work); Joldes, Muller & Popescu (*ACM TOMS* 44(2), 2017); Jiang et al. (2026, BMOA `<B, M, O>`).
+* **References:** Wu, Boyd & Vandenberghe (*Applied and Computational Control, Signals, and Circuits* 1, 1999); Filip (*ACM TOMS* 43(1), 2016); Olivier & Barnard (*IET Signal Process.* 17(1), 2022, DOI `10.1049/sil2.12166`); Baran, Wei & Oppenheim (*IEEE TSP* 58(3), 2010); Kodek (*IEEE TASSP* 28(3), 1980); Joldes, Muller & Popescu (*ACM TOMS* 44(2), 2017); Jiang et al. (2026, BMOA `<B, M, O>`).
 
 ## Context
 
@@ -27,6 +27,6 @@ Hand-written optimization loops (plain FISTA, grid-search Remez) cannot prove gl
 
 ## Consequences
 
-* **Positive:** Certified global optima for convex, Farrow and FWL designs; `>128-bit` verification of every realization; numerical-accuracy attribution (BMOA) kept separate from performance benchmarking.
+* **Positive:** Global optima on the design grid, to the solver tolerance, for convex and Farrow designs, and for FWL designs whose search finishes (one stopped by its time limit returns the best filter found); `>128-bit` verification of every realization; numerical-accuracy attribution (BMOA) kept separate from performance benchmarking.
 * **Negative:** Adds `JuMP`, `Clarabel`, `HiGHS`, `DoubleFloats`, and `JSONSchema` to `Project.toml`, increasing first-time precompilation time on ARM64 Termux.
 * **Mitigation:** Precompile with `JULIA_NUM_PRECOMPILE_TASKS=1` on memory-constrained Android hosts and keep hot MOO inner loops allocation-free via `SpectralFFTL` + `HotMetrics`.

@@ -1,7 +1,7 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
 # Programmatic example: 16-channel DFT-Polyphase Filter Bank (PFB) channelizer
-# (Harris, Dick & Rice, 2003; Vaidyanathan, 1993)
+#
 # Run: julia --project=. examples/sdr/pfb_channelizer_16ch.jl [out_dir]
 
 using PhaseCraft.FixedPoint: QFormatSpec

@@ -1,0 +1,41 @@
+bib_key,tier,access_level,edition_checked,claim_checked,verified_by,verified_date
+abnt2014nbr5891,2,abstract_only,2014,rounding half to even; rule seen in secondary sources,ai_assistant,2026-12-27
+abnt2024nbr14724,2,abstract_only,2024,title and source of figures; text of the standard not available,ai_assistant,2026-12-27
+albrecht2001cosine,2,abstract_only,2001,family of minimum-sidelobe cosine-sum windows; our coefficients were computed independently,ai_assistant,2026-12-27
+baran2010sparse,2,abstract_only,2010,linear programs for sparse filter design,ai_assistant,2026-12-27
+blu2001moms,1,fulltext_verified,2001,kernel recurrence; reproduces the constants 1/42 (cubic) and 1/33 and 1/7920 (quintic),ai_assistant,2026-12-27
+candes2008reweighted,1,fulltext_verified,"arXiv:0711.1612v1 (2007), preprint of the 2008 article",reweighting rule w = 1/(|x| + eps),ai_assistant,2026-12-27
+dekker1971floating,1,fulltext_verified,"report MR 118/70 (1970), preprint of the 1971 article","exact product with the splitting constant 2^(t - t/2) + 1, 4097 for binary32",ai_assistant,2026-12-27
+dumitrescu2017positive,2,abstract_only,2nd ed. 2017,Gram-matrix (semidefinite) description of non-negative trigonometric polynomials,ai_assistant,2026-12-27
+filip2016robust,2,abstract_only,2016,robust Parks-McClellan implementation for multi-interval weighted problems,ai_assistant,2026-12-27
+getreuer2011spline,1,fulltext_verified,2011,prefilter poles and mirror boundary; quintic o-MOMS formula,ai_assistant,2026-12-27
+glasberg1990erb,1,abstract_only,1990,new formulae for the auditory filter bandwidth; the coefficients come from secondary sources,ai_assistant,2026-12-27
+higham2002accuracy,1,abstract_only,2nd ed. 2002,notation gamma_k = k u / (1 - k u); the bounds used here are derived in the code,ai_assistant,2026-12-27
+hogenauer1981cic,2,abstract_only,1981,cascaded integrator-comb decimator and interpolator,ai_assistant,2026-12-27
+ieee2018std1800,2,abstract_only,1800-2017,"language of the generated RTL, checked by simulation and synthesis",ai_assistant,2026-12-27
+ieee2019std754,2,abstract_only,2019,binary32 and binary64 arithmetic,ai_assistant,2026-12-27
+itur2023bs1770,2,abstract_only,BS.1770-5 (2023),true peak on a 4x oversampled signal,ai_assistant,2026-12-27
+jcgm2008gum,1,standard_checked,JCGM 100:2008,combined uncertainty for uncorrelated input quantities,ai_assistant,2026-12-27
+jiang2026bmoa,1,fulltext_verified,2026 preprint,"deviation bound, controlled pair and mechanism rules",ai_assistant,2026-12-27
+joe2008sobol,1,abstract_only,2008,direction numbers; the authors' separate notes on their use were read,ai_assistant,2026-12-27
+joldes2017doubleword,1,fulltext_verified,author version (HAL v3),"algorithms 6, 7 and 10 and their error bounds",ai_assistant,2026-12-27
+kodek1980fwl,2,abstract_only,1980,finite wordlength FIR design as an integer program,ai_assistant,2026-12-27
+laakso1992errorfeedback,2,abstract_only,1992,error feedback against roundoff noise in recursive filters,ai_assistant,2026-12-27
+laakso1996splitting,2,abstract_only,1996,review of FIR and all-pass fractional-delay filters,ai_assistant,2026-12-27
+lim1986frm,2,abstract_only,1986,frequency-response masking,ai_assistant,2026-12-27
+linkwitz1976crossover,2,abstract_only,1976,crossover networks and the radiation pattern of noncoincident drivers,ai_assistant,2026-12-27
+lipshitz1992dither,1,fulltext_verified,1992,triangular dither of 2 LSB peak to peak removes distortion and noise modulation,ai_assistant,2026-12-27
+mian1982cepstrum,2,abstract_only,1982,equiripple minimum-phase FIR design without root finding,ai_assistant,2026-12-27
+neuvo1984ifir,2,abstract_only,1984,interpolated FIR filters,ai_assistant,2026-12-27
+nocedal2006optimization,2,abstract_only,2nd ed. 2006,augmented Lagrangian and L-BFGS,ai_assistant,2026-12-27
+olivier2022minphase,1,abstract_only,2022 (online),zero-residual factorization when the linear-phase filter matrix is positive definite,ai_assistant,2026-12-27
+pachon2009barycentric,1,fulltext_verified,"Oxford report 08/20 (2008), preprint of the 2009 article",Remez exchange on barycentric interpolants,ai_assistant,2026-12-27
+rump2010verification,1,fulltext_verified,author's corrected copy of the 2010 article,bounds from directed rounding,ai_assistant,2026-12-27
+simper2013svf,1,fulltext_verified,2013,"state-variable filter algorithm, same equations as the code",ai_assistant,2026-12-27
+smith1999bark,1,fulltext_verified,accepted draft of the 1999 article,closed form for the all-pass coefficient of the Bark map,ai_assistant,2026-12-27
+terhardt1979virtual,1,abstract_only,1979,threshold in quiet; the coefficients come from secondary sources and were not compared with the article,ai_assistant,2026-12-27
+vaidyanathan1987halfband,1,fulltext_verified,1987,half-band filter from a one-band prototype G(z^2),ai_assistant,2026-12-27
+vesma2007farrow,2,abstract_only,2007,symmetric polynomial subfilters of the modified Farrow structure,ai_assistant,2026-12-27
+volkova2017reliable,2,abstract_only,2017,rigorous verification of a filter against band specifications,ai_assistant,2026-12-27
+wilson1969factorization,2,abstract_only,1969,Newton iteration for the covariance generating function of a moving average,ai_assistant,2026-12-27
+wu1999spectral,1,fulltext_verified,1999,FIR design in autocorrelation variables; discretization with about 15 N points,ai_assistant,2026-12-27
