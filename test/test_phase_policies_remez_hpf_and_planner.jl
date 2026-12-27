@@ -84,8 +84,8 @@ end
         @test maximum(w -> abs(_dtft_mag(r_edge.taps_f64, w) - 1.0), range(0.5π, 0.51π; length=2001)) <= 1.0001 * r_edge.delta
         # Taps of 1e21 in a free transition band cannot hold the error in Float64, and an exchange cut short is not a design
         wild = [RemezBand(0.0, 0.05π, 1.0, 1.0), RemezBand(0.6π, 0.62π, 0.0, 1.0), RemezBand(0.63π, Float64(π), 1.0, 1.0)]
-        @test_throws "did not level" design_filip_remez(101, wild)
-        @test_throws "did not level" design_remez_lowpass(65, 0.2π, 0.25π; precision_bits=256, max_iter=1)
+        @test_throws "Float64 taps cannot hold it" design_filip_remez(101, wild)
+        @test_throws "did not converge" design_remez_lowpass(65, 0.2π, 0.25π; precision_bits=256, max_iter=1)
 
         # 3. Fail-closed Type-II parity rejection & auto_adjust_parity promotion (HPF & BSF)
         @test_throws ArgumentError design_remez_highpass(64, 0.25 * π, 0.35 * π)

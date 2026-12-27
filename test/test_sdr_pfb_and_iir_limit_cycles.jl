@@ -94,6 +94,10 @@ end
         @test m["payload"]["banks"][1]["bankId"] == "pfb_ch_0"
         @test m["payload"]["banks"][16]["bankId"] == "pfb_ch_15"
         @test verify_manifest_v0(m; schema_path=SDR_MSCHEMA)
+        # A branch holds every 16th tap of the prototype, whether the bank is oversampled or not
+        for bank in (pfb, pfb_os2)
+            @test PhaseCraft.ExportGate.manifest_bank_rate_hz(pfb_to_manifest_v0(bank; fs_hz=48_000.0)["payload"], 1) == 3_000.0
+        end
         tmp = mktempdir()
         mp = write_manifest_v0(joinpath(tmp, "pfb16.manifest.json"), m)
         py_res = JSON3.read(read(`python3 $SDR_PY $mp $SDR_MSCHEMA`, String), Dict{String, Any})

@@ -22,9 +22,10 @@ function manifest_bank_rate_hz(payload::AbstractDict, k::Int)::Float64
     startswith(bank_id, "stage") && return fs_in * exp2(fs_in > fs_out ? 1 - k : k - 1)
     bank_id == "sinc_main" && return Float64(lcm(Int(fs_in), Int(fs_out))) # a rational resampler filters at L * fs_in
     topo == "FIR_HALF_BAND" && return max(fs_in, fs_out)
-    # A folded decimator, the sub-filters of a transposed Farrow and the branches of a filter bank run at the output rate
-    decimates = fs_in > fs_out && topo in ("FIR_SYMMETRIC_FOLDED", "FIR_POLYPHASE")
-    return topo == "FARROW_TRANSPOSED" || decimates ? fs_out : fs_in
+    # The taps of a branch lie one sample per channel apart, also when the bank is oversampled
+    startswith(bank_id, "pfb_ch_") && return fs_in / length(payload["banks"])
+    # A folded decimator and the sub-filters of a transposed Farrow run at the output rate
+    return topo == "FARROW_TRANSPOSED" || (topo == "FIR_SYMMETRIC_FOLDED" && fs_in > fs_out) ? fs_out : fs_in
 end
 
 function _extract_manifest_bank(manifest::AbstractDict, bank_index::Int)
