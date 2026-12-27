@@ -131,7 +131,7 @@ end
 const _C_LITERAL = Dict(
     "float" => v -> @sprintf("%.8ef", v), "double" => v -> @sprintf("%.16e", v),
     "int16_t" => string, "int32_t" => v -> v == typemin(Int32) ? "(-2147483647 - 1)" : string(v),
-    "int64_t" => v -> v == typemin(Int64) ? "(-INT64_C(9223372036854775807) - 1)" : "INT64_C($v)",
+    "int64_t" => v -> v == typemin(Int64) ? "(-INT64_C(9223372036854775807) - 1)" : (v < 0 ? "-INT64_C($(-v))" : "INT64_C($v)"),
 )
 
 """

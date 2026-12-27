@@ -154,7 +154,18 @@ const ALL_IMPULSE_FORMATS = instances(ImpulseExportFormat)
         for fmt in (IMPULSE_WAV_PCM16, IMPULSE_WAV_PCM24, IMPULSE_WAV_PCM32, IMPULSE_BIN_INT16, IMPULSE_BIN_INT32)
             @test_throws ArgumentError export_impulse_bundle(m, tmp, "clip"; formats=(IMPULSE_WAV_F64, fmt))
         end
-        @test isempty(readdir(tmp)) # refused before the first file
+        full = _impulse_manifest(Int64[-2^22, 5, 7], q; symmetry="NONE") # -1.0 fits PCM16, but not with dither below it
+        for seed in UInt64.(1:8)
+            try
+                export_impulse_bundle(full, mktempdir(tmp; prefix="x"), "d"; formats=(IMPULSE_WAV_F64, IMPULSE_WAV_PCM16), dither=true, seed=seed)
+            catch e
+                e isa ArgumentError || rethrow()
+            end
+        end
+        @test sort(unique(length.(readdir.(filter(isdir, readdir(tmp; join=true)))))) == [0, 3] # all files or none
+        foreach(d -> rm(d; recursive=true), readdir(tmp; join=true))
+        @test_throws ArgumentError export_impulse_bundle(m, tmp, "grid"; formats=(IMPULSE_WAV_F64, IMPULSE_C_HEADER), taps_right=fill(exp2(-40), length(big)))
+        @test isempty(readdir(tmp)) # nothing left behind
         @test isfile(only(export_impulse_bundle(m, tmp, "ok"; formats=(IMPULSE_C_HEADER,)).paths[IMPULSE_C_HEADER]))
         off_grid = fill(exp2(-40), length(big))
         @test_throws ArgumentError export_impulse_bundle(m, tmp, "grid"; formats=(IMPULSE_C_HEADER,), taps_right=off_grid)
@@ -164,6 +175,8 @@ const ALL_IMPULSE_FORMATS = instances(ImpulseExportFormat)
         lowest = _impulse_manifest(Int64[typemin(Int32), 5, 7], QFormatSpec(1, 31); symmetry="NONE")
         hp = only(export_impulse_bundle(lowest, tmp, "min"; formats=(IMPULSE_C_HEADER,)).paths[IMPULSE_C_HEADER])
         @test vec(_run_c_header(hp, ["fir_coefficients"], "int", tmp)) == [typemin(Int32), 5, 7]
+        wide = PhaseCraft.ImpulseWriters.write_c_header([Int64[typemin(Int64), -42, 42]], "int64_t", joinpath(tmp, "wide.h"); array_name="w", fs_hz=48_000, sha256="0"^64, crc32_hex="0x0")
+        @test occursin("(-INT64_C(9223372036854775807) - 1), -INT64_C(42), INT64_C(42)", read(wide, String))
     end
 
     @testset "Every bank of a multi-bank filter is exported" begin
@@ -174,5 +187,25 @@ const ALL_IMPULSE_FORMATS = instances(ImpulseExportFormat)
         @test Set(basename.(em[:txt])) == Set(["mb_low_impulse.txt", "mb_high_impulse.txt"])
         @test parse.(Float64, readlines(joinpath(tmp, "mb_high_impulse.txt"))) == b ./ 0x1p23
         @test length(em[:wav]) == 4
+    end
+
+    @testset "A WAV states the rate at which its taps run" begin
+        head = "schemaVersion = \"0.3.0\"\nname = \"rate\"\nworkflow = \"MULTIRATE_FIR\"\n"
+        tail = "[quantization]\ncoeff_format = \"Q1.23\"\n[export]\ntargets = [\"manifest\", \"wav\"]\n"
+        rates(body) = mktempdir() do tmp
+            path = joinpath(tmp, "r.toml")
+            write(path, head * body * tail)
+            r = compile_recipe(path, joinpath(tmp, "o"); render_plots=false)
+            proto = PhaseCraft.RealizedDatasets.manifest_prototype(JSON3.read(read(r.manifest_path, String), Dict{String, Any}))
+            ([_parse_wav(f).fs for f in readdir(joinpath(tmp, "o"); join=true) if endswith(f, "f64.wav")], proto.fs_hz)
+        end
+        stages(dir) = "[specification]\nfs_hz = $(dir == "upsample" ? 48000.0 : 192000.0)\ndirection = \"$dir\"\nrate_factor = 4\nmin_stopband_atten_db = 60.0\n[design]\ntopology = \"multistage\"\n"
+        up, top = rates(stages("upsample"))
+        @test up == [48_000, 96_000, 192_000] && top == 192_000
+        down, top = rates(stages("downsample"))
+        @test issorted(down; rev=true) && down[1] == 192_000 && top == 192_000
+        hb(out) = "[specification]\nfs_hz = 48000.0\noutput_sample_rate_hz = $out\npassband_edge = 0.4\n[design]\ntopology = \"half_band\"\nn_taps = 31\n"
+        @test rates(hb(96_000.0)) == ([96_000], 96_000.0)
+        @test rates(hb(24_000.0)) == ([48_000], 48_000.0)
     end
 end
