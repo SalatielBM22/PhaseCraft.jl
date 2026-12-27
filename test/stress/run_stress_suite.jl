@@ -437,7 +437,7 @@ cell(v) = v isa Real && !(v isa Integer) ? @sprintf("%.6g", v) : v isa AbstractV
 
 function report(dir, out)
     open(out, "w") do io
-        println(io, "<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->\n<!-- SPDX-License-Identifier: MPL-2.0 -->\n")
+        println(io, "<!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->\n<!-- SPDX-License-Identifier: Apache-2.0 -->\n")
         println(io, "# Stress suite results\n\nWritten by `test/stress/run_stress_suite.jl --report`. Do not edit by hand.\n")
         println(io, "Each row compares a claim of the compiler with a measurement that shares no code with it. The group `refusal` ",
             "checks that a specification no filter can meet delivers no file.\n")

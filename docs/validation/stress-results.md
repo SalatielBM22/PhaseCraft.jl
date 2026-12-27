@@ -1,5 +1,5 @@
 <!-- SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22 -->
-<!-- SPDX-License-Identifier: MPL-2.0 -->
+<!-- SPDX-License-Identifier: Apache-2.0 -->
 
 # Stress suite results
 
