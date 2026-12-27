@@ -70,7 +70,7 @@ flowchart LR
   G -- "FAIL" --> X["Blocked (0 bytes written)"]
 ```
 
-Every push runs `Pkg.test` (`--check-bounds=yes`), 18 schema-validated recipes, independent Python manifest verification, `verilator --lint-only -Wall`, `iverilog` + Amaranth `0 LSB` simulation, Yosys Artix-7 (`xc7`) synthesis, and `rustc --edition=2024 -D warnings` (full 21-case synthetic regression & Yosys `xc7` tables in [`docs/ci.md`](docs/ci.md)):
+Every pull request and every merge to `main` run `Pkg.test` (`--check-bounds=yes`), 18 schema-validated recipes, independent Python manifest verification, `verilator --lint-only -Wall`, `iverilog` + Amaranth `0 LSB` simulation, Yosys Artix-7 (`xc7`) synthesis, and `rustc --edition=2024 -D warnings` (full 21-case synthetic regression & Yosys `xc7` tables in [`docs/ci.md`](docs/ci.md)):
 
 | Case (Verified in CI / `Pkg.test`) | Quantized Realization | Post-Quantization Certificate / Hardware Evidence |
 | :--- | :--- | :--- |

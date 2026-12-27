@@ -2,9 +2,12 @@
 # SPDX-License-Identifier: Apache-2.0
 name: ci
 
+# One run per change: pull requests, and main after each merge
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -13,10 +16,16 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+env:
+  # The runners have different CPUs, and Julia rejects package images compiled for another one. This target loads on all
+  # of them; code compiled at run time still uses the CPU of the runner.
+  JULIA_CPU_TARGET: haswell,-rdrnd
+
 jobs:
-  structure:
-    name: LOC budget & SPDX / REUSE audit
+  licenses:
+    name: LOC budget & licenses (SPDX, REUSE, no FFTW)
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - name: LOC budget (src/**/*.jl <= 500)
@@ -47,34 +56,28 @@ jobs:
           if grep -n -E "^\[\[deps\.(CairoMakie|Makie|FFMPEG_jll|x264_jll|x265_jll)\]\]" Manifest.toml; then
             echo "::error::CairoMakie is a weak dependency: it belongs to plots/, never to the core Manifest.toml"; exit 1
           fi
+
+  docs:
+    name: Markdown, math & bibliography
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
       - name: Markdown, GFM MathJax & Mermaid lint
         run: python3 scripts/lint_markdown_math.py
       - name: Bibliography & BibTeX 1-to-1 sync audit
         run: python3 scripts/check_bib_sync.py
 
-  julia-python-rust:
-    name: Julia 1.11 Pkg.test, recipe manifests (Python) & rustc 2024
+  recipe-schema:
+    name: Recipe schema
     runs-on: ubuntu-latest
-    timeout-minutes: 120
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
-      - uses: julia-actions/setup-julia@v3
-        with:
-          version: '1.11'
-      - uses: julia-actions/cache@v3
       - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
-      - uses: dtolnay/rust-toolchain@stable
-      - name: Python deps (manifest verifier, Amaranth 0-LSB sim), Icarus Verilog & Verilator
-        run: |
-          python -m pip install --upgrade pip jsonschema amaranth
-          sudo apt-get update && sudo apt-get install -y iverilog verilator yosys
-          iverilog -V 2>&1 | head -n 1
-          verilator --version
-          yosys -V
-      - name: Pkg.test (--check-bounds=yes)
-        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.test(; julia_args=["--check-bounds=yes"])'
+      - run: python -m pip install --upgrade pip jsonschema
       - name: Validate all official recipes against compiler-recipe.schema.json
         run: |
           python - <<'EOF'
@@ -100,20 +103,123 @@ jobs:
               bad += 1
           sys.exit(1 if bad else 0)
           EOF
-      - name: Run official deterministic recipes through the CLI (with CairoMakie figures)
+
+  # Resolves and precompiles the three environments once. They only change with the project files, so most runs find them
+  # ready and this job takes seconds; each job below then compiles PhaseCraft alone.
+  julia-cache:
+    name: Julia environments
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      groups: ${{ steps.key.outputs.groups }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: julia-actions/setup-julia@v3
+        id: julia
+        with:
+          version: '1.11'
+      - id: key
         run: |
-          julia --project=plots --check-bounds=yes -e 'using Pkg; Pkg.instantiate()'
+          echo "key=julia-${{ steps.julia.outputs.julia-version }}-$RUNNER_OS-${{ hashFiles('Project.toml', 'Manifest.toml', 'plots/Project.toml', '.github/workflows/ci.yml') }}" >> "$GITHUB_OUTPUT"
+          python3 -c "import json, tomllib; print('groups=' + json.dumps(list(tomllib.load(open('test/groups.toml', 'rb')))))" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v6
+        id: cache
+        with:
+          key: ${{ steps.key.outputs.key }}
+          path: |
+            ~/.julia/artifacts
+            ~/.julia/compiled
+            ~/.julia/packages
+            ~/.julia/registries
+            ~/.julia/scratchspaces
+            plots/Manifest.toml
+          lookup-only: true
+      - name: Precompile the test, core and plots environments (--check-bounds=yes)
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          JULIA_PKG_PRECOMPILE_AUTO=0 julia --project=. -e 'using Pkg; Pkg.instantiate()'
+          julia --project=. --check-bounds=yes -e 'using Pkg; Pkg.precompile()'
+          JULIA_PKG_PRECOMPILE_AUTO=0 julia --project=plots -e 'using Pkg; Pkg.instantiate()'
+          julia --project=plots --check-bounds=yes -e 'using Pkg; Pkg.precompile()'
+          julia --project=. -e 'using Pkg; Pkg.test(; julia_args=["--check-bounds=yes"], test_args=["--precompile"])'
+
+  tests:
+    name: Tests (${{ matrix.group }})
+    needs: julia-cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        group: ${{ fromJSON(needs.julia-cache.outputs.groups) }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/julia-env
+        with:
+          cache-key: ${{ needs.julia-cache.outputs.key }}
+      - name: Pkg.test (--check-bounds=yes)
+        env:
+          JULIA_PKG_OFFLINE: 'true' # same package versions as the cache
+          GROUP: ${{ matrix.group }}
+        run: julia --project=. -e 'using Pkg; Pkg.test(; julia_args=["--check-bounds=yes"], test_args=ARGS)' "$GROUP"
+
+  recipes:
+    name: Recipes (${{ matrix.set }})
+    needs: julia-cache
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - set: multirate
+            recipes: cic_compensation_ddc half_band_decimator farrow_asrc_140db ifir_narrowband_lowpass frm_narrowband_lowpass multistage_decimator_8x_ds32_shaped
+          - set: acoustics
+            recipes: loudspeaker_lr24_linkwitz pure_phase_and_magnitude_eq three_way_lr24_crossover bark_wfir_room_eq multipoint_room_ddsp
+          - set: fir-iir
+            recipes: low_delay_socp_lowpass csd_multiplierless_lowpass cytomic_svf_peq_iir sparse_fir_rust_nostd
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/julia-env
+        with:
+          cache-key: ${{ needs.julia-cache.outputs.key }}
+      - name: Compile the recipes with figures (CairoMakie)
+        # One process for the whole set: a new one per recipe spends over two minutes compiling the same code again.
+        # The CLI as a separate process is covered by the `cli` tests.
+        run: |
           if grep -n -E "^\[\[deps\.(FFTW|FFTW_jll|MKL_jll)\]\]" plots/Manifest.toml; then
             echo "::error::the plots environment resolved FFTW or MKL"; exit 1
           fi
-          for r in cic_compensation_ddc half_band_decimator farrow_asrc_140db \
-                   loudspeaker_lr24_linkwitz pure_phase_and_magnitude_eq \
-                   three_way_lr24_crossover bark_wfir_room_eq \
-                   ifir_narrowband_lowpass frm_narrowband_lowpass low_delay_socp_lowpass \
-                   csd_multiplierless_lowpass multipoint_room_ddsp cytomic_svf_peq_iir \
-                   sparse_fir_rust_nostd multistage_decimator_8x_ds32_shaped; do
-            julia --project=plots --check-bounds=yes bin/phasecraft.jl compile "examples/recipes/$r.toml" --out "out_ci/$r"
-          done
+          julia --project=plots --check-bounds=yes -e '
+            for r in copy(ARGS)
+                empty!(ARGS)
+                append!(ARGS, ["compile", "examples/recipes/$r.toml", "--out", "out_ci/$r"])
+                Base.include(Module(Symbol(r)), abspath("bin/phasecraft.jl"))
+            end' ${{ matrix.recipes }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: recipes-${{ matrix.set }}
+          path: out_ci
+          if-no-files-found: error
+          retention-days: 7
+
+  manifests:
+    name: Manifests (JSON Schema & SHA-256)
+    needs: recipes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: recipes-*
+          path: out_ci
+          merge-multiple: true
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - run: python -m pip install --upgrade pip jsonschema
       - name: Verify manifests (JSON Schema 2020-12 + payload/taps SHA-256 parity)
         run: |
           set -e
@@ -124,24 +230,83 @@ jobs:
             python scripts/verify_manifest_python.py "$m" spec/dsp-coeff-manifest.schema.json
           done
           test "$(ls out_ci/*/*.manifest.json | wc -l)" -ge 11
+
+  systemverilog:
+    name: SystemVerilog lint (Verilator)
+    needs: recipes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: recipes-*
+          path: out_ci
+          merge-multiple: true
+      - run: sudo apt-get update && sudo apt-get install -y verilator
       - name: verilator --lint-only -Wall on generated SystemVerilog (warnings fail the build)
         run: |
           set -e
+          n=0
           # package + FIR module of each recipe together (a lone package has no top module to lint)
           for d in out_ci/*/; do
             ls "$d"*.sv > /dev/null 2>&1 || continue
             echo "lint $d"
             verilator --lint-only -Wall "$d"*.sv
+            n=$((n + 1))
           done
+          test "$n" -gt 0
+
+  yosys:
+    name: Artix-7 resources (Yosys)
+    needs: recipes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: recipes-*
+          path: out_ci
+          merge-multiple: true
+      - run: sudo apt-get update && sudo apt-get install -y yosys
       - name: Yosys Artix-7 (xc7) post-synthesis resource audit on generated FIR RTL
         run: |
           python3 scripts/audit_yosys_xc7.py \
             out_ci/cic_compensation_ddc/cic_compensation_ddc_fir.sv \
             out_ci/half_band_decimator/half_band_decimator_fir.sv \
             out_ci/low_delay_socp_lowpass/low_delay_socp_lowpass_fir.sv
+
+  rust:
+    name: Generated Rust (rustc 2024)
+    needs: recipes
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: recipes-*
+          path: out_ci
+          merge-multiple: true
+      - uses: dtolnay/rust-toolchain@stable
       - name: rustc --edition=2024 -D warnings on generated Rust
         run: |
           set -e
           for rs in out_ci/*/*.rs; do
             rustc --edition=2024 --crate-type=lib -D warnings -o "out_ci/$(basename "$rs" .rs).rlib" "$rs"
           done
+
+  # Single result to require in a branch protection rule: the matrix names above can change
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [licenses, docs, recipe-schema, julia-cache, tests, recipes, manifests, systemverilog, yosys, rust]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$RESULTS"
+          for r in $RESULTS; do [ "$r" = success ] || exit 1; done

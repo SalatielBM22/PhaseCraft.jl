@@ -1,0 +1,34 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: Apache-2.0
+name: Julia environment and toolchains
+description: Julia with the precompiled depot of the `julia-cache` job, plus the tools the tests and the CLI call.
+inputs:
+  cache-key:
+    description: Key reported by the `julia-cache` job
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: julia-actions/setup-julia@v3
+      with:
+        version: '1.11'
+    - uses: actions/cache/restore@v6
+      with:
+        key: ${{ inputs.cache-key }}
+        path: |
+          ~/.julia/artifacts
+          ~/.julia/compiled
+          ~/.julia/packages
+          ~/.julia/registries
+          ~/.julia/scratchspaces
+          plots/Manifest.toml
+        fail-on-cache-miss: true
+    - uses: actions/setup-python@v7
+      with:
+        python-version: '3.12'
+    - uses: dtolnay/rust-toolchain@stable
+    - name: Python deps (manifest verifier, Amaranth 0-LSB sim), Icarus Verilog & Verilator
+      shell: bash
+      run: |
+        python -m pip install --upgrade pip jsonschema amaranth
+        sudo apt-get update && sudo apt-get install -y iverilog verilator
