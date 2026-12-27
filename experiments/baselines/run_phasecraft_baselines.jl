@@ -4,7 +4,7 @@
 # Reproducible PhaseCraft.jl baseline benchmark & external-tap auditor.
 # Usage:
 #   julia --project=. experiments/baselines/run_phasecraft_baselines.jl
-#   julia --project=. experiments/baselines/run_phasecraft_baselines.jl --audit-external experiments/baselines/results/scipy_baselines.json
+#   julia --project=. experiments/baselines/run_phasecraft_baselines.jl --audit-external scipy_baselines.json matlab_baselines.json
 
 using JSON3
 using LinearAlgebra: eigvals
@@ -16,6 +16,7 @@ using PhaseCraft.FixedPoint: QFormatSpec, compute_l1_acc_bits
 using PhaseCraft.HalfBandAndCIC: design_halfband_vaidyanathan_nguyen
 using PhaseCraft.ManifestV0Exporter: quantize_taps_to_int64
 using PhaseCraft.PhaseEngine: certify_minphase_auto
+using PhaseCraft.Synthesis: synthesize_linear_wls_qr
 using PhaseCraft.TfsAndApodizing: _factor_pd_minphase_kolmogorov
 
 const Q_REF = QFormatSpec(1, 23)
@@ -103,11 +104,16 @@ end
 
 const _CASE_SPECS = Dict{String, NamedTuple}(
     "lpf_minimax_65" => (sb=(0.52 * π, Float64(π)), pb=(0.0, 0.40 * π), mp=false, hb=false),
+    # External only: designfilt instead of firpm, compared with lpf_minimax_65
+    "lpf_minimax_65_designfilt" => (sb=(0.52 * π, Float64(π)), pb=(0.0, 0.40 * π), mp=false, hb=false),
+    "lpf_ls_65" => (sb=(0.52 * π, Float64(π)), pb=(0.0, 0.40 * π), mp=false, hb=false),
     "hpf_narrow_257" => (sb=(0.0, 2π * 25.0 / 48_000.0), pb=(2π * 45.0 / 48_000.0, Float64(π)), mp=false, hb=false),
     "hpf_narrow_1025" => (sb=(0.0, 2π * 25.0 / 48_000.0), pb=(2π * 45.0 / 48_000.0, Float64(π)), mp=false, hb=false),
     "minphase_pd_63" => (sb=(0.56 * π, Float64(π)), pb=(0.0, 0.40 * π), mp=true, hb=false),
     # Same bands as minphase_pd_63; the external tool also applies the -100 dB positive-definite lift
     "minphase_pd_63_lifted" => (sb=(0.56 * π, Float64(π)), pb=(0.0, 0.40 * π), mp=true, hb=false),
+    # External only: minimax design of the minimum-phase magnitude itself, not of a 63-tap linear-phase prototype
+    "minphase_pd_63_direct" => (sb=(0.56 * π, Float64(π)), pb=(0.0, 0.40 * π), mp=true, hb=false),
     "halfband_decim_31" => (sb=(0.60 * π, Float64(π)), pb=(0.0, 0.40 * π), mp=false, hb=true),
 )
 
@@ -119,6 +125,13 @@ function run_phasecraft_suite()
     t_lp = _median_ms(() -> design_remez_lowpass(65, 0.40 * π, 0.52 * π); reps=7)
     r_lp = design_remez_lowpass(65, 0.40 * π, 0.52 * π)
     push!(cases, _audit_taps_q23("lpf_minimax_65", r_lp.taps_f64, _CASE_SPECS["lpf_minimax_65"].sb, _CASE_SPECS["lpf_minimax_65"].pb; synth_median_ms=t_lp))
+
+    # 1b. Least-squares LPF, same bands. firls integrates the squared error over the bands; this is the trapezoidal rule
+    trap(lo, hi, n) = (f=collect(range(lo, hi; length=n)), w=[(i in (1, n) ? 0.5 : 1.0) * (hi - lo) / (n - 1) for i in 1:n])
+    pb, sb = trap(0.0, 0.20, 800), trap(0.26, 0.5, 960)
+    synth_ls() = synthesize_linear_wls_qr([pb.f; sb.f], [ones(800); zeros(960)], [pb.w; sb.w], 1.0, 65)
+    t_ls = _median_ms(synth_ls; reps=7)
+    push!(cases, _audit_taps_q23("lpf_ls_65", synth_ls(), _CASE_SPECS["lpf_ls_65"].sb, _CASE_SPECS["lpf_ls_65"].pb; synth_median_ms=t_ls))
 
     # 2. Narrow audio HPF (25 -> 45 Hz @ 48 kHz; N=257 and N=1025)
     ws_hp, wp_hp = _CASE_SPECS["hpf_narrow_257"].sb[2], _CASE_SPECS["hpf_narrow_257"].pb[1]
@@ -164,7 +177,7 @@ function run_phasecraft_suite()
     return out_path
 end
 
-function audit_external_json(path::AbstractString)
+function _audit_external(path::AbstractString)::Dict{String, Any}
     isfile(path) || throw(ArgumentError("External baseline file not found: $path"))
     data = JSON3.read(read(path, String), Dict{String, Any})
     audited = Dict{String, Any}[]
@@ -188,26 +201,29 @@ function audit_external_json(path::AbstractString)
             taps_already_int=taps_int)
         push!(audited, c)
     end
-    mkpath(RESULTS_DIR)
-    out = Dict{String, Any}(
-        "audited_by" => "PhaseCraft.jl ContinuousBounds + BigFloat(256) Schur-Cohn",
+    return Dict{String, Any}(
         "source_tool" => String(get(data, "tool", "external")),
         "source_version" => String(get(data, "version", "unknown")),
         "cases" => audited,
     )
+end
+
+function audit_external_json(paths::AbstractVector{<:AbstractString})
+    mkpath(RESULTS_DIR)
+    out = (audited_by="PhaseCraft.jl ContinuousBounds + BigFloat(256) Schur-Cohn", tools=_audit_external.(paths))
     out_path = joinpath(RESULTS_DIR, "external_audit.json")
     open(io -> JSON3.pretty(io, out), out_path, "w")
-    println("Wrote $out_path ($(length(audited)) case(s))")
+    println("Wrote $out_path ($(join(("$(t["source_tool"]): $(length(t["cases"])) cases" for t in out.tools), ", ")))")
     return out_path
 end
 
 function main()
-    if length(ARGS) == 2 && ARGS[1] == "--audit-external"
-        audit_external_json(ARGS[2])
+    if length(ARGS) >= 2 && ARGS[1] == "--audit-external"
+        audit_external_json(ARGS[2:end])
     elseif isempty(ARGS)
         run_phasecraft_suite()
     else
-        error("Usage: run_phasecraft_baselines.jl [--audit-external <scipy_baselines.json>]")
+        error("Usage: run_phasecraft_baselines.jl [--audit-external <tool.json>...]")
     end
 end
 
