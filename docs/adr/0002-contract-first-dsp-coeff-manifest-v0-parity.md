@@ -6,7 +6,7 @@
 * **Status:** Accepted
 * **Date:** 2026-12-15
 * **Deciders:** SalatielBM22 (`PhaseCraft`)
-* **References:** `spec/dsp-coeff-manifest.schema.json`; Parhi (*VLSI Digital Signal Processing Systems*, 1999); Hogenauer (*IEEE TASSP*, 1981).
+* **References:** `spec/dsp-coeff-manifest.schema.json`; Hogenauer (*IEEE TASSP*, 1981).
 
 ## Context
 

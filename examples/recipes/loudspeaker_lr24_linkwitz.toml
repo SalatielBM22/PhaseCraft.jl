@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: Apache-2.0
-# Declarative loudspeaker parametric workbench recipe (rePhase-compatible export):
+# Declarative loudspeaker parametric workbench recipe (impulse-response export):
 # Linkwitz-Riley 24 dB/oct + Linkwitz Transform (80 Hz Q=0.9 -> 40 Hz Q=0.707) +
 # 2nd-order Allpass + Raised Cosine EQ + Albrecht-6 window -> WAV/TXT + Rust/SV/Amaranth.
 schemaVersion = "0.3.0"

@@ -5,19 +5,30 @@ module RealizedDatasets
 
 using ..RealizationAnalysis: PoleZeroAnalysis, RealizationDataset, allpass_pole_zero, analyze_realization, warped_pole_zero
 using ..WarpedFIR: eval_wfir_time_domain
+using ..ExportGate: manifest_bank_rate_hz
 
 export manifest_prototype, warped_fir_dataset, sampled_ir_dataset
 
 """
     manifest_prototype(manifest; ways=nothing) -> (taps, fs_hz, topology)
 
-Realized prototype filter of a `v0.1.0` manifest: polyphase banks are re-interleaved, the `ways` of a crossover
-are summed, and folded decimators are referred to the output rate at which their taps run.
+Realized prototype filter of a `v0.1.0` manifest: polyphase banks are re-interleaved, the stages of a multistage cascade
+become one FIR at the highest rate (`FIR_MULTISTAGE`), and the `ways` of a crossover are summed. `fs_hz` is the rate at which
+the taps run, which for a rate converter is not always the input rate.
 """
 function manifest_prototype(manifest::AbstractDict; ways=nothing)
     payload = manifest["payload"]
     banks, topo = payload["banks"], String(payload["topology"])
     scale = exp2(Int(payload["fixedPoint"]["coeffFormat"]["fracBits"]))
+    fs_in, fs_out = Float64(payload["clocking"]["inputSampleRateHz"]), Float64(payload["clocking"]["outputSampleRateHz"])
+    if topo == "FIR_POLYPHASE" && startswith(String(banks[1]["bankId"]), "stage")
+        top = max(fs_in, fs_out)
+        h = [1.0]
+        for (k, b) in enumerate(banks)
+            h = _cascade_stage(h, Float64.(b["tapsInt"]) ./ scale, round(Int, top / manifest_bank_rate_hz(payload, k)))
+        end
+        return (taps=h, fs_hz=top, topology="FIR_MULTISTAGE")
+    end
     taps = if ways !== nothing
         sum(w.taps_q for w in ways)
     elseif topo == "FIR_POLYPHASE" && length(banks) > 1
@@ -25,8 +36,17 @@ function manifest_prototype(manifest::AbstractDict; ways=nothing)
     else
         Float64[Float64(t) / scale for t in banks[1]["tapsInt"]]
     end
-    fs_in, fs_out = Float64(payload["clocking"]["inputSampleRateHz"]), Float64(payload["clocking"]["outputSampleRateHz"])
-    return (taps=taps, fs_hz=(topo == "FIR_SYMMETRIC_FOLDED" && fs_in > fs_out) ? fs_out : fs_in, topology=topo)
+    fs = topo == "FIR_POLYPHASE" && length(banks) > 1 ? fs_in : manifest_bank_rate_hz(payload, 1)
+    return (taps=taps, fs_hz=fs, topology=topo)
+end
+
+# Convolution of `h` with the taps `g` of a stage that runs `step` times slower
+function _cascade_stage(h::Vector{Float64}, g::Vector{Float64}, step::Int)::Vector{Float64}
+    y = zeros(Float64, length(h) + (length(g) - 1) * step)
+    for (k, gk) in enumerate(g)
+        gk == 0.0 || (@views y[((k - 1) * step + 1):((k - 1) * step + length(h))] .+= gk .* h)
+    end
+    return y
 end
 
 """Dataset of a quantized warped FIR: sampled response, exact warped poles and zeros, and its own weights."""
@@ -39,10 +59,9 @@ end
 """Dataset of a result known by its sampled impulse response (all-pass fractional delay, spline kernel)."""
 function sampled_ir_dataset(res, workflow::AbstractString, name::AbstractString)::RealizationDataset
     design = hasproperty(res, :design) ? res.design : nothing
-    fs = hasproperty(res, :fs_hz) ? Float64(res.fs_hz) : hasproperty(design, :fs_hz) ? Float64(design.fs_hz) : 48_000.0
     pz = hasproperty(design, :schur_cohn) ? allpass_pole_zero(design.a, :non_minimum_phase) :
         PoleZeroAnalysis(ComplexF64[], ComplexF64[], NaN, 0.0, :not_applicable, :not_applicable)
-    return analyze_realization(Float64.(res.sampled_ir), fs; name=name, pz=pz, coeffs=nothing,
+    return analyze_realization(Float64.(res.sampled_ir), res.fs_hz; name=name, pz=pz, coeffs=nothing,
         topology=hasproperty(res, :method) ? uppercase(String(res.method)) : workflow)
 end
 

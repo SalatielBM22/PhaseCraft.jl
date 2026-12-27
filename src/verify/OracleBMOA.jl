@@ -246,7 +246,7 @@ end
 """
     fractional_ulp_error(val::Float64, ref::BigFloat) -> Float64
 
-Muller et al. (2018, Ch. 2) fractional ULP distance `|BigFloat(val) - ref| / ulp_f64(ref)`
+Fractional ULP distance `|BigFloat(val) - ref| / ulp_f64(ref)`
 with `ulp_f64(0) = 2^-1074` and exponent computed directly in `BigFloat` (no `Float64(ref)` rounding).
 """
 function fractional_ulp_error(val::Float64, ref::BigFloat)::Float64
@@ -260,7 +260,7 @@ end
 struct BMOAFamilyReport
     family::Symbol
     baseline::Symbol                  # B: :strict_ieee754_non_contracted
-    mechanism::Symbol                 # M: :fma_contraction | :no_deviation (Sec. 3.5)
+    mechanism::Symbol                 # M: :fma_contraction | :no_deviation (rule of Jiang et al., 2026, Sec. 3.3)
     outcome::Symbol                   # O: :improvement | :degradation | :neutral | :unknown
     baseline_dev_l2::Float64          # D_s = ||y_fma - y_direct||_2 / ||y_direct||_2
     direct_ref_err_l2::Float64        # E_s vs BigFloat(bits)
@@ -276,8 +276,9 @@ end
 """
     classify_bmoa_attribution(y_dir, y_fma, y_dir2, y_fma2, d_s, e_dir, e_fma) -> NamedTuple
 
-Assign `<B, M, O>` attribution (Jiang et al., 2026, Sec. 2-3, Eq. 1-3, Table 1) from the controlled
-non-contracted vs FMA pair, repeated-run reproducibility buffers, and `BigFloat` reference errors.
+Assign `<B, M, O>` attribution (Jiang et al., 2026, Sec. 2-3, Eq. 1-3) from the controlled
+non-contracted vs FMA pair, repeated-run reproducibility buffers, and `BigFloat` reference errors. Where that pair
+agrees bit for bit, the paper records `unknown`; here the mechanism is `:no_deviation`, because one pair is all there is.
 """
 function classify_bmoa_attribution(
     y_dir::AbstractVector{Float64}, y_fma::AbstractVector{Float64},

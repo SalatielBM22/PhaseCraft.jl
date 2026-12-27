@@ -21,7 +21,7 @@ end
 Type-I linear-phase FIR synthesis via Weighted Least Squares solved strictly with
 **Householder QR** (`qr(sqrt.(w_cur) .* A) \\ (sqrt.(w_cur) .* d)` — never forming normal equations `A'A`).
 Optional Iteratively Reweighted Least Squares (`irls_iters > 0`) approximates `L_p` / minimax error using
-Burrus, Barreto & Selesnick (1994) step damping `a = (1/(p-1))*a_new + ((p-2)/(p-1))*a_prev` for `p > 2`.
+Burrus-Barreto-Selesnick step damping `a = (1/(p-1))*a_new + ((p-2)/(p-1))*a_prev` for `p > 2`.
 """
 function synthesize_linear_wls_qr(
     freqs_hz::AbstractVector{Float64},

@@ -1,0 +1,12 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: MPL-2.0
+name = "phasecraft_proof"
+defaultTargets = ["FormalProof"]
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.37.0"
+
+[[lean_lib]]
+name = "FormalProof"

@@ -18,7 +18,7 @@
     },
     "name": {
       "type": "string",
-      "pattern": "^[a-z][a-z0-9_.-]{1,63}$"
+      "pattern": "^[a-z][a-z0-9_.-]{1,60}$"
     },
     "workflow": {
       "type": "string",
@@ -553,7 +553,7 @@
           "type": "array",
           "items": {
             "type": "string",
-            "enum": ["manifest", "wav", "txt_rephase", "rust_no_std", "rust_ds32", "systemverilog", "amaranth", "coe", "mem", "plots", "latex"]
+            "enum": ["manifest", "wav", "txt", "rust_no_std", "rust_ds32", "systemverilog", "amaranth", "coe", "mem", "plots", "latex"]
           }
         },
         "rust_layout": {"type": "string", "enum": ["auto", "dense", "sparse_unrolled", "sparse_indexed"]},

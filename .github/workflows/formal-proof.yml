@@ -1,0 +1,35 @@
+# SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
+# SPDX-License-Identifier: Apache-2.0
+name: formal-proof
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - experiments/formal_proof/**
+      - .github/workflows/formal-proof.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: formal-proof-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lean:
+    name: formal-proof / Lean 4
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install elan, which reads the version from lean-toolchain
+        run: |
+          curl -sSfL --retry 5 -o "$RUNNER_TEMP/elan-init.sh" https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh
+          sh "$RUNNER_TEMP/elan-init.sh" -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - name: Download the compiled Mathlib and check the proof
+        working-directory: experiments/formal_proof/lean
+        run: |
+          lake exe cache get
+          lake build

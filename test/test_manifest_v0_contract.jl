@@ -386,7 +386,7 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
         @test py_u["payloadSha256"] == m_uni["integrity"]["payloadSha256"]
     end
 
-    @testset "Complete rePhase Formats, Stereo/Dual-Mono WAV & Manifest ExportGate" begin
+    @testset "All Impulse File Formats, Stereo/Dual-Mono WAV & Manifest ExportGate" begin
         cic = CICSpec(5, 16, 1, 16)
         comp = design_cic_compensation_fir(cic, 31, 0.25 * π, 0.45 * π; method=:remez, pb_weight=4.0, sb_weight=1.0)
         q_in = QFormatSpec(1, 15)
@@ -408,7 +408,7 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
             ParhiFoldedEdge[], [SiliconResourceBudget("LFE5U_25F", 2, 1)],
         )
         manifest = build_manifest_v0(
-            manifest_id="sdr_exportgate_rephase_v0",
+            manifest_id="sdr_exportgate_impulse_v0",
             project_scope="SHARED",
             provenance=prov,
             topology="FIR_SYMMETRIC_FOLDED",
@@ -428,30 +428,30 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
 
         out_dir = mktempdir()
         all_11_fmts = (
-            REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_WAV_PCM32, REPHASE_WAV_PCM24, REPHASE_WAV_PCM16,
-            REPHASE_TXT_ASCII, REPHASE_BIN_F32, REPHASE_BIN_F64, REPHASE_BIN_INT32, REPHASE_BIN_INT16,
-            REPHASE_C_HEADER,
+            IMPULSE_WAV_F32, IMPULSE_WAV_F64, IMPULSE_WAV_PCM32, IMPULSE_WAV_PCM24, IMPULSE_WAV_PCM16,
+            IMPULSE_TXT_ASCII, IMPULSE_BIN_F32, IMPULSE_BIN_F64, IMPULSE_BIN_INT32, IMPULSE_BIN_INT16,
+            IMPULSE_C_HEADER,
         )
-        receipt = export_rephase_bundle(manifest, out_dir, "sdr_mono"; formats=all_11_fmts, schema_path=SCHEMA_PATH)
+        receipt = export_impulse_bundle(manifest, out_dir, "sdr_mono"; formats=all_11_fmts, schema_path=SCHEMA_PATH)
         @test receipt.gate_status == VALIDATION_PASS
         @test receipt.sha256 == manifest["integrity"]["payloadSha256"]
-        @test all(isfile(receipt.paths[f]) for f in all_11_fmts)
+        @test all(isfile(only(receipt.paths[f])) for f in all_11_fmts)
 
         # Verify PCM32 WAV round-trip (signed 32-bit LPCM)
-        y_p32, fs_p32, nbits_p32, _ = WAV.wavread(receipt.paths[REPHASE_WAV_PCM32])
+        y_p32, fs_p32, nbits_p32, _ = WAV.wavread(only(receipt.paths[IMPULSE_WAV_PCM32]))
         @test fs_p32 == 48_000.0 && nbits_p32 == 32 && size(y_p32) == (31, 1)
         @test maximum(abs.(vec(y_p32) .- taps_f64_norm)) < 1e-7
 
         # Verify raw INT32 and INT16 little-endian binary formats
-        i32_vals = reinterpret(Int32, read(receipt.paths[REPHASE_BIN_INT32]))
+        i32_vals = reinterpret(Int32, read(only(receipt.paths[IMPULSE_BIN_INT32])))
         @test length(i32_vals) == 31
         @test maximum(abs.(Float64.(i32_vals) ./ ldexp(1.0, 31) .- taps_f64_norm)) < 1e-7
-        i16_vals = reinterpret(Int16, read(receipt.paths[REPHASE_BIN_INT16]))
+        i16_vals = reinterpret(Int16, read(only(receipt.paths[IMPULSE_BIN_INT16])))
         @test length(i16_vals) == 31
         @test maximum(abs.(Float64.(i16_vals) ./ ldexp(1.0, 15) .- taps_f64_norm)) < 1e-4
 
         # Dual-Mono WAV (channels=2)
-        p_dm = export_rephase_artifact(manifest, REPHASE_WAV_F64, out_dir, "sdr_dualmono"; channels=2, schema_path=SCHEMA_PATH)
+        p_dm = only(export_impulse_bundle(manifest, out_dir, "sdr_dualmono"; formats=(IMPULSE_WAV_F64,), channels=2, schema_path=SCHEMA_PATH).paths[IMPULSE_WAV_F64])
         y_dm, _ = WAV.wavread(p_dm)
         @test size(y_dm) == (31, 2)
         @test y_dm[:, 1] == y_dm[:, 2]
@@ -459,17 +459,17 @@ print(json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True),
 
         # True Stereo WAV (distinct right channel)
         h_right = 0.5 .* reverse(taps_f64_norm) .- 0.01
-        p_st = export_rephase_artifact(manifest, REPHASE_WAV_PCM32, out_dir, "sdr_stereo"; channels=2, taps_right=h_right, schema_path=SCHEMA_PATH)
+        p_st = only(export_impulse_bundle(manifest, out_dir, "sdr_stereo"; formats=(IMPULSE_WAV_PCM32,), channels=2, taps_right=h_right, schema_path=SCHEMA_PATH).paths[IMPULSE_WAV_PCM32])
         y_st, _, nb_st, _ = WAV.wavread(p_st)
         @test size(y_st) == (31, 2) && nb_st == 32
         @test maximum(abs.(y_st[:, 1] .- taps_f64_norm)) < 1e-7
         @test maximum(abs.(y_st[:, 2] .- h_right)) < 1e-7
 
         # Fail-closed on mismatched stereo length and tampered manifest
-        @test_throws ArgumentError export_rephase_artifact(manifest, REPHASE_WAV_F32, out_dir, "bad_len"; taps_right=[0.1, 0.2], schema_path=SCHEMA_PATH)
+        @test_throws ArgumentError export_impulse_bundle(manifest, out_dir, "bad_len"; formats=(IMPULSE_WAV_F32,), taps_right=[0.1, 0.2], schema_path=SCHEMA_PATH)
         tampered = deepcopy(manifest)
         tampered["payload"]["banks"][1]["tapsInt"][1] += 1
-        @test_throws ErrorException export_rephase_artifact(tampered, REPHASE_WAV_F32, out_dir, "bad_sha"; schema_path=SCHEMA_PATH)
+        @test_throws ErrorException export_impulse_bundle(tampered, out_dir, "bad_sha"; formats=(IMPULSE_WAV_F32,), schema_path=SCHEMA_PATH)
     end
 
     @testset "Auxiliary ROM (.mem / .coe) & Sync-Reset SystemVerilog Audit" begin

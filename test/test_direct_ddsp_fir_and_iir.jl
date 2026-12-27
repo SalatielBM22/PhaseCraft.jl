@@ -129,7 +129,7 @@ end
         @test isfinite(verify_adjoint_kernels_noalloc!(gg, aw, u, N, beta)) # static @check_allocs proof
         @test _ddsp_hot_allocs(gg, aw, h, u, N, beta) == 0
 
-        # F03 regression: PHR inequality AL (Nocedal & Wright 2006, Eq. 17.65) stays bounded when g < -λ/ρ
+        # F03 regression: PHR inequality AL (Nocedal & Wright, 2006) stays bounded when g < -λ/ρ
         λ, ρ, g_neg = 2.5, 4.0, -5.0
         @test DiffFIRMultiPoint._al(λ, ρ, g_neg) == -(λ^2) / (2.0 * ρ)
         @test DiffFIRMultiPoint._al_slope(λ, ρ, g_neg) == 0.0
@@ -291,7 +291,8 @@ end
         y_svf = reduce((acc, s) -> _ddsp_simper_svf(s, acc), svf.svf; init=x)
         y_sos = eval_sos_time_domain(svf.sections, svf.gain, x)
         @test norm(y_svf - y_sos) / norm(y_sos) < 1e-10
-        @test_throws ArgumentError quantize_sos_fixed(svf.sections, 1.0, QFormatSpec(1, 31)) # |a1| >= 1 never truncated
+        @test_throws "more integer bits" quantize_sos_fixed(svf.sections, 1.0, QFormatSpec(1, 31)) # |a1| >= 1 never truncated
+        @test_throws "by more than 6.0 dB" quantize_sos_fixed(svf.sections, 4.0) # only the gain is too large
         # CodegenCommon governance (SPDX allowlist, sanitized identifiers) also guards the SOS export
         @test_throws ArgumentError export_sos_rust_const(svf, joinpath(mktempdir(), "bad.rs"); spdx_license="Proprietary")
         rs_s = export_sos_rust_const(svf, joinpath(mktempdir(), "ok.rs"); module_name="Synth SVF-Bank")

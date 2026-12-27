@@ -17,7 +17,7 @@ export ThiranAllpassResult,
 """
     ThiranAllpassResult
 
-Closed-form maximally flat all-pass fractional-delay IIR filter (Thiran, 1971; Laakso et al., 1996):
+Closed-form maximally flat all-pass fractional-delay IIR filter (Laakso et al., 1996):
 `H(z) = z^{-N} A(z^{-1}) / A(z)` with `a = [1, a_1, ..., a_N]` and `b = reverse(a)`.
 All-pass property guarantees `|H(e^{jω})| == 1` identically.
 """
@@ -149,7 +149,7 @@ end
     design_thiran_allpass(N, D; bigfloat_bits=256, wp_rad=0.75π, n_grid=512) -> ThiranAllpassResult
 
 Synthesize a maximally flat order-`N` Thiran all-pass fractional-delay filter with DC group delay `D`
-(Thiran, 1971, DOI `10.1109/TCT.1971.1083363`; Laakso et al., 1996).
+(Thiran's closed form; reviewed by Laakso et al., 1996).
 
 Computed in `BigFloat(bigfloat_bits)` to prevent catastrophic cancellation at higher orders (`N <= 16`).
 Throws `ArgumentError` for `D <= N - 1` (exact Thiran stability boundary). Optimal ripple/flatness

@@ -66,6 +66,10 @@ def main() -> None:
     fn_lp = lambda: sig.remez(65, [0.0, 0.20, 0.26, 0.5], [1.0, 0.0], fs=1.0)
     cases.append(pack_case("lpf_minimax_65", fn_lp(), median_ms(fn_lp, reps=7), "scipy.signal.remez"))
 
+    # 1b. Least-squares LPF, same bands
+    fn_ls = lambda: sig.firls(65, [0.0, 0.20, 0.26, 0.5], [1.0, 1.0, 0.0, 0.0], fs=1.0)
+    cases.append(pack_case("lpf_ls_65", fn_ls(), median_ms(fn_ls, reps=7), "scipy.signal.firls"))
+
     # 2. Narrow audio HPF (25 -> 45 Hz @ 48 kHz; N=257 and N=1025)
     for n in (257, 1025):
         fn_hp = lambda n=n: sig.remez(n, [0.0, 25.0, 45.0, 24000.0], [0.0, 1.0], fs=48000.0)

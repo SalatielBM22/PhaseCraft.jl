@@ -173,7 +173,7 @@ function _synthesize_complex_wls_irls_qr(
             sw2[K + k] = s
         end
         h_new = qr(A .* sw2) \ (b .* sw2)
-        if iter > 1 && lp > 2.0 # Burrus, Barreto & Selesnick (1994) IRLS damping
+        if iter > 1 && lp > 2.0 # Burrus-Barreto-Selesnick IRLS damping
             tau = 1.0 / (lp - 1.0)
             h .= tau .* h_new .+ (1.0 - tau) .* h
         else
@@ -386,7 +386,7 @@ end
     workbench_to_manifest_v0(res::WorkbenchResult; kwargs...) -> Dict{String, Any}
 
 Quantize a compiled `WorkbenchResult` and emit a schema-verified `spec/dsp-coeff-manifest.schema.json`
-(v0.1.0) manifest ready for `ExportGate` (rePhase-compatible WAV/TXT/BIN) and `Codegen*` (Rust/SV/Amaranth).
+(v0.1.0) manifest ready for `ExportGate` (WAV/TXT/BIN/C header) and `Codegen*` (Rust/SV/Amaranth).
 Every `verifiedMetrics` entry is measured on the quantized taps `taps_q`: band error and stopband
 attenuation on the workbench grid, `maxOracleErrorUlps` from a 256-bit `run_bmoa_audit`, and the
 Schur-Cohn reflection bound recertified (`null` if quantization breaks minimum phase or the exact step-down

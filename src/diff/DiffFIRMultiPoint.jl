@@ -50,9 +50,9 @@ end
     DiffFIRContract(; fs_hz, n_taps, n_fft, observations, target_freqs_hz, target_mag_db, kwargs...)
 
 Multi-point FIR correction contract. Bins with `γ² < min_coherence` retain `γ² × 1e-3` of their weight
-(spatial / modal cancellations are not chased); below `schroeder_hz` (Schroeder, 1962) the gain ceiling
+(spatial / modal cancellations are not chased); below `schroeder_hz` the gain ceiling
 drops to `max_modal_boost_db`; below `excursion_hpf_hz` it falls at 12 dB/oct (40 dB/dec, vented-box
-excursion guard; Small, 1973). `max_preringing_db` is a peak-ratio limit (`20 log10(max_pre / peak)`).
+excursion guard). `max_preringing_db` is a peak-ratio limit (`20 log10(max_pre / peak)`).
 """
 Base.@kwdef struct DiffFIRContract
     fs_hz::Float64
@@ -225,7 +225,7 @@ function _spatial_terms!(gL, pr, L, κ::Float64)
     return E, V
 end
 
-# PHR inequality Augmented Lagrangian (Nocedal & Wright, 2006, §17.4, Eq. 17.65) for g <= 0
+# PHR inequality Augmented Lagrangian (Nocedal & Wright, 2006) for g <= 0
 _al(λ, ρ, g) = (max(0.0, λ + ρ * g)^2 - λ^2) / (2.0 * ρ)
 _al_slope(λ, ρ, g) = max(0.0, λ + ρ * g)
 
@@ -365,7 +365,7 @@ end
 
 Direct DDSP: L-BFGS (`Optim.jl`, `m = 15`) on the coherence-weighted multi-point ERB error +
 spatial variance + PHR augmented-Lagrangian terms `(max(0, λ + ρ g)² - λ²) / (2ρ)`
-(Nocedal & Wright, 2006, §17.4, Eq. 17.65) for the smooth 4x true peak,
+(Nocedal & Wright, 2006) for the smooth 4x true peak,
 group delay, gain ceilings and pre-ringing, with exact gradients from `AdjointFFTL`. Multipliers
 `λ ← max(0, λ + ρ g)`, `ρ ← 2.5 ρ` per outer cycle. The proposal replaces the deterministic warm
 start only if its quantized taps keep the hard constraints satisfied (or strictly reduce the
@@ -400,7 +400,12 @@ function optimize_fir_multipoint_ddsp(c::DiffFIRContract; phase::Symbol=:minimum
     accepted = ok_c && ok_e
     ok_c || push!(diag, "rejected: quantized proposal violation $(co.violation) >= warm start $(cw.violation)")
     ok_e || push!(diag, "rejected: multi-point ERB $(co.erb_multipoint_db) dB not below warm start $(cw.erb_multipoint_db) dB")
-    (sel = accepted ? co : cw).feasible || push!(diag, "selected taps violate hard constraints (violation $(sel.violation))")
+    sel = accepted ? co : cw
+    over(name, x, limit, unit) = x > limit ? ["$name is $(round(x; digits=2)) $unit (limit $(round(limit; digits=2)))"] : String[]
+    sel.feasible || push!(diag, "selected taps violate hard constraints: " * join(vcat(
+        over("true peak", sel.true_peak_dbtp, c.max_true_peak_dbtp, "dBTP"), over("group delay", sel.max_group_delay_ms, c.max_group_delay_ms, "ms"),
+        over("pre-ringing", sel.preringing_db, c.max_preringing_db, "dB"), over("gain above its ceiling", sel.max_gain_excess_db, 0.0, "dB"),
+        sel.minphase_status in (:not_required, :strictly_minimum_phase, :argument_principle_minphase) ? String[] : ["phase is not minimum"]), ", "))
     bmoa = run_bmoa_audit(sel.taps_q; n_samples=max(128, c.n_taps + 128), bits=256)
     return DiffFIRResult(c, phase, accepted, accepted ? h : h0, sel.taps_q, cw, co, h0, h, copy(st.λ), st.ρ[],
         hist, bmoa, _plant_report(c, pr, sel.taps_q, phase), diag)

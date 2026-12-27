@@ -70,6 +70,27 @@ end
         @test r_hp257n.leveling_gap <= 1e-2
         @info "FilipRemez ultra-narrow HPF N=257 (15->28 Hz @ 48 kHz)" gap=r_hp257n.leveling_gap bits=r_hp257n.precision_bits iters=r_hp257n.iterations used_single=r_hp257n.used_single_exchange elapsed_s=round(t_hp257n; digits=2)
 
+        # Deep stopband: the exchange must keep small lobes that sit beside much larger ones of opposite sign
+        r_deep = design_remez_lowpass(255, 0.26 * π, 0.34 * π)
+        @test r_deep.leveling_gap <= 1e-6 && !r_deep.used_single_exchange
+        @test _dtft_mag(r_deep.taps_f64, 0.34 * π) <= 1.001 * r_deep.delta
+
+        # A free transition band with a gain of thousands: delta must hold for the coefficients, not only for the exchange
+        r_asym = design_remez_bandpass(255, 0.20π, 0.22π, 0.45π, 0.55π; w_s1=10.0, w_p=1.0, w_s2=100.0)
+        @test maximum(w -> 100.0 * _dtft_mag(r_asym.taps_f64, w), range(0.55π, π; length=4001)) <= 1.01 * r_asym.delta
+
+        # A peak between the band edge and the next grid point must not escape the exchange (it was 2.5 percent above delta)
+        r_edge = design_filip_remez(61, [RemezBand(0.0, 0.1π, 1.0, 1.0), RemezBand(0.2π, 0.3π, 0.0, 1.0), RemezBand(0.5π, Float64(π), 1.0, 1.0)])
+        @test maximum(w -> abs(_dtft_mag(r_edge.taps_f64, w) - 1.0), range(0.5π, 0.51π; length=2001)) <= 1.0001 * r_edge.delta
+        # Taps of 1e21 in a free transition band cannot hold the error in Float64, and an exchange cut short is not a design
+        wild = [RemezBand(0.0, 0.05π, 1.0, 1.0), RemezBand(0.6π, 0.62π, 0.0, 1.0), RemezBand(0.63π, Float64(π), 1.0, 1.0)]
+        @test_throws "Float64 taps cannot hold it" design_filip_remez(101, wild)
+        @test_throws "did not converge" design_remez_lowpass(65, 0.2π, 0.25π; precision_bits=256, max_iter=1)
+
+        # The rounding level follows the target, so a target can be scaled at will
+        scaled(g) = design_filip_remez(221, [RemezBand(0.0, 0.2π, g, 1.0), RemezBand(0.4π, Float64(π), 0.0, 1.0)]).taps_f64
+        @test all(g -> isapprox(scaled(g), g .* scaled(1.0); rtol=1e-9), (1e4, 1e-15))
+
         # 3. Fail-closed Type-II parity rejection & auto_adjust_parity promotion (HPF & BSF)
         @test_throws ArgumentError design_remez_highpass(64, 0.25 * π, 0.35 * π)
         @test_throws ArgumentError design_remez_bandstop(64, 0.20 * π, 0.30 * π, 0.50 * π, 0.60 * π)
@@ -109,6 +130,14 @@ end
         @test r_hil4.filter_type == :type4
         h4_errs = [abs(_dtft(r_hil4.taps_f64, w) - (-im) * cis(-w * 15.5)) for w in range(0.10π, 0.98π; length=64)]
         @test maximum(h4_errs) < 0.08
+    end
+
+    @testset "FilipRemez keeps a ripple below Float64 resolution" begin
+        for (n, wp, ws) in ((31, 0.01, 0.9), (255, 0.2, 0.5))
+            h = PhaseCraft.FilipRemez.design_remez_lowpass(n, wp * π, ws * π).taps_f64
+            @test maximum(w -> abs(sum(h[k] * cis(-w * (k - 1)) for k in 1:n)), range(ws * π, π; length=500)) < 1e-12
+        end
+        @test design_filip_remez(11, [RemezBand(0.0, Float64(π), 1.0, 1.0)]).taps_f64 ≈ [zeros(5); 1.0; zeros(5)]
     end
 
     @testset "[specification.phase] Policies via FIR_SYNTHESIS (incl. Operator C & natural)" begin
@@ -155,7 +184,13 @@ end
             results[pol] = compile_recipe(rec_path, out_dir; render_plots=false)
             r = results[pol]
             @test r.workflow == "FIR_SYNTHESIS"
+            if !occursin("parametric_eq", read(rec_path, String)) # drawn edges: the ripple is that of the taps, not a distance to the prototype
+                taps = Float64.(r.manifest["payload"]["banks"][1]["tapsInt"]) ./ 2.0^23
+                pass = 20 .* log10.(_dtft_mag.(Ref(taps), range(0.0, 0.25π; length=801)))
+                @test r.gate3["pb_mag_max_err_db"] ≈ maximum(abs, pass) rtol = 0.05
+            end
             @test r.phase_policy == pol
+            @test pol == "low_delay" || (abs(sum(r.taps_q) - 1.0) < 1e-3 && r.gate3["stopband_atten_db"] > 60.0) # no policy loses level
             @test isfile(r.manifest_path) && isfile(r.report_path)
             @test r.gate3["pb_mag_rms_err_db"] < 1.0
         end

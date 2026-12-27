@@ -15,7 +15,7 @@ export CSDFWLResult,
 """
     encode_csd(val, n_bits; max_spt=nothing) -> Vector{Int8}
 
-Canonic Signed Digit (non-adjacent form; Reitwiesner, 1960) of `val` in the signed `n_bits` range,
+Canonic Signed Digit (non-adjacent form) of `val` in the signed `n_bits` range,
 least significant digit first: digits in `{-1, 0, +1}`, `d[i] * d[i+1] == 0`, minimal Hamming weight.
 `max_spt` keeps only the `max_spt` most significant non-zero digits; if truncation exceeds
 `2^(n_bits - 1) - 1`, it steps down to the largest valid signed `n_bits`-bit value (`2^(n_bits - 2)`).

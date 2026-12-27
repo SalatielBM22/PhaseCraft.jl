@@ -21,6 +21,13 @@ using PhaseCraft.SpectralFFTL: SpectralWorkspace, eval_freq_response!
 end
 
 @testset "Continuous-Frequency Analytic FIR Bounds (Peano/Lipschitz + IEEE-754 + NBR 5891)" begin
+    # The stopband peak of this filter is proved in exact arithmetic (experiments/formal_proof): the envelope lies just above it
+    proof = JSON3.read(read(joinpath(@__DIR__, "..", "experiments", "formal_proof", "certificate.json"), String))
+    exact(s) = //(parse.(BigInt, split(s, "/"))...)
+    proved = proof.lowpass.stopband_peak
+    envelope = bound_fir_band_continuous(proof.lowpass.taps_int ./ 2.0^23, π / 3, Float64(π); n_fft=65536).continuous_upper_mag
+    @test exact(proved.upper) <= envelope <= 1.01 * exact(proved.upper)
+
     # 1. Deep-stopband Type-I linear-phase Remez LPF
     bands = [
         RemezBand(0.0, 0.20 * π, 1.0, 1.0),
@@ -219,7 +226,7 @@ end
     @test_throws ProductionExportBlockedError assert_export_allowed(m_q7; stopbands_rad=[(0.35 * π, Float64(π))], max_stopband_db=-60.0)
     # F34 regression: fail-closed ExportGate blocks BEFORE creating output directory or writing any files
     blocked_dir = joinpath(mktempdir(), "must_not_exist")
-    @test_throws ProductionExportBlockedError PhaseCraft.ExportGate.export_rephase_bundle(
+    @test_throws ProductionExportBlockedError PhaseCraft.ExportGate.export_impulse_bundle(
         m_q7, blocked_dir, "blocked";
         stopbands_rad=[(0.35 * π, Float64(π))], max_stopband_db=-60.0,
     )
@@ -326,6 +333,7 @@ end
         cb = JSON3.read(read(json, String), Dict{String, Any})["continuous_post_quantization_bound"]
         @test cb["status"] == "certified_pass"
         atten = cb["mean_passband_gain_db"] - cb["worst_upper_bound_db"]
+        @test 0 <= atten - only(cb["bands"])["stopband_atten_lower_db"] <= 1.001e-4 # from the passband, rounded down at 4 digits
         @test isapprox(atten, r.moo.winner.stopband_atten_db; atol=0.1)
     end
     # Same filter, scaled: the verdict follows the mean passband gain, not the absolute stopband level

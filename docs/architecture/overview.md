@@ -11,7 +11,7 @@
 flowchart TB
   CLI["CLI & Declarative Recipes (bin/, src/cli/)<br/>compiler-recipe.schema.json v0.3.0 · check · compile · verify · workflows · doctor"]
   L5["Layer 5: Direct DDSP (src/diff/)<br/>AdjointFFTL · DiffFIRMultiPoint · DiffIIRBiquads (propose only)"]
-  L4["Layer 4: Exporters & Analysis (src/export/, src/analysis/)<br/>ManifestV0Exporter · ExportGate · Rust / SV / Amaranth · rePhase-compat · LatexExport · RealizationAnalysis<br/>Compositions: ParametricWorkbench · AutoPlanner"]
+  L4["Layer 4: Exporters & Analysis (src/export/, src/analysis/)<br/>ManifestV0Exporter · ExportGate · Rust / SV / Amaranth · ImpulseWriters · LatexExport · RealizationAnalysis<br/>Compositions: ParametricWorkbench · AutoPlanner"]
   L3["Layer 3: Independent Verification & Certification (src/verify/)<br/>OracleBMOA BigFloat(256) · PlantValidation · IIRFixedPointAudit Int128"]
   L2["Layer 2: Optimize (src/optimize/)<br/>OptimizationMOO (HotMetrics, MOORunner, MCDM) · SparseConvexFIR"]
   L1["Layer 1: Synthesis, Phase, Multirate & Quantization<br/>solvers: WindowCatalog, Remez, WLS, ParametricEQ/PhaseEQ, MultiWayCrossover, WarpedFIR, Convex/SOCP<br/>phase: SchurCohn, OperatorC, SpectralFactorization, ZeroExtraction, OSM bridge<br/>multirate: HalfBand, CIC, Farrow, IFIR/FRM, RRC/PFB · quantize: Qm.n, CSD"]
@@ -20,7 +20,7 @@ flowchart TB
   CLI --> L5 --> L4 --> L3 --> L2 --> L1 --> L0
 ```
 
-**Domain Boundary (1D-Only Core).** Every layer in `PhaseCraft.jl` targets strictly **one-dimensional (1D)** digital filters, filter banks, and multirate chains (audio/electroacoustics, SDR, control, embedded/FPGA). Multidimensional 2D/3D filters, spatio-temporal banks, and 1D-to-2D mappings (such as the McClellan transformation; Mersereau, Mecklenbräuker & Quatieri, 1976) are intentionally kept outside the core compiler to preserve bounded mathematical, testing, and certification surfaces; under `MPL-2.0` / `Apache-2.0`, external packages or forks remain completely free to build 2D/3D extensions on top of `PhaseCraft.jl` (for example consuming its certified 1D Type-I linear-phase prototypes directly).
+**Domain Boundary (1D-Only Core).** Every layer in `PhaseCraft.jl` targets strictly **one-dimensional (1D)** digital filters, filter banks, and multirate chains (audio/electroacoustics, SDR, control, embedded/FPGA). Multidimensional 2D/3D filters, spatio-temporal banks, and 1D-to-2D mappings (such as the McClellan transformation) are intentionally kept outside the core compiler to preserve bounded mathematical, testing, and certification surfaces; under `MPL-2.0` / `Apache-2.0`, external packages or forks remain completely free to build 2D/3D extensions on top of `PhaseCraft.jl` (for example consuming its certified 1D Type-I linear-phase prototypes directly).
 
 Layers are stacked: each one may use any layer below it and none uses a layer above. `ParametricWorkbench.jl` and `AutoPlanner.jl` live in `src/solvers/` and `src/core/` but compose Layers 1–4 (they call `PlantValidation`, `OracleBMOA` and `ManifestV0Exporter`), so they belong to Layer 4. Layer 5 calls Layers 0–4, so its proposals pass through `PlantValidation`, `OracleBMOA`, `certify_minphase_auto` and `ManifestV0Exporter` like any other realization. `src/analysis/RealizationAnalysis.jl` and `src/export/LatexExport.jl` (+ `LatexPgfplots.jl`) form a strictly read-only analysis and technical-presentation layer included after `DiffIIRBiquads.jl` so they can inspect both FIR manifests and certified IIR/SVF realizations without mutating or re-quantizing coefficients.
 

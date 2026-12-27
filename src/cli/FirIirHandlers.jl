@@ -38,7 +38,7 @@ function _certify_search_stopband(h_q::Vector{Float64}, c, label)
     # The fine grid leaves almost no margin, so only a filter that really misses the limit is refused
     cb = certify_taps_continuous_stopband(h_q, [(w_stop, Float64(π))]; label=label,
         target_stopband_db=gain - c.min_stopband_atten_db, fail_closed=true, n_fft=1 << 18)
-    return merge(_continuous_bound_report_dict(cb; certified_on="quantized_taps"), Dict("mean_passband_gain_db" => gain))
+    return merge(_continuous_bound_report_dict(cb; certified_on="quantized_taps", gain=exp10(gain / 20.0)), Dict("mean_passband_gain_db" => gain))
 end
 
 function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_dir::AbstractString, targets, spdx)
@@ -101,13 +101,8 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     end
 
     stem = spec.name
-    wav_f64 = joinpath(out_dir, "$(stem)_f64.wav")
-    wavwrite(reshape(sp.taps_q, :, 1), wav_f64; Fs=Int(round(fs)), nbits=64, compression=WAVE_FORMAT_IEEE_FLOAT)
-    wav_f32 = ""
-    if "wav" in exp_targets
-        wav_f32 = joinpath(out_dir, "$(stem)_f32.wav")
-        wavwrite(reshape(Float32.(sp.taps_q), :, 1), wav_f32; Fs=Int(round(fs)), nbits=32, compression=WAVE_FORMAT_IEEE_FLOAT)
-    end
+    wav_f64 = only(write_impulse_file([sp.taps_q], fs, IMPULSE_WAV_F64, out_dir, stem))
+    wav_f32 = "wav" in exp_targets ? only(write_impulse_file([sp.taps_q], fs, IMPULSE_WAV_F32, out_dir, stem)) : ""
 
     coeff_csv = joinpath(out_dir, "$(stem)_coefficients.csv")
     open(coeff_csv, "w") do io
@@ -191,7 +186,7 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
             topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
             synthesis="HOUSEHOLDER_QR_WLS", fs_in=fs_i, fs_out=fs_i,
             q_in=q_io, q_coeff=q_coeff, q_out=q_io,
-            banks=[ManifestBankSpec("$(sanitize_snake_ident(spec.name))_moo", sym, taps_int)],
+            banks=[ManifestBankSpec("search_main", sym, taps_int)],
             ripple_db=moo.winner.max_band_err_db, atten_db=max(0.0, moo.winner.stopband_atten_db),
             schur_ref=sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing,
             targets=tgts, spdx=spdx,
@@ -236,7 +231,8 @@ function _run_convex_autocorr_recipe(recipe, out_dir, targets, spdx, sm::String)
     q = _parse_qformat(String(get(rqnt, "coeff_format", "Q1.23")))
     form = sm == "kyp_sdp" ? :kyp_sdp : :lp
     res = design_convex_minphase_fir(n_taps, wp, ws; formulation=form,
-        passband_ripple_db=0.5 * Float64(get(rspec, "max_passband_ripple_db", 0.5)), # +-r is 2r peak to peak
+        # +-r is 2r peak to peak. The solver touches its limit on a grid; the 2 % leave room between the points and for rounding
+        passband_ripple_db=0.49 * Float64(get(rspec, "max_passband_ripple_db", 0.5)),
         intersample_eps=Float64(get(rdes, "intersample_eps", form === :kyp_sdp ? 1e-7 : 1e-8)))
     taps_int = quantize_taps_to_int64(res.taps, q)
     sc = certify_minphase_auto(_dequantize(taps_int, q); bits=256)
@@ -299,7 +295,7 @@ function _run_fwl_csd_recipe(recipe, base_dir, out_dir, targets, spdx)
         "direct_rounding_stopband_atten_db" => r.direct_stopband_atten_db, "gain_db_vs_direct" => r.gain_db_vs_direct,
         "csd_digits_lsb_first" => [Int.(d) for d in r.csd_digits])
     return merge(_emit_lowpass(recipe, out_dir, targets, spdx, "FIR_SYNTHESIS", r.taps_int, q, wp, ws; synthesis="FWL_MILP",
-        quantization_method="CSD_MCM_EXACT", report=rep), (design=r, solver_method=sm))
+        quantization_method="CSD_MCM_EXACT", report=rep, gain=r.scale_alpha), (design=r, solver_method=sm))
 end
 
 function _synthetic_positions(n::Int)
@@ -347,7 +343,7 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
     assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write
     mkpath(out_dir)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)
-    rp = export_rephase_bundle(m, out_dir, name; formats=(REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII))
+    rp = export_impulse_bundle(m, out_dir, name; formats=(IMPULSE_WAV_F32, IMPULSE_WAV_F64, IMPULSE_TXT_ASCII))
     cg = isempty(targets) ? nothing : export_codegen_bundle(m, out_dir, name; targets=targets, spdx_license=spdx)
     cert(x) = Dict{String, Any}(String(f) => getfield(x, f) for f in fieldnames(typeof(x)) if f != :taps_q)
     rep = Dict{String, Any}("workflow" => "FIR_SYNTHESIS",
@@ -357,7 +353,7 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
         "plant_validation_status" => string(res.plant.status), "observations" => [o.id for o in contract.observations])
     rpath = _write_json(joinpath(out_dir, "$(name)_report.json"), rep)
     ret = (workflow="FIR_SYNTHESIS", solver_method="adjoint_grad",
-        result=res, manifest=m, manifest_path=mpath, rephase=rp, codegen=cg, report_path=rpath)
+        result=res, manifest=m, manifest_path=mpath, impulse=rp, codegen=cg, report_path=rpath)
     gx = _apply_global_export(recipe, ret, out_dir; stem=name, ir_class=:fir_single, spdx=spdx,
         fs_hz=fs, manifest=m, recipe_result=ret)
     return merge(ret, (global_exports=gx,))

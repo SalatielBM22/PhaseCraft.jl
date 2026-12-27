@@ -21,7 +21,7 @@ const MW_SCHEMA = joinpath(MW_ROOT, "spec", "dsp-coeff-manifest.schema.json")
 const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
 
 @testset "WAV Quasi-Anechoic IR, Keele Splice, MultiWayCrossover & WarpedFIR" begin
-    @testset "ImpulseMeasurementIO: Peak Detection, Quasi-Anechoic Gating & Keele (1974) Splice" begin
+    @testset "ImpulseMeasurementIO: Peak Detection, Quasi-Anechoic Gating & Keele Splice" begin
         fs = 48_000.0
         n_samp = 2048
         # Synthetic IR: unit direct pulse at 4.0 ms (sample 193) + -6 dB reflection at 12.0 ms (sample 577)
@@ -61,7 +61,7 @@ const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
         auto_rec = load_measurement_auto(wav_path)
         @test auto_rec.source_format == :wav_ir
 
-        # Keele (1974) splice: S_port / S_d = 0.25 -> sqrt(S_port/S_d) = 0.5 -> +20 log10(1 + 0.5) = +3.5218 dB in-phase sum
+        # Keele splice: S_port / S_d = 0.25 -> sqrt(S_port/S_d) = 0.5 -> +20 log10(1 + 0.5) = +3.5218 dB in-phase sum
         f_nf = exp.(range(log(15.0), log(1000.0); length=128))
         cone = MeasurementRecord(FrequencyResponse(f_nf, fill(0.0, length(f_nf)), zeros(length(f_nf))), nothing, :csv, :rad, Dict{String, String}())
         port = MeasurementRecord(FrequencyResponse(f_nf, fill(0.0, length(f_nf)), zeros(length(f_nf))), nothing, :csv, :rad, Dict{String, String}())
@@ -93,7 +93,7 @@ const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
         @test res_3lin.sum_audit.is_allpass_sum && !res_3lin.sum_audit.passband_null_detected
         @test res_3lin.sum_audit.max_sum_gd_spread_ms < 0.05
 
-        # 2. 3-way LR4 :minimum with exact D'Appolito (1987) all-pass tree
+        # 2. 3-way LR4 :minimum with exact D'Appolito all-pass tree
         spec_3min = MultiWayCrossoverSpec(
             "lr4_3way_min"; fs_hz=fs, n_taps=1025, crossover_freqs_hz=[300.0, 3000.0],
             family=:linkwitz_riley, order=4, phase_mode=:minimum, window_kind=:tukey, window_alpha=0.25,
@@ -132,7 +132,7 @@ const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
         @test res_4h.ways[4].applied_delay_ms ≈ 1.2 atol = 1e-12
         @test res_4h.sum_audit.max_sum_ripple_db < 0.20
 
-        # 5. Multi-bank v0.1.0 manifest verified in Julia & Python + rePhase per-way export + LaTeX
+        # 5. Multi-bank v0.1.0 manifest verified in Julia & Python + per-way impulse export + LaTeX
         tmp = mktempdir()
         m = multiway_to_manifest_v0(res_3lin)
         @test length(m["payload"]["banks"]) == 3
@@ -141,8 +141,8 @@ const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
         py = JSON3.read(read(`python3 $MW_PY $mpath $MW_SCHEMA`, String), Dict{String, Any})
         @test py["status"] == "PASS" && py["banksCount"] == 3
 
-        receipts = export_multiway_rephase(res_3lin, joinpath(tmp, "rephase"); manifest=m)
-        @test length(receipts) == 3 && all(r -> all(isfile, values(r.paths)), receipts)
+        receipts = export_multiway_impulses(res_3lin, joinpath(tmp, "impulse"); manifest=m)
+        @test length(receipts) == 3 && all(r -> all(isfile, Iterators.flatten(values(r.paths))), receipts)
         lb = export_latex_bundle(m, joinpath(tmp, "latex"), "lr4_3way"; style=:ieee_en)
         @test isfile(lb.pgfplots_standalone_path)
     end

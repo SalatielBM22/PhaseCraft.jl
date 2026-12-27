@@ -38,11 +38,12 @@ end
 function _refine_peak_omega(err_w::Function, w_l::T, w_m::T, w_r::T, e_m::T)::Tuple{T, T} where {T<:AbstractFloat}
     inv_phi = T(0.3819660112501051) # (3 - sqrt(5)) / 2
     a, b, xm, em_raw = w_l, w_r, w_m, e_m
+    sg = sign(e_m)
     fm = abs(e_m)
     tol_br = eps(T) * T(64)
     for _ in 1:6
         (b - a) <= tol_br * max(one(T), abs(xm)) && break
-        el, er = abs(err_w(a)), abs(err_w(b))
+        el, er = sg * err_w(a), sg * err_w(b)
         denom = (a - xm) * (el - er) - (a - b) * (el - fm)
         xn = if abs(denom) > eps(T) * T(16)
             num = (a - xm)^2 * (el - er) - (a - b)^2 * (el - fm)
@@ -52,7 +53,7 @@ function _refine_peak_omega(err_w::Function, w_l::T, w_m::T, w_r::T, e_m::T)::Tu
             xm - a > b - xm ? xm - inv_phi * (xm - a) : xm + inv_phi * (b - xm)
         end
         en_raw = err_w(xn)
-        fn = abs(en_raw)
+        fn = sg * en_raw
         if fn >= fm
             xn < xm ? (b = xm) : (a = xm)
             xm, em_raw, fm = xn, en_raw, fn
@@ -80,7 +81,9 @@ function _scan_extrema_omega(
         ref_in = T[w for w in w_ref if wa - tol_w <= w <= wb + tol_w]
         n_pts = max(64, ceil(Int, grid_density * max(length(ref_in), 2)))
         wg = T[wa + (wb - wa) * T(j) / T(n_pts - 1) for j in 0:(n_pts - 1)]
-        pts = vcat(wg, ref_in)
+        # A peak close to a band edge would hide inside the first or the last cell of the grid
+        near = T[(wg[2] - wa) / T(2)^s for s in 1:8]
+        pts = vcat(wg, ref_in, wa .+ near, wb .- near)
         for s in 1:(length(ref_in) - 1)
             push!(pts, T(0.5) * (ref_in[s] + ref_in[s + 1]))
         end
@@ -92,8 +95,10 @@ function _scan_extrema_omega(
         ev = T[err_w(w) for w in uniq]
         push!(cand_w, uniq[1]); push!(cand_e, ev[1])
         @inbounds for j in 2:(length(uniq) - 1)
+            # Signed comparison: a small lobe beside a much larger one of opposite sign is still an extremum
+            sg = sign(ev[j])
             aj = abs(ev[j])
-            if aj >= abs(ev[j - 1]) && aj >= abs(ev[j + 1]) && aj > eps(T) * T(16)
+            if aj >= sg * ev[j - 1] && aj >= sg * ev[j + 1] && aj > eps(T) * T(16)
                 wr, er = _refine_peak_omega(err_w, uniq[j - 1], uniq[j], uniq[j + 1], ev[j])
                 push!(cand_w, wr); push!(cand_e, er)
             end
@@ -247,7 +252,7 @@ Angular-omega barycentric adaptation inspired by Filip (2016, ACM TOMS 43(1)) an
 across Linear-Phase Types I-IV. Uses dense angular-omega extrema scan, safeguarded parabolic/golden-section
 peak refinement, DCT-I tap recovery, deterministic 2-cycle detection with single-point exchange fallback, and
 staged precision escalation (`Float64` -> `BigFloat(128)` -> `BigFloat(256)`). Does NOT use Filip's Chebyshev
-colleague matrix eigenvalues or Clenshaw evaluation.
+colleague matrix eigenvalues or Clenshaw evaluation. Throws `ErrorException` if the error is still not level to 1 percent.
 """
 function design_filip_remez(
     n_taps::Int,
@@ -266,9 +271,9 @@ function design_filip_remez(
     sb_db = max(Float64(target_stopband_db), -20.0 * log10(max(target_stopband_delta, 1e-300)))
     if precision_bits > 64
         bits = max(precision_bits, 128)
-        return setprecision(BigFloat, bits) do
+        return _require_level(setprecision(BigFloat, bits) do
             _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
-        end
+        end)
     end
     need_bf256 = (sb_db > 180.0) || (target_stopband_delta < 1e-9)
     need_bf128 = (min_tr < 2e-3) || (sb_db > 140.0) || (target_stopband_delta < 1e-8)
@@ -290,7 +295,16 @@ function design_filip_remez(
         _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
     end
     (best === nothing || (isfinite(r256.leveling_gap) && (!isfinite(best.leveling_gap) || r256.leveling_gap < best.leveling_gap))) && (best = r256)
-    return best
+    return _require_level(best)
+end
+
+function _require_level(r::FilipRemezResult)
+    r.leveling_gap <= 1e-2 && return r
+    big_tap, times = maximum(abs, r.taps_f64), round(1.0 + r.leveling_gap; sigdigits=3)
+    cause = r.max_error > 1.01 * r.delta ? "the exchange did not converge" :
+        "Float64 taps cannot hold it: the largest is $(round(big_tap; sigdigits=3)). Narrow a free transition band, use fewer taps or lower the weights"
+    throw(ErrorException("Remez exchange did not level the error for n_taps = $(length(r.taps_f64)): " *
+        "the largest error is $times times the declared $(round(r.delta; sigdigits=3)), and $cause"))
 end
 
 function design_remez_lowpass(n_taps::Int, wp::Real, ws::Real; pb_weight::Real=1.0, sb_weight::Real=1.0, auto_adjust_parity::Bool=false, kw...)

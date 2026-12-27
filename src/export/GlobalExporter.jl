@@ -5,7 +5,7 @@ module GlobalExporter
 using JSON3
 using Printf
 using WAV
-using ..Contracts: REPHASE_WAV_F32, REPHASE_WAV_F64, REPHASE_TXT_ASCII
+using ..Contracts: IMPULSE_WAV_F32, IMPULSE_WAV_F64, IMPULSE_TXT_ASCII
 using ..FixedPoint: QFormatSpec, compute_l1_acc_bits, estimate_dsp_slices
 using ..ManifestV0Exporter: ManifestBankSpec, OracleProvenanceSpec, ParhiFoldedEdge, ParhiScheduleSpec,
     SiliconResourceBudget, build_manifest_v0, export_verilog_memh, export_xilinx_coe, verify_manifest_v0, write_manifest_v0
@@ -16,7 +16,8 @@ using ..MultistageCascade: MultistageCascadeResult, export_rust_multistage_casca
 using ..MultistageDecimator: MultistageDecimatorResult, export_rust_multistage_decimator_ds
 using ..CodegenSystemVerilog: export_sv_fir, export_sv_coeffs_pkg
 using ..CodegenAmaranth: export_amaranth_fir
-using ..ExportGate: export_rephase_bundle
+using ..ExportGate: export_impulse_bundle
+using ..ImpulseWriters: write_impulse_file
 using ..DiffIIRBiquads: SOSFitResult, SOSCertification, export_sos_rust_const, eval_svf_time_domain
 using ..WarpedFIR: WFIRDesignResult, WFIRCertification, eval_wfir_time_domain, export_wfir_rust_const
 using ..FractionalDelayIIR: ThiranAllpassResult, WlsAllpassResult, apply_allpass_fd
@@ -33,7 +34,7 @@ export ALL_EXPORT_TARGETS,
 include("OutputQuantizer.jl")
 
 const ALL_EXPORT_TARGETS = (
-    :manifest, :wav, :txt_rephase, :rust_no_std, :rust_ds32,
+    :manifest, :wav, :txt, :rust_no_std, :rust_ds32,
     :systemverilog, :amaranth, :coe, :mem, :plots, :latex,
 )
 
@@ -41,16 +42,16 @@ const EXPORT_CAPABILITY_MATRIX = Dict{Symbol, Tuple{Vararg{Symbol}}}(
     :fir_single => ALL_EXPORT_TARGETS,
     :fir_multibank => ALL_EXPORT_TARGETS,
     :farrow_bank => ALL_EXPORT_TARGETS,
-    :iir_sos => (:manifest, :wav, :txt_rephase, :rust_no_std, :plots, :latex),
-    :allpass_iir => (:manifest, :wav, :txt_rephase, :rust_no_std, :plots, :latex),
-    :warped_fir => (:manifest, :wav, :txt_rephase, :rust_no_std, :plots, :latex),
-    :omoms_spline => (:wav, :txt_rephase, :plots, :latex),
+    :iir_sos => (:manifest, :wav, :txt, :rust_no_std, :plots, :latex),
+    :allpass_iir => (:manifest, :wav, :txt, :rust_no_std, :plots, :latex),
+    :warped_fir => (:manifest, :wav, :txt, :rust_no_std, :plots, :latex),
+    :omoms_spline => (:wav, :txt, :plots, :latex),
 )
 
 const _TARGET_ALIASES = Dict{String, Symbol}(
     "manifest" => :manifest, "manifest_v0" => :manifest,
     "wav" => :wav, "wav_f32" => :wav, "wav_f64" => :wav,
-    "txt_rephase" => :txt_rephase, "rephase_txt" => :txt_rephase, "txt" => :txt_rephase,
+    "txt" => :txt,
     "rust_no_std" => :rust_no_std, "rust_fir" => :rust_no_std, "rust" => :rust_no_std,
     "rust_ds32" => :rust_ds32, "rust_fir_ds32" => :rust_ds32,
     "systemverilog" => :systemverilog, "sv_fir" => :systemverilog, "sv" => :systemverilog, "sv_pkg" => :systemverilog,
@@ -170,17 +171,9 @@ end
 
 function _write_sampled_ir(out_dir::AbstractString, stem::AbstractString, ir::Vector{Float64}, fs_hz::Float64, targets::Vector{Symbol})
     paths = Dict{Symbol, Vector{String}}()
-    if :wav in targets
-        p64, p32 = joinpath(out_dir, "$(stem)_f64.wav"), joinpath(out_dir, "$(stem)_f32.wav")
-        wavwrite(reshape(ir, :, 1), p64; Fs=max(1, round(Int, fs_hz)), nbits=64, compression=WAVE_FORMAT_IEEE_FLOAT)
-        wavwrite(reshape(Float32.(ir), :, 1), p32; Fs=max(1, round(Int, fs_hz)), nbits=32, compression=WAVE_FORMAT_IEEE_FLOAT)
-        paths[:wav] = [p64, p32]
-    end
-    if :txt_rephase in targets
-        pt = joinpath(out_dir, "$(stem)_rephase.txt")
-        open(io -> foreach(v -> @printf(io, "%.15e\n", v), ir), pt, "w")
-        paths[:txt_rephase] = [pt]
-    end
+    write(fmt) = write_impulse_file([ir], fs_hz, fmt, out_dir, stem)
+    :wav in targets && (paths[:wav] = [write(IMPULSE_WAV_F32); write(IMPULSE_WAV_F64)])
+    :txt in targets && (paths[:txt] = write(IMPULSE_TXT_ASCII))
     return paths
 end
 
@@ -252,11 +245,14 @@ function export_global_targets(
         :manifest in targets && (emitted[:manifest] = [write_manifest_v0(joinpath(out_dir, "$(stem).manifest.json"), m)])
         :mem in targets && (emitted[:mem] = [export_verilog_memh(m, joinpath(out_dir, "$(stem).mem"))])
         :coe in targets && (emitted[:coe] = [export_xilinx_coe(m, joinpath(out_dir, "$(stem).coe"))])
-        if :wav in targets || :txt_rephase in targets
-            fmts = Tuple(v for v in ((:wav in targets ? (REPHASE_WAV_F32, REPHASE_WAV_F64) : ())..., (:txt_rephase in targets ? (REPHASE_TXT_ASCII,) : ())...))
-            rp = export_rephase_bundle(m, out_dir, stem; formats=fmts)
-            :wav in targets && (emitted[:wav] = String[rp.paths[REPHASE_WAV_F32], rp.paths[REPHASE_WAV_F64]])
-            :txt_rephase in targets && (emitted[:txt_rephase] = String[rp.paths[REPHASE_TXT_ASCII]])
+        if :wav in targets || :txt in targets
+            fmts = Tuple(v for v in ((:wav in targets ? (IMPULSE_WAV_F32, IMPULSE_WAV_F64) : ())..., (:txt in targets ? (IMPULSE_TXT_ASCII,) : ())...))
+            for (i, b) in enumerate(banks) # one set of files per way, stage or Farrow branch
+                bstem = length(banks) == 1 ? stem : "$(stem)_$(b["bankId"])"
+                rp = export_impulse_bundle(m, out_dir, bstem; bank_index=i, formats=fmts)
+                :wav in targets && append!(get!(emitted, :wav, String[]), rp.paths[IMPULSE_WAV_F32], rp.paths[IMPULSE_WAV_F64])
+                :txt in targets && append!(get!(emitted, :txt, String[]), rp.paths[IMPULSE_TXT_ASCII])
+            end
         end
         if :rust_no_std in targets
             rp_out = if is_ds32
@@ -319,7 +315,7 @@ function export_global_targets(
             emitted[:rust_no_std] = [export_sos_rust_const(sos_res, joinpath(out_dir, sanitize_snake_ident(stem; prefix="sos_") * ".rs");
                 module_name=stem, spdx_license=spdx)]
         end
-        if :wav in targets || :txt_rephase in targets
+        if :wav in targets || :txt in targets
             ir = sampled_ir !== nothing ? sampled_ir : begin
                 imp = zeros(Float64, 1024); imp[1] = 1.0
                 eval_svf_time_domain(sos_res.svf, imp; T=Float64)
@@ -335,7 +331,7 @@ function export_global_targets(
         if :rust_no_std in targets
             emitted[:rust_no_std] = [_export_allpass_rust(ap_res, joinpath(out_dir, sanitize_snake_ident(stem; prefix="ap_") * ".rs"), spdx)]
         end
-        if :wav in targets || :txt_rephase in targets
+        if :wav in targets || :txt in targets
             ir = sampled_ir !== nothing ? sampled_ir : begin
                 imp = zeros(Float64, 256); imp[1] = 1.0
                 apply_allpass_fd(imp, ap_res)
@@ -352,7 +348,7 @@ function export_global_targets(
             emitted[:rust_no_std] = [export_wfir_rust_const(wfir_res, joinpath(out_dir, sanitize_snake_ident(stem; prefix="wfir_") * ".rs");
                 module_name=stem, coeff_format=cert.coeff_format, spdx_license=spdx)]
         end
-        if :wav in targets || :txt_rephase in targets
+        if :wav in targets || :txt in targets
             ir = sampled_ir !== nothing ? sampled_ir : begin
                 imp = zeros(Float64, 1024); imp[1] = 1.0
                 eval_wfir_time_domain(cert.weights_q, cert.lambda_q, imp; T=Float64)

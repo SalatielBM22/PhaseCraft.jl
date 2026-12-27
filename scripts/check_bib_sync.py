@@ -2,13 +2,17 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 """Synchronization and integrity checker for docs/references/phasecraft.bib
-against docs/references/bibliography.md, and of author-year citations in the docs and `src/`.
+against docs/references/bibliography.md, and of author-year citations in the docs, `src/` and `test/`.
+
+A pointer into a source ("Theorem 4.1", "§5.1") is accepted only if docs/references/provenance.csv says that its text
+was read.
 
 Pure Python 3.11+ standard library. Exits non-zero on any drift or malformed BibTeX.
 """
 
 from __future__ import annotations
 
+import csv
 import re
 import subprocess
 import sys
@@ -19,6 +23,9 @@ ROOT = Path(__file__).resolve().parent.parent
 MD_PATH = ROOT / "docs" / "references" / "bibliography.md"
 BIB_PATH = ROOT / "docs" / "references" / "phasecraft.bib"
 
+PROVENANCE_PATH = ROOT / "docs" / "references" / "provenance.csv"
+MAX_ENTRIES = 40
+
 ENTRY_START_RE = re.compile(r"^\s*@([A-Za-z]+)\s*\{\s*([^,\s]+)\s*,", re.MULTILINE)
 FIELD_RE = re.compile(r"[ \t\r\n,]*([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*")
 MD_DOI_RE = re.compile(r"DOI\s+\[?`([^`]+)`")
@@ -28,11 +35,31 @@ STOP_WORDS = {"the", "and", "for", "with", "from", "using", "via", "into", "base
 
 
 # Author-year citations in prose: "Filip (2016)", "(Wu, Boyd & Vandenberghe, 1996)", "Jiang et al., 2026".
-_NAME = r"[A-ZÀ-Ž][a-zß-ž'’]+(?:-[A-ZÀ-Ž][a-zß-ž]+)*"
+# A capital inside a name ("McBride", "D'Appolito") belongs to it.
+_WORD = r"[A-ZÀ-Ž][a-zß-ž'’]+(?:[A-ZÀ-Ž][a-zß-ž]+)?"
+_NAME = rf"{_WORD}(?:-{_WORD})*"
 CITATION_RE = re.compile(
-    rf"(?<![\w`./-])({_NAME})((?:(?:, | & |, & |, and | and |–){_NAME})*)(?: et al\.)?(?:, | \(|, \()((?:18|19|20)\d\d)(?!\d)"
+    rf"(?<![\w`./-])({_NAME})((?:(?:, | & |, & |, and | and |–){_NAME})*)(?: et al\.|, (?:[A-Z]\. ?)+(?<! ))?,? \(?((?:18|19|20)\d\d)(?!\d| Hz)"
 )
 NOT_AUTHORS = {"edition", "schema", "draft", "rust"}  # "Edition 2024", "Draft 2020-12", ...
+
+
+# What an entry of provenance.csv may say about how far a source was read; only the first three allow a pointer into it.
+TEXT_READ = {"fulltext_verified", "book_checked", "standard_checked"}
+ACCESS_LEVELS = TEXT_READ | {"abstract_only"}
+POINTER_RE = re.compile(
+    r"(?i:§+|\b(?:Eqs?|Eqn|Thm|Ch|Sec|Alg|Fig|Prop|Cor|App|Tab|Def)\.|"
+    r"\b(?:Equation|Theorem|Lemma|Chapter|Section|Algorithm|Table|Figure|Proposition|Corollary|Clause|Annex|Appendix)s?)"
+    r"\s*\(?(?:\d[\d.]*\d|\d|[IVX]+\b|[A-H]\b)"
+)
+STANDARD_RES = {
+    "abnt2014nbr5891": re.compile(r"NBR 5891"),
+    "abnt2024nbr14724": re.compile(r"NBR 14724"),
+    "ieee2018std1800": re.compile(r"(?:Std|IEEE) 1800"),
+    "ieee2019std754": re.compile(r"(?:Std|IEEE)[ -]754"),
+    "itur2023bs1770": re.compile(r"BS\.1770"),
+    "jcgm2008gum": re.compile(r"JCGM 100"),
+}
 
 
 def _fold(text: str) -> str:
@@ -40,11 +67,35 @@ def _fold(text: str) -> str:
     return "".join(c for c in text if not unicodedata.combining(c)).lower()
 
 
-def check_citations(root: Path, md_items: list[str]) -> tuple[int, list[str]]:
-    """Every author-year citation in tracked Markdown and `src/` must have a bibliography.md entry."""
+def pointer_errors(line: str, cited: list[tuple[int, int, str]], levels: dict[str, str]) -> list[str]:
+    """Pointers in `line` whose nearest citation, `(start, end, key)`, is a source that was not read in full.
+
+    shortcut: a pointer and its citation must share a line and be at most 80 characters apart; parse paragraphs if
+    pointers ever get wrapped away from their source.
+    """
+    errors: list[str] = []
+    for p in POINTER_RE.finditer(line):
+        near = [(max(start - p.end(), p.start() - end, 0), key) for start, end, key in cited]
+        distance, key = min(near, default=(81, ""))
+        if distance <= 80 and levels.get(key) not in TEXT_READ:
+            errors.append(f"'{p.group(0)}' points into '{key}', which is {levels.get(key, 'not in provenance.csv')}")
+    return errors
+
+
+def self_check() -> None:
+    levels = {"higham2002accuracy": "abstract_only"}
+    for text in ("Higham (2002, lemma 3.5)", "Higham, N. J. (2002), Lemma 3.5", "Eq. (3.4) of Higham (2002)"):
+        m = CITATION_RE.search(text)
+        assert m and pointer_errors(text, [(m.start(), m.end(), "higham2002accuracy")], levels), f"a pointer escapes in: {text}"
+
+
+def check_citations(
+    root: Path, md_items: list[str], md_keys: dict[int, str], levels: dict[str, str]
+) -> tuple[int, list[str]]:
+    """Every author-year citation in tracked Markdown, `src/` and `test/` must have a bibliography.md entry."""
     folded = [_fold(item) for item in md_items]
     listed = subprocess.run(
-        ["git", "-C", str(root), "ls-files", "*.md", "src/*.jl"], check=True, capture_output=True, text=True
+        ["git", "-C", str(root), "ls-files", "*.md", "src/*.jl", "test/*.jl", "examples/*.toml"], check=True, capture_output=True, text=True
     ).stdout.split()
     count = 0
     errors: list[str] = []
@@ -52,6 +103,7 @@ def check_citations(root: Path, md_items: list[str]) -> tuple[int, list[str]]:
         if root / rel == MD_PATH:
             continue
         for lineno, line in enumerate((root / rel).read_text(encoding="utf-8").splitlines(), 1):
+            cited = [(m.start(), m.end(), key) for key, rx in STANDARD_RES.items() for m in rx.finditer(line)]
             for m in CITATION_RE.finditer(line):
                 names = [_fold(n) for n in re.findall(_NAME, m.group(1) + m.group(2))]
                 if names[-1] in NOT_AUTHORS:
@@ -60,11 +112,29 @@ def check_citations(root: Path, md_items: list[str]) -> tuple[int, list[str]]:
                 # Two trailing names suffice: prose such as "Linear Programming, Baran, 2010" may precede them.
                 # An eponym such as "Linkwitz-Riley (1976)" needs only one of its parts.
                 parts = ["|".join(re.escape(p) for p in n.split("-")) for n in names[-2:]]
-                if not any(
-                    m.group(3) in item and all(re.search(rf"\b(?:{p})(?!\w)", item) for p in parts) for item in folded
-                ):
+                hits = [
+                    i
+                    for i, item in enumerate(folded)
+                    if m.group(3) in item and all(re.search(rf"\b(?:{p})(?!\w)", item) for p in parts)
+                ]
+                if not hits:
                     errors.append(f"{rel}:{lineno}: citation '{m.group(0)}' has no entry in {MD_PATH.name}")
+                cited += [(m.start(), m.end(), md_keys.get(i, "")) for i in hits]
+            errors += [f"{rel}:{lineno}: {e}" for e in pointer_errors(line, cited, levels)]
     return count, errors
+
+
+def read_provenance(path: Path, bib_keys: set[str]) -> tuple[dict[str, str], list[str]]:
+    """Access level of every bibliography entry; the two files must list the same keys."""
+    with path.open(encoding="utf-8", newline="") as fh:
+        rows = list(csv.DictReader(fh))
+    levels = {row["bib_key"]: row["access_level"] for row in rows}
+    errors = [f"{path.name}: unknown access level '{v}' for '{k}'" for k, v in levels.items() if v not in ACCESS_LEVELS]
+    errors += [f"{path.name}: '{k}' is missing" for k in sorted(bib_keys - levels.keys())]
+    errors += [f"{path.name}: '{k}' is not in {BIB_PATH.name}" for k in sorted(levels.keys() - bib_keys)]
+    if len(levels) != len(rows):
+        errors.append(f"{path.name}: a key is listed twice")
+    return levels, errors
 
 
 def _norm_tokens(text: str) -> set[str]:
@@ -232,6 +302,7 @@ def parse_bib_entries(text: str) -> tuple[list[dict[str, object]], list[str]]:
 
 
 def main() -> int:
+    self_check()
     errors: list[str] = []
     if not MD_PATH.is_file():
         print(f"ERROR: Missing {MD_PATH}", file=sys.stderr)
@@ -308,7 +379,12 @@ def main() -> int:
                 f"(from year={{{bib_year_raw}}}) missing in bibliography.md line: {md_line[:90]}"
             )
 
-    n_citations, citation_errors = check_citations(ROOT, md_items)
+    if len(entries) > MAX_ENTRIES:
+        errors.append(f"{BIB_PATH.name}: {len(entries)} entries, more than the {MAX_ENTRIES} this project keeps read and defensible")
+    levels, provenance_errors = read_provenance(PROVENANCE_PATH, set(seen_keys))
+    errors.extend(provenance_errors)
+    md_keys = {mi: str(entries[ei]["key"]) for ei, mi in matched.items()}
+    n_citations, citation_errors = check_citations(ROOT, md_items, md_keys, levels)
     errors.extend(citation_errors)
 
     if errors:
@@ -318,7 +394,8 @@ def main() -> int:
 
     print(
         f"Bibliography sync passed: {len(entries)} entries, {len(bib_dois)} DOIs, {year_checks} year checks matched 1-to-1 with 0 drift; "
-        f"{n_citations} author-year citations resolved."
+        f"{n_citations} author-year citations resolved; "
+        f"{sum(v in TEXT_READ for v in levels.values())} sources read in full, {sum(v not in TEXT_READ for v in levels.values())} by abstract only."
     )
     return 0
 

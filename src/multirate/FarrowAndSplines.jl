@@ -46,7 +46,7 @@ end
 
 # 16-point Gauss-Legendre nodes & weights on [-0.5, 0.5] (exact for degree <= 31 polynomials)
 function _gauss_legendre_half(n_pts::Int=16)::Tuple{Vector{Float64}, Vector{Float64}}
-    # Golub & Welsch (1969) symmetric tridiagonal eigendecomposition for Legendre on [-1, 1]
+    # Golub–Welsch symmetric tridiagonal eigendecomposition for Legendre on [-1, 1]
     beta = Float64[i / sqrt(4.0 * i * i - 1.0) for i in 1:(n_pts - 1)]
     J = SymTridiagonal(zeros(Float64, n_pts), beta)
     F = eigen(J)
@@ -288,7 +288,7 @@ design_modified_farrow(n_taps::Int, degree_P::Int, alpha::Float64; kwargs...) =
 """
     design_transposed_farrow(n_taps, degree_P, alpha; kwargs...) -> ModifiedFarrowResult
 
-Babić, Vesma, Saramäki & Renfors (2002) minimax Transposed Farrow ASRC subfilter synthesis (`f_out < f_in`)
+Minimax Transposed Farrow ASRC subfilter synthesis (`f_out < f_in`)
 via `JuMP + Clarabel`. Optimizes the Type-II/Type-IV polynomial subfilters `C_p(z)` for the caller-specified
 decimated-domain normalized passband edge `alpha` and marks `is_transposed = true` (`FARROW_TRANSPOSED`).
 """
@@ -296,7 +296,7 @@ design_transposed_farrow(n_taps::Int, degree_P::Int, alpha::Float64; kwargs...) 
     _synthesize_farrow_core(n_taps, degree_P, alpha; is_transposed=true, kwargs...)
 
 # ---------------------------------------------------------------------------
-# Unser (1999) Causal/Anti-Causal IIR Prefiltered B-Splines (n=3, 5) & O-MOMS
+# Causal/Anti-Causal IIR Prefiltered B-Splines (n=3, 5) & O-MOMS
 # ---------------------------------------------------------------------------
 
 function _causal_anticausal_pole!(c::Vector{Float64}, z_pole::Float64)
@@ -305,7 +305,7 @@ function _causal_anticausal_pole!(c::Vector{Float64}, z_pole::Float64)
         c[1] *= -z_pole / ((1.0 - z_pole) * (1.0 - z_pole))
         return c
     end
-    # Exact underflow-safe mirror-symmetric periodic boundary initialization (Unser 1999; Getreuer 2011)
+    # Exact underflow-safe mirror-symmetric periodic boundary initialization (Getreuer 2011)
     z_m1 = z_pole^(M - 1)
     z_2m2 = z_m1 * z_m1
     if abs(z_m1) < 1e-16
@@ -339,7 +339,7 @@ end
 """
     bspline_prefilter(x; degree=3) -> Vector{Float64}
 
-Exact Unser (1999) / Getreuer (2011) causal + anti-causal all-pole IIR prefilter `(b^n)^{-1}(z)` for cubic
+Exact Getreuer (2011) causal + anti-causal all-pole IIR prefilter `(b^n)^{-1}(z)` for cubic
 (`degree=3`) or quintic (`degree=5`) B-spline knot interpolation with exact mirror-symmetric boundaries.
 """
 function bspline_prefilter(x::AbstractVector{<:Real}; degree::Int=3)::Vector{Float64}

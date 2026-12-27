@@ -83,7 +83,7 @@ end
     convex_sparse_fir_fista(spec, ws, N; ...) -> SparseConvexResult
 
 Synthesize a minimum-phase sparse FIR via Reweighted-L1 Convex Optimization (Candès, Wakin & Boyd 2008)
-solved with Adaptive-Restart FISTA (Beck & Teboulle 2009; O'Donoghue & Candès 2015), debiased active-support
+solved with Adaptive-Restart FISTA, debiased active-support
 Householder QR refit, and fixed-point quantization to `coeff_format`.
 """
 function convex_sparse_fir_fista(

@@ -261,7 +261,7 @@ function _emit_rust_fir_struct(
             println(io, ind, "    }")
         elseif is_farrow_trans
             println(io)
-            println(io, ind, "    /// Evaluate Transposed Farrow structure (Babić et al. 2002): scale input by `mu_tilde^p` before subfilter `C_p(z)`.")
+            println(io, ind, "    /// Evaluate Transposed Farrow structure: scale input by `mu_tilde^p` before subfilter `C_p(z)`.")
             println(io, ind, "    pub fn eval_transposed_f64(&mut self, x: f64, mu_tilde: f64) -> f64 {")
             println(io, ind, "        let mut x_mu = [0.0_f64; ", n_banks, "];")
             println(io, ind, "        let mut x_pow = x;")

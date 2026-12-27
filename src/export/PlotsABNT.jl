@@ -24,6 +24,13 @@ Draw every figure `bundle` has data for. The only method is in the `PhaseCraftCa
 """
 function render_abnt_figures end
 
+"""
+    render_abnt_sheet(bundle, path, title) -> path
+
+Draw the same figures as `render_abnt_figures` as the panels of one PNG. The only method is in the package extension.
+"""
+function render_abnt_sheet end
+
 """Throw before any synthesis starts when figures were requested but CairoMakie is not loaded."""
 function require_plot_renderer()
     isempty(methods(render_abnt_figures)) && throw(ArgumentError(
@@ -43,6 +50,7 @@ const _LABELS_PT = Dict(
     "FIR_SYMMETRIC_FOLDED" => "FIR simétrico",
     "FIR_TRANSPOSED" => "FIR transposto",
     "FIR_POLYPHASE" => "FIR polifásico",
+    "FIR_MULTISTAGE" => "cascata FIR multiestágio",
     "FIR_HALF_BAND" => "FIR de meia banda",
     "FARROW_MODIFIED" => "Farrow modificado (sub-filtro C₀)",
     "FARROW_TRANSPOSED" => "Farrow transposto (sub-filtro C₀)",
@@ -95,7 +103,8 @@ end
 Figures of a multi-objective FIR result, dense (`MOOResult`) or sparse (`SparseFIRMOOResult`): the winner's
 response against the measured and target curves, plus the Pareto front. See `generate_abnt_plots_from_dataset`.
 """
-function generate_abnt_plots(spec::FIRDesignSpec, moo::Union{MOOResult, SparseFIRMOOResult}, out_dir::AbstractString; prefix::AbstractString=spec.name)
+function generate_abnt_plots(spec::FIRDesignSpec, moo::Union{MOOResult, SparseFIRMOOResult}, out_dir::AbstractString; prefix::AbstractString=spec.name,
+                             sheet_title::Union{Nothing, String}=nothing)
     c, w = spec.constraints, moo.winner
     sparse = moo isa SparseFIRMOOResult
     ds = analyze_realization(sparse ? w.sparse.taps_q : w.taps_q, c.fs_hz; name=prefix, topology=sparse ? "SPARSE_FIR" : "FIR",
@@ -110,17 +119,18 @@ function generate_abnt_plots(spec::FIRDesignSpec, moo::Union{MOOResult, SparseFI
     corrected .-= sum(erb[band] .* (corrected[band] .- target[band])) / sum(erb[band])
     return generate_abnt_plots_from_dataset(ds, out_dir, prefix; phase_class=sparse ? ds.topology : string(w.phase_class),
         curves=["measured" => measured, "target" => target, "corrected" => corrected], preringing_limit_db=c.max_preringing_db,
-        pareto=_pareto_dict(moo), algorithm="$(moo.algorithm), semente $(moo.seed)")
+        pareto=_pareto_dict(moo), algorithm="$(moo.algorithm), semente $(moo.seed)", sheet_title=sheet_title)
 end
 
 """
     generate_abnt_plots_from_dataset(ds, out_dir, prefix; phase_class=ds.topology, curves=[], preringing_limit_db=nothing,
-                                     pareto=nothing, algorithm="") -> NamedTuple
+                                     pareto=nothing, algorithm="", sheet_title=nothing) -> NamedTuple
 
 Render, as `PDF`, `SVG` and 300 DPI `PNG` at the ABNT NBR 14724:2024 text width (160 mm), every figure that applies to `ds`:
 Bode diagram, frequency response, impulse response with Hilbert ETC, step response, pole-zero diagram, coefficient sparsity
 (any FIR, whatever its solver, format or target) and Pareto front. A figure without data is `nothing` in the result and the
 remaining ones are numbered consecutively. The plotted data is saved as `<prefix>_plot_data.json`.
+With a `sheet_title`, the same figures become the panels of the single image `<prefix>.png`.
 
 `curves` adds `label => mag_db` pairs on `ds.freq.freqs_hz` to the Bode diagram; the labels `"measured"`, `"target"`,
 `"corrected"` and `"acoustic_sum"` have their own style, and a target also adds the in-band error to the frequency response.
@@ -129,6 +139,7 @@ function generate_abnt_plots_from_dataset(
     ds::RealizationDataset, out_dir::AbstractString, prefix::AbstractString;
     phase_class::AbstractString=ds.topology, curves::AbstractVector=Pair{String, Vector{Float64}}[],
     preringing_limit_db::Union{Nothing, Real}=nothing, pareto::Union{Nothing, Dict{String, Any}}=nothing, algorithm::AbstractString="",
+    sheet_title::Union{Nothing, String}=nothing,
 )
     require_plot_renderer()
     if ds.freq.target_mag_db !== nothing && !any(p -> first(p) == "target", curves)
@@ -152,29 +163,30 @@ function generate_abnt_plots_from_dataset(
     mkpath(out_dir)
     json_path = joinpath(out_dir, "$(prefix)_plot_data.json")
     write(json_path, JSON3.write(bundle))
+    sheet_title === nothing || return (; plot_data_json=json_path, sheet_png=render_abnt_sheet(bundle, joinpath(out_dir, "$prefix.png"), sheet_title))
     files = render_abnt_figures(bundle, String(out_dir), String(prefix))
     paths = [Symbol(fig, :_, ext) => (haskey(files, fig) ? files[fig][ext] : nothing) for fig in _FIGURES for ext in (:pdf, :svg, :png)]
     return (; plot_data_json=json_path, paths...)
 end
 
 """
-    generate_abnt_plots_from_recipe_result(res, out_dir, stem) -> NamedTuple
+    generate_abnt_plots_from_recipe_result(res, out_dir, stem; sheet_title=nothing) -> NamedTuple
 
 Figures for the result of any of the 6 canonical CLI workflows (see `generate_abnt_plots_from_dataset`).
 """
-function generate_abnt_plots_from_recipe_result(res, out_dir::AbstractString, stem::AbstractString)
+function generate_abnt_plots_from_recipe_result(res, out_dir::AbstractString, stem::AbstractString; sheet_title::Union{Nothing, String}=nothing)
     wf = hasproperty(res, :workflow) ? String(res.workflow) : "FIR_SYNTHESIS"
-    if hasproperty(res, :plots) && res.plots !== nothing
+    if sheet_title === nothing && hasproperty(res, :plots) && res.plots !== nothing
         return res.plots
     elseif wf == "IIR_SYNTHESIS"
         ds = analyze_sos_realization(res.certification.sections_q, res.certification.gain_q, res.result.fs_hz; svf=res.result.svf, name=stem)
-        return generate_abnt_plots_from_dataset(ds, out_dir, stem)
+        return generate_abnt_plots_from_dataset(ds, out_dir, stem; sheet_title)
     elseif wf == "WARPED_FIR"
-        return generate_abnt_plots_from_dataset(warped_fir_dataset(res.result, res.certification, stem), out_dir, stem)
+        return generate_abnt_plots_from_dataset(warped_fir_dataset(res.result, res.certification, stem), out_dir, stem; sheet_title)
     elseif hasproperty(res, :moo)
-        return generate_abnt_plots(res.spec, res.moo, out_dir; prefix=stem)
+        return generate_abnt_plots(res.spec, res.moo, out_dir; prefix=stem, sheet_title)
     elseif hasproperty(res, :sampled_ir) && res.sampled_ir !== nothing
-        return generate_abnt_plots_from_dataset(sampled_ir_dataset(res, wf, stem), out_dir, stem)
+        return generate_abnt_plots_from_dataset(sampled_ir_dataset(res, wf, stem), out_dir, stem; sheet_title)
     end
 
     manifest = if hasproperty(res, :manifest) && res.manifest !== nothing
@@ -187,12 +199,13 @@ function generate_abnt_plots_from_recipe_result(res, out_dir::AbstractString, st
     ways = hasproperty(res, :result) && hasproperty(res.result, :ways) ? res.result.ways : nothing
     proto = manifest_prototype(manifest; ways=ways)
     n_fft = ways === nothing ? 0 : 2 * (length(ways[1].analysis.freq.freqs_hz) - 1)
-    ds = analyze_realization(proto.taps, proto.fs_hz; name=stem, topology=proto.topology, n_fft=n_fft)
+    ds = analyze_realization(proto.taps, proto.fs_hz; name=stem, topology=proto.topology, n_fft=n_fft,
+        coeffs=proto.topology == "FIR_MULTISTAGE" ? nothing : proto.taps) # the taps of the cascade are not stored coefficients
     curves = ways === nothing ? Pair{String, Vector{Float64}}[] : [w.spec.name => w.analysis.freq.mag_db for w in ways]
     if ways !== nothing && any(w -> w.spec.acoustic_delay_ms != 0.0, ways)
         push!(curves, "acoustic_sum" => res.result.sum_audit.sum_mag_db) # the taps alone leave out the driver delays
     end
-    return generate_abnt_plots_from_dataset(ds, out_dir, stem; curves=curves)
+    return generate_abnt_plots_from_dataset(ds, out_dir, stem; curves, sheet_title)
 end
 
 end # module PlotsABNT

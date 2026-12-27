@@ -111,7 +111,14 @@ end
     long, lin = map(("minimum", "linear")) do policy
         compile_recipe(recipe("lp_long_$policy", "passband_edge = 0.30\nstopband_edge = 0.40", policy, "Q1.31"; n=1201), joinpath(tmp, "out_long_$policy"); render_plots=false)
     end
-    @test isapprox(long.gate3["stopband_atten_db"], lin.gate3["stopband_atten_db"]; atol=0.01) # same |H| as the prototype
+    exact = factor_minimum_phase_zero_extraction(lin.taps_q)
+    @test exact.schur_cohn.status == :strictly_minimum_phase
+    for w in range(0.0, Float64(π); length=300) # same |H| as the prototype
+        @test abs(_abs_h(exact.taps, w) - _abs_h(lin.taps_q, w)) < 1e-9
+    end
+    # Rounding to Q1.31 moves some of its zeros out of the circle, so the recipe keeps a lifted factor, which costs little
+    @test long.gate3["pd_lift_mode"] == "auto"
+    @test 0.0 <= lin.gate3["stopband_atten_db"] - long.gate3["stopband_atten_db"] < 1.0
     @test long.schur_status == "strictly_minimum_phase"
     @test long.gate3["schur_cohn_max_k"] < 1.0
 
@@ -119,7 +126,8 @@ end
     # An even length keeps all its taps, and a lifted notch is reported as such
     even = map(n -> compile_recipe(recipe("lp_even_$n", "passband_edge = 0.30\nstopband_edge = 0.90", "minimum", "Q1.31"; n=n), joinpath(tmp, "out_even_$n"); render_plots=false), (63, 64, 65))
     @test length(even[2].taps_int) == 64
-    @test isapprox(even[2].gate3["stopband_atten_db"], even[3].gate3["stopband_atten_db"]; atol=0.01) # only a negligible tap is dropped
+    even_lin = compile_recipe(recipe("lp_even_linear", "passband_edge = 0.30\nstopband_edge = 0.90", "linear", "Q1.31"; n=64), joinpath(tmp, "out_even_linear"); render_plots=false)
+    @test isapprox(even[2].gate3["stopband_atten_db"], even_lin.gate3["stopband_atten_db"]; atol=0.01) # same |H| as the prototype of 64 taps
     @test even[2].gate3["stopband_atten_db"] > even[1].gate3["stopband_atten_db"]
     lifted = compile_recipe(recipe("nt_lift", replace(narrow, "30.0" => "2.0"), "minimum\"\npd_lift_db = -100.0 #", "Q1.31"), joinpath(tmp, "out_lift"); render_plots=false)
     @test lifted.gate3["pd_lift_mode"] == "explicit"

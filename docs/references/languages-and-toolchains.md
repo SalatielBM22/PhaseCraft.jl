@@ -30,24 +30,23 @@ All dependencies of `PhaseCraft` are permissively licensed (`MIT`, `Apache-2.0`,
 | `AllocCheck.jl` | `MIT` | Static LLVM IR zero-allocation proof (`@check_allocs ignore_throw=false`) on hot kernels |
 | `Optim.jl` | `MIT` | L-BFGS (`m = 15`) for the Direct DDSP proposals (`DiffFIRMultiPoint`, `DiffIIRBiquads`); `Fminbox` available for box constraints |
 | `ForwardDiff.jl` | `MIT` | Pure-Julia forward-mode dual numbers for the exact SOS-cascade gradients in `DiffIIRBiquads` |
-| `Sobol.jl` | `MIT` | Deterministic low-discrepancy Sobol QMC search (Sobol', 1967; Joe & Kuo, 2008) for `FIR_SYNTHESIS` (`sobol_qmc` / `sobol_refine`, paired with in-tree HSO hypervolume / IGD+) |
+| `Sobol.jl` | `MIT` | Deterministic low-discrepancy Sobol QMC search (Joe & Kuo, 2008) for `FIR_SYNTHESIS` (`sobol_qmc` / `sobol_refine`, paired with in-tree HSO hypervolume / IGD+) |
 | `JSON3.jl` | `MIT` | Fast JSON parsing and emission |
 | `JSONSchema.jl` | `MIT` | Draft 2020-12 JSON Schema validation directly inside Julia tests and exporters |
-| `WAV.jl` | `MIT` | IEEE `Float32`/`Float64` and TPDF-dithered `PCM16`/`PCM24`/`PCM32` WAV artifact emission, mono or stereo (rePhase-compatible `RePhaseWriters.jl`) |
+| `WAV.jl` | `MIT` | IEEE `Float32`/`Float64` and exact-integer `PCM16`/`PCM24`/`PCM32` WAV files, mono or stereo (`ImpulseWriters.jl`) |
 | `CairoMakie.jl` (weak dependency, `plots/` environment) | `MIT` | ABNT NBR 14724 figures in PDF, SVG and PNG (`ext/PhaseCraftCairoMakieExt.jl`); see `LICENSING.md` for the libraries it downloads |
 | `SHA`, `TOML`, `LinearAlgebra`, `Statistics`, `Random`, `Printf`, `Dates`, `Test` | `MIT` (Julia stdlib) | Cryptographic SHA-256, TOML recipes, Householder QR / Cholesky / Eigen, testing |
 
 ## 3. Where the Output Goes
 
-* **Audio and electroacoustics:** rePhase-compatible WAV / TXT / BIN / C header files (`RePhaseWriters.jl`, mono or stereo) and `#![no_std]` Rust modules for FIR filters and SOS / Cytomic SVF IIR cascades.
+* **Audio and electroacoustics:** impulse-response WAV / TXT / BIN / C header files (`ImpulseWriters.jl`, mono or stereo) in the layouts read by common convolvers and `#![no_std]` Rust modules for FIR filters and SOS / Cytomic SVF IIR cascades.
 * **SDR and multirate chains:** Hogenauer CIC exact register widths, inverse-sinc compensation FIRs, half-band cascades, Modified / Transposed Farrow ASRC banks and IFIR / FRM filters, delivered as `spec/dsp-coeff-manifest.schema.json` manifests or `.mem` / `.coe` ROM images.
 * **FPGA:** IEEE 1800-2017 SystemVerilog and Amaranth modules generated from a verified manifest and simulated bit-exact (`0 LSB`) against the Julia fixed-point reference; any external HDL generator or simulator can read the same manifest.
 
 ## 4. Interoperability Notes & Citation
 
-* **[`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl)** (Knopp & FFTL.jl contributors, 2026; concept DOI `10.5281/zenodo.24430374`, pinned `v0.3.5` `10.5281/zenodo.24732026`; Knopp, 2026, [arXiv:2612.00427](https://arxiv.org/abs/2612.00427) benchmarking `v0.2.0` `10.5281/zenodo.24430375`): every FFT in `PhaseCraft.jl` runs on `FFTL.jl`, with zero `FFTW`.
+* **[`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl)** (concept DOI `10.5281/zenodo.24430374`, pinned `v0.3.5` `10.5281/zenodo.24732026`; benchmarked by its authors in [arXiv:2612.00427](https://arxiv.org/abs/2612.00427) at `v0.2.0` `10.5281/zenodo.24430375`): every FFT in `PhaseCraft.jl` runs on `FFTL.jl`, with zero `FFTW`.
 * **[Open Sound Meter](https://github.com/psmokotnin/osm)** (Pavel Smokotnin): third-party measurement tool whose exports `AcousticImporters.jl` parses (converting linear coherence $\lvert\gamma\rvert$ to $\gamma^2$ on import). Not a dependency.
-* **rePhase:** `PhaseCraft.jl` is an independent project with no affiliation with or endorsement from the author of rePhase. References to rePhase denote export file-format interoperability (WAV, ASCII TXT, raw BIN, and C header layouts) only; it is not a dependency.
 
 ```bibtex
 @software{phasecraft_jl,

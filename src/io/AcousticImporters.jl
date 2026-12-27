@@ -307,7 +307,7 @@ Map measured coherence onto `OperatorC` support. `MeasurementRecord.coherence` i
 Inside, coherence is interpolated linearly and mapped by
 
 * `:raised_cosine`: 0 below `min_coherence - transition_width`, 1 above `min_coherence`, raised cosine between;
-* `:bendat_piersol`: the random phase error of `n_averages` averages (Bendat & Piersol, 2010, with `γ²` = MSC),
+* `:bendat_piersol`: the random phase error of `n_averages` averages (Bendat–Piersol formula, with `γ²` = MSC),
   `σφ = sqrt(1 - γ²) / (|γ| sqrt(2 n_d))`; support 1 while `σφ <= max_phase_std_deg`, falling along a raised
   cosine to 0 at twice that limit.
 

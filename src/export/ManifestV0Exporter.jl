@@ -361,7 +361,8 @@ function build_manifest_v0(;
             "stopbandAttenuationDb" => provenance.stopband_attenuation_db,
             "worstCaseImagingDb" => provenance.worst_case_imaging_db,
             "maxOracleErrorUlps" => provenance.max_oracle_error_ulps,
-            "schurCohnMaxReflection" => provenance.schur_cohn_max_reflection,
+            # A pure delay has no reflection at all and the schema takes only positive values
+            "schurCohnMaxReflection" => provenance.schur_cohn_max_reflection == 0 ? nothing : provenance.schur_cohn_max_reflection,
         ),
     )
 

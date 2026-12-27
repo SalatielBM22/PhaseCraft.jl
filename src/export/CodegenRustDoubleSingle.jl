@@ -32,7 +32,7 @@ end
 function _emit_ds_preamble(io::IO, ind::String)
     println(io, ind, "/// IEEE 754 binary32 Double-Single (`hi + lo`, ~48-bit significand).")
     println(io, ind, "/// Invariant: `hi == hi + lo` in roundTiesToEven (`|lo| <= 0.5 * ulp(hi)`).")
-    println(io, ind, "/// Grounded in Dekker (1971), Knuth (1969; 1997), and Joldes-Muller-Popescu (2017).")
+    println(io, ind, "/// Grounded in Dekker (1971) and Joldes-Muller-Popescu (2017).")
     println(io, ind, "#[derive(Copy, Clone, Debug, Default, PartialEq)]")
     println(io, ind, "pub struct DsF32 {")
     println(io, ind, "    pub hi: f32,")
@@ -72,7 +72,7 @@ function _emit_ds_preamble(io::IO, ind::String)
     println(io, ind, "    (s, t)")
     println(io, ind, "}")
     println(io)
-    println(io, ind, "/// Knuth (1969; 1997, TAOCP Vol. 2, §4.2.2, Thm. B) TwoSum: branchless, exact for all finite `f32`.")
+    println(io, ind, "/// Knuth TwoSum: branchless, exact unless the sum overflows.")
     println(io, ind, "#[inline]")
     println(io, ind, "fn two_sum(a: f32, b: f32) -> (f32, f32) {")
     println(io, ind, "    let s = a + b;")
@@ -253,7 +253,7 @@ function _emit_ds_fir_struct(
         println(io, ind, "    }")
     elseif farrow_mode === :transposed
         println(io)
-        println(io, ind, "    /// Evaluate Transposed Farrow structure (Babić et al. 2002) in Double-Single: scale input by `mu_tilde^p` before subfilters.")
+        println(io, ind, "    /// Evaluate Transposed Farrow structure in Double-Single: scale input by `mu_tilde^p` before subfilters.")
         println(io, ind, "    pub fn eval_transposed_ds(&mut self, x: DsF32, mu_tilde: DsF32) -> DsF32 {")
         println(io, ind, "        let mut x_mu = [DsF32::ZERO; ", n_banks, "];")
         println(io, ind, "        let mut x_pow = x;")
@@ -289,7 +289,7 @@ end
 
 Emit a standalone `#![no_std]`, `#![forbid(unsafe_code)]`, zero-allocation Rust Edition 2024
 Double-Single (`f32 + f32`, ~48-bit significand) FIR / Farrow processor from a verified v0.1.0
-manifest. Uses Dekker (1971) Veltkamp `TwoProduct`, Knuth (1969; 1997) `TwoSum`, and Joldes-Muller-Popescu
+manifest. Uses Dekker (1971) Veltkamp `TwoProduct`, Knuth `TwoSum`, and Joldes-Muller-Popescu
 (2017) `AccurateDWPlusDW` / `DWTimesDW` with pure `core` `f32` arithmetic (suitable for targets
 without fast `f64` FPU such as Cortex-M4F or shader-like pipelines).
 """

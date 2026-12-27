@@ -1,6 +1,6 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# WAV impulse-response import, quasi-anechoic gating, and Keele (1974) near-field/far-field splicing.
+# WAV impulse-response import, quasi-anechoic gating, and Keele near-field/far-field splicing.
 # Included and re-exported by AcousticImporters.
 
 """Detected direct-sound peak of a measured impulse response."""
@@ -191,7 +191,7 @@ end
     splice_nearfield_farfield(nearfield_cone, farfield_gated, splice_hz; nearfield_port=nothing,
                               cone_area_cm2=nothing, port_area_cm2=nothing, transition_oct=0.25) -> MeasurementRecord
 
-Keele (1974) near-field/far-field acoustic splice: sums the complex port response scaled by
+Keele near-field/far-field acoustic splice: sums the complex port response scaled by
 `sqrt(S_port / S_d)`, rejects `splice_hz < f_min_valid_hz`, aligns level at `splice_hz`, and
 blends smoothly via a log-frequency raised cosine over `transition_oct` octaves.
 Note: when phase is present, the far-field phase is blended as provided (caller should align

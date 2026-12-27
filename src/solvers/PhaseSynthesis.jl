@@ -46,7 +46,7 @@ end
     synthesize_minphase_dhct(mag_rfft, ws, N; mag_floor=1e-12) -> Vector{Float64}
 
 Problem A: Purely real minimum-phase FIR synthesis via Bracewell's Discrete Hartley / Cosine Transform
-(Pei & Jaw 1989) using `FFTL.plan_r2r(..., FFTL.DHT; threads=1)` with zero complex arithmetic.
+using `FFTL.plan_r2r(..., FFTL.DHT; threads=1)` with zero complex arithmetic.
 """
 function synthesize_minphase_dhct(
     mag_rfft::AbstractVector{Float64},
@@ -163,8 +163,8 @@ end
 """
     synthesize_apodizing(mag_rfft, ws, N; alpha=0.2, kaiser_beta=6.0, mag_floor=1e-12) -> Vector{Float64}
 
-Original intermediate-phase blend (not Craven 2004; see `TfsAndApodizing.jl` for the PD-lifted
-minimum-phase apodizing formulation inspired by Craven 2004 + Olivier & Barnard 2022): continuous
+Original intermediate-phase blend (see `TfsAndApodizing.jl` for the PD-lifted
+minimum-phase apodizing formulation with the lifting of Olivier & Barnard 2022): continuous
 interpolation `alpha in [0, 1]` between minimum phase (`alpha = 0`) and linear phase (`alpha = 1`).
 """
 function synthesize_apodizing(
@@ -205,14 +205,16 @@ function synthesize_apodizing(
     end
     irfft!(ws.real_buf, ws, ws.spec_buf2)
 
-    peak_idx = clamp(round(Int, 1 + a * delay_lin), 1, N)
+    # The window is centred on the pulse, which the delay of the minimum phase puts later than `a * delay_lin`
+    peak_idx = argmax(i -> abs(ws.real_buf[i]), 1:N)
     left_len = peak_idx - 1
     right_len = N - peak_idx
     w_left = left_len > 0 ? kaiser_window(2 * left_len + 1, kaiser_beta) : Float64[]
     w_right = right_len > 0 ? kaiser_window(2 * right_len + 1, kaiser_beta) : Float64[]
     h = Vector{Float64}(undef, N)
     @inbounds for i in 1:N
-        wi = i < peak_idx ? w_left[i] : (i == peak_idx ? 1.0 : w_right[right_len + 1 + (i - peak_idx)])
+        # A minimum phase starts at full height, so the fade before the peak grows with the linear part of the phase
+        wi = i < peak_idx ? w_left[i]^a : (i == peak_idx ? 1.0 : w_right[right_len + 1 + (i - peak_idx)])
         h[i] = ws.real_buf[i] * wi
     end
     return h

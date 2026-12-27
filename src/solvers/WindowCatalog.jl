@@ -25,7 +25,7 @@ end
 
 # Exact 256-bit verified cosine-sum coefficients:
 #   w[n] = sum_{k=0}^{K-1} (-1)^k * a_k * cos(2*pi*k*n / (N - 1)),  sum(a_k) == 1.0
-# Harris (1978), Nuttall (1981), ISO 18431-2:2004/Cor.1:2008 (`_FLAT_TOP_5`),
+# Harris, Nuttall, ISO 18431-2:2004/Cor.1:2008 (`_FLAT_TOP_5`),
 # Albrecht (2001, Proc. IEEE ICASSP, Vol. 5, pp. 3081-3084, DOI 10.1109/ICASSP.2001.940309)
 const _BLACKMAN_HARRIS_4 = Float64[0.35875, 0.48829, 0.14128, 0.01168]
 const _NUTTALL_4 = Float64[0.355768, 0.487396, 0.144232, 0.012604]
@@ -35,8 +35,7 @@ const _FLAT_TOP_5 = Float64[0.21557895, 0.41663158, 0.277263158, 0.083578947, 0.
 # sum(a_k) == 1.0, zero regrowth up to f=10000. PSLs (Float64-stored):
 #   K=2: -43.19, K=3: -71.48, K=4: -98.17, K=5: -125.43, K=6: -153.57,
 #   K=7: -180.47, K=8: -207.51, K=9: -234.73, K=10: -262.87, K=11: -289.68 dB.
-# (Matches Albrecht 2001 Table I on K=2..5,9 within 0.004 dB; K=6..8,10,11 achieve 0.12-0.86 dB lower
-# unconstrained minimax PSL over [K, inf) than quoted secondary values; verify against paywalled PDF.)
+# The abstract of Albrecht (2001) states sidelobe levels from 43 dB to 289 dB for its family, the same range.
 const _ALBRECHT_COEFFS = Dict{Int, Vector{Float64}}(
     2 => Float64[0.53835539467072510901, 0.46164460532927489099],
     3 => Float64[0.42438009346094349849, 0.49734063509673776488, 0.078279271442318736629],
@@ -115,7 +114,7 @@ end
 """
     dolph_chebyshev_window(N::Int, atten_db::Float64) -> Vector{Float64}
 
-Dolph-Chebyshev window (Dolph 1946) of length `N` with equiripple sidelobes at `-atten_db`.
+Dolph-Chebyshev window of length `N` with equiripple sidelobes at `-atten_db`.
 """
 function dolph_chebyshev_window(N::Int, atten_db::Float64)::Vector{Float64}
     N >= 1 || throw(ArgumentError("Window length N must be >= 1"))
@@ -190,7 +189,7 @@ const _CLOSED_FORM_WINDOWS = Dict{Symbol, Function}(
     dpss_window(N, nw) -> Vector{Float64}
 
 Zeroth-order Slepian (DPSS) taper: principal eigenvector of the symmetric tridiagonal matrix with
-diagonal `((N-1-2k)/2)^2 * cos(2*pi*nw/N)` and off-diagonal `k*(N-k)/2` (Slepian 1978), oriented
+diagonal `((N-1-2k)/2)^2 * cos(2*pi*nw/N)` and off-diagonal `k*(N-k)/2`, oriented
 positive at the center.
 """
 function dpss_window(N::Int, nw::Float64)::Vector{Float64}

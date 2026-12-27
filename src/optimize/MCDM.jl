@@ -129,8 +129,7 @@ end
     select_knee_point(F::AbstractMatrix{Float64}) -> (best_idx, distances)
 
 Select the Pareto knee point as the solution with maximum signed distance below the
-utopia-extreme hyperplane in utopia/nadir-normalized objective space (Das, 1999, *Struct. Optim.*
-18:107–115; CHIM). Falls back to minimum Euclidean distance to the utopia point when degenerate.
+utopia-extreme hyperplane in utopia/nadir-normalized objective space (CHIM knee). Falls back to minimum Euclidean distance to the utopia point when degenerate.
 """
 function select_knee_point(F::AbstractMatrix{Float64})
     n, m = size(F)
@@ -199,7 +198,7 @@ end
 """
     select_topsis(F::AbstractMatrix{Float64}, weights::AbstractVector{Float64}) -> (best_idx, closeness)
 
-TOPSIS (Technique for Order of Preference by Similarity to Ideal Solution; Hwang & Yoon, 1981)
+TOPSIS (Technique for Order of Preference by Similarity to Ideal Solution)
 on utopia/nadir-normalized objectives (minimization). Higher closeness coefficient `C_i ∈ [0, 1]` is better.
 """
 function select_topsis(F::AbstractMatrix{Float64}, weights::AbstractVector{Float64})
@@ -229,8 +228,7 @@ end
 """
     select_vikor(F::AbstractMatrix{Float64}, weights::AbstractVector{Float64}; v::Float64=0.5)
 
-VIKOR compromise ranking method (`S_i` group utility, `R_i` individual regret, `Q_i` compromise index;
-Opricovic & Tzeng, 2004, *EJOR* 156(2):445–455). Lower `Q_i` is better. Checks acceptable advantage.
+VIKOR compromise ranking method (`S_i` group utility, `R_i` individual regret, `Q_i` compromise index). Lower `Q_i` is better. Checks acceptable advantage.
 """
 function select_vikor(
     F::AbstractMatrix{Float64},
@@ -277,7 +275,7 @@ end
 """
     select_chebyshev_asf(F::AbstractMatrix{Float64}, weights::AbstractVector{Float64}; rho::Float64=1e-4)
 
-Augmented Chebyshev Achievement Scalarizing Function (ASF; Wierzbicki, 1980) targeting the utopia point:
+Augmented Chebyshev Achievement Scalarizing Function (ASF) targeting the utopia point:
 `ASF(i) = max_j (w_j * F_norm[i, j]) + rho * sum_j (w_j * F_norm[i, j])`. Lower is better.
 """
 function select_chebyshev_asf(

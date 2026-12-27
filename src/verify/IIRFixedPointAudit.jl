@@ -49,7 +49,7 @@ end
     elseif mode === :truncate
         return v >> shift
     elseif mode === :magnitude_truncation
-        # Truncation toward zero: |Q(v)| <= |v| (the quantizer of Chang 1981)
+        # Truncation toward zero: |Q(v)| <= |v|
         return v >= 0 ? (v >> shift) : -((-v) >> shift)
     else # :tpdf_dither (exact 2-LSB peak-to-peak integer TPDF before convergent rounding)
         u_max = (UInt128(1) << shift) - UInt128(1)
@@ -80,7 +80,7 @@ end
 Exact `Int128` Direct-Form I fixed-point simulator with configurable requantizer (`:round_half_to_even`,
 `:truncate`, `:magnitude_truncation`, `:tpdf_dither`), overflow policy (`:symmetric_saturate`,
 `:twos_complement_saturate`, `:wrap_around`), and error feedback (`:none`, `:first_order`,
-`:second_order_exact`, `:second_order_integer`; Chang 1981, Laakso & Hartimo 1992).
+`:second_order_exact`, `:second_order_integer`; Laakso & Hartimo 1992).
 When `allow_input_overload=true`, input samples bypass input-ADC clamping so internal biquad
 state/accumulator saturation can be probed directly.
 """

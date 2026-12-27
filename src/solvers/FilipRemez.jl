@@ -228,6 +228,16 @@ function _taps_from_cosine_poly(a::Vector{T}, ftype::Symbol, n_taps::Int)::Vecto
     return h
 end
 
+# Real amplitude of (anti)symmetric taps at `w`: the response without its linear phase
+function _amplitude(h::Vector{Float64}, ftype::Symbol, w::T)::T where {T<:AbstractFloat}
+    n, wave = length(h), ftype in (:type1, :type2) ? cos : sin
+    a = isodd(n) ? T(h[(n + 1) ÷ 2]) : zero(T)
+    for j in 1:(n ÷ 2)
+        a += 2 * T(h[j]) * wave(w * T(n + 1 - 2j) / 2)
+    end
+    return a
+end
+
 function _solve_filip_core(
     n_taps::Int,
     bands::Vector{RemezBand},
@@ -349,8 +359,20 @@ function _solve_filip_core(
     vals = T[_barycentric_eval_omega(T(j) * pi_T / T(L), wi_b, s2i_b, c2i_b, yi_b, bwi_b, tol_w) for j in 0:L]
     a_cos = _dct1_from_vals(vals)
     taps_T = _taps_from_cosine_poly(a_cos, ftype, n_taps)
+    taps64 = Float64.(taps_T)
+    # An error at the rounding level of the target cannot be levelled further, and counts as level.
+    goals = [(d=dq * _q_factor(ftype, w), wt=wq / _q_factor(ftype, w)) for (w, (dq, wq)) in zip(bw_ref, eval_dw_hat_w.(bw_ref))]
+    top = maximum(g -> abs(g.d), goals)
+    max_err_b <= 64 * eps(T) * top * minimum(g -> g.wt, goals) && (best_gap = 0.0)
+    # A free transition band can reach thousands of times the passband, and the Float64 taps then lose the levelled error.
+    # The gap reported is therefore that of these taps at the reference, and a loss there calls for more precision.
+    for (w, g) in zip(bw_ref, goals)
+        err = abs(g.d - _amplitude(taps64, ftype, w))
+        gap = err <= 64 * eps(Float64) * top ? 0.0 : Float64(g.wt * err / max(abs(rho_b), T(floatmin(Float64)))) - 1.0
+        best_gap = max(best_gap, gap)
+    end
     return FilipRemezResult{T}(
-        taps_T, Float64.(taps_T), ftype, Float64(abs(rho_b)), Float64(max_err_b),
+        taps_T, taps64, ftype, Float64(abs(rho_b)), Float64(max_err_b),
         best_gap, iters, T === Float64 ? 53 : precision(BigFloat), Float64.(bw_ref), used_single,
     )
 end

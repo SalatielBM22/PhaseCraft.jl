@@ -205,7 +205,7 @@ end
 """
     complex_step_grad(loss_fn, h; eps=1e-20) -> Vector{Float64}
 
-Complex-step derivative `∂L/∂h_j = Im L(h + i ε e_j) / ε` (Squire & Trapp 1998): no subtractive
+Complex-step derivative `∂L/∂h_j = Im L(h + i ε e_j) / ε`: no subtractive
 cancellation, so it is exact to machine precision for any holomorphic extension `loss_fn` of `L`.
 """
 function complex_step_grad(loss_fn, h::AbstractVector{<:Real}; eps::Float64=1e-20)::Vector{Float64}

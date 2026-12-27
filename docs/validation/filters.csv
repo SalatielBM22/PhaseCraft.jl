@@ -1,0 +1,1206 @@
+number,group,name,workflow,method,coeff_format,size,plot_error_db,passband_ripple_db,passband_gain_error_db,attenuation_db,level_error_db,delay_error_samples,pole_radius,ok
+1,Phase policies,phase_linear_n63_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,63,8.967e-12,0.04593,0.0246,50.75,,,,true
+2,Phase policies,phase_linear_n63_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,63,8.967e-12,0.04593,0.0246,50.75,,,,true
+3,Phase policies,phase_linear_n63_wp0.1_ds32,FIR_SYNTHESIS,,DS32,63,7.077e-12,0.04593,0.0246,50.75,,,,true
+4,Phase policies,phase_linear_n63_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,63,9.241e-11,0.04249,0.02253,51.27,,,,true
+5,Phase policies,phase_linear_n63_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,63,9.241e-11,0.04249,0.02253,51.27,,,,true
+6,Phase policies,phase_linear_n63_wp0.2_ds32,FIR_SYNTHESIS,,DS32,63,1.742e-11,0.04249,0.02253,51.27,,,,true
+7,Phase policies,phase_linear_n63_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,63,2.188e-11,0.0408,0.02408,52.36,,,,true
+8,Phase policies,phase_linear_n63_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,63,4.826e-11,0.0408,0.02408,52.36,,,,true
+9,Phase policies,phase_linear_n63_wp0.4_ds32,FIR_SYNTHESIS,,DS32,63,3.926e-11,0.0408,0.02408,52.36,,,,true
+10,Phase policies,phase_linear_n127_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,127,6.096e-12,0.0002096,0.0001551,98.1,,,,true
+11,Phase policies,phase_linear_n127_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,127,6.096e-12,0.0002096,0.0001551,98.1,,,,true
+12,Phase policies,phase_linear_n127_wp0.1_ds32,FIR_SYNTHESIS,,DS32,127,2.436e-11,0.0002111,0.0001582,97.95,,,,true
+13,Phase policies,phase_linear_n127_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,127,1.631e-11,0.0002013,0.0001064,97.85,,,,true
+14,Phase policies,phase_linear_n127_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,127,1.631e-11,0.0002013,0.0001064,97.85,,,,true
+15,Phase policies,phase_linear_n127_wp0.2_ds32,FIR_SYNTHESIS,,DS32,127,4.263e-13,0.0002013,0.0001079,98.01,,,,true
+16,Phase policies,phase_linear_n127_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,127,4.613e-11,0.0002052,0.000104,98.3,,,,true
+17,Phase policies,phase_linear_n127_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,127,2.422e-11,0.0002052,0.000104,98.3,,,,true
+18,Phase policies,phase_linear_n127_wp0.4_ds32,FIR_SYNTHESIS,,DS32,127,8.728e-11,0.0002049,0.0001031,98.43,,,,true
+19,Phase policies,phase_linear_n191_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,191,4.05e-13,6.797e-05,5.126e-05,109,,,,true
+20,Phase policies,phase_linear_n191_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,191,4.05e-13,6.797e-05,5.126e-05,109,,,,true
+21,Phase policies,phase_linear_n191_wp0.1_ds32,FIR_SYNTHESIS,,DS32,191,2.416e-13,5.547e-05,4.309e-05,108.5,,,,true
+22,Phase policies,phase_linear_n191_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,191,3.268e-13,6.083e-05,3.176e-05,107,,,,true
+23,Phase policies,phase_linear_n191_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,191,6.943e-14,6.083e-05,3.176e-05,107,,,,true
+24,Phase policies,phase_linear_n191_wp0.2_ds32,FIR_SYNTHESIS,,DS32,191,8.384e-13,6.593e-05,3.336e-05,107.3,,,,true
+25,Phase policies,phase_linear_n191_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,191,8.1e-13,5.752e-05,3.561e-05,106.6,,,,true
+26,Phase policies,phase_linear_n191_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,191,8.1e-13,5.752e-05,3.561e-05,106.6,,,,true
+27,Phase policies,phase_linear_n191_wp0.4_ds32,FIR_SYNTHESIS,,DS32,191,1.279e-13,6.177e-05,3.975e-05,107.5,,,,true
+28,Phase policies,phase_minimum_n63_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,63,6.395e-12,0.04593,0.02461,50.75,,,,true
+29,Phase policies,phase_minimum_n63_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,63,6.395e-12,0.04593,0.02461,50.75,,,,true
+30,Phase policies,phase_minimum_n63_wp0.1_ds32,FIR_SYNTHESIS,,DS32,63,7.304e-12,0.04593,0.0246,50.75,,,,true
+31,Phase policies,phase_minimum_n63_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,63,1.164e-11,0.04249,0.02252,51.27,,,,true
+32,Phase policies,phase_minimum_n63_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,63,1.164e-11,0.04249,0.02252,51.27,,,,true
+33,Phase policies,phase_minimum_n63_wp0.2_ds32,FIR_SYNTHESIS,,DS32,63,2.738e-11,0.04249,0.02253,51.27,,,,true
+34,Phase policies,phase_minimum_n63_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,63,2.292e-11,0.0408,0.02408,52.36,,,,true
+35,Phase policies,phase_minimum_n63_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,63,2.292e-11,0.0408,0.02408,52.36,,,,true
+36,Phase policies,phase_minimum_n63_wp0.4_ds32,FIR_SYNTHESIS,,DS32,63,3.094e-11,0.0408,0.02408,52.36,,,,true
+37,Phase policies,phase_minimum_n127_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,127,4.61e-11,0.0002119,0.0001674,97.91,,,,true
+38,Phase policies,phase_minimum_n127_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,127,1.842e-11,0.0002119,0.0001674,97.91,,,,true
+39,Phase policies,phase_minimum_n127_wp0.1_ds32,FIR_SYNTHESIS,,DS32,127,1.712e-11,0.000211,0.0001535,97.95,,,,true
+40,Phase policies,phase_minimum_n127_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,127,6.872e-11,0.0002014,0.0001082,97.71,,,,true
+41,Phase policies,phase_minimum_n127_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,127,6.872e-11,0.0002014,0.0001082,97.71,,,,true
+42,Phase policies,phase_minimum_n127_wp0.2_ds32,FIR_SYNTHESIS,,DS32,127,9.409e-11,0.0002015,0.0001085,97.94,,,,true
+43,Phase policies,phase_minimum_n127_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,127,9.922e-11,0.0002045,0.0001172,98.22,,,,true
+44,Phase policies,phase_minimum_n127_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,127,9.922e-11,0.0002045,0.0001172,98.22,,,,true
+45,Phase policies,phase_minimum_n127_wp0.4_ds32,FIR_SYNTHESIS,,DS32,127,5.713e-11,0.0002047,0.0001055,98.43,,,,true
+46,Phase policies,phase_minimum_n191_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,191,3.268e-13,5.238e-05,4.157e-05,108.4,,,,true
+47,Phase policies,phase_minimum_n191_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,191,3.34e-13,5.238e-05,4.157e-05,108.4,,,,true
+48,Phase policies,phase_minimum_n191_wp0.1_ds32,FIR_SYNTHESIS,,DS32,191,1.99e-13,5.495e-05,5e-05,108.5,,,,true
+49,Phase policies,phase_minimum_n191_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,191,1.108e-12,6.844e-05,3.492e-05,106.9,,,,true
+50,Phase policies,phase_minimum_n191_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,191,1.108e-12,6.844e-05,3.492e-05,106.9,,,,true
+51,Phase policies,phase_minimum_n191_wp0.2_ds32,FIR_SYNTHESIS,,DS32,191,2.274e-13,6.609e-05,3.415e-05,107.2,,,,true
+52,Phase policies,phase_minimum_n191_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,191,8.882e-13,6.234e-05,4.225e-05,106.7,,,,true
+53,Phase policies,phase_minimum_n191_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,191,5.329e-13,6.234e-05,4.225e-05,106.7,,,,true
+54,Phase policies,phase_minimum_n191_wp0.4_ds32,FIR_SYNTHESIS,,DS32,191,4.974e-13,6.179e-05,4.011e-05,107.4,,,,true
+55,Phase policies,phase_maximum_n63_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,63,7.077e-12,0.04593,0.02461,50.75,,,,true
+56,Phase policies,phase_maximum_n63_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,63,7.077e-12,0.04593,0.02461,50.75,,,,true
+57,Phase policies,phase_maximum_n63_wp0.1_ds32,FIR_SYNTHESIS,,DS32,63,7.546e-12,0.04593,0.0246,50.75,,,,true
+58,Phase policies,phase_maximum_n63_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,63,1.303e-11,0.04249,0.02252,51.27,,,,true
+59,Phase policies,phase_maximum_n63_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,63,1.383e-11,0.04249,0.02252,51.27,,,,true
+60,Phase policies,phase_maximum_n63_wp0.2_ds32,FIR_SYNTHESIS,,DS32,63,3.566e-11,0.04249,0.02253,51.27,,,,true
+61,Phase policies,phase_maximum_n63_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,63,5.109e-11,0.0408,0.02408,52.36,,,,true
+62,Phase policies,phase_maximum_n63_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,63,5.109e-11,0.0408,0.02408,52.36,,,,true
+63,Phase policies,phase_maximum_n63_wp0.4_ds32,FIR_SYNTHESIS,,DS32,63,3.19e-11,0.0408,0.02408,52.36,,,,true
+64,Phase policies,phase_maximum_n127_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,127,1.765e-11,0.0002119,0.0001674,97.91,,,,true
+65,Phase policies,phase_maximum_n127_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,127,1.765e-11,0.0002119,0.0001674,97.91,,,,true
+66,Phase policies,phase_maximum_n127_wp0.1_ds32,FIR_SYNTHESIS,,DS32,127,1.454e-11,0.000211,0.0001535,97.95,,,,true
+67,Phase policies,phase_maximum_n127_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,127,2.079e-11,0.0002014,0.0001082,97.71,,,,true
+68,Phase policies,phase_maximum_n127_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,127,8.096e-11,0.0002014,0.0001082,97.71,,,,true
+69,Phase policies,phase_maximum_n127_wp0.2_ds32,FIR_SYNTHESIS,,DS32,127,1.116e-10,0.0002015,0.0001085,97.94,,,,true
+70,Phase policies,phase_maximum_n127_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,127,7.063e-11,0.0002045,0.0001172,98.22,,,,true
+71,Phase policies,phase_maximum_n127_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,127,7.063e-11,0.0002045,0.0001172,98.22,,,,true
+72,Phase policies,phase_maximum_n127_wp0.4_ds32,FIR_SYNTHESIS,,DS32,127,2.9e-11,0.0002047,0.0001055,98.43,,,,true
+73,Phase policies,phase_maximum_n191_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,191,2.842e-13,5.238e-05,4.157e-05,108.4,,,,true
+74,Phase policies,phase_maximum_n191_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,191,2.842e-13,5.238e-05,4.157e-05,108.4,,,,true
+75,Phase policies,phase_maximum_n191_wp0.1_ds32,FIR_SYNTHESIS,,DS32,191,2.416e-13,5.495e-05,5e-05,108.5,,,,true
+76,Phase policies,phase_maximum_n191_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,191,1.89e-12,6.844e-05,3.492e-05,106.9,,,,true
+77,Phase policies,phase_maximum_n191_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,191,5.258e-13,6.844e-05,3.492e-05,106.9,,,,true
+78,Phase policies,phase_maximum_n191_wp0.2_ds32,FIR_SYNTHESIS,,DS32,191,1.577e-12,6.609e-05,3.415e-05,107.2,,,,true
+79,Phase policies,phase_maximum_n191_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,191,1.668e-13,6.234e-05,4.225e-05,106.7,,,,true
+80,Phase policies,phase_maximum_n191_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,191,1.668e-13,6.234e-05,4.225e-05,106.7,,,,true
+81,Phase policies,phase_maximum_n191_wp0.4_ds32,FIR_SYNTHESIS,,DS32,191,2.132e-13,6.179e-05,4.011e-05,107.4,,,,true
+82,Phase policies,phase_natural_n63_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,63,6.395e-12,0.04593,0.02461,50.75,,,,true
+83,Phase policies,phase_natural_n63_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,63,6.395e-12,0.04593,0.02461,50.75,,,,true
+84,Phase policies,phase_natural_n63_wp0.1_ds32,FIR_SYNTHESIS,,DS32,63,1.175e-11,0.04593,0.0246,50.75,,,,true
+85,Phase policies,phase_natural_n63_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,63,1.54e-11,0.04249,0.02252,51.27,,,,true
+86,Phase policies,phase_natural_n63_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,63,1.54e-11,0.04249,0.02252,51.27,,,,true
+87,Phase policies,phase_natural_n63_wp0.2_ds32,FIR_SYNTHESIS,,DS32,63,3.489e-11,0.04249,0.02253,51.27,,,,true
+88,Phase policies,phase_natural_n63_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,63,2.292e-11,0.0408,0.02408,52.36,,,,true
+89,Phase policies,phase_natural_n63_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,63,2.693e-11,0.0408,0.02408,52.36,,,,true
+90,Phase policies,phase_natural_n63_wp0.4_ds32,FIR_SYNTHESIS,,DS32,63,6.418e-11,0.0408,0.02408,52.36,,,,true
+91,Phase policies,phase_natural_n127_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,127,4.61e-11,0.0002119,0.0001674,97.91,,,,true
+92,Phase policies,phase_natural_n127_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,127,4.61e-11,0.0002119,0.0001674,97.91,,,,true
+93,Phase policies,phase_natural_n127_wp0.1_ds32,FIR_SYNTHESIS,,DS32,127,1.83e-11,0.000211,0.0001535,97.95,,,,true
+94,Phase policies,phase_natural_n127_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,127,1.606e-12,0.0002014,0.0001082,97.71,,,,true
+95,Phase policies,phase_natural_n127_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,127,1.606e-12,0.0002014,0.0001082,97.71,,,,true
+96,Phase policies,phase_natural_n127_wp0.2_ds32,FIR_SYNTHESIS,,DS32,127,4.832e-13,0.0002015,0.0001085,97.94,,,,true
+97,Phase policies,phase_natural_n127_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,127,5.554e-11,0.0002045,0.0001172,98.22,,,,true
+98,Phase policies,phase_natural_n127_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,127,9.922e-11,0.0002045,0.0001172,98.22,,,,true
+99,Phase policies,phase_natural_n127_wp0.4_ds32,FIR_SYNTHESIS,,DS32,127,1.275e-10,0.0002047,0.0001055,98.43,,,,true
+100,Phase policies,phase_natural_n191_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,191,3.34e-13,5.238e-05,4.157e-05,108.4,,,,true
+101,Phase policies,phase_natural_n191_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,191,3.34e-13,5.238e-05,4.157e-05,108.4,,,,true
+102,Phase policies,phase_natural_n191_wp0.1_ds32,FIR_SYNTHESIS,,DS32,191,1.492e-13,5.495e-05,5e-05,108.5,,,,true
+103,Phase policies,phase_natural_n191_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,191,1.137e-13,6.844e-05,3.492e-05,106.9,,,,true
+104,Phase policies,phase_natural_n191_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,191,1.137e-13,6.844e-05,3.492e-05,106.9,,,,true
+105,Phase policies,phase_natural_n191_wp0.2_ds32,FIR_SYNTHESIS,,DS32,191,1.265e-12,6.609e-05,3.415e-05,107.2,,,,true
+106,Phase policies,phase_natural_n191_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,191,5.329e-13,6.234e-05,4.225e-05,106.7,,,,true
+107,Phase policies,phase_natural_n191_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,191,8.882e-13,6.234e-05,4.225e-05,106.7,,,,true
+108,Phase policies,phase_natural_n191_wp0.4_ds32,FIR_SYNTHESIS,,DS32,191,4.974e-13,6.179e-05,4.011e-05,107.4,,,,true
+109,Phase policies,phase_mixed_tfs_n63_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,63,1.134e-11,0.08681,0.0551,40.99,,,,true
+110,Phase policies,phase_mixed_tfs_n63_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,63,1.134e-11,0.08681,0.0551,40.99,,,,true
+111,Phase policies,phase_mixed_tfs_n63_wp0.1_ds32,FIR_SYNTHESIS,,DS32,63,8.725e-12,0.08682,0.0551,40.99,,,,true
+112,Phase policies,phase_mixed_tfs_n63_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,63,1.9e-11,0.09897,0.05529,45.52,,,,true
+113,Phase policies,phase_mixed_tfs_n63_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,63,2.973e-11,0.09897,0.05529,45.52,,,,true
+114,Phase policies,phase_mixed_tfs_n63_wp0.2_ds32,FIR_SYNTHESIS,,DS32,63,4.8e-11,0.09898,0.05529,45.52,,,,true
+115,Phase policies,phase_mixed_tfs_n63_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,63,1.813e-11,0.04587,0.02307,48.72,,,,true
+116,Phase policies,phase_mixed_tfs_n63_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,63,1.813e-11,0.04587,0.02307,48.72,,,,true
+117,Phase policies,phase_mixed_tfs_n63_wp0.4_ds32,FIR_SYNTHESIS,,DS32,63,7.546e-12,0.04587,0.02307,48.72,,,,true
+118,Phase policies,phase_mixed_tfs_n127_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,127,3.809e-11,0.03326,0.01736,61.47,,,,true
+119,Phase policies,phase_mixed_tfs_n127_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,127,3.637e-11,0.03326,0.01736,61.47,,,,true
+120,Phase policies,phase_mixed_tfs_n127_wp0.1_ds32,FIR_SYNTHESIS,,DS32,127,5.245e-11,0.03326,0.01736,61.47,,,,true
+121,Phase policies,phase_mixed_tfs_n127_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,127,6.155e-11,0.01591,0.008702,71.88,,,,true
+122,Phase policies,phase_mixed_tfs_n127_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,127,6.155e-11,0.01591,0.008702,71.88,,,,true
+123,Phase policies,phase_mixed_tfs_n127_wp0.2_ds32,FIR_SYNTHESIS,,DS32,127,5.454e-11,0.01591,0.008701,71.87,,,,true
+124,Phase policies,phase_mixed_tfs_n127_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,127,6.402e-11,0.007283,0.003924,81.48,,,,true
+125,Phase policies,phase_mixed_tfs_n127_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,127,6.402e-11,0.007283,0.003924,81.48,,,,true
+126,Phase policies,phase_mixed_tfs_n127_wp0.4_ds32,FIR_SYNTHESIS,,DS32,127,6.595e-11,0.007285,0.003925,81.47,,,,true
+127,Phase policies,phase_mixed_tfs_n191_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,191,3.675e-11,0.008819,0.00471,78.08,,,,true
+128,Phase policies,phase_mixed_tfs_n191_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,191,3.128e-11,0.008819,0.00471,78.08,,,,true
+129,Phase policies,phase_mixed_tfs_n191_wp0.1_ds32,FIR_SYNTHESIS,,DS32,191,7.289e-11,0.008816,0.004706,78.08,,,,true
+130,Phase policies,phase_mixed_tfs_n191_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,191,6.25e-11,0.004704,0.002395,85.33,,,,true
+131,Phase policies,phase_mixed_tfs_n191_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,191,6.25e-11,0.004704,0.002395,85.33,,,,true
+132,Phase policies,phase_mixed_tfs_n191_wp0.2_ds32,FIR_SYNTHESIS,,DS32,191,6.436e-11,0.004702,0.002395,85.29,,,,true
+133,Phase policies,phase_mixed_tfs_n191_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,191,7.937e-11,0.002178,0.001093,84.5,,,,true
+134,Phase policies,phase_mixed_tfs_n191_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,191,7.937e-11,0.002178,0.001093,84.5,,,,true
+135,Phase policies,phase_mixed_tfs_n191_wp0.4_ds32,FIR_SYNTHESIS,,DS32,191,1.22e-10,0.002177,0.001095,84.47,,,,true
+136,Phase policies,phase_apodizing_n63_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,63,2.439e-11,0.06939,0.0442,47.36,,,,true
+137,Phase policies,phase_apodizing_n63_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,63,1.492e-11,0.06939,0.0442,47.36,,,,true
+138,Phase policies,phase_apodizing_n63_wp0.1_ds32,FIR_SYNTHESIS,,DS32,63,1.968e-11,0.06939,0.0442,47.36,,,,true
+139,Phase policies,phase_apodizing_n63_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,63,4.32e-12,0.06281,0.03716,47.04,,,,true
+140,Phase policies,phase_apodizing_n63_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,63,4.32e-12,0.06281,0.03716,47.04,,,,true
+141,Phase policies,phase_apodizing_n63_wp0.2_ds32,FIR_SYNTHESIS,,DS32,63,5.898e-12,0.06281,0.03716,47.04,,,,true
+142,Phase policies,phase_apodizing_n63_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,63,3.34e-12,0.0661,0.03315,44.59,,,,true
+143,Phase policies,phase_apodizing_n63_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,63,2.856e-12,0.0661,0.03315,44.59,,,,true
+144,Phase policies,phase_apodizing_n63_wp0.4_ds32,FIR_SYNTHESIS,,DS32,63,3.695e-12,0.0661,0.03315,44.59,,,,true
+145,Phase policies,phase_apodizing_n127_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,127,4.222e-11,0.008442,0.004322,67.76,,,,true
+146,Phase policies,phase_apodizing_n127_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,127,4.222e-11,0.008442,0.004322,67.76,,,,true
+147,Phase policies,phase_apodizing_n127_wp0.1_ds32,FIR_SYNTHESIS,,DS32,127,2.95e-11,0.008443,0.004322,67.76,,,,true
+148,Phase policies,phase_apodizing_n127_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,127,6.428e-11,0.01071,0.006351,65.36,,,,true
+149,Phase policies,phase_apodizing_n127_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,127,3.138e-11,0.01071,0.006351,65.36,,,,true
+150,Phase policies,phase_apodizing_n127_wp0.2_ds32,FIR_SYNTHESIS,,DS32,127,4.242e-11,0.01071,0.006349,65.35,,,,true
+151,Phase policies,phase_apodizing_n127_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,127,5.316e-11,0.01356,0.00837,62.85,,,,true
+152,Phase policies,phase_apodizing_n127_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,127,5.316e-11,0.01356,0.00837,62.85,,,,true
+153,Phase policies,phase_apodizing_n127_wp0.4_ds32,FIR_SYNTHESIS,,DS32,127,7.884e-11,0.01356,0.00837,62.85,,,,true
+154,Phase policies,phase_apodizing_n191_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,191,5.832e-11,0.007449,0.004366,69.08,,,,true
+155,Phase policies,phase_apodizing_n191_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,191,5.832e-11,0.007449,0.004366,69.08,,,,true
+156,Phase policies,phase_apodizing_n191_wp0.1_ds32,FIR_SYNTHESIS,,DS32,191,3.193e-11,0.007451,0.004363,69.07,,,,true
+157,Phase policies,phase_apodizing_n191_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,191,5.554e-11,0.006877,0.004235,68.01,,,,true
+158,Phase policies,phase_apodizing_n191_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,191,3.537e-11,0.006877,0.004235,68.01,,,,true
+159,Phase policies,phase_apodizing_n191_wp0.2_ds32,FIR_SYNTHESIS,,DS32,191,9.703e-11,0.006871,0.004235,68.01,,,,true
+160,Phase policies,phase_apodizing_n191_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,191,7.411e-11,0.007523,0.004698,66.17,,,,true
+161,Phase policies,phase_apodizing_n191_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,191,7.411e-11,0.007523,0.004698,66.17,,,,true
+162,Phase policies,phase_apodizing_n191_wp0.4_ds32,FIR_SYNTHESIS,,DS32,191,9.679e-11,0.007525,0.0047,66.17,,,,true
+163,Phase policies,phase_low_delay_n63_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,63,4.69e-13,0.0324,0.01711,53.92,,,,true
+164,Phase policies,phase_low_delay_n63_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,63,4.69e-13,0.0324,0.01711,53.92,,,,true
+165,Phase policies,phase_low_delay_n63_wp0.1_ds32,FIR_SYNTHESIS,,DS32,63,9.308e-13,0.0324,0.01711,53.92,,,,true
+166,Phase policies,phase_low_delay_n63_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,63,9.379e-13,0.02901,0.01508,55.19,,,,true
+167,Phase policies,phase_low_delay_n63_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,63,7.816e-13,0.02901,0.01508,55.19,,,,true
+168,Phase policies,phase_low_delay_n63_wp0.2_ds32,FIR_SYNTHESIS,,DS32,63,7.816e-13,0.02901,0.01508,55.19,,,,true
+169,Phase policies,phase_low_delay_n63_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,63,1.343e-12,0.02924,0.01489,55.3,,,,true
+170,Phase policies,phase_low_delay_n63_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,63,1.343e-12,0.02924,0.01489,55.3,,,,true
+171,Phase policies,phase_low_delay_n63_wp0.4_ds32,FIR_SYNTHESIS,,DS32,63,4.931e-12,0.02924,0.01489,55.3,,,,true
+172,Phase policies,phase_low_delay_n127_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,127,3.268e-13,0.0001686,8.735e-05,99.7,,,,true
+173,Phase policies,phase_low_delay_n127_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,127,5.258e-13,0.0001686,8.735e-05,99.7,,,,true
+174,Phase policies,phase_low_delay_n127_wp0.1_ds32,FIR_SYNTHESIS,,DS32,127,2.174e-12,0.0001674,8.376e-05,100.3,,,,true
+175,Phase policies,phase_low_delay_n127_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,127,6.342e-11,0.0001772,8.996e-05,99.24,,,,true
+176,Phase policies,phase_low_delay_n127_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,127,6.342e-11,0.0001772,8.996e-05,99.24,,,,true
+177,Phase policies,phase_low_delay_n127_wp0.2_ds32,FIR_SYNTHESIS,,DS32,127,6.821e-13,0.0001776,8.916e-05,99.76,,,,true
+178,Phase policies,phase_low_delay_n127_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,127,8.917e-11,0.0001901,9.638e-05,99.11,,,,true
+179,Phase policies,phase_low_delay_n127_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,127,1.031e-10,0.0001901,9.638e-05,99.11,,,,true
+180,Phase policies,phase_low_delay_n127_wp0.4_ds32,FIR_SYNTHESIS,,DS32,127,1.359e-10,0.0001846,9.317e-05,99.37,,,,true
+181,Phase policies,phase_low_delay_n191_wp0.1_q1.23,FIR_SYNTHESIS,,Q1.23,191,1.157e-13,1.529e-05,8.507e-06,118.4,,,,true
+182,Phase policies,phase_low_delay_n191_wp0.1_float32,FIR_SYNTHESIS,,FLOAT32,191,2.189e-13,9.914e-06,6.606e-06,119,,,,true
+183,Phase policies,phase_low_delay_n191_wp0.1_ds32,FIR_SYNTHESIS,,DS32,191,4.619e-13,9.476e-07,4.906e-07,144.7,,,,true
+184,Phase policies,phase_low_delay_n191_wp0.2_q1.23,FIR_SYNTHESIS,,Q1.23,191,3.084e-12,1.674e-05,1.035e-05,117.7,,,,true
+185,Phase policies,phase_low_delay_n191_wp0.2_float32,FIR_SYNTHESIS,,FLOAT32,191,3.084e-12,1.674e-05,1.035e-05,117.7,,,,true
+186,Phase policies,phase_low_delay_n191_wp0.2_ds32,FIR_SYNTHESIS,,DS32,191,4.889e-12,1.014e-06,5.143e-07,144.2,,,,true
+187,Phase policies,phase_low_delay_n191_wp0.4_q1.23,FIR_SYNTHESIS,,Q1.23,191,1.243e-12,1.655e-05,8.45e-06,121.1,,,,true
+188,Phase policies,phase_low_delay_n191_wp0.4_float32,FIR_SYNTHESIS,,FLOAT32,191,8.882e-13,1.477e-05,7.972e-06,119.5,,,,true
+189,Phase policies,phase_low_delay_n191_wp0.4_ds32,FIR_SYNTHESIS,,DS32,191,5.826e-13,1.179e-06,5.92e-07,143,,,,true
+190,Phase policies,remez_linear_n63_wp0.1,FIR_SYNTHESIS,remez,Q1.23,63,4.832e-12,0.02059,0.0103,58.52,,,,true
+191,Phase policies,remez_linear_n63_wp0.2,FIR_SYNTHESIS,remez,Q1.23,63,2.989e-11,0.02396,0.01199,57.21,,,,true
+192,Phase policies,remez_linear_n63_wp0.4,FIR_SYNTHESIS,remez,Q1.23,63,1.053e-11,0.0259,0.01296,56.53,,,,true
+193,Phase policies,remez_linear_n127_wp0.1,FIR_SYNTHESIS,remez,Q1.23,127,3.624e-12,0.0001241,6.258e-05,102.2,,,,true
+194,Phase policies,remez_linear_n127_wp0.2,FIR_SYNTHESIS,remez,Q1.23,127,2.237e-13,0.0001155,5.871e-05,103,,,,true
+195,Phase policies,remez_linear_n127_wp0.4,FIR_SYNTHESIS,remez,Q1.23,127,1.466e-13,0.0001225,6.171e-05,102.4,,,,true
+196,Phase policies,remez_linear_n191_wp0.1,FIR_SYNTHESIS,remez,Q1.23,191,4.903e-13,1.436e-05,7.674e-06,117.1,,,,true
+197,Phase policies,remez_linear_n191_wp0.2,FIR_SYNTHESIS,remez,Q1.23,191,9.237e-13,1.511e-05,8.124e-06,116.9,,,,true
+198,Phase policies,remez_linear_n191_wp0.4,FIR_SYNTHESIS,remez,Q1.23,191,1.705e-12,2.054e-05,1.166e-05,116.8,,,,true
+199,Phase policies,remez_minimum_n63_wp0.1,FIR_SYNTHESIS,remez,Q1.23,63,7.105e-12,0.02058,0.0103,58.52,,,,true
+200,Phase policies,remez_minimum_n63_wp0.2,FIR_SYNTHESIS,remez,Q1.23,63,2.417e-11,0.02396,0.01199,57.21,,,,true
+201,Phase policies,remez_minimum_n63_wp0.4,FIR_SYNTHESIS,remez,Q1.23,63,1.9e-11,0.0259,0.01296,56.53,,,,true
+202,Phase policies,remez_minimum_n127_wp0.1,FIR_SYNTHESIS,remez,Q1.23,127,3.126e-12,0.0001249,6.29e-05,102.1,,,,true
+203,Phase policies,remez_minimum_n127_wp0.2,FIR_SYNTHESIS,remez,Q1.23,127,5.329e-13,0.0001118,5.821e-05,103,,,,true
+204,Phase policies,remez_minimum_n127_wp0.4,FIR_SYNTHESIS,remez,Q1.23,127,1.279e-13,0.0001202,6.058e-05,102.5,,,,true
+205,Phase policies,remez_minimum_n191_wp0.1,FIR_SYNTHESIS,remez,Q1.23,191,6.608e-13,1.069e-05,5.565e-06,113.9,,,,true
+206,Phase policies,remez_minimum_n191_wp0.2,FIR_SYNTHESIS,remez,Q1.23,191,4.874e-12,1.162e-05,6.878e-06,113.9,,,,true
+207,Phase policies,remez_minimum_n191_wp0.4,FIR_SYNTHESIS,remez,Q1.23,191,2.487e-12,1.58e-05,8.385e-06,113.3,,,,true
+208,Phase policies,remez_maximum_n63_wp0.1,FIR_SYNTHESIS,remez,Q1.23,63,5.684e-12,0.02058,0.0103,58.52,,,,true
+209,Phase policies,remez_maximum_n63_wp0.2,FIR_SYNTHESIS,remez,Q1.23,63,9.804e-11,0.02396,0.01199,57.21,,,,true
+210,Phase policies,remez_maximum_n63_wp0.4,FIR_SYNTHESIS,remez,Q1.23,63,4.263e-12,0.0259,0.01296,56.53,,,,true
+211,Phase policies,remez_maximum_n127_wp0.1,FIR_SYNTHESIS,remez,Q1.23,127,6.679e-13,0.0001249,6.29e-05,102.1,,,,true
+212,Phase policies,remez_maximum_n127_wp0.2,FIR_SYNTHESIS,remez,Q1.23,127,2.203e-13,0.0001118,5.821e-05,103,,,,true
+213,Phase policies,remez_maximum_n127_wp0.4,FIR_SYNTHESIS,remez,Q1.23,127,1.208e-13,0.0001202,6.058e-05,102.5,,,,true
+214,Phase policies,remez_maximum_n191_wp0.1,FIR_SYNTHESIS,remez,Q1.23,191,1.244e-13,1.069e-05,5.565e-06,113.9,,,,true
+215,Phase policies,remez_maximum_n191_wp0.2,FIR_SYNTHESIS,remez,Q1.23,191,1.279e-12,1.162e-05,6.878e-06,113.9,,,,true
+216,Phase policies,remez_maximum_n191_wp0.4,FIR_SYNTHESIS,remez,Q1.23,191,1.35e-12,1.58e-05,8.385e-06,113.3,,,,true
+217,Phase policies,remez_natural_n63_wp0.1,FIR_SYNTHESIS,remez,Q1.23,63,7.105e-12,0.02058,0.0103,58.52,,,,true
+218,Phase policies,remez_natural_n63_wp0.2,FIR_SYNTHESIS,remez,Q1.23,63,1.116e-11,0.02396,0.01199,57.21,,,,true
+219,Phase policies,remez_natural_n63_wp0.4,FIR_SYNTHESIS,remez,Q1.23,63,1.9e-11,0.0259,0.01296,56.53,,,,true
+220,Phase policies,remez_natural_n127_wp0.1,FIR_SYNTHESIS,remez,Q1.23,127,3.126e-12,0.0001249,6.29e-05,102.1,,,,true
+221,Phase policies,remez_natural_n127_wp0.2,FIR_SYNTHESIS,remez,Q1.23,127,7.461e-14,0.0001118,5.821e-05,103,,,,true
+222,Phase policies,remez_natural_n127_wp0.4,FIR_SYNTHESIS,remez,Q1.23,127,1.279e-13,0.0001202,6.058e-05,102.5,,,,true
+223,Phase policies,remez_natural_n191_wp0.1,FIR_SYNTHESIS,remez,Q1.23,191,6.608e-13,1.069e-05,5.565e-06,113.9,,,,true
+224,Phase policies,remez_natural_n191_wp0.2,FIR_SYNTHESIS,remez,Q1.23,191,4.874e-12,1.162e-05,6.878e-06,113.9,,,,true
+225,Phase policies,remez_natural_n191_wp0.4,FIR_SYNTHESIS,remez,Q1.23,191,5.969e-13,1.58e-05,8.385e-06,113.3,,,,true
+226,Phase policies,natural_butterworth_low_pass_2,FIR_SYNTHESIS,,Q1.23,511,2.061e-13,,,,,,,true
+227,Phase policies,natural_butterworth_low_pass_4,FIR_SYNTHESIS,,Q1.23,511,4.458e-11,,,,,,,true
+228,Phase policies,natural_butterworth_high_pass_2,FIR_SYNTHESIS,,Q1.23,511,1.812e-13,,,,,,,true
+229,Phase policies,natural_butterworth_high_pass_4,FIR_SYNTHESIS,,Q1.23,511,8.527e-14,,,,,,,true
+230,Phase policies,natural_butterworth_band_pass_2,FIR_SYNTHESIS,,Q1.23,511,4.05e-13,,,,,,,true
+231,Phase policies,natural_butterworth_band_pass_4,FIR_SYNTHESIS,,Q1.23,511,5.841e-12,,,,,,,true
+232,Phase policies,natural_linkwitz_riley_low_pass_2,FIR_SYNTHESIS,,Q1.23,511,7.816e-14,,,,,,,true
+233,Phase policies,natural_linkwitz_riley_low_pass_4,FIR_SYNTHESIS,,Q1.23,511,3.51e-11,,,,,,,true
+234,Phase policies,natural_linkwitz_riley_high_pass_2,FIR_SYNTHESIS,,Q1.23,511,1.634e-13,,,,,,,true
+235,Phase policies,natural_linkwitz_riley_high_pass_4,FIR_SYNTHESIS,,Q1.23,511,1.03e-13,,,,,,,true
+236,Phase policies,natural_linkwitz_riley_band_pass_2,FIR_SYNTHESIS,,Q1.23,511,4.619e-13,,,,,,,true
+237,Phase policies,natural_linkwitz_riley_band_pass_4,FIR_SYNTHESIS,,Q1.23,511,3.141e-12,,,,,,,true
+238,Phase policies,natural_bessel_low_pass_2,FIR_SYNTHESIS,,Q1.23,511,1.066e-13,,,,,,,true
+239,Phase policies,natural_bessel_low_pass_4,FIR_SYNTHESIS,,Q1.23,511,9.152e-12,,,,,,,true
+240,Phase policies,natural_bessel_high_pass_2,FIR_SYNTHESIS,,Q1.23,511,2.345e-13,,,,,,,true
+241,Phase policies,natural_bessel_high_pass_4,FIR_SYNTHESIS,,Q1.23,511,1.137e-13,,,,,,,true
+242,Phase policies,natural_bessel_band_pass_2,FIR_SYNTHESIS,,Q1.23,511,3.268e-13,,,,,,,true
+243,Phase policies,natural_bessel_band_pass_4,FIR_SYNTHESIS,,Q1.23,511,9.166e-13,,,,,,,true
+244,Phase policies,tfs_options_1,FIR_SYNTHESIS,,Q1.23,255,4.474e-11,0.01414,0.007306,83.78,,,,true
+245,Phase policies,tfs_options_2,FIR_SYNTHESIS,,Q1.23,255,8.595e-11,0.007132,0.003764,76.36,,,,true
+246,Phase policies,tfs_options_3,FIR_SYNTHESIS,,Q1.23,255,1.087e-10,0.0681,0.03903,46.55,,,,true
+247,Phase policies,apodizing_rolloff_0.0,FIR_SYNTHESIS,,Q1.23,127,7.174e-11,0.0002089,0.0001246,97.29,,,,true
+248,Phase policies,apodizing_rolloff_0.5,FIR_SYNTHESIS,,Q1.23,127,5.517e-11,0.007082,0.004061,70.4,,,,true
+249,Phase policies,apodizing_rolloff_1.0,FIR_SYNTHESIS,,Q1.23,127,8.691e-11,0.0002523,0.0001514,95.84,,,,true
+250,Phase policies,lift_minimum_60db,FIR_SYNTHESIS,,Q1.23,127,1.272e-12,0.0002051,0.0001037,59.99,,,,true
+251,Phase policies,lift_minimum_100db,FIR_SYNTHESIS,,Q1.23,127,1.307e-10,0.000202,0.0001059,96.15,,,,true
+252,Phase policies,lift_maximum_60db,FIR_SYNTHESIS,,Q1.23,127,1.442e-12,0.0002051,0.0001037,59.99,,,,true
+253,Phase policies,lift_maximum_100db,FIR_SYNTHESIS,,Q1.23,127,1.15e-10,0.000202,0.0001059,96.15,,,,true
+254,Phase policies,lift_natural_60db,FIR_SYNTHESIS,,Q1.23,127,2.061e-12,0.0002051,0.0001037,59.99,,,,true
+255,Phase policies,lift_natural_100db,FIR_SYNTHESIS,,Q1.23,127,1.307e-10,0.000202,0.0001059,96.15,,,,true
+256,Phase policies,eq_linear_peaking_constant_q,FIR_SYNTHESIS,,Q1.23,1023,5.04e-13,,,,0.07063,,,true
+257,Phase policies,eq_minimum_peaking_constant_q,FIR_SYNTHESIS,,Q1.23,1023,2.842e-14,,,,0.07064,,,true
+258,Phase policies,eq_linear_peaking_proportional_q,FIR_SYNTHESIS,,Q1.23,1023,4.916e-13,,,,0.008146,,,true
+259,Phase policies,eq_minimum_peaking_proportional_q,FIR_SYNTHESIS,,Q1.23,1023,4.441e-14,,,,0.008171,,,true
+260,Phase policies,eq_linear_peaking_constant_shape,FIR_SYNTHESIS,,Q1.23,1023,4.929e-13,,,,0.05077,,,true
+261,Phase policies,eq_minimum_peaking_constant_shape,FIR_SYNTHESIS,,Q1.23,1023,3.02e-14,,,,0.05074,,,true
+262,Phase policies,eq_linear_peaking_raised_cosine,FIR_SYNTHESIS,,Q1.23,1023,4.992e-13,,,,0.0455,,,true
+263,Phase policies,eq_minimum_peaking_raised_cosine,FIR_SYNTHESIS,,Q1.23,1023,4.263e-14,,,,0.04548,,,true
+264,Phase policies,eq_linear_low_shelf_constant_q,FIR_SYNTHESIS,,Q1.23,1023,5.063e-13,,,,0.007959,,,true
+265,Phase policies,eq_minimum_low_shelf_constant_q,FIR_SYNTHESIS,,Q1.23,1023,1.421e-14,,,,0.007989,,,true
+266,Phase policies,eq_linear_low_shelf_proportional_q,FIR_SYNTHESIS,,Q1.23,1023,5.063e-13,,,,0.007959,,,true
+267,Phase policies,eq_minimum_low_shelf_proportional_q,FIR_SYNTHESIS,,Q1.23,1023,1.421e-14,,,,0.007989,,,true
+268,Phase policies,eq_linear_low_shelf_constant_shape,FIR_SYNTHESIS,,Q1.23,1023,5.063e-13,,,,0.007959,,,true
+269,Phase policies,eq_minimum_low_shelf_constant_shape,FIR_SYNTHESIS,,Q1.23,1023,1.421e-14,,,,0.007989,,,true
+270,Phase policies,eq_linear_low_shelf_raised_cosine,FIR_SYNTHESIS,,Q1.23,1023,5.134e-13,,,,1.396e-05,,,true
+271,Phase policies,eq_minimum_low_shelf_raised_cosine,FIR_SYNTHESIS,,Q1.23,1023,7.994e-15,,,,1.178e-05,,,true
+272,Phase policies,eq_linear_high_shelf_constant_q,FIR_SYNTHESIS,,Q1.23,1023,5.196e-13,,,,0.008029,,,true
+273,Phase policies,eq_minimum_high_shelf_constant_q,FIR_SYNTHESIS,,Q1.23,1023,1.865e-14,,,,0.007997,,,true
+274,Phase policies,eq_linear_high_shelf_proportional_q,FIR_SYNTHESIS,,Q1.23,1023,5.178e-13,,,,0.008029,,,true
+275,Phase policies,eq_minimum_high_shelf_proportional_q,FIR_SYNTHESIS,,Q1.23,1023,1.865e-14,,,,0.007997,,,true
+276,Phase policies,eq_linear_high_shelf_constant_shape,FIR_SYNTHESIS,,Q1.23,1023,5.178e-13,,,,0.008029,,,true
+277,Phase policies,eq_minimum_high_shelf_constant_shape,FIR_SYNTHESIS,,Q1.23,1023,1.865e-14,,,,0.007997,,,true
+278,Phase policies,eq_linear_high_shelf_raised_cosine,FIR_SYNTHESIS,,Q1.23,1023,5.151e-13,,,,1.622e-05,,,true
+279,Phase policies,eq_minimum_high_shelf_raised_cosine,FIR_SYNTHESIS,,Q1.23,1023,1.421e-14,,,,4.387e-06,,,true
+280,Phase policies,eq_linear_notch_constant_q,FIR_SYNTHESIS,,Q1.23,1023,5.009e-13,,,,,,,true
+281,Phase policies,eq_minimum_notch_constant_q,FIR_SYNTHESIS,,Q1.23,1023,8.171e-14,,,,,,,true
+282,Phase policies,eq_linear_notch_proportional_q,FIR_SYNTHESIS,,Q1.23,1023,5.009e-13,,,,,,,true
+283,Phase policies,eq_minimum_notch_proportional_q,FIR_SYNTHESIS,,Q1.23,1023,8.171e-14,,,,,,,true
+284,Phase policies,eq_linear_notch_constant_shape,FIR_SYNTHESIS,,Q1.23,1023,5.009e-13,,,,,,,true
+285,Phase policies,eq_minimum_notch_constant_shape,FIR_SYNTHESIS,,Q1.23,1023,8.171e-14,,,,,,,true
+286,Phase policies,eq_linear_notch_raised_cosine,FIR_SYNTHESIS,,Q1.23,1023,5.009e-13,,,,,,,true
+287,Phase policies,eq_minimum_notch_raised_cosine,FIR_SYNTHESIS,,Q1.23,1023,8.171e-14,,,,,,,true
+288,Phase policies,eq_linear_tilt_constant_q,FIR_SYNTHESIS,,Q1.23,1023,4.903e-13,,,,,,,true
+289,Phase policies,eq_minimum_tilt_constant_q,FIR_SYNTHESIS,,Q1.23,1023,3.713e-13,,,,,,,true
+290,Phase policies,eq_linear_tilt_proportional_q,FIR_SYNTHESIS,,Q1.23,1023,4.938e-13,,,,,,,true
+291,Phase policies,eq_minimum_tilt_proportional_q,FIR_SYNTHESIS,,Q1.23,1023,3.713e-13,,,,,,,true
+292,Phase policies,eq_linear_tilt_constant_shape,FIR_SYNTHESIS,,Q1.23,1023,4.938e-13,,,,,,,true
+293,Phase policies,eq_minimum_tilt_constant_shape,FIR_SYNTHESIS,,Q1.23,1023,3.713e-13,,,,,,,true
+294,Phase policies,eq_linear_tilt_raised_cosine,FIR_SYNTHESIS,,Q1.23,1023,4.903e-13,,,,,,,true
+295,Phase policies,eq_minimum_tilt_raised_cosine,FIR_SYNTHESIS,,Q1.23,1023,3.713e-13,,,,,,,true
+296,Phase policies,measured_linear_none,FIR_SYNTHESIS,,Q2.22,511,4.619e-13,,,,,,,true
+297,Phase policies,measured_linear_frac_octave,FIR_SYNTHESIS,,Q2.22,511,3.766e-13,,,,,,,true
+298,Phase policies,measured_linear_erb,FIR_SYNTHESIS,,Q2.22,511,4.05e-13,,,,,,,true
+299,Phase policies,measured_linear_fdw,FIR_SYNTHESIS,,Q2.22,511,3.482e-13,,,,,,,true
+300,Phase policies,measured_minimum_none,FIR_SYNTHESIS,,Q2.22,511,2.203e-13,,,,,,,true
+301,Phase policies,measured_minimum_frac_octave,FIR_SYNTHESIS,,Q2.22,511,4.05e-13,,,,,,,true
+302,Phase policies,measured_minimum_erb,FIR_SYNTHESIS,,Q2.22,511,2.345e-13,,,,,,,true
+303,Phase policies,measured_minimum_fdw,FIR_SYNTHESIS,,Q2.22,511,3.411e-13,,,,,,,true
+304,Phase policies,measured_maximum_none,FIR_SYNTHESIS,,Q2.22,511,7.105e-13,,,,,,,true
+305,Phase policies,measured_maximum_frac_octave,FIR_SYNTHESIS,,Q2.22,511,6.04e-13,,,,,,,true
+306,Phase policies,measured_maximum_erb,FIR_SYNTHESIS,,Q2.22,511,7.39e-13,,,,,,,true
+307,Phase policies,measured_maximum_fdw,FIR_SYNTHESIS,,Q2.22,511,5.365e-13,,,,,,,true
+308,Phase policies,measured_natural_none,FIR_SYNTHESIS,,Q2.22,511,4.619e-13,,,,,,,true
+309,Phase policies,measured_natural_frac_octave,FIR_SYNTHESIS,,Q2.22,511,4.05e-13,,,,,,,true
+310,Phase policies,measured_natural_erb,FIR_SYNTHESIS,,Q2.22,511,2.345e-13,,,,,,,true
+311,Phase policies,measured_natural_fdw,FIR_SYNTHESIS,,Q2.22,511,2.771e-13,,,,,,,true
+312,Phase policies,measured_mixed_tfs_none,FIR_SYNTHESIS,,Q2.22,511,4.334e-13,,,,,,,true
+313,Phase policies,measured_mixed_tfs_frac_octave,FIR_SYNTHESIS,,Q2.22,511,1.279e-13,,,,,,,true
+314,Phase policies,measured_mixed_tfs_erb,FIR_SYNTHESIS,,Q2.22,511,3.197e-13,,,,,,,true
+315,Phase policies,measured_mixed_tfs_fdw,FIR_SYNTHESIS,,Q2.22,511,2.274e-13,,,,,,,true
+316,Phase policies,measured_apodizing_none,FIR_SYNTHESIS,,Q2.22,511,3.268e-13,,,,,,,true
+317,Phase policies,measured_apodizing_frac_octave,FIR_SYNTHESIS,,Q2.22,511,4.121e-13,,,,,,,true
+318,Phase policies,measured_apodizing_erb,FIR_SYNTHESIS,,Q2.22,511,4.334e-13,,,,,,,true
+319,Phase policies,measured_apodizing_fdw,FIR_SYNTHESIS,,Q2.22,511,3.908e-13,,,,,,,true
+320,Phase policies,measured_low_delay_none,FIR_SYNTHESIS,,Q2.22,511,2.558e-13,,,,,,,true
+321,Phase policies,measured_low_delay_frac_octave,FIR_SYNTHESIS,,Q2.22,511,3.268e-13,,,,,,,true
+322,Phase policies,measured_low_delay_erb,FIR_SYNTHESIS,,Q2.22,511,3.055e-13,,,,,,,true
+323,Phase policies,measured_low_delay_fdw,FIR_SYNTHESIS,,Q2.22,511,1.679e-13,,,,,,,true
+324,Phase policies,eq_linear_every_target,FIR_SYNTHESIS,auto,Q1.22,1023,5.702e-13,,,,0.1082,,,true
+325,Solvers,wls_ls_n41_wp0.1_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,41,2.036e-11,0.3357,0.2426,32.87,,,,true
+326,Solvers,wls_ls_n41_wp0.1_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,41,1.749e-11,0.3358,0.2426,32.87,,,,true
+327,Solvers,wls_l4_n41_wp0.1_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,41,2.956e-12,0.2639,0.1676,35.52,,,,true
+328,Solvers,wls_l4_n41_wp0.1_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,41,1.415e-11,0.2639,0.1674,35.51,,,,true
+329,Solvers,wls_l10_n41_wp0.1_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,41,5.031e-12,0.2524,0.1832,30.4,,,,true
+330,Solvers,wls_l10_n41_wp0.1_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,41,7.66e-12,0.2524,0.1832,30.4,,,,true
+331,Solvers,wls_ls_n41_wp0.2_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,41,1.624e-11,0.3866,0.2818,33.58,,,,true
+332,Solvers,wls_ls_n41_wp0.2_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,41,2.37e-11,0.3866,0.2818,33.58,,,,true
+333,Solvers,wls_l4_n41_wp0.2_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,41,1.762e-12,0.2756,0.1745,36.01,,,,true
+334,Solvers,wls_l4_n41_wp0.2_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,41,3.084e-12,0.2756,0.1745,36.01,,,,true
+335,Solvers,wls_l10_n41_wp0.2_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,41,2.004e-12,0.2816,0.2063,30.64,,,,true
+336,Solvers,wls_l10_n41_wp0.2_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,41,4.363e-12,0.2814,0.206,30.64,,,,true
+337,Solvers,wls_ls_n41_wp0.4_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,41,2.314e-11,0.4615,0.3362,35.36,,,,true
+338,Solvers,wls_ls_n41_wp0.4_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,41,6.055e-11,0.4616,0.3361,35.35,,,,true
+339,Solvers,wls_l4_n41_wp0.4_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,41,1.239e-11,0.2924,0.1825,36.84,,,,true
+340,Solvers,wls_l4_n41_wp0.4_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,41,6.395e-12,0.2924,0.1824,36.82,,,,true
+341,Solvers,wls_l10_n41_wp0.4_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,41,4.164e-12,0.3305,0.2403,31.23,,,,true
+342,Solvers,wls_l10_n41_wp0.4_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,41,5.784e-12,0.3305,0.2404,31.23,,,,true
+343,Solvers,wls_ls_n61_wp0.1_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,61,1.177e-11,0.04017,0.02978,44.68,,,,true
+344,Solvers,wls_ls_n61_wp0.1_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,61,1.315e-11,0.04003,0.02953,44.67,,,,true
+345,Solvers,wls_l4_n61_wp0.1_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,61,1.583e-11,0.03604,0.02284,50.49,,,,true
+346,Solvers,wls_l4_n61_wp0.1_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,61,1.663e-11,0.0362,0.02302,50.6,,,,true
+347,Solvers,wls_l10_n61_wp0.1_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,61,1.115e-10,0.02829,0.0207,43.83,,,,true
+348,Solvers,wls_l10_n61_wp0.1_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,61,1.442e-11,0.02828,0.02056,43.87,,,,true
+349,Solvers,wls_ls_n61_wp0.2_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,61,2.595e-11,0.05746,0.04156,46.17,,,,true
+350,Solvers,wls_ls_n61_wp0.2_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,61,4.356e-11,0.05745,0.04174,46.13,,,,true
+351,Solvers,wls_l4_n61_wp0.2_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,61,2.512e-11,0.04101,0.02543,51.48,,,,true
+352,Solvers,wls_l4_n61_wp0.2_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,61,2.237e-11,0.04096,0.02558,51.45,,,,true
+353,Solvers,wls_l10_n61_wp0.2_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,61,1.292e-11,0.04277,0.03055,44.88,,,,true
+354,Solvers,wls_l10_n61_wp0.2_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,61,4.187e-11,0.04269,0.03066,44.86,,,,true
+355,Solvers,wls_ls_n61_wp0.4_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,61,3.956e-11,0.07695,0.05504,48.01,,,,true
+356,Solvers,wls_ls_n61_wp0.4_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,61,7.297e-11,0.07693,0.05499,47.94,,,,true
+357,Solvers,wls_l4_n61_wp0.4_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,61,3.027e-11,0.04544,0.0275,52.11,,,,true
+358,Solvers,wls_l4_n61_wp0.4_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,61,3.79e-11,0.04543,0.02756,52.18,,,,true
+359,Solvers,wls_l10_n61_wp0.4_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,61,3.149e-11,0.05771,0.04078,46.28,,,,true
+360,Solvers,wls_l10_n61_wp0.4_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,61,1.64e-11,0.05778,0.04087,46.28,,,,true
+361,Solvers,wls_ls_n81_wp0.1_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,81,5.657e-11,0.01241,0.008618,62.73,,,,true
+362,Solvers,wls_ls_n81_wp0.1_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,81,3.818e-11,0.01256,0.008929,62.23,,,,true
+363,Solvers,wls_l4_n81_wp0.1_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,81,2.292e-11,0.00865,0.00512,66.79,,,,true
+364,Solvers,wls_l4_n81_wp0.1_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,81,3.21e-11,0.008777,0.005454,66.47,,,,true
+365,Solvers,wls_l10_n81_wp0.1_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,81,8.65e-11,0.01001,0.006994,57.66,,,,true
+366,Solvers,wls_l10_n81_wp0.1_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,81,8.104e-11,0.009947,0.007065,57.67,,,,true
+367,Solvers,wls_ls_n81_wp0.2_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,81,5.22e-11,0.01577,0.01112,61.81,,,,true
+368,Solvers,wls_ls_n81_wp0.2_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,81,4.185e-11,0.01591,0.01124,62.06,,,,true
+369,Solvers,wls_l4_n81_wp0.2_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,81,4.368e-11,0.009634,0.006073,66.48,,,,true
+370,Solvers,wls_l4_n81_wp0.2_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,81,1.802e-11,0.00979,0.005995,66.01,,,,true
+371,Solvers,wls_l10_n81_wp0.2_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,81,5.224e-11,0.01151,0.008033,57.72,,,,true
+372,Solvers,wls_l10_n81_wp0.2_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,81,5.423e-11,0.01169,0.008265,57.69,,,,true
+373,Solvers,wls_ls_n81_wp0.4_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,81,1.442e-10,0.01935,0.01357,62.98,,,,true
+374,Solvers,wls_ls_n81_wp0.4_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,81,1.718e-10,0.01935,0.01344,63.2,,,,true
+375,Solvers,wls_l4_n81_wp0.4_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,81,5.33e-11,0.01029,0.006256,66.09,,,,true
+376,Solvers,wls_l4_n81_wp0.4_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,81,3.327e-11,0.01042,0.006175,66.28,,,,true
+377,Solvers,wls_l10_n81_wp0.4_q1.17,FIR_SYNTHESIS,wls_qr,Q1.17,81,4.273e-11,0.01404,0.009852,59.37,,,,true
+378,Solvers,wls_l10_n81_wp0.4_q1.23,FIR_SYNTHESIS,wls_qr,Q1.23,81,3.536e-11,0.01406,0.009768,59.04,,,,true
+379,Solvers,autocorr_lp_n21_wp0.1_q1.17,FIR_SYNTHESIS,convex_lp,Q1.17,21,1.137e-12,0.5881,0.2942,57.2,,,,true
+380,Solvers,autocorr_lp_n21_wp0.1_q1.23,FIR_SYNTHESIS,convex_lp,Q1.23,21,2.43e-12,0.5881,0.2941,57.3,,,,true
+381,Solvers,autocorr_lp_n21_wp0.2_q1.17,FIR_SYNTHESIS,convex_lp,Q1.17,21,1.386e-12,0.5879,0.294,58.54,,,,true
+382,Solvers,autocorr_lp_n21_wp0.2_q1.23,FIR_SYNTHESIS,convex_lp,Q1.23,21,1.663e-12,0.588,0.294,58.67,,,,true
+383,Solvers,autocorr_lp_n21_wp0.4_q1.17,FIR_SYNTHESIS,convex_lp,Q1.17,21,1.698e-12,0.5897,0.295,60.83,,,,true
+384,Solvers,autocorr_lp_n21_wp0.4_q1.23,FIR_SYNTHESIS,convex_lp,Q1.23,21,2.792e-12,0.5897,0.2949,60.94,,,,true
+385,Solvers,autocorr_lp_n33_wp0.1_q1.17,FIR_SYNTHESIS,convex_lp,Q1.17,33,2.458e-12,0.2955,0.2849,67.52,,,,true
+386,Solvers,autocorr_lp_n33_wp0.1_q1.23,FIR_SYNTHESIS,convex_lp,Q1.23,33,1.862e-12,0.2955,0.2849,68,,,,true
+387,Solvers,autocorr_lp_n33_wp0.2_q1.17,FIR_SYNTHESIS,convex_lp,Q1.17,33,3.084e-12,0.3099,0.2537,65.51,,,,true
+388,Solvers,autocorr_lp_n33_wp0.2_q1.23,FIR_SYNTHESIS,convex_lp,Q1.23,33,3.098e-12,0.3199,0.2569,65.7,,,,true
+389,Solvers,autocorr_lp_n33_wp0.4_q1.17,FIR_SYNTHESIS,convex_lp,Q1.17,33,2.451e-12,0.141,0.1132,63.08,,,,true
+390,Solvers,autocorr_lp_n33_wp0.4_q1.23,FIR_SYNTHESIS,convex_lp,Q1.23,33,2.402e-12,0.1409,0.1132,63.22,,,,true
+391,Solvers,autocorr_lp_n45_wp0.1_q1.17,FIR_SYNTHESIS,convex_lp,Q1.17,45,1.833e-12,0.431,0.2855,67.85,,,,true
+392,Solvers,autocorr_lp_n45_wp0.1_q1.23,FIR_SYNTHESIS,convex_lp,Q1.23,45,3.766e-12,0.4267,0.2848,68.46,,,,true
+393,Solvers,autocorr_lp_n45_wp0.2_q1.17,FIR_SYNTHESIS,convex_lp,Q1.17,45,1.847e-12,0.2356,0.1831,65.44,,,,true
+394,Solvers,autocorr_lp_n45_wp0.2_q1.23,FIR_SYNTHESIS,convex_lp,Q1.23,45,2.686e-12,0.2356,0.1831,65.72,,,,true
+395,Solvers,autocorr_lp_n45_wp0.4_q1.17,FIR_SYNTHESIS,convex_lp,Q1.17,45,3.887e-12,0.1249,0.1289,63.02,,,,true
+396,Solvers,autocorr_lp_n45_wp0.4_q1.23,FIR_SYNTHESIS,convex_lp,Q1.23,45,3.226e-12,0.1251,0.1288,63.15,,,,true
+397,Solvers,autocorr_sdp_n15_wp0.2_q1.17,FIR_SYNTHESIS,kyp_sdp,Q1.17,15,1.165e-12,0.5897,0.2956,52.09,,,,true
+398,Solvers,autocorr_sdp_n15_wp0.2_q1.23,FIR_SYNTHESIS,kyp_sdp,Q1.23,15,1.044e-12,0.5898,0.2956,52.11,,,,true
+399,Solvers,autocorr_sdp_n15_wp0.4_q1.17,FIR_SYNTHESIS,kyp_sdp,Q1.17,15,1.855e-12,0.5904,0.2959,54.1,,,,true
+400,Solvers,autocorr_sdp_n15_wp0.4_q1.23,FIR_SYNTHESIS,kyp_sdp,Q1.23,15,1.172e-12,0.5903,0.2959,54.09,,,,true
+401,Solvers,autocorr_sdp_n21_wp0.2_q1.17,FIR_SYNTHESIS,kyp_sdp,Q1.17,21,1.62e-12,0.5875,0.2944,63.82,,,,true
+402,Solvers,autocorr_sdp_n21_wp0.2_q1.23,FIR_SYNTHESIS,kyp_sdp,Q1.23,21,2.046e-12,0.5707,0.2871,63.85,,,,true
+403,Solvers,autocorr_sdp_n21_wp0.4_q1.17,FIR_SYNTHESIS,kyp_sdp,Q1.17,21,1.904e-12,0.5295,0.2902,62.46,,,,true
+404,Solvers,autocorr_sdp_n21_wp0.4_q1.23,FIR_SYNTHESIS,kyp_sdp,Q1.23,21,1.89e-12,0.5295,0.2903,62.5,,,,true
+405,Solvers,socp_n41_delay0.3_wp0.2_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,41,1.705e-13,0.2224,0.123,36.91,,,,true
+406,Solvers,socp_n41_delay0.3_wp0.2_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,41,1.279e-13,0.2224,0.1229,36.92,,,,true
+407,Solvers,socp_n41_delay0.3_wp0.4_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,41,2.558e-13,0.1969,0.09949,38.74,,,,true
+408,Solvers,socp_n41_delay0.3_wp0.4_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,41,2.558e-13,0.1971,0.09955,38.76,,,,true
+409,Solvers,socp_n41_delay0.4_wp0.2_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,41,3.766e-13,0.1816,0.1008,38.74,,,,true
+410,Solvers,socp_n41_delay0.4_wp0.2_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,41,2.629e-13,0.1817,0.1009,38.74,,,,true
+411,Solvers,socp_n41_delay0.4_wp0.4_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,41,1.99e-13,0.1724,0.08703,39.94,,,,true
+412,Solvers,socp_n41_delay0.4_wp0.4_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,41,2.132e-13,0.1724,0.08722,39.94,,,,true
+413,Solvers,socp_n41_delay0.5_wp0.2_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,41,1.933e-12,0.188,0.09439,39.31,,,,true
+414,Solvers,socp_n41_delay0.5_wp0.2_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,41,1.151e-12,0.1877,0.0944,39.33,,,,true
+415,Solvers,socp_n41_delay0.5_wp0.4_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,41,4.974e-12,0.1792,0.0901,39.73,,,,true
+416,Solvers,socp_n41_delay0.5_wp0.4_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,41,2.288e-12,0.1791,0.09003,39.74,,,,true
+417,Solvers,socp_n61_delay0.3_wp0.2_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,61,1.57e-12,0.0403,0.02026,52.62,,,,true
+418,Solvers,socp_n61_delay0.3_wp0.2_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,61,1.343e-12,0.0403,0.02017,52.66,,,,true
+419,Solvers,socp_n61_delay0.3_wp0.4_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,61,6.253e-13,0.04428,0.02222,51.67,,,,true
+420,Solvers,socp_n61_delay0.3_wp0.4_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,61,5.258e-13,0.04462,0.02242,51.75,,,,true
+421,Solvers,socp_n61_delay0.4_wp0.2_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,61,1.322e-12,0.03272,0.01787,53.7,,,,true
+422,Solvers,socp_n61_delay0.4_wp0.2_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,61,3.027e-12,0.03242,0.01769,53.82,,,,true
+423,Solvers,socp_n61_delay0.4_wp0.4_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,61,1.762e-12,0.03084,0.01543,54.86,,,,true
+424,Solvers,socp_n61_delay0.4_wp0.4_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,61,4.775e-12,0.03099,0.0155,54.94,,,,true
+425,Solvers,socp_n61_delay0.5_wp0.2_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,61,2.537e-11,0.02744,0.0138,55.98,,,,true
+426,Solvers,socp_n61_delay0.5_wp0.2_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,61,3.573e-11,0.0271,0.01356,56.14,,,,true
+427,Solvers,socp_n61_delay0.5_wp0.4_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,61,2.537e-11,0.0264,0.01325,56.24,,,,true
+428,Solvers,socp_n61_delay0.5_wp0.4_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,61,1.505e-11,0.02615,0.01309,56.44,,,,true
+429,Solvers,socp_n81_delay0.3_wp0.2_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,81,3.737e-12,0.009785,0.005038,64.53,,,,true
+430,Solvers,socp_n81_delay0.3_wp0.2_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,81,4.448e-12,0.009713,0.004911,64.94,,,,true
+431,Solvers,socp_n81_delay0.3_wp0.4_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,81,3.652e-12,0.008658,0.004352,65.27,,,,true
+432,Solvers,socp_n81_delay0.3_wp0.4_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,81,1.623e-11,0.008717,0.004369,65.95,,,,true
+433,Solvers,socp_n81_delay0.4_wp0.2_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,81,1.138e-11,0.006462,0.003314,68,,,,true
+434,Solvers,socp_n81_delay0.4_wp0.2_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,81,1.117e-11,0.006211,0.003269,68.47,,,,true
+435,Solvers,socp_n81_delay0.4_wp0.4_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,81,4.31e-11,0.005504,0.00283,69.56,,,,true
+436,Solvers,socp_n81_delay0.4_wp0.4_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,81,1.732e-11,0.005344,0.002675,70.01,,,,true
+437,Solvers,socp_n81_delay0.5_wp0.2_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,81,2.073e-11,0.00641,0.003276,68.6,,,,true
+438,Solvers,socp_n81_delay0.5_wp0.2_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,81,5.797e-11,0.00575,0.002876,69.6,,,,true
+439,Solvers,socp_n81_delay0.5_wp0.4_q1.17,FIR_SYNTHESIS,convex_socp,Q1.17,81,1.18e-11,0.006037,0.003128,68.95,,,,true
+440,Solvers,socp_n81_delay0.5_wp0.4_q1.23,FIR_SYNTHESIS,convex_socp,Q1.23,81,3.998e-11,0.0056,0.002802,69.84,,,,true
+441,Solvers,milp_n15_wp0.2_q1.9,FIR_SYNTHESIS,milp,Q1.9,15,2.018e-12,0.6616,0.3348,28.31,,,,true
+442,Solvers,milp_n15_wp0.3_q1.9,FIR_SYNTHESIS,milp,Q1.9,15,5.613e-13,0.5732,0.2917,29.58,,,,true
+443,Solvers,milp_n15_wp0.2_q1.11,FIR_SYNTHESIS,milp,Q1.11,15,2.956e-12,0.6392,0.3241,28.65,,,,true
+444,Solvers,milp_n15_wp0.3_q1.11,FIR_SYNTHESIS,milp,Q1.11,15,7.248e-13,0.5514,0.2813,29.99,,,,true
+445,Solvers,milp_n21_wp0.2_q1.9,FIR_SYNTHESIS,milp,Q1.9,21,4.974e-13,0.2316,0.1211,37.44,,,,true
+446,Solvers,milp_n21_wp0.3_q1.9,FIR_SYNTHESIS,milp,Q1.9,21,3.283e-12,0.2342,0.1196,37.28,,,,true
+447,Solvers,milp_n21_wp0.2_q1.11,FIR_SYNTHESIS,milp,Q1.11,21,9.095e-13,0.2056,0.1045,38.36,,,,true
+448,Solvers,milp_n21_wp0.3_q1.11,FIR_SYNTHESIS,milp,Q1.11,21,3.78e-12,0.2036,0.1024,38.62,,,,true
+449,Solvers,csd_n41_spt2_q1.11,FIR_SYNTHESIS,csd_local_search,Q1.11,41,4.05e-13,0.2696,0.1451,35.39,,,,true
+450,Solvers,csd_n41_spt2_q1.15,FIR_SYNTHESIS,csd_local_search,Q1.15,41,2.629e-12,0.2389,0.1371,36.63,,,,true
+451,Solvers,csd_n41_spt3_q1.11,FIR_SYNTHESIS,csd_local_search,Q1.11,41,1.137e-12,0.2089,0.1045,38.25,,,,true
+452,Solvers,csd_n41_spt3_q1.15,FIR_SYNTHESIS,csd_local_search,Q1.15,41,3.183e-12,0.1932,0.104,38.54,,,,true
+453,Solvers,csd_n41_spt4_q1.11,FIR_SYNTHESIS,csd_local_search,Q1.11,41,6.281e-12,0.1951,0.09808,38.62,,,,true
+454,Solvers,csd_n41_spt4_q1.15,FIR_SYNTHESIS,csd_local_search,Q1.15,41,1.002e-12,0.189,0.09461,39.22,,,,true
+455,Solvers,csd_n61_spt2_q1.11,FIR_SYNTHESIS,csd_local_search,Q1.11,61,1.435e-12,0.1888,0.1,39.03,,,,true
+456,Solvers,csd_n61_spt2_q1.15,FIR_SYNTHESIS,csd_local_search,Q1.15,61,2.581e-11,0.1954,0.1124,37.71,,,,true
+457,Solvers,csd_n61_spt3_q1.11,FIR_SYNTHESIS,csd_local_search,Q1.11,61,4.162e-11,0.05496,0.03029,49.06,,,,true
+458,Solvers,csd_n61_spt3_q1.15,FIR_SYNTHESIS,csd_local_search,Q1.15,61,4.846e-12,0.03325,0.02387,51.14,,,,true
+459,Solvers,csd_n61_spt4_q1.11,FIR_SYNTHESIS,csd_local_search,Q1.11,61,4.393e-11,0.03495,0.01821,52.14,,,,true
+460,Solvers,csd_n61_spt4_q1.15,FIR_SYNTHESIS,csd_local_search,Q1.15,61,4.457e-11,0.02831,0.01443,55.61,,,,true
+461,Solvers,csd_n81_spt2_q1.11,FIR_SYNTHESIS,csd_local_search,Q1.11,81,5.045e-13,0.08241,0.08942,34.75,,,,true
+462,Solvers,csd_n81_spt2_q1.15,FIR_SYNTHESIS,csd_local_search,Q1.15,81,1.151e-12,0.1372,0.1558,34.99,,,,true
+463,Solvers,csd_n81_spt3_q1.11,FIR_SYNTHESIS,csd_local_search,Q1.11,81,5.144e-12,0.05402,0.02826,50.94,,,,true
+464,Solvers,csd_n81_spt3_q1.15,FIR_SYNTHESIS,csd_local_search,Q1.15,81,6.011e-12,0.03744,0.0189,53.25,,,,true
+465,Solvers,csd_n81_spt4_q1.11,FIR_SYNTHESIS,csd_local_search,Q1.11,81,2.281e-11,0.02638,0.01436,56.73,,,,true
+466,Solvers,csd_n81_spt4_q1.15,FIR_SYNTHESIS,csd_local_search,Q1.15,81,2.379e-11,0.009679,0.004868,63.53,,,,true
+467,Search,search_linear_q1.23,FIR_SYNTHESIS,sobol_qmc,Q1.23,141,7.674e-13,,,,,,,true
+468,Search,search_linear_q1.31,FIR_SYNTHESIS,sobol_qmc,Q1.31,141,1.18e-12,,,,,,,true
+469,Search,search_linear_float32,FIR_SYNTHESIS,sobol_qmc,FLOAT32,141,0.002436,,,,,,,true
+470,Search,search_linear_float64,FIR_SYNTHESIS,sobol_qmc,FLOAT64,141,1.002e-05,,,,,,,true
+471,Search,search_linear_ds32,FIR_SYNTHESIS,sobol_qmc,DS32,141,3.073e-05,,,,,,,true
+472,Search,search_minimum_kolmogorov_q1.23,FIR_SYNTHESIS,sobol_qmc,Q1.23,153,1.705e-13,,,,,,,true
+473,Search,search_minimum_kolmogorov_q1.31,FIR_SYNTHESIS,sobol_qmc,Q1.31,153,1.492e-13,,,,,,,true
+474,Search,search_minimum_kolmogorov_float32,FIR_SYNTHESIS,sobol_qmc,FLOAT32,153,0.001569,,,,,,,true
+475,Search,search_minimum_kolmogorov_float64,FIR_SYNTHESIS,sobol_qmc,FLOAT64,153,1.259e-05,,,,,,,true
+476,Search,search_minimum_kolmogorov_ds32,FIR_SYNTHESIS,sobol_qmc,DS32,153,1.259e-05,,,,,,,true
+477,Search,search_minimum_dhct_q1.23,FIR_SYNTHESIS,sobol_qmc,Q1.23,153,1.705e-13,,,,,,,true
+478,Search,search_minimum_dhct_q1.31,FIR_SYNTHESIS,sobol_qmc,Q1.31,153,1.492e-13,,,,,,,true
+479,Search,search_minimum_dhct_float32,FIR_SYNTHESIS,sobol_qmc,FLOAT32,153,0.001569,,,,,,,true
+480,Search,search_minimum_dhct_float64,FIR_SYNTHESIS,sobol_qmc,FLOAT64,153,1.259e-05,,,,,,,true
+481,Search,search_minimum_dhct_ds32,FIR_SYNTHESIS,sobol_qmc,DS32,153,1.259e-05,,,,,,,true
+482,Search,search_mixed_kirkeby_q1.23,FIR_SYNTHESIS,sobol_qmc,Q1.23,189,1.776e-14,,,,,,,true
+483,Search,search_mixed_kirkeby_q1.31,FIR_SYNTHESIS,sobol_qmc,Q1.31,189,1.066e-14,,,,,,,true
+484,Search,search_mixed_kirkeby_float32,FIR_SYNTHESIS,sobol_qmc,FLOAT32,189,5.029e-05,,,,,,,true
+485,Search,search_mixed_kirkeby_float64,FIR_SYNTHESIS,sobol_qmc,FLOAT64,189,2.626e-07,,,,,,,true
+486,Search,search_mixed_kirkeby_ds32,FIR_SYNTHESIS,sobol_qmc,DS32,189,2.626e-07,,,,,,,true
+487,Search,search_apodizing_q1.23,FIR_SYNTHESIS,sobol_qmc,Q1.23,169,7.994e-14,,,,,,,true
+488,Search,search_apodizing_q1.31,FIR_SYNTHESIS,sobol_qmc,Q1.31,169,9.948e-14,,,,,,,true
+489,Search,search_apodizing_float32,FIR_SYNTHESIS,sobol_qmc,FLOAT32,169,0.0005106,,,,,,,true
+490,Search,search_apodizing_float64,FIR_SYNTHESIS,sobol_qmc,FLOAT64,169,1.578e-06,,,,,,,true
+491,Search,search_apodizing_ds32,FIR_SYNTHESIS,sobol_qmc,DS32,169,1.578e-06,,,,,,,true
+492,Search,search_sobol_qmc_flat_linear,FIR_SYNTHESIS,sobol_qmc,Q1.23,87,1.918e-13,,,,,,,true
+493,Search,search_sobol_refine_flat_linear,FIR_SYNTHESIS,sobol_refine,Q1.23,87,2.469e-13,,,,,,,true
+494,Search,search_sobol_qmc_flat_minimum_kolmogorov,FIR_SYNTHESIS,sobol_qmc,Q1.23,73,3.197e-13,,,,,,,true
+495,Search,search_sobol_refine_flat_minimum_kolmogorov,FIR_SYNTHESIS,sobol_refine,Q1.23,153,2.913e-13,,,,,,,true
+496,Search,search_sobol_qmc_flat_minimum_dhct,FIR_SYNTHESIS,sobol_qmc,Q1.23,73,3.197e-13,,,,,,,true
+497,Search,search_sobol_refine_flat_minimum_dhct,FIR_SYNTHESIS,sobol_refine,Q1.23,153,2.487e-13,,,,,,,true
+498,Search,search_sobol_qmc_flat_mixed_kirkeby,FIR_SYNTHESIS,sobol_qmc,Q1.23,105,6.395e-14,,,,,,,true
+499,Search,search_sobol_refine_flat_mixed_kirkeby,FIR_SYNTHESIS,sobol_refine,Q1.23,83,1.137e-13,,,,,,,true
+500,Search,search_sobol_qmc_flat_apodizing,FIR_SYNTHESIS,sobol_qmc,Q1.23,87,5.684e-14,,,,,,,true
+501,Search,search_sobol_refine_flat_apodizing,FIR_SYNTHESIS,sobol_refine,Q1.23,189,4.263e-14,,,,,,,true
+502,Search,search_sobol_qmc_harman_linear,FIR_SYNTHESIS,sobol_qmc,Q1.23,79,2.167e-13,,,,,,,true
+503,Search,search_sobol_refine_harman_linear,FIR_SYNTHESIS,sobol_refine,Q1.23,87,2.7e-13,,,,,,,true
+504,Search,search_sobol_qmc_harman_minimum_kolmogorov,FIR_SYNTHESIS,sobol_qmc,Q1.23,135,1.997e-12,,,,,,,true
+505,Search,search_sobol_refine_harman_minimum_kolmogorov,FIR_SYNTHESIS,sobol_refine,Q1.23,135,9.521e-13,,,,,,,true
+506,Search,search_sobol_qmc_harman_minimum_dhct,FIR_SYNTHESIS,sobol_qmc,Q1.23,135,1.997e-12,,,,,,,true
+507,Search,search_sobol_refine_harman_minimum_dhct,FIR_SYNTHESIS,sobol_refine,Q1.23,135,9.45e-13,,,,,,,true
+508,Search,search_sobol_qmc_harman_mixed_kirkeby,FIR_SYNTHESIS,sobol_qmc,Q1.23,105,4.974e-14,,,,,,,true
+509,Search,search_sobol_refine_harman_mixed_kirkeby,FIR_SYNTHESIS,sobol_refine,Q1.23,105,9.237e-14,,,,,,,true
+510,Search,search_sobol_qmc_harman_apodizing,FIR_SYNTHESIS,sobol_qmc,Q1.23,169,7.994e-14,,,,,,,true
+511,Search,search_sobol_refine_harman_apodizing,FIR_SYNTHESIS,sobol_refine,Q1.23,169,9.948e-14,,,,,,,true
+512,Search,search_sobol_qmc_diffuse_field_linear,FIR_SYNTHESIS,sobol_qmc,Q1.23,87,3.002e-13,,,,,,,true
+513,Search,search_sobol_refine_diffuse_field_linear,FIR_SYNTHESIS,sobol_refine,Q1.23,87,2.149e-13,,,,,,,true
+514,Search,search_sobol_qmc_diffuse_field_minimum_kolmogorov,FIR_SYNTHESIS,sobol_qmc,Q1.23,141,3.553e-13,,,,,,,true
+515,Search,search_sobol_refine_diffuse_field_minimum_kolmogorov,FIR_SYNTHESIS,sobol_refine,Q1.23,141,3.411e-13,,,,,,,true
+516,Search,search_sobol_qmc_diffuse_field_minimum_dhct,FIR_SYNTHESIS,sobol_qmc,Q1.23,141,3.553e-13,,,,,,,true
+517,Search,search_sobol_refine_diffuse_field_minimum_dhct,FIR_SYNTHESIS,sobol_refine,Q1.23,141,5.755e-13,,,,,,,true
+518,Search,search_sobol_qmc_diffuse_field_mixed_kirkeby,FIR_SYNTHESIS,sobol_qmc,Q1.23,105,1.705e-13,,,,,,,true
+519,Search,search_sobol_refine_diffuse_field_mixed_kirkeby,FIR_SYNTHESIS,sobol_refine,Q1.23,105,9.237e-14,,,,,,,true
+520,Search,search_sobol_qmc_diffuse_field_apodizing,FIR_SYNTHESIS,sobol_qmc,Q1.23,141,3.268e-13,,,,,,,true
+521,Search,search_sobol_refine_diffuse_field_apodizing,FIR_SYNTHESIS,sobol_refine,Q1.23,141,2.274e-13,,,,,,,true
+522,Search,search_measured,FIR_SYNTHESIS,auto,Q1.23,157,2.601e-12,,,,,,,true
+523,Search,sparse_q1.15_zeros0.0_parallel,FIR_SYNTHESIS,sobol_qmc,Q1.15,25,3.908e-14,,,,,,,true
+524,Search,sparse_q1.15_zeros0.0_tdm,FIR_SYNTHESIS,sobol_qmc,Q1.15,25,3.908e-14,,,,,,,true
+525,Search,sparse_q1.15_zeros0.2_parallel,FIR_SYNTHESIS,sobol_qmc,Q1.15,25,2.132e-14,,,,,,,true
+526,Search,sparse_q1.15_zeros0.2_tdm,FIR_SYNTHESIS,sobol_qmc,Q1.15,25,2.132e-14,,,,,,,true
+527,Search,sparse_q1.17_zeros0.0_parallel,FIR_SYNTHESIS,sobol_qmc,Q1.17,25,3.908e-14,,,,,,,true
+528,Search,sparse_q1.17_zeros0.0_tdm,FIR_SYNTHESIS,sobol_qmc,Q1.17,25,3.553e-14,,,,,,,true
+529,Search,sparse_q1.17_zeros0.2_parallel,FIR_SYNTHESIS,sobol_qmc,Q1.17,25,2.132e-14,,,,,,,true
+530,Search,sparse_q1.17_zeros0.2_tdm,FIR_SYNTHESIS,sobol_qmc,Q1.17,25,2.132e-14,,,,,,,true
+531,Search,sparse_q1.23_zeros0.0_parallel,FIR_SYNTHESIS,sobol_qmc,Q1.23,25,3.553e-14,,,,,,,true
+532,Search,sparse_q1.23_zeros0.0_tdm,FIR_SYNTHESIS,sobol_qmc,Q1.23,25,3.553e-14,,,,,,,true
+533,Search,sparse_q1.23_zeros0.2_parallel,FIR_SYNTHESIS,sobol_qmc,Q1.23,25,2.842e-14,,,,,,,true
+534,Search,sparse_q1.23_zeros0.2_tdm,FIR_SYNTHESIS,sobol_qmc,Q1.23,25,2.842e-14,,,,,,,true
+535,Search,sparse_measured_threshold,FIR_SYNTHESIS,sobol_refine,Q1.17,18,1.066e-14,,,,,,,true
+536,Gradient descent,room_minimum_p1_q1.23,FIR_SYNTHESIS,adjoint_grad,Q1.23,1023,9.415e-14,,,,,,,true
+537,Gradient descent,room_minimum_p1_q1.31,FIR_SYNTHESIS,adjoint_grad,Q1.31,1023,8.882e-14,,,,,,,true
+538,Gradient descent,room_minimum_p3_q1.23,FIR_SYNTHESIS,adjoint_grad,Q1.23,1023,3.428e-13,,,,,,,true
+539,Gradient descent,room_minimum_p3_q1.31,FIR_SYNTHESIS,adjoint_grad,Q1.31,1023,3.713e-13,,,,,,,true
+540,Gradient descent,room_minimum_p5_q1.23,FIR_SYNTHESIS,adjoint_grad,Q1.23,1023,7.088e-13,,,,,,,true
+541,Gradient descent,room_minimum_p5_q1.31,FIR_SYNTHESIS,adjoint_grad,Q1.31,1023,6.359e-13,,,,,,,true
+542,Gradient descent,room_linear_p1_q1.23,FIR_SYNTHESIS,adjoint_grad,Q1.23,1023,5.631e-13,,,,,,,true
+543,Gradient descent,room_linear_p1_q1.31,FIR_SYNTHESIS,adjoint_grad,Q1.31,1023,5.258e-13,,,,,,,true
+544,Gradient descent,room_linear_p3_q1.23,FIR_SYNTHESIS,adjoint_grad,Q1.23,1023,6.217e-13,,,,,,,true
+545,Gradient descent,room_linear_p3_q1.31,FIR_SYNTHESIS,adjoint_grad,Q1.31,1023,6.164e-13,,,,,,,true
+546,Gradient descent,room_linear_p5_q1.23,FIR_SYNTHESIS,adjoint_grad,Q1.23,1023,6.661e-13,,,,,,,true
+547,Gradient descent,room_linear_p5_q1.31,FIR_SYNTHESIS,adjoint_grad,Q1.31,1023,6.182e-13,,,,,,,true
+548,Gradient descent,room_mixed_p1_q1.23,FIR_SYNTHESIS,adjoint_grad,Q1.23,1023,1.261e-13,,,,,,,true
+549,Gradient descent,room_mixed_p1_q1.31,FIR_SYNTHESIS,adjoint_grad,Q1.31,1023,6.553e-13,,,,,,,true
+550,Gradient descent,room_mixed_p3_q1.23,FIR_SYNTHESIS,adjoint_grad,Q1.23,1023,1.554e-13,,,,,,,true
+551,Gradient descent,room_mixed_p3_q1.31,FIR_SYNTHESIS,adjoint_grad,Q1.31,1023,1.616e-13,,,,,,,true
+552,Gradient descent,room_mixed_p5_q1.23,FIR_SYNTHESIS,adjoint_grad,Q1.23,1023,6.732e-13,,,,,,,true
+553,Gradient descent,room_mixed_p5_q1.31,FIR_SYNTHESIS,adjoint_grad,Q1.31,1023,6.758e-13,,,,,,,true
+554,Gradient descent,room_measured_files,FIR_SYNTHESIS,auto,Q1.23,255,2.558e-13,,,,,,,true
+555,Gradient descent,iir_pole_zero_polar_peaking_constant_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.732e-13,,,,5.705e-06,,0.9655,true
+556,Gradient descent,iir_pole_zero_polar_peaking_proportional_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,2.78e-13,,,,0.0008538,,0.9195,true
+557,Gradient descent,iir_pole_zero_polar_peaking_constant_shape,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,6.422e-13,,,,0.08973,,0.9592,true
+558,Gradient descent,iir_pole_zero_polar_peaking_raised_cosine,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,2.611e-13,,,,0.04896,,0.9679,true
+559,Gradient descent,iir_pole_zero_polar_low_shelf_constant_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.315e-13,,,,0.01034,,0.9603,true
+560,Gradient descent,iir_pole_zero_polar_low_shelf_proportional_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.315e-13,,,,0.01034,,0.9603,true
+561,Gradient descent,iir_pole_zero_polar_low_shelf_constant_shape,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.428e-13,,,,0.01059,,0.9603,true
+562,Gradient descent,iir_pole_zero_polar_low_shelf_raised_cosine,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.839e-13,,,,0.01676,,0.9582,true
+563,Gradient descent,iir_pole_zero_polar_high_shelf_constant_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.439e-13,,,,0.01019,,0.9474,true
+564,Gradient descent,iir_pole_zero_polar_high_shelf_proportional_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.439e-13,,,,0.01019,,0.9474,true
+565,Gradient descent,iir_pole_zero_polar_high_shelf_constant_shape,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.439e-13,,,,0.01019,,0.9474,true
+566,Gradient descent,iir_pole_zero_polar_high_shelf_raised_cosine,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.767e-13,,,,0.01131,,0.9537,true
+567,Gradient descent,iir_pole_zero_polar_notch_constant_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,7.576e-13,,,,,,0.9868,true
+568,Gradient descent,iir_pole_zero_polar_notch_proportional_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,9.45e-13,,,,,,0.9978,true
+569,Gradient descent,iir_pole_zero_polar_notch_constant_shape,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,7.576e-13,,,,,,0.9868,true
+570,Gradient descent,iir_pole_zero_polar_notch_raised_cosine,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,7.576e-13,,,,,,0.9868,true
+571,Gradient descent,iir_pole_zero_polar_tilt_constant_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.212e-11,,,,,,0.9873,true
+572,Gradient descent,iir_pole_zero_polar_tilt_proportional_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.118e-11,,,,,,0.9876,true
+573,Gradient descent,iir_pole_zero_polar_tilt_constant_shape,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,7.098e-12,,,,,,0.987,true
+574,Gradient descent,iir_pole_zero_polar_tilt_raised_cosine,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,2.983e-11,,,,,,0.9868,true
+575,Gradient descent,iir_cytomic_svf_peaking_constant_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.48e-11,,,,2.653e-07,,0.9955,true
+576,Gradient descent,iir_cytomic_svf_peaking_proportional_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.05e-11,,,,1.616e-06,,0.9954,true
+577,Gradient descent,iir_cytomic_svf_peaking_constant_shape,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,3.943e-12,,,,0.003718,,0.9812,true
+578,Gradient descent,iir_cytomic_svf_peaking_raised_cosine,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.973e-12,,,,0.03471,,0.9796,true
+579,Gradient descent,iir_cytomic_svf_low_shelf_constant_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,2.44e-11,,,,0.009553,,0.9952,true
+580,Gradient descent,iir_cytomic_svf_low_shelf_proportional_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,2.44e-11,,,,0.009553,,0.9952,true
+581,Gradient descent,iir_cytomic_svf_low_shelf_constant_shape,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.989e-11,,,,0.009552,,0.9952,true
+582,Gradient descent,iir_cytomic_svf_low_shelf_raised_cosine,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.165e-11,,,,0.003383,,0.9939,true
+583,Gradient descent,iir_cytomic_svf_high_shelf_constant_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.99e-11,,,,0.009564,,0.9955,true
+584,Gradient descent,iir_cytomic_svf_high_shelf_proportional_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,2.347e-11,,,,0.009567,,0.9955,true
+585,Gradient descent,iir_cytomic_svf_high_shelf_constant_shape,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.99e-11,,,,0.009564,,0.9955,true
+586,Gradient descent,iir_cytomic_svf_high_shelf_raised_cosine,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,7.665e-12,,,,0.01451,,0.9953,true
+587,Gradient descent,iir_cytomic_svf_notch_constant_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,2.268e-11,,,,,,0.9953,true
+588,Gradient descent,iir_cytomic_svf_notch_proportional_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.019e-10,,,,,,0.9985,true
+589,Gradient descent,iir_cytomic_svf_notch_constant_shape,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,2.268e-11,,,,,,0.9953,true
+590,Gradient descent,iir_cytomic_svf_notch_raised_cosine,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,2.268e-11,,,,,,0.9953,true
+591,Gradient descent,iir_cytomic_svf_tilt_constant_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.96e-11,,,,,,0.9973,true
+592,Gradient descent,iir_cytomic_svf_tilt_proportional_q,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.923e-11,,,,,,0.9972,true
+593,Gradient descent,iir_cytomic_svf_tilt_constant_shape,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,3.785e-11,,,,,,0.9975,true
+594,Gradient descent,iir_cytomic_svf_tilt_raised_cosine,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,3.894e-11,,,,,,0.9976,true
+595,Gradient descent,iir_round_half_to_even_symmetric_none,IIR_SYNTHESIS,auto,Q2.30,2,8.087e-12,,,,4.135e-06,,0.996,true
+596,Gradient descent,iir_round_half_to_even_symmetric_first_order,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+597,Gradient descent,iir_round_half_to_even_symmetric_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+598,Gradient descent,iir_round_half_to_even_symmetric_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+599,Gradient descent,iir_round_half_to_even_twos_none,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+600,Gradient descent,iir_round_half_to_even_twos_first_order,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+601,Gradient descent,iir_round_half_to_even_twos_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+602,Gradient descent,iir_round_half_to_even_twos_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+603,Gradient descent,iir_round_half_to_even_wrap_none,IIR_SYNTHESIS,auto,Q2.30,2,8.087e-12,,,,4.135e-06,,0.996,true
+604,Gradient descent,iir_round_half_to_even_wrap_first_order,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+605,Gradient descent,iir_round_half_to_even_wrap_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,8.087e-12,,,,4.135e-06,,0.996,true
+606,Gradient descent,iir_round_half_to_even_wrap_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+607,Gradient descent,iir_truncate_symmetric_none,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+608,Gradient descent,iir_truncate_symmetric_first_order,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+609,Gradient descent,iir_truncate_symmetric_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+610,Gradient descent,iir_truncate_symmetric_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+611,Gradient descent,iir_truncate_twos_none,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+612,Gradient descent,iir_truncate_twos_first_order,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+613,Gradient descent,iir_truncate_twos_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,8.087e-12,,,,4.135e-06,,0.996,true
+614,Gradient descent,iir_truncate_twos_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+615,Gradient descent,iir_truncate_wrap_none,IIR_SYNTHESIS,auto,Q2.30,2,8.087e-12,,,,4.135e-06,,0.996,true
+616,Gradient descent,iir_truncate_wrap_first_order,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+617,Gradient descent,iir_truncate_wrap_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+618,Gradient descent,iir_truncate_wrap_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+619,Gradient descent,iir_magnitude_truncation_symmetric_none,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+620,Gradient descent,iir_magnitude_truncation_symmetric_first_order,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+621,Gradient descent,iir_magnitude_truncation_symmetric_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+622,Gradient descent,iir_magnitude_truncation_symmetric_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+623,Gradient descent,iir_magnitude_truncation_twos_none,IIR_SYNTHESIS,auto,Q2.30,2,8.087e-12,,,,4.135e-06,,0.996,true
+624,Gradient descent,iir_magnitude_truncation_twos_first_order,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+625,Gradient descent,iir_magnitude_truncation_twos_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,8.087e-12,,,,4.135e-06,,0.996,true
+626,Gradient descent,iir_magnitude_truncation_twos_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+627,Gradient descent,iir_magnitude_truncation_wrap_none,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+628,Gradient descent,iir_magnitude_truncation_wrap_first_order,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+629,Gradient descent,iir_magnitude_truncation_wrap_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+630,Gradient descent,iir_magnitude_truncation_wrap_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+631,Gradient descent,iir_tpdf_dither_symmetric_none,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+632,Gradient descent,iir_tpdf_dither_symmetric_first_order,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+633,Gradient descent,iir_tpdf_dither_symmetric_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,8.087e-12,,,,4.135e-06,,0.996,true
+634,Gradient descent,iir_tpdf_dither_symmetric_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+635,Gradient descent,iir_tpdf_dither_twos_none,IIR_SYNTHESIS,auto,Q2.30,2,8.087e-12,,,,4.135e-06,,0.996,true
+636,Gradient descent,iir_tpdf_dither_twos_first_order,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+637,Gradient descent,iir_tpdf_dither_twos_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+638,Gradient descent,iir_tpdf_dither_twos_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+639,Gradient descent,iir_tpdf_dither_wrap_none,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+640,Gradient descent,iir_tpdf_dither_wrap_first_order,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+641,Gradient descent,iir_tpdf_dither_wrap_second_order_exact,IIR_SYNTHESIS,auto,Q2.30,2,8.042e-12,,,,3.153e-06,,0.996,true
+642,Gradient descent,iir_tpdf_dither_wrap_second_order_integer,IIR_SYNTHESIS,auto,Q2.30,2,1.025e-11,,,,3.248e-06,,0.996,true
+643,Gradient descent,iir_rew_file,IIR_SYNTHESIS,,,4,7.902e-12,,,,,,0.9928,true
+644,Gradient descent,iir_measured,IIR_SYNTHESIS,,,8,1.302e-12,,,,,,0.9621,true
+645,Multirate,cic_s1_r4_m1,MULTIRATE_FIR,,Q3.20,47,1.081e-10,0.0002246,0.000118,92.52,,,,true
+646,Multirate,cic_s1_r4_m2,MULTIRATE_FIR,,Q3.20,47,1.182e-10,4.474e-05,2.817e-05,114.3,,,,true
+647,Multirate,cic_s1_r8_m1,MULTIRATE_FIR,,Q3.20,47,8.5e-11,0.0002188,0.0001165,92.13,,,,true
+648,Multirate,cic_s1_r8_m2,MULTIRATE_FIR,,Q3.20,47,7.574e-12,5.285e-05,2.797e-05,116.4,,,,true
+649,Multirate,cic_s1_r16_m1,MULTIRATE_FIR,,Q3.20,47,9.007e-11,0.0002456,0.0001296,91.57,,,,true
+650,Multirate,cic_s1_r16_m2,MULTIRATE_FIR,,Q3.20,47,1.174e-11,5.776e-05,3.313e-05,116.7,,,,true
+651,Multirate,cic_s1_r32_m1,MULTIRATE_FIR,,Q3.20,47,1.269e-10,0.0002327,0.0001167,92.46,,,,true
+652,Multirate,cic_s1_r32_m2,MULTIRATE_FIR,,Q3.20,47,5.075e-11,6.082e-05,4.142e-05,115.1,,,,true
+653,Multirate,cic_s2_r4_m1,MULTIRATE_FIR,,Q3.20,47,4.14e-11,0.0002239,0.0001162,92.18,,,,true
+654,Multirate,cic_s2_r4_m2,MULTIRATE_FIR,,Q3.20,47,3.118e-11,1.944e-05,1.116e-05,120.1,,,,true
+655,Multirate,cic_s2_r8_m1,MULTIRATE_FIR,,Q3.20,47,5.535e-11,0.0002485,0.0001408,92.59,,,,true
+656,Multirate,cic_s2_r8_m2,MULTIRATE_FIR,,Q3.20,47,1.634e-12,5.71e-05,3.221e-05,117.6,,,,true
+657,Multirate,cic_s2_r16_m1,MULTIRATE_FIR,,Q3.20,47,1.115e-10,0.0002279,0.0001191,92.63,,,,true
+658,Multirate,cic_s2_r16_m2,MULTIRATE_FIR,,Q3.20,47,3.668e-11,5.163e-05,2.678e-05,115.6,,,,true
+659,Multirate,cic_s2_r32_m1,MULTIRATE_FIR,,Q3.20,47,8.292e-11,0.0002183,0.0001124,92.33,,,,true
+660,Multirate,cic_s2_r32_m2,MULTIRATE_FIR,,Q3.20,47,4.988e-12,5.359e-05,2.768e-05,116.9,,,,true
+661,Multirate,cic_s3_r4_m1,MULTIRATE_FIR,,Q3.20,47,5.2e-11,0.0002205,0.0001243,92.76,,,,true
+662,Multirate,cic_s3_r4_m2,MULTIRATE_FIR,,Q3.20,47,4.434e-12,4.333e-05,3.109e-05,127.1,,,,true
+663,Multirate,cic_s3_r8_m1,MULTIRATE_FIR,,Q3.20,47,5.804e-11,0.0002211,0.0001193,93.11,,,,true
+664,Multirate,cic_s3_r8_m2,MULTIRATE_FIR,,Q3.20,47,5.201e-12,5.528e-05,3.043e-05,128.1,,,,true
+665,Multirate,cic_s3_r16_m1,MULTIRATE_FIR,,Q3.20,47,5.615e-11,0.0002213,0.0001243,93.06,,,,true
+666,Multirate,cic_s3_r16_m2,MULTIRATE_FIR,,Q3.20,47,1.305e-11,3.808e-05,2.485e-05,127.9,,,,true
+667,Multirate,cic_s3_r32_m1,MULTIRATE_FIR,,Q3.20,47,5.001e-11,0.0002127,0.0001113,92.96,,,,true
+668,Multirate,cic_s3_r32_m2,MULTIRATE_FIR,,Q3.20,47,5.045e-12,4.005e-05,3.482e-05,121.4,,,,true
+669,Multirate,cic_s4_r4_m1,MULTIRATE_FIR,,Q3.20,47,4.742e-11,0.0002447,0.0001288,92.82,,,,true
+670,Multirate,cic_s4_r4_m2,MULTIRATE_FIR,,Q3.20,47,9.933e-12,3.695e-05,2.754e-05,124.5,,,,true
+671,Multirate,cic_s4_r8_m1,MULTIRATE_FIR,,Q3.20,47,8.752e-11,0.0002161,0.000108,93.28,,,,true
+672,Multirate,cic_s4_r8_m2,MULTIRATE_FIR,,Q3.20,47,4.988e-12,1.836e-05,1.3e-05,130.7,,,,true
+673,Multirate,cic_s4_r16_m1,MULTIRATE_FIR,,Q3.20,47,4.87e-11,0.0002311,0.0001243,93.17,,,,true
+674,Multirate,cic_s4_r16_m2,MULTIRATE_FIR,,Q3.20,47,9.948e-13,6.924e-05,4.142e-05,126.7,,,,true
+675,Multirate,cic_s4_r32_m1,MULTIRATE_FIR,,Q3.20,47,8.174e-11,0.000217,0.0001204,93.05,,,,true
+676,Multirate,cic_s4_r32_m2,MULTIRATE_FIR,,Q3.20,47,5.372e-12,6.008e-05,3.685e-05,123.5,,,,true
+677,Multirate,cic_s5_r4_m1,MULTIRATE_FIR,,Q3.20,47,8.606e-11,0.0001953,0.000102,93.15,,,,true
+678,Multirate,cic_s5_r4_m2,MULTIRATE_FIR,,Q3.20,47,7.731e-12,5.196e-05,2.664e-05,131.4,,,,true
+679,Multirate,cic_s5_r8_m1,MULTIRATE_FIR,,Q3.20,47,6.361e-11,0.0001905,9.745e-05,93.21,,,,true
+680,Multirate,cic_s5_r8_m2,MULTIRATE_FIR,,Q3.20,47,4.064e-12,3.394e-05,2.543e-05,133.4,,,,true
+681,Multirate,cic_s5_r16_m1,MULTIRATE_FIR,,Q3.20,47,6.857e-11,0.0002062,0.000104,93.18,,,,true
+682,Multirate,cic_s5_r16_m2,MULTIRATE_FIR,,Q3.20,47,3.61e-12,5.283e-05,3.243e-05,132.8,,,,true
+683,Multirate,cic_s5_r32_m1,MULTIRATE_FIR,,Q3.20,47,4.701e-11,0.0002005,0.0001111,93.1,,,,true
+684,Multirate,cic_s5_r32_m2,MULTIRATE_FIR,,Q3.20,47,3.823e-12,3.616e-05,1.863e-05,132.2,,,,true
+685,Multirate,cic_s6_r4_m1,MULTIRATE_FIR,,Q3.20,47,3.733e-11,0.0001869,9.67e-05,93.8,,,,true
+686,Multirate,cic_s6_r4_m2,MULTIRATE_FIR,,Q3.20,47,1.231e-11,4.264e-05,3.313e-05,134.6,,,,true
+687,Multirate,cic_s6_r8_m1,MULTIRATE_FIR,,Q3.20,47,7.597e-11,0.00019,9.898e-05,94.08,,,,true
+688,Multirate,cic_s6_r8_m2,MULTIRATE_FIR,,Q3.20,47,6.48e-12,9.438e-05,7.455e-05,138.2,,,,true
+689,Multirate,cic_s6_r16_m1,MULTIRATE_FIR,,Q3.20,47,4.108e-11,0.0002211,0.0001188,94.18,,,,true
+690,Multirate,cic_s6_r16_m2,MULTIRATE_FIR,,Q3.20,47,3.809e-12,5.756e-05,3.313e-05,135.8,,,,true
+691,Multirate,cic_s6_r32_m1,MULTIRATE_FIR,,Q3.20,47,6.679e-11,0.0001885,9.743e-05,94.11,,,,true
+692,Multirate,cic_s6_r32_m2,MULTIRATE_FIR,,Q3.20,47,4.135e-12,1.994e-05,1.657e-05,136.2,,,,true
+693,Multirate,halfband_n15_wp0.35_q1.17,MULTIRATE_FIR,,Q1.17,15,8.74e-13,0.09981,0.05004,44.81,,,,true
+694,Multirate,halfband_n15_wp0.35_q1.23,MULTIRATE_FIR,,Q1.23,15,1.421e-12,0.0997,0.04999,44.82,,,,true
+695,Multirate,halfband_n15_wp0.4_q1.17,MULTIRATE_FIR,,Q1.17,15,6.253e-13,0.4133,0.2091,32.47,,,,true
+696,Multirate,halfband_n15_wp0.4_q1.23,MULTIRATE_FIR,,Q1.23,15,8.74e-13,0.4132,0.2091,32.47,,,,true
+697,Multirate,halfband_n31_wp0.35_q1.17,MULTIRATE_FIR,,Q1.17,31,2.655e-11,0.001716,0.0008956,79.73,,,,true
+698,Multirate,halfband_n31_wp0.35_q1.23,MULTIRATE_FIR,,Q1.23,31,4.026e-11,0.00144,0.0007207,81.62,,,,true
+699,Multirate,halfband_n31_wp0.4_q1.17,MULTIRATE_FIR,,Q1.17,31,4.241e-11,0.02359,0.01184,57.3,,,,true
+700,Multirate,halfband_n31_wp0.4_q1.23,MULTIRATE_FIR,,Q1.23,31,3.939e-11,0.02352,0.01177,57.37,,,,true
+701,Multirate,halfband_n47_wp0.35_q1.17,MULTIRATE_FIR,,Q1.17,47,1.219e-10,0.000398,0.0002475,90.9,,,,true
+702,Multirate,halfband_n47_wp0.35_q1.23,MULTIRATE_FIR,,Q1.23,47,1.904e-12,2.83e-05,1.45e-05,115.6,,,,true
+703,Multirate,halfband_n47_wp0.4_q1.17,MULTIRATE_FIR,,Q1.17,47,3.88e-11,0.001703,0.0008607,80.08,,,,true
+704,Multirate,halfband_n47_wp0.4_q1.23,MULTIRATE_FIR,,Q1.23,47,5.703e-11,0.001515,0.0007595,81.17,,,,true
+705,Multirate,halfband_n63_wp0.35_q1.17,MULTIRATE_FIR,,Q1.17,63,6.803e-11,0.0003355,0.0001931,93.06,,,,true
+706,Multirate,halfband_n63_wp0.35_q1.23,MULTIRATE_FIR,,Q1.23,63,1.511e-11,6.243e-06,4.142e-06,126.4,,,,true
+707,Multirate,halfband_n63_wp0.4_q1.17,MULTIRATE_FIR,,Q1.17,63,7.206e-11,0.0005629,0.0003512,87.86,,,,true
+708,Multirate,halfband_n63_wp0.4_q1.23,MULTIRATE_FIR,,Q1.23,63,2.018e-12,0.0001077,5.488e-05,104,,,,true
+709,Multirate,ifir_wp0.04_ds0.003_q1.17,MULTIRATE_FIR,,Q1.17,295,2.933e-11,0.1124,0.05697,53.67,,,,true
+710,Multirate,ifir_wp0.04_ds0.003_q1.23,MULTIRATE_FIR,,Q1.23,295,3.24e-11,0.112,0.0571,53.92,,,,true
+711,Multirate,ifir_wp0.04_ds0.005_q1.17,MULTIRATE_FIR,,Q1.17,249,2.296e-11,0.3001,0.1515,46.45,,,,true
+712,Multirate,ifir_wp0.04_ds0.005_q1.23,MULTIRATE_FIR,,Q1.23,249,4.347e-11,0.3004,0.1517,46.41,,,,true
+713,Multirate,ifir_wp0.05_ds0.003_q1.17,MULTIRATE_FIR,,Q1.17,191,4.712e-11,0.1226,0.06209,51.07,,,,true
+714,Multirate,ifir_wp0.05_ds0.003_q1.23,MULTIRATE_FIR,,Q1.23,191,2.439e-11,0.1227,0.0621,51.25,,,,true
+715,Multirate,ifir_wp0.05_ds0.005_q1.17,MULTIRATE_FIR,,Q1.17,169,3.111e-11,0.2658,0.1335,47.97,,,,true
+716,Multirate,ifir_wp0.05_ds0.005_q1.23,MULTIRATE_FIR,,Q1.23,169,1.697e-11,0.2655,0.1333,47.93,,,,true
+717,Multirate,frm_wp0.4_ds0.003_q1.17,MULTIRATE_FIR,,Q1.17,315,2.949e-11,0.1325,0.0681,51.84,,,,true
+718,Multirate,frm_wp0.4_ds0.003_q1.23,MULTIRATE_FIR,,Q1.23,315,7.702e-12,0.1328,0.068,51.84,,,,true
+719,Multirate,frm_wp0.4_ds0.005_q1.17,MULTIRATE_FIR,,Q1.17,273,8.072e-12,0.2663,0.1378,46.29,,,,true
+720,Multirate,frm_wp0.4_ds0.005_q1.23,MULTIRATE_FIR,,Q1.23,273,2.984e-12,0.266,0.1378,46.39,,,,true
+721,Multirate,frm_wp0.3_ds0.003_q1.17,MULTIRATE_FIR,,Q1.17,225,2.383e-11,0.1307,0.06623,54.51,,,,true
+722,Multirate,frm_wp0.3_ds0.003_q1.23,MULTIRATE_FIR,,Q1.23,225,1.265e-11,0.1307,0.06639,54.41,,,,true
+723,Multirate,frm_wp0.3_ds0.005_q1.17,MULTIRATE_FIR,,Q1.17,201,4.37e-11,0.2239,0.1142,50.16,,,,true
+724,Multirate,frm_wp0.3_ds0.005_q1.23,MULTIRATE_FIR,,Q1.23,201,9.834e-12,0.2237,0.114,50.17,,,,true
+725,Multirate,auto_wp0.04_ds0.003_q1.17,MULTIRATE_FIR,,Q1.17,295,4.462e-11,0.1124,0.05697,53.67,,,,true
+726,Multirate,auto_wp0.04_ds0.003_q1.23,MULTIRATE_FIR,,Q1.23,295,2.163e-11,0.112,0.0571,53.92,,,,true
+727,Multirate,auto_wp0.04_ds0.005_q1.17,MULTIRATE_FIR,,Q1.17,249,2.296e-11,0.3001,0.1515,46.45,,,,true
+728,Multirate,auto_wp0.04_ds0.005_q1.23,MULTIRATE_FIR,,Q1.23,249,3.911e-11,0.3004,0.1517,46.41,,,,true
+729,Multirate,auto_wp0.4_ds0.003_q1.17,MULTIRATE_FIR,,Q1.17,315,2.949e-11,0.1325,0.0681,51.84,,,,true
+730,Multirate,auto_wp0.4_ds0.003_q1.23,MULTIRATE_FIR,,Q1.23,315,6.025e-11,0.1328,0.068,51.84,,,,true
+731,Multirate,auto_wp0.4_ds0.005_q1.17,MULTIRATE_FIR,,Q1.17,273,8.072e-12,0.2663,0.1378,46.29,,,,true
+732,Multirate,auto_wp0.4_ds0.005_q1.23,MULTIRATE_FIR,,Q1.23,273,2.984e-12,0.266,0.1378,46.39,,,,true
+733,Multirate,ifir_factor_4,MULTIRATE_FIR,,Q1.23,143,1.175e-11,0.1301,0.06839,52.29,,,,true
+734,Multirate,sinc_kaiser_96_0.2,MULTIRATE_FIR,,Q1.23,15360,1.579e-11,0.000505,0.0003405,91.62,,,,true
+735,Multirate,sinc_kaiser_96_0.3,MULTIRATE_FIR,,Q1.23,15360,8.896e-11,0.0002745,0.0001509,93.52,,,,true
+736,Multirate,sinc_kaiser_128_0.2,MULTIRATE_FIR,,Q1.23,20480,9.138e-12,0.0004716,0.0002602,90.46,,,,true
+737,Multirate,sinc_kaiser_128_0.3,MULTIRATE_FIR,,Q1.23,20480,3.092e-11,0.0004157,0.0002512,92.15,,,,true
+738,Multirate,sinc_albrecht_96_0.2,MULTIRATE_FIR,,Q1.23,15360,0,0.0004151,0.0002179,92.96,,,,true
+739,Multirate,sinc_albrecht_96_0.3,MULTIRATE_FIR,,Q1.23,15360,2.814e-11,0.0002925,0.0001572,92.97,,,,true
+740,Multirate,sinc_albrecht_128_0.2,MULTIRATE_FIR,,Q1.23,20480,2.525e-10,0.000412,0.0002229,91.06,,,,true
+741,Multirate,sinc_albrecht_128_0.3,MULTIRATE_FIR,,Q1.23,20480,1.173e-09,0.0004123,0.0002372,91.78,,,,true
+742,Multirate,sinc_48000_96000_60db,MULTIRATE_FIR,,Q1.23,86,7.411e-11,0.006451,0.003343,67.89,,,,true
+743,Multirate,sinc_48000_96000_90db,MULTIRATE_FIR,,Q1.23,128,5.087e-11,0.0002094,0.0001128,98.37,,,,true
+744,Multirate,sinc_96000_48000_60db,MULTIRATE_FIR,,Q1.23,85,6.81e-11,0.006133,0.003305,67.49,,,,true
+745,Multirate,sinc_96000_48000_90db,MULTIRATE_FIR,,Q1.23,127,3.551e-11,0.0002015,0.0001059,97.61,,,,true
+746,Multirate,sinc_48000_32000_60db,MULTIRATE_FIR,,Q1.23,128,4.535e-11,0.006095,0.003363,67.81,,,,true
+747,Multirate,sinc_48000_32000_90db,MULTIRATE_FIR,,Q1.23,190,6.31e-12,0.0002001,0.000122,97.53,,,,true
+748,Multirate,sinc_32000_48000_60db,MULTIRATE_FIR,,Q1.23,129,6.671e-11,0.006383,0.003386,68.04,,,,true
+749,Multirate,sinc_32000_48000_90db,MULTIRATE_FIR,,Q1.23,192,8.004e-14,0.0002057,0.0001085,98.45,,,,true
+750,Multirate,sinc_48000_44100_60db,MULTIRATE_FIR,,Q1.23,6762,2.776e-10,0.005949,0.003364,67.58,,,,true
+751,Multirate,sinc_48000_44100_90db,MULTIRATE_FIR,,Q1.23,10143,0,0.0002737,0.0001416,96.41,,,,true
+752,Multirate,multistage_upsample_2x_q1.23,MULTIRATE_FIR,,Q1.23,535,4.263e-13,5.861e-05,3.576e-05,111.6,,,,true
+753,Multirate,multistage_upsample_2x_ds32,MULTIRATE_FIR,,DS32,839,8.754e-12,1.559e-07,8.478e-08,166.4,,,,true
+754,Multirate,multistage_upsample_4x_q1.23,MULTIRATE_FIR,,Q1.23,1099,1.186e-13,8.718e-05,5.92e-05,110.6,,,,true
+755,Multirate,multistage_upsample_4x_ds32,MULTIRATE_FIR,,DS32,1727,4.547e-13,1.474e-07,8.655e-08,166.1,,,,true
+756,Multirate,multistage_upsample_8x_q1.23,MULTIRATE_FIR,,Q1.23,2219,7.522e-14,0.0001195,6.716e-05,103.5,,,,true
+757,Multirate,multistage_upsample_8x_ds32,MULTIRATE_FIR,,DS32,3487,1.215e-13,1.817e-07,9.578e-08,163.6,,,,true
+758,Multirate,multistage_upsample_16x_q1.23,MULTIRATE_FIR,,Q1.23,4459,8.486e-14,0.0001236,0.0001099,104.2,,,,true
+759,Multirate,multistage_upsample_16x_ds32,MULTIRATE_FIR,,DS32,7003,9.258e-14,2.254e-07,1.76e-07,160.7,,,,true
+760,Multirate,multistage_upsample_32x_q1.23,MULTIRATE_FIR,,Q1.23,8935,4.629e-14,0.000113,9.913e-05,107.5,,,,true
+761,Multirate,multistage_upsample_32x_ds32,MULTIRATE_FIR,,DS32,14035,9.933e-14,2.529e-07,2.196e-07,162.8,,,,true
+762,Multirate,multistage_downsample_2x_q1.23,MULTIRATE_FIR,,Q1.23,535,4.263e-13,5.861e-05,3.576e-05,111.6,,,,true
+763,Multirate,multistage_downsample_2x_ds32,MULTIRATE_FIR,,DS32,839,7.432e-12,1.559e-07,8.478e-08,166.4,,,,true
+764,Multirate,multistage_downsample_4x_q1.23,MULTIRATE_FIR,,Q1.23,1099,1.35e-13,8.718e-05,5.92e-05,110.6,,,,true
+765,Multirate,multistage_downsample_4x_ds32,MULTIRATE_FIR,,DS32,1727,1.774e-13,1.474e-07,8.655e-08,166.1,,,,true
+766,Multirate,multistage_downsample_8x_q1.23,MULTIRATE_FIR,,Q1.23,2219,7.329e-14,0.0001195,6.716e-05,103.5,,,,true
+767,Multirate,multistage_downsample_8x_ds32,MULTIRATE_FIR,,DS32,3487,1.225e-13,1.817e-07,9.578e-08,163.6,,,,true
+768,Multirate,multistage_downsample_16x_q1.23,MULTIRATE_FIR,,Q1.23,4459,8.679e-14,0.0001236,0.0001099,104.2,,,,true
+769,Multirate,multistage_downsample_16x_ds32,MULTIRATE_FIR,,DS32,7003,9.547e-14,2.254e-07,1.76e-07,160.7,,,,true
+770,Multirate,multistage_downsample_32x_q1.23,MULTIRATE_FIR,,Q1.23,8935,4.436e-14,0.000113,9.913e-05,107.5,,,,true
+771,Multirate,multistage_downsample_32x_ds32,MULTIRATE_FIR,,DS32,14035,9.74e-14,2.529e-07,2.196e-07,162.8,,,,true
+772,Multirate,quantizer_round_half_to_even_16_true,MULTIRATE_FIR,,DS32,1099,1.279e-13,8.444e-05,5.93e-05,110.9,,,,true
+773,Multirate,quantizer_round_half_to_even_16_false,MULTIRATE_FIR,,DS32,1099,1.421e-13,8.444e-05,5.93e-05,110.9,,,,true
+774,Multirate,quantizer_round_half_to_even_20_true,MULTIRATE_FIR,,DS32,1099,1.421e-13,8.444e-05,5.93e-05,110.9,,,,true
+775,Multirate,quantizer_round_half_to_even_20_false,MULTIRATE_FIR,,DS32,1099,1.421e-13,8.444e-05,5.93e-05,110.9,,,,true
+776,Multirate,quantizer_round_half_to_even_24_true,MULTIRATE_FIR,,DS32,1099,1.421e-13,8.444e-05,5.93e-05,110.9,,,,true
+777,Multirate,quantizer_round_half_to_even_24_false,MULTIRATE_FIR,,DS32,1099,1.279e-13,8.444e-05,5.93e-05,110.9,,,,true
+778,Multirate,quantizer_tpdf_dither_16_true,MULTIRATE_FIR,,DS32,1099,1.421e-13,8.444e-05,5.93e-05,110.9,,,,true
+779,Multirate,quantizer_tpdf_dither_16_false,MULTIRATE_FIR,,DS32,1099,1.279e-13,8.444e-05,5.93e-05,110.9,,,,true
+780,Multirate,quantizer_tpdf_dither_20_true,MULTIRATE_FIR,,DS32,1099,1.279e-13,8.444e-05,5.93e-05,110.9,,,,true
+781,Multirate,quantizer_tpdf_dither_20_false,MULTIRATE_FIR,,DS32,1099,1.279e-13,8.444e-05,5.93e-05,110.9,,,,true
+782,Multirate,quantizer_tpdf_dither_24_true,MULTIRATE_FIR,,DS32,1099,1.279e-13,8.444e-05,5.93e-05,110.9,,,,true
+783,Multirate,quantizer_tpdf_dither_24_false,MULTIRATE_FIR,,DS32,1099,1.421e-13,8.444e-05,5.93e-05,110.9,,,,true
+784,Multirate,quantizer_psychoacoustic_noise_shaper_16_true,MULTIRATE_FIR,,DS32,1099,1.421e-13,8.444e-05,5.93e-05,110.9,,,,true
+785,Multirate,quantizer_psychoacoustic_noise_shaper_16_false,MULTIRATE_FIR,,DS32,1099,1.421e-13,8.444e-05,5.93e-05,110.9,,,,true
+786,Multirate,quantizer_psychoacoustic_noise_shaper_20_true,MULTIRATE_FIR,,DS32,1099,1.421e-13,8.444e-05,5.93e-05,110.9,,,,true
+787,Multirate,quantizer_psychoacoustic_noise_shaper_20_false,MULTIRATE_FIR,,DS32,1099,1.279e-13,8.444e-05,5.93e-05,110.9,,,,true
+788,Multirate,quantizer_psychoacoustic_noise_shaper_24_true,MULTIRATE_FIR,,DS32,1099,1.421e-13,8.444e-05,5.93e-05,110.9,,,,true
+789,Multirate,quantizer_psychoacoustic_noise_shaper_24_false,MULTIRATE_FIR,,DS32,1099,1.279e-13,8.444e-05,5.93e-05,110.9,,,,true
+790,Fractional delay,modified_farrow_n8_p3_wp0.2,FRACTIONAL_DELAY,modified_farrow,Q5.23,8,7.816e-14,0.0001442,0.0001273,96.66,,,,true
+791,Fractional delay,modified_farrow_n8_p3_wp0.3,FRACTIONAL_DELAY,modified_farrow,Q5.23,8,7.105e-14,0.0007153,0.0006263,82.84,,,,true
+792,Fractional delay,modified_farrow_n8_p4_wp0.2,FRACTIONAL_DELAY,modified_farrow,Q5.23,8,7.461e-14,4.008e-06,2.298e-06,130.1,,,,true
+793,Fractional delay,modified_farrow_n8_p4_wp0.3,FRACTIONAL_DELAY,modified_farrow,Q5.23,8,7.105e-14,5.45e-05,2.816e-05,109.7,,,,true
+794,Fractional delay,modified_farrow_n8_p5_wp0.2,FRACTIONAL_DELAY,modified_farrow,Q5.23,8,7.105e-14,2.444e-06,1.46e-06,137.9,,,,true
+795,Fractional delay,modified_farrow_n8_p5_wp0.3,FRACTIONAL_DELAY,modified_farrow,Q5.23,8,7.461e-14,5.321e-05,2.686e-05,110.1,,,,true
+796,Fractional delay,modified_farrow_n10_p3_wp0.2,FRACTIONAL_DELAY,modified_farrow,Q5.23,10,6.75e-14,0.0001488,0.0001278,96.67,,,,true
+797,Fractional delay,modified_farrow_n10_p3_wp0.3,FRACTIONAL_DELAY,modified_farrow,Q5.23,10,6.395e-14,0.0007397,0.0006253,82.84,,,,true
+798,Fractional delay,modified_farrow_n10_p4_wp0.2,FRACTIONAL_DELAY,modified_farrow,Q5.23,10,5.329e-14,2.624e-06,4.051e-06,130.3,,,,true
+799,Fractional delay,modified_farrow_n10_p4_wp0.3,FRACTIONAL_DELAY,modified_farrow,Q5.23,10,6.75e-14,2.297e-05,2.004e-05,112.5,,,,true
+800,Fractional delay,modified_farrow_n10_p5_wp0.2,FRACTIONAL_DELAY,modified_farrow,Q5.23,10,5.329e-14,2.892e-06,1.993e-06,147.8,,,,true
+801,Fractional delay,modified_farrow_n10_p5_wp0.3,FRACTIONAL_DELAY,modified_farrow,Q5.23,10,5.684e-14,3.444e-06,2.193e-06,135.2,,,,true
+802,Fractional delay,modified_farrow_n12_p3_wp0.2,FRACTIONAL_DELAY,modified_farrow,Q5.23,12,8.527e-14,0.0001529,0.0001272,96.68,,,,true
+803,Fractional delay,modified_farrow_n12_p3_wp0.3,FRACTIONAL_DELAY,modified_farrow,Q5.23,12,6.395e-14,0.0007204,0.0006239,82.84,,,,true
+804,Fractional delay,modified_farrow_n12_p4_wp0.2,FRACTIONAL_DELAY,modified_farrow,Q5.23,12,8.527e-14,2.507e-06,2.226e-06,130.5,,,,true
+805,Fractional delay,modified_farrow_n12_p4_wp0.3,FRACTIONAL_DELAY,modified_farrow,Q5.23,12,6.04e-14,2.36e-05,2.081e-05,112.5,,,,true
+806,Fractional delay,modified_farrow_n12_p5_wp0.2,FRACTIONAL_DELAY,modified_farrow,Q5.23,12,6.75e-14,6.405e-07,4.679e-07,148.5,,,,true
+807,Fractional delay,modified_farrow_n12_p5_wp0.3,FRACTIONAL_DELAY,modified_farrow,Q5.23,12,7.105e-14,1.459e-06,1.545e-06,137.7,,,,true
+808,Fractional delay,transposed_farrow_n8_p3_wp0.2,FRACTIONAL_DELAY,transposed_farrow,Q5.23,8,8.171e-14,0.0001443,0.0001258,96.68,,,,true
+809,Fractional delay,transposed_farrow_n8_p3_wp0.3,FRACTIONAL_DELAY,transposed_farrow,Q5.23,8,5.684e-14,0.0007156,0.0006257,82.84,,,,true
+810,Fractional delay,transposed_farrow_n8_p4_wp0.2,FRACTIONAL_DELAY,transposed_farrow,Q5.23,8,4.974e-14,4.008e-06,2.298e-06,130.1,,,,true
+811,Fractional delay,transposed_farrow_n8_p4_wp0.3,FRACTIONAL_DELAY,transposed_farrow,Q5.23,8,4.974e-14,5.45e-05,2.816e-05,109.7,,,,true
+812,Fractional delay,transposed_farrow_n8_p5_wp0.2,FRACTIONAL_DELAY,transposed_farrow,Q5.23,8,6.04e-14,2.473e-06,1.489e-06,137.8,,,,true
+813,Fractional delay,transposed_farrow_n8_p5_wp0.3,FRACTIONAL_DELAY,transposed_farrow,Q5.23,8,5.684e-14,5.333e-05,2.679e-05,109.9,,,,true
+814,Fractional delay,transposed_farrow_n10_p3_wp0.2,FRACTIONAL_DELAY,transposed_farrow,Q5.23,10,6.395e-14,0.0001488,0.0001278,96.67,,,,true
+815,Fractional delay,transposed_farrow_n10_p3_wp0.3,FRACTIONAL_DELAY,transposed_farrow,Q5.23,10,5.329e-14,0.0007403,0.0006252,82.84,,,,true
+816,Fractional delay,transposed_farrow_n10_p4_wp0.2,FRACTIONAL_DELAY,transposed_farrow,Q5.23,10,6.75e-14,2.624e-06,4.051e-06,130.3,,,,true
+817,Fractional delay,transposed_farrow_n10_p4_wp0.3,FRACTIONAL_DELAY,transposed_farrow,Q5.23,10,5.684e-14,2.297e-05,2.004e-05,112.5,,,,true
+818,Fractional delay,transposed_farrow_n10_p5_wp0.2,FRACTIONAL_DELAY,transposed_farrow,Q5.23,10,5.684e-14,7.407e-07,8.183e-07,147.8,,,,true
+819,Fractional delay,transposed_farrow_n10_p5_wp0.3,FRACTIONAL_DELAY,transposed_farrow,Q5.23,10,6.75e-14,4.955e-06,3.048e-06,134.7,,,,true
+820,Fractional delay,transposed_farrow_n12_p3_wp0.2,FRACTIONAL_DELAY,transposed_farrow,Q5.23,12,8.527e-14,0.0001529,0.0001272,96.68,,,,true
+821,Fractional delay,transposed_farrow_n12_p3_wp0.3,FRACTIONAL_DELAY,transposed_farrow,Q5.23,12,2.345e-13,0.0007204,0.0006239,82.84,,,,true
+822,Fractional delay,transposed_farrow_n12_p4_wp0.2,FRACTIONAL_DELAY,transposed_farrow,Q5.23,12,1.137e-13,2.64e-06,1.822e-06,130.5,,,,true
+823,Fractional delay,transposed_farrow_n12_p4_wp0.3,FRACTIONAL_DELAY,transposed_farrow,Q5.23,12,7.816e-14,2.36e-05,2.081e-05,112.5,,,,true
+824,Fractional delay,transposed_farrow_n12_p5_wp0.2,FRACTIONAL_DELAY,transposed_farrow,Q5.23,12,5.329e-14,6.405e-07,4.679e-07,148.5,,,,true
+825,Fractional delay,transposed_farrow_n12_p5_wp0.3,FRACTIONAL_DELAY,transposed_farrow,Q5.23,12,7.816e-14,3.472e-06,1.838e-06,139.9,,,,true
+826,Fractional delay,lagrange_p1_wp0.1,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,2,7.105e-14,0.0715,0.0715,51.22,,,,true
+827,Fractional delay,lagrange_p1_wp0.22,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,2,7.105e-14,0.3472,0.3472,36.67,,,,true
+828,Fractional delay,lagrange_p2_wp0.1,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,3,9.643e-16,0.0007439,0.0007439,62.1,,,,true
+829,Fractional delay,lagrange_p2_wp0.22,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,3,9.643e-16,0.01697,0.01697,41.18,,,,true
+830,Fractional delay,lagrange_p3_wp0.1,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,4,1.03e-13,0.00128,0.00128,85.62,,,,true
+831,Fractional delay,lagrange_p3_wp0.22,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,4,1.03e-13,0.02892,0.02892,57.47,,,,true
+832,Fractional delay,lagrange_p4_wp0.1,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,5,3.857e-15,1.563e-05,1.563e-05,96.41,,,,true
+833,Fractional delay,lagrange_p4_wp0.22,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,5,2.893e-15,0.001677,0.001677,62,,,,true
+834,Fractional delay,lagrange_p5_wp0.1,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,6,5.684e-14,2.589e-05,2.589e-05,119.2,,,,true
+835,Fractional delay,lagrange_p5_wp0.22,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,6,5.684e-14,0.002751,0.002751,77.66,,,,true
+836,Fractional delay,thiran_allpass_n1_-0.4,FRACTIONAL_DELAY,thiran_allpass,,256,3.857e-15,,1.929e-15,,,3.158e-05,0.25,true
+837,Fractional delay,thiran_allpass_n1_0.0,FRACTIONAL_DELAY,thiran_allpass,,256,0,,9.643e-16,,,2.209e-16,0,true
+838,Fractional delay,thiran_allpass_n1_0.4,FRACTIONAL_DELAY,thiran_allpass,,256,3.857e-15,,2.893e-15,,,0.0001105,0.1667,true
+839,Fractional delay,thiran_allpass_n2_-0.4,FRACTIONAL_DELAY,thiran_allpass,,256,7.715e-15,,5.786e-15,,,4.863e-09,0.3759,true
+840,Fractional delay,thiran_allpass_n2_0.0,FRACTIONAL_DELAY,thiran_allpass,,256,1.929e-15,,1.929e-15,,,0,0,true
+841,Fractional delay,thiran_allpass_n2_0.4,FRACTIONAL_DELAY,thiran_allpass,,256,3.857e-15,,5.786e-15,,,2.72e-08,0.1935,true
+842,Fractional delay,thiran_allpass_n3_-0.4,FRACTIONAL_DELAY,thiran_allpass,,256,5.786e-15,,5.786e-15,,,8.826e-13,0.4503,true
+843,Fractional delay,thiran_allpass_n3_0.0,FRACTIONAL_DELAY,thiran_allpass,,256,3.857e-15,,5.786e-15,,,4.417e-16,0,true
+844,Fractional delay,thiran_allpass_n3_0.4,FRACTIONAL_DELAY,thiran_allpass,,256,5.786e-15,,7.715e-15,,,6.625e-12,0.2303,true
+845,Fractional delay,thiran_allpass_n4_-0.4,FRACTIONAL_DELAY,thiran_allpass,,256,1.157e-14,,1.736e-14,,,1.325e-15,0.5014,true
+846,Fractional delay,thiran_allpass_n4_0.0,FRACTIONAL_DELAY,thiran_allpass,,256,5.786e-15,,9.643e-15,,,1.767e-15,0,true
+847,Fractional delay,thiran_allpass_n4_0.4,FRACTIONAL_DELAY,thiran_allpass,,256,1.254e-14,,1.35e-14,,,3.534e-15,0.2639,true
+848,Fractional delay,thiran_allpass_n5_-0.4,FRACTIONAL_DELAY,thiran_allpass,,256,1.157e-14,,1.543e-14,,,3.534e-15,0.5395,true
+849,Fractional delay,thiran_allpass_n5_0.0,FRACTIONAL_DELAY,thiran_allpass,,256,9.643e-15,,1.157e-14,,,1.767e-15,0,true
+850,Fractional delay,thiran_allpass_n5_0.4,FRACTIONAL_DELAY,thiran_allpass,,256,1.157e-14,,1.543e-14,,,3.534e-15,0.2936,true
+851,Fractional delay,thiran_allpass_n6_-0.4,FRACTIONAL_DELAY,thiran_allpass,,256,1.736e-14,,3.472e-14,,,7.951e-15,0.5694,true
+852,Fractional delay,thiran_allpass_n6_0.0,FRACTIONAL_DELAY,thiran_allpass,,256,1.157e-14,,1.929e-14,,,1.767e-15,0,true
+853,Fractional delay,thiran_allpass_n6_0.4,FRACTIONAL_DELAY,thiran_allpass,,256,1.35e-14,,2.314e-14,,,5.301e-15,0.3198,true
+854,Fractional delay,thiran_allpass_n7_-0.4,FRACTIONAL_DELAY,thiran_allpass,,256,2.122e-14,,3.086e-14,,,4.417e-15,0.5938,true
+855,Fractional delay,thiran_allpass_n7_0.0,FRACTIONAL_DELAY,thiran_allpass,,256,1.543e-14,,2.7e-14,,,7.951e-15,0,true
+856,Fractional delay,thiran_allpass_n7_0.4,FRACTIONAL_DELAY,thiran_allpass,,256,1.543e-14,,2.507e-14,,,4.417e-15,0.343,true
+857,Fractional delay,thiran_allpass_n8_-0.4,FRACTIONAL_DELAY,thiran_allpass,,256,3.086e-14,,3.664e-14,,,2.65e-15,0.6142,true
+858,Fractional delay,thiran_allpass_n8_0.0,FRACTIONAL_DELAY,thiran_allpass,,256,1.929e-14,,3.086e-14,,,1.414e-14,0,true
+859,Fractional delay,thiran_allpass_n8_0.4,FRACTIONAL_DELAY,thiran_allpass,,256,1.736e-14,,3.279e-14,,,2.12e-14,0.3638,true
+860,Fractional delay,wls_allpass_n1_-0.4,FRACTIONAL_DELAY,wls_allpass,,256,2.893e-15,,2.893e-15,,,0.07771,0.3138,true
+861,Fractional delay,wls_allpass_n1_0.0,FRACTIONAL_DELAY,wls_allpass,,256,0,,9.643e-16,,,4.136e-16,0,true
+862,Fractional delay,wls_allpass_n1_0.4,FRACTIONAL_DELAY,wls_allpass,,256,4.822e-15,,2.893e-15,,,0.2702,0.251,true
+863,Fractional delay,wls_allpass_n2_-0.4,FRACTIONAL_DELAY,wls_allpass,,256,5.786e-15,,3.857e-15,,,0.0205,0.4539,true
+864,Fractional delay,wls_allpass_n2_0.0,FRACTIONAL_DELAY,wls_allpass,,256,2.893e-15,,1.929e-15,,,7.267e-16,0,true
+865,Fractional delay,wls_allpass_n2_0.4,FRACTIONAL_DELAY,wls_allpass,,256,3.857e-15,,3.857e-15,,,0.1055,0.3031,true
+866,Fractional delay,wls_allpass_n3_-0.4,FRACTIONAL_DELAY,wls_allpass,,256,8.679e-15,,7.715e-15,,,0.005345,0.5302,true
+867,Fractional delay,wls_allpass_n3_0.0,FRACTIONAL_DELAY,wls_allpass,,256,3.857e-15,,5.786e-15,,,1.622e-15,0,true
+868,Fractional delay,wls_allpass_n3_0.4,FRACTIONAL_DELAY,wls_allpass,,256,7.715e-15,,7.715e-15,,,0.03801,0.3465,true
+869,Fractional delay,wls_allpass_n4_-0.4,FRACTIONAL_DELAY,wls_allpass,,256,1.35e-14,,1.929e-14,,,0.001404,0.5802,true
+870,Fractional delay,wls_allpass_n4_0.0,FRACTIONAL_DELAY,wls_allpass,,256,5.786e-15,,9.643e-15,,,2.862e-15,0,true
+871,Fractional delay,wls_allpass_n4_0.4,FRACTIONAL_DELAY,wls_allpass,,256,9.643e-15,,1.157e-14,,,0.01235,0.3809,true
+872,Fractional delay,wls_allpass_n5_-0.4,FRACTIONAL_DELAY,wls_allpass,,256,1.543e-14,,2.314e-14,,,0.0003688,0.6162,true
+873,Fractional delay,wls_allpass_n5_0.0,FRACTIONAL_DELAY,wls_allpass,,256,9.643e-15,,1.157e-14,,,7.052e-15,0,true
+874,Fractional delay,wls_allpass_n5_0.4,FRACTIONAL_DELAY,wls_allpass,,256,1.061e-14,,1.736e-14,,,0.003848,0.4095,true
+875,Fractional delay,wls_allpass_n6_-0.4,FRACTIONAL_DELAY,wls_allpass,,256,1.157e-14,,2.122e-14,,,9.682e-05,0.6439,true
+876,Fractional delay,wls_allpass_n6_0.0,FRACTIONAL_DELAY,wls_allpass,,256,1.157e-14,,1.929e-14,,,1.009e-14,0,true
+877,Fractional delay,wls_allpass_n6_0.4,FRACTIONAL_DELAY,wls_allpass,,256,1.543e-14,,1.736e-14,,,0.001161,0.4338,true
+878,Fractional delay,wls_allpass_n7_-0.4,FRACTIONAL_DELAY,wls_allpass,,256,2.7e-14,,4.243e-14,,,2.54e-05,0.6661,true
+879,Fractional delay,wls_allpass_n7_0.0,FRACTIONAL_DELAY,wls_allpass,,256,1.543e-14,,2.7e-14,,,1.244e-14,0,true
+880,Fractional delay,wls_allpass_n7_0.4,FRACTIONAL_DELAY,wls_allpass,,256,1.543e-14,,3.279e-14,,,0.0003431,0.4551,true
+881,Fractional delay,wls_allpass_n8_-0.4,FRACTIONAL_DELAY,wls_allpass,,256,3.664e-14,,3.857e-14,,,6.663e-06,0.6844,true
+882,Fractional delay,wls_allpass_n8_0.0,FRACTIONAL_DELAY,wls_allpass,,256,1.929e-14,,3.086e-14,,,1.974e-14,0,true
+883,Fractional delay,wls_allpass_n8_0.4,FRACTIONAL_DELAY,wls_allpass,,256,2.507e-14,,3.279e-14,,,9.976e-05,0.4738,true
+884,Fractional delay,omoms5_44100,FRACTIONAL_DELAY,omoms5,,257,4.425e-11,,,,,,,true
+885,Fractional delay,omoms5_48000,FRACTIONAL_DELAY,omoms5,,257,4.425e-11,,,,,,,true
+886,Fractional delay,omoms5_96000,FRACTIONAL_DELAY,omoms5,,257,4.425e-11,,,,,,,true
+887,Warped FIR,warped_l0.5_n24_minimum_q1.17,WARPED_FIR,,Q1.17,24,3.109e-15,,,,,,,true
+888,Warped FIR,warped_l0.5_n24_minimum_q1.23,WARPED_FIR,,Q1.23,24,4.441e-15,,,,,,,true
+889,Warped FIR,warped_l0.5_n24_linear_q1.17,WARPED_FIR,,Q1.17,25,3.242e-14,,,,,,,true
+890,Warped FIR,warped_l0.5_n24_linear_q1.23,WARPED_FIR,,Q1.23,25,3.553e-14,,,,,,,true
+891,Warped FIR,warped_l0.5_n48_minimum_q1.17,WARPED_FIR,,Q1.17,48,3.109e-15,,,,,,,true
+892,Warped FIR,warped_l0.5_n48_minimum_q1.23,WARPED_FIR,,Q1.23,48,3.331e-15,,,,,,,true
+893,Warped FIR,warped_l0.5_n48_linear_q1.17,WARPED_FIR,,Q1.17,49,1.23e-13,,,,,,,true
+894,Warped FIR,warped_l0.5_n48_linear_q1.23,WARPED_FIR,,Q1.23,49,1.283e-13,,,,,,,true
+895,Warped FIR,warped_l0.5_n64_minimum_q1.17,WARPED_FIR,,Q1.17,64,4.441e-15,,,,,,,true
+896,Warped FIR,warped_l0.5_n64_minimum_q1.23,WARPED_FIR,,Q1.23,64,3.997e-15,,,,,,,true
+897,Warped FIR,warped_l0.5_n64_linear_q1.17,WARPED_FIR,,Q1.17,65,2.371e-13,,,,,,,true
+898,Warped FIR,warped_l0.5_n64_linear_q1.23,WARPED_FIR,,Q1.23,65,3.268e-13,,,,,,,true
+899,Warped FIR,warped_l0.766_n24_minimum_q1.17,WARPED_FIR,,Q1.17,24,3.997e-15,,,,,,,true
+900,Warped FIR,warped_l0.766_n24_minimum_q1.23,WARPED_FIR,,Q1.23,24,3.109e-15,,,,,,,true
+901,Warped FIR,warped_l0.766_n24_linear_q1.17,WARPED_FIR,,Q1.17,25,5.507e-14,,,,,,,true
+902,Warped FIR,warped_l0.766_n24_linear_q1.23,WARPED_FIR,,Q1.23,25,7.017e-14,,,,,,,true
+903,Warped FIR,warped_l0.766_n48_minimum_q1.17,WARPED_FIR,,Q1.17,48,8.438e-15,,,,,,,true
+904,Warped FIR,warped_l0.766_n48_minimum_q1.23,WARPED_FIR,,Q1.23,48,7.105e-15,,,,,,,true
+905,Warped FIR,warped_l0.766_n48_linear_q1.17,WARPED_FIR,,Q1.17,49,3.124e-13,,,,,,,true
+906,Warped FIR,warped_l0.766_n48_linear_q1.23,WARPED_FIR,,Q1.23,49,3.126e-13,,,,,,,true
+907,Warped FIR,warped_l0.766_n64_minimum_q1.17,WARPED_FIR,,Q1.17,64,5.773e-15,,,,,,,true
+908,Warped FIR,warped_l0.766_n64_minimum_q1.23,WARPED_FIR,,Q1.23,64,6.661e-15,,,,,,,true
+909,Warped FIR,warped_l0.766_n64_linear_q1.17,WARPED_FIR,,Q1.17,65,4.019e-13,,,,,,,true
+910,Warped FIR,warped_l0.766_n64_linear_q1.23,WARPED_FIR,,Q1.23,65,3.517e-13,,,,,,,true
+911,Warped FIR,warped_l0.9_n24_minimum_q1.17,WARPED_FIR,,Q1.17,24,6.439e-15,,,,,,,true
+912,Warped FIR,warped_l0.9_n24_minimum_q1.23,WARPED_FIR,,Q1.23,24,5.44e-15,,,,,,,true
+913,Warped FIR,warped_l0.9_n24_linear_q1.17,WARPED_FIR,,Q1.17,25,1.295e-13,,,,,,,true
+914,Warped FIR,warped_l0.9_n24_linear_q1.23,WARPED_FIR,,Q1.23,25,1.356e-13,,,,,,,true
+915,Warped FIR,warped_l0.9_n48_minimum_q1.17,WARPED_FIR,,Q1.17,48,5.773e-15,,,,,,,true
+916,Warped FIR,warped_l0.9_n48_minimum_q1.23,WARPED_FIR,,Q1.23,48,3.997e-15,,,,,,,true
+917,Warped FIR,warped_l0.9_n48_linear_q1.17,WARPED_FIR,,Q1.17,49,2.52e-13,,,,,,,true
+918,Warped FIR,warped_l0.9_n48_linear_q1.23,WARPED_FIR,,Q1.23,49,2.552e-13,,,,,,,true
+919,Warped FIR,warped_l0.9_n64_minimum_q1.17,WARPED_FIR,,Q1.17,64,5.329e-15,,,,,,,true
+920,Warped FIR,warped_l0.9_n64_minimum_q1.23,WARPED_FIR,,Q1.23,64,5.329e-15,,,,,,,true
+921,Warped FIR,warped_l0.9_n64_linear_q1.17,WARPED_FIR,,Q1.17,65,3.648e-13,,,,,,,true
+922,Warped FIR,warped_l0.9_n64_linear_q1.23,WARPED_FIR,,Q1.23,65,4.099e-13,,,,,,,true
+923,Warped FIR,warped_lbark_n24_minimum_q1.17,WARPED_FIR,,Q1.17,24,5.329e-15,,,,,,,true
+924,Warped FIR,warped_lbark_n24_minimum_q1.23,WARPED_FIR,,Q1.23,24,3.553e-15,,,,,,,true
+925,Warped FIR,warped_lbark_n24_linear_q1.17,WARPED_FIR,,Q1.17,25,8.971e-14,,,,,,,true
+926,Warped FIR,warped_lbark_n24_linear_q1.23,WARPED_FIR,,Q1.23,25,9.637e-14,,,,,,,true
+927,Warped FIR,warped_lbark_n48_minimum_q1.17,WARPED_FIR,,Q1.17,48,4.441e-15,,,,,,,true
+928,Warped FIR,warped_lbark_n48_minimum_q1.23,WARPED_FIR,,Q1.23,48,5.329e-15,,,,,,,true
+929,Warped FIR,warped_lbark_n48_linear_q1.17,WARPED_FIR,,Q1.17,49,3.775e-13,,,,,,,true
+930,Warped FIR,warped_lbark_n48_linear_q1.23,WARPED_FIR,,Q1.23,49,3.675e-13,,,,,,,true
+931,Warped FIR,warped_lbark_n64_minimum_q1.17,WARPED_FIR,,Q1.17,64,1.044e-14,,,,,,,true
+932,Warped FIR,warped_lbark_n64_minimum_q1.23,WARPED_FIR,,Q1.23,64,7.327e-15,,,,,,,true
+933,Warped FIR,warped_lbark_n64_linear_q1.17,WARPED_FIR,,Q1.17,65,4.698e-13,,,,,,,true
+934,Warped FIR,warped_lbark_n64_linear_q1.23,WARPED_FIR,,Q1.23,65,4.046e-13,,,,,,,true
+935,Warped FIR,warped_measured,WARPED_FIR,,,64,2.576e-14,,,,,,,true
+936,Acoustic workbench,window_rectangular_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.673e-13,,,,0.0002299,,,true
+937,Acoustic workbench,window_rectangular_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.709e-13,,,,0.000157,,,true
+938,Acoustic workbench,window_bartlett_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.7e-13,,,,0.1381,,,true
+939,Acoustic workbench,window_bartlett_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.709e-13,,,,0.1576,,,true
+940,Acoustic workbench,window_hann_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.86e-13,,,,0.02221,,,true
+941,Acoustic workbench,window_hann_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.656e-13,,,,0.02913,,,true
+942,Acoustic workbench,window_hamming_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.753e-13,,,,0.02055,,,true
+943,Acoustic workbench,window_hamming_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.638e-13,,,,0.02668,,,true
+944,Acoustic workbench,window_blackman_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.718e-13,,,,0.03624,,,true
+945,Acoustic workbench,window_blackman_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.736e-13,,,,0.04737,,,true
+946,Acoustic workbench,window_tukey_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.7e-13,,,,8.944e-05,,,true
+947,Acoustic workbench,window_tukey_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.727e-13,,,,4.363e-05,,,true
+948,Acoustic workbench,window_lanczos_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.691e-13,,,,0.0149,,,true
+949,Acoustic workbench,window_lanczos_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.665e-13,,,,0.01934,,,true
+950,Acoustic workbench,window_cosine_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.753e-13,,,,0.01107,,,true
+951,Acoustic workbench,window_cosine_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.647e-13,,,,0.01461,,,true
+952,Acoustic workbench,window_dpss_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.682e-13,,,,0.03854,,,true
+953,Acoustic workbench,window_dpss_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.7e-13,,,,0.05038,,,true
+954,Acoustic workbench,window_kaiser_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.647e-13,,,,0.03348,,,true
+955,Acoustic workbench,window_kaiser_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.691e-13,,,,0.04385,,,true
+956,Acoustic workbench,window_dolph_chebyshev_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.842e-13,,,,0.03777,,,true
+957,Acoustic workbench,window_dolph_chebyshev_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.727e-13,,,,0.04935,,,true
+958,Acoustic workbench,window_blackman_harris_4term_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.7e-13,,,,0.05116,,,true
+959,Acoustic workbench,window_blackman_harris_4term_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.789e-13,,,,0.06645,,,true
+960,Acoustic workbench,window_nuttall_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.682e-13,,,,0.05202,,,true
+961,Acoustic workbench,window_nuttall_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.691e-13,,,,0.06757,,,true
+962,Acoustic workbench,window_flat_top_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.691e-13,,,,0.1045,,,true
+963,Acoustic workbench,window_flat_top_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.638e-13,,,,0.1354,,,true
+964,Acoustic workbench,window_albrecht_2_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.709e-13,,,,0.02065,,,true
+965,Acoustic workbench,window_albrecht_2_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.718e-13,,,,0.02677,,,true
+966,Acoustic workbench,window_albrecht_3_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.753e-13,,,,0.03574,,,true
+967,Acoustic workbench,window_albrecht_3_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.753e-13,,,,0.04681,,,true
+968,Acoustic workbench,window_albrecht_4_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.585e-13,,,,0.04996,,,true
+969,Acoustic workbench,window_albrecht_4_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.949e-13,,,,0.06495,,,true
+970,Acoustic workbench,window_albrecht_5_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.984e-13,,,,0.06384,,,true
+971,Acoustic workbench,window_albrecht_5_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.7e-13,,,,0.08278,,,true
+972,Acoustic workbench,window_albrecht_6_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.656e-13,,,,0.07779,,,true
+973,Acoustic workbench,window_albrecht_6_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.727e-13,,,,0.1007,,,true
+974,Acoustic workbench,window_albrecht_7_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.673e-13,,,,0.09118,,,true
+975,Acoustic workbench,window_albrecht_7_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.78e-13,,,,0.1179,,,true
+976,Acoustic workbench,window_albrecht_8_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.736e-13,,,,0.1047,,,true
+977,Acoustic workbench,window_albrecht_8_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.753e-13,,,,0.1351,,,true
+978,Acoustic workbench,window_albrecht_9_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.7e-13,,,,0.1183,,,true
+979,Acoustic workbench,window_albrecht_9_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.629e-13,,,,0.1521,,,true
+980,Acoustic workbench,window_albrecht_10_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.7e-13,,,,0.1318,,,true
+981,Acoustic workbench,window_albrecht_10_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.709e-13,,,,0.1692,,,true
+982,Acoustic workbench,window_albrecht_11_linear,ACOUSTIC_WORKBENCH,windowed,,511,2.682e-13,,,,0.1449,,,true
+983,Acoustic workbench,window_albrecht_11_minimum,ACOUSTIC_WORKBENCH,windowed,,511,2.682e-13,,,,0.1855,,,true
+984,Acoustic workbench,method_auto_n255_q2.22,ACOUSTIC_WORKBENCH,auto,Q2.22,255,2.576e-13,,,,0.3705,,,true
+985,Acoustic workbench,method_auto_n255_q4.20,ACOUSTIC_WORKBENCH,auto,Q4.20,255,1.323e-13,,,,0.3705,,,true
+986,Acoustic workbench,method_auto_n511_q2.22,ACOUSTIC_WORKBENCH,auto,Q2.22,511,2.656e-13,,,,0.1006,,,true
+987,Acoustic workbench,method_auto_n511_q4.20,ACOUSTIC_WORKBENCH,auto,Q4.20,511,2.727e-13,,,,0.1007,,,true
+988,Acoustic workbench,method_windowed_n255_q2.22,ACOUSTIC_WORKBENCH,windowed,Q2.22,255,2.576e-13,,,,0.3705,,,true
+989,Acoustic workbench,method_windowed_n255_q4.20,ACOUSTIC_WORKBENCH,windowed,Q4.20,255,1.323e-13,,,,0.3705,,,true
+990,Acoustic workbench,method_windowed_n511_q2.22,ACOUSTIC_WORKBENCH,windowed,Q2.22,511,2.656e-13,,,,0.1006,,,true
+991,Acoustic workbench,method_windowed_n511_q4.20,ACOUSTIC_WORKBENCH,windowed,Q4.20,511,2.727e-13,,,,0.1007,,,true
+992,Acoustic workbench,method_iterative_wls_irls_n255_q2.22,ACOUSTIC_WORKBENCH,iterative_wls_irls,Q2.22,255,2.593e-13,,,,0.0007521,,,true
+993,Acoustic workbench,method_iterative_wls_irls_n255_q4.20,ACOUSTIC_WORKBENCH,iterative_wls_irls,Q4.20,255,1.51e-13,,,,0.0007712,,,true
+994,Acoustic workbench,method_iterative_wls_irls_n511_q2.22,ACOUSTIC_WORKBENCH,iterative_wls_irls,Q2.22,511,2.656e-13,,,,0.0006745,,,true
+995,Acoustic workbench,method_iterative_wls_irls_n511_q4.20,ACOUSTIC_WORKBENCH,iterative_wls_irls,Q4.20,511,2.753e-13,,,,0.000697,,,true
+996,Acoustic workbench,method_minphase_kolmogorov_n255_q2.22,ACOUSTIC_WORKBENCH,minphase_kolmogorov,Q2.22,255,1.421e-14,,,,0.0001319,,,true
+997,Acoustic workbench,method_minphase_kolmogorov_n255_q4.20,ACOUSTIC_WORKBENCH,minphase_kolmogorov,Q4.20,255,7.994e-15,,,,0.0001202,,,true
+998,Acoustic workbench,method_minphase_kolmogorov_n511_q2.22,ACOUSTIC_WORKBENCH,minphase_kolmogorov,Q2.22,511,5.773e-15,,,,2.297e-05,,,true
+999,Acoustic workbench,method_minphase_kolmogorov_n511_q4.20,ACOUSTIC_WORKBENCH,minphase_kolmogorov,Q4.20,511,8.882e-15,,,,2.567e-05,,,true
+1000,Acoustic workbench,method_minphase_dhct_n255_q2.22,ACOUSTIC_WORKBENCH,minphase_dhct,Q2.22,255,1.599e-14,,,,0.0001319,,,true
+1001,Acoustic workbench,method_minphase_dhct_n255_q4.20,ACOUSTIC_WORKBENCH,minphase_dhct,Q4.20,255,7.994e-15,,,,0.0001202,,,true
+1002,Acoustic workbench,method_minphase_dhct_n511_q2.22,ACOUSTIC_WORKBENCH,minphase_dhct,Q2.22,511,5.773e-15,,,,2.297e-05,,,true
+1003,Acoustic workbench,method_minphase_dhct_n511_q4.20,ACOUSTIC_WORKBENCH,minphase_dhct,Q4.20,511,8.882e-15,,,,2.567e-05,,,true
+1004,Acoustic workbench,wbeq_peaking_constant_q_linear,ACOUSTIC_WORKBENCH,,,1025,5.445e-13,,,,0.1467,,,true
+1005,Acoustic workbench,wbeq_peaking_constant_q_minimum,ACOUSTIC_WORKBENCH,,,1025,5.462e-13,,,,0.1841,,,true
+1006,Acoustic workbench,wbeq_peaking_proportional_q_linear,ACOUSTIC_WORKBENCH,,,1025,5.56e-13,,,,0.02775,,,true
+1007,Acoustic workbench,wbeq_peaking_proportional_q_minimum,ACOUSTIC_WORKBENCH,,,1025,5.533e-13,,,,0.03543,,,true
+1008,Acoustic workbench,wbeq_peaking_constant_shape_linear,ACOUSTIC_WORKBENCH,,,1025,5.453e-13,,,,0.1066,,,true
+1009,Acoustic workbench,wbeq_peaking_constant_shape_minimum,ACOUSTIC_WORKBENCH,,,1025,5.462e-13,,,,0.1423,,,true
+1010,Acoustic workbench,wbeq_peaking_raised_cosine_linear,ACOUSTIC_WORKBENCH,,,1025,5.498e-13,,,,0.09607,,,true
+1011,Acoustic workbench,wbeq_peaking_raised_cosine_minimum,ACOUSTIC_WORKBENCH,,,1025,5.4e-13,,,,0.1316,,,true
+1012,Acoustic workbench,wbeq_low_shelf_constant_q_linear,ACOUSTIC_WORKBENCH,,,1025,4.956e-13,,,,0.01631,,,true
+1013,Acoustic workbench,wbeq_low_shelf_constant_q_minimum,ACOUSTIC_WORKBENCH,,,1025,5.347e-13,,,,0.01562,,,true
+1014,Acoustic workbench,wbeq_low_shelf_proportional_q_linear,ACOUSTIC_WORKBENCH,,,1025,4.956e-13,,,,0.01631,,,true
+1015,Acoustic workbench,wbeq_low_shelf_proportional_q_minimum,ACOUSTIC_WORKBENCH,,,1025,5.347e-13,,,,0.01562,,,true
+1016,Acoustic workbench,wbeq_low_shelf_constant_shape_linear,ACOUSTIC_WORKBENCH,,,1025,4.956e-13,,,,0.01631,,,true
+1017,Acoustic workbench,wbeq_low_shelf_constant_shape_minimum,ACOUSTIC_WORKBENCH,,,1025,5.347e-13,,,,0.01562,,,true
+1018,Acoustic workbench,wbeq_low_shelf_raised_cosine_linear,ACOUSTIC_WORKBENCH,,,1025,5.427e-13,,,,8.873e-05,,,true
+1019,Acoustic workbench,wbeq_low_shelf_raised_cosine_minimum,ACOUSTIC_WORKBENCH,,,1025,5.462e-13,,,,0.002335,,,true
+1020,Acoustic workbench,wbeq_high_shelf_constant_q_linear,ACOUSTIC_WORKBENCH,,,1025,5.191e-13,,,,0.01633,,,true
+1021,Acoustic workbench,wbeq_high_shelf_constant_q_minimum,ACOUSTIC_WORKBENCH,,,1025,5.18e-13,,,,0.017,,,true
+1022,Acoustic workbench,wbeq_high_shelf_proportional_q_linear,ACOUSTIC_WORKBENCH,,,1025,5.191e-13,,,,0.01633,,,true
+1023,Acoustic workbench,wbeq_high_shelf_proportional_q_minimum,ACOUSTIC_WORKBENCH,,,1025,5.191e-13,,,,0.017,,,true
+1024,Acoustic workbench,wbeq_high_shelf_constant_shape_linear,ACOUSTIC_WORKBENCH,,,1025,5.191e-13,,,,0.01633,,,true
+1025,Acoustic workbench,wbeq_high_shelf_constant_shape_minimum,ACOUSTIC_WORKBENCH,,,1025,5.191e-13,,,,0.017,,,true
+1026,Acoustic workbench,wbeq_high_shelf_raised_cosine_linear,ACOUSTIC_WORKBENCH,,,1025,5.214e-13,,,,0.000107,,,true
+1027,Acoustic workbench,wbeq_high_shelf_raised_cosine_minimum,ACOUSTIC_WORKBENCH,,,1025,5.171e-13,,,,0.0024,,,true
+1028,Acoustic workbench,wbeq_notch_constant_q_linear,ACOUSTIC_WORKBENCH,,,1025,4.974e-13,,,,,,,true
+1029,Acoustic workbench,wbeq_notch_constant_q_minimum,ACOUSTIC_WORKBENCH,,,1025,4.974e-13,,,,,,,true
+1030,Acoustic workbench,wbeq_notch_proportional_q_linear,ACOUSTIC_WORKBENCH,,,1025,4.974e-13,,,,,,,true
+1031,Acoustic workbench,wbeq_notch_proportional_q_minimum,ACOUSTIC_WORKBENCH,,,1025,4.974e-13,,,,,,,true
+1032,Acoustic workbench,wbeq_notch_constant_shape_linear,ACOUSTIC_WORKBENCH,,,1025,4.974e-13,,,,,,,true
+1033,Acoustic workbench,wbeq_notch_constant_shape_minimum,ACOUSTIC_WORKBENCH,,,1025,4.974e-13,,,,,,,true
+1034,Acoustic workbench,wbeq_notch_raised_cosine_linear,ACOUSTIC_WORKBENCH,,,1025,4.974e-13,,,,,,,true
+1035,Acoustic workbench,wbeq_notch_raised_cosine_minimum,ACOUSTIC_WORKBENCH,,,1025,4.974e-13,,,,,,,true
+1036,Acoustic workbench,wbeq_tilt_constant_q_linear,ACOUSTIC_WORKBENCH,,,1025,5.294e-13,,,,,,,true
+1037,Acoustic workbench,wbeq_tilt_constant_q_minimum,ACOUSTIC_WORKBENCH,,,1025,7.816e-13,,,,,,,true
+1038,Acoustic workbench,wbeq_tilt_proportional_q_linear,ACOUSTIC_WORKBENCH,,,1025,5.294e-13,,,,,,,true
+1039,Acoustic workbench,wbeq_tilt_proportional_q_minimum,ACOUSTIC_WORKBENCH,,,1025,7.816e-13,,,,,,,true
+1040,Acoustic workbench,wbeq_tilt_constant_shape_linear,ACOUSTIC_WORKBENCH,,,1025,5.294e-13,,,,,,,true
+1041,Acoustic workbench,wbeq_tilt_constant_shape_minimum,ACOUSTIC_WORKBENCH,,,1025,7.816e-13,,,,,,,true
+1042,Acoustic workbench,wbeq_tilt_raised_cosine_linear,ACOUSTIC_WORKBENCH,,,1025,5.294e-13,,,,,,,true
+1043,Acoustic workbench,wbeq_tilt_raised_cosine_minimum,ACOUSTIC_WORKBENCH,,,1025,7.923e-13,,,,,,,true
+1044,Acoustic workbench,xo_butterworth_low_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,5.542e-13,,,,3.29e-05,,,true
+1045,Acoustic workbench,xo_butterworth_low_pass_2_minimum,ACOUSTIC_WORKBENCH,,,1025,5.755e-13,,,,0.0151,,,true
+1046,Acoustic workbench,xo_butterworth_low_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,4.188e-11,,,,0.01504,,,true
+1047,Acoustic workbench,xo_butterworth_low_pass_4_minimum,ACOUSTIC_WORKBENCH,,,1025,3.483e-11,,,,0.1162,,,true
+1048,Acoustic workbench,xo_butterworth_high_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,6.857e-13,,,,0.01487,,,true
+1049,Acoustic workbench,xo_butterworth_high_pass_2_minimum,ACOUSTIC_WORKBENCH,,,1025,8.065e-13,,,,0.02995,,,true
+1050,Acoustic workbench,xo_butterworth_high_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,4.947e-13,,,,0.04386,,,true
+1051,Acoustic workbench,xo_butterworth_high_pass_4_minimum,ACOUSTIC_WORKBENCH,,,1025,7.248e-13,,,,0.1432,,,true
+1052,Acoustic workbench,xo_butterworth_band_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,6.217e-13,,,,,,,true
+1053,Acoustic workbench,xo_butterworth_band_pass_2_minimum,ACOUSTIC_WORKBENCH,,,1025,7.496e-13,,,,,,,true
+1054,Acoustic workbench,xo_butterworth_band_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,3.872e-12,,,,,,,true
+1055,Acoustic workbench,xo_butterworth_band_pass_4_minimum,ACOUSTIC_WORKBENCH,,,1025,3.517e-12,,,,,,,true
+1056,Acoustic workbench,xo_linkwitz_riley_low_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,5.684e-13,,,,0.007447,,,true
+1057,Acoustic workbench,xo_linkwitz_riley_low_pass_2_minimum,ACOUSTIC_WORKBENCH,,,1025,4.974e-13,,,,4.929e-05,,,true
+1058,Acoustic workbench,xo_linkwitz_riley_low_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,2.792e-11,,,,0.0147,,,true
+1059,Acoustic workbench,xo_linkwitz_riley_low_pass_4_minimum,ACOUSTIC_WORKBENCH,,,1025,3.466e-11,,,,0.04551,,,true
+1060,Acoustic workbench,xo_linkwitz_riley_high_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,5.329e-13,,,,0.007453,,,true
+1061,Acoustic workbench,xo_linkwitz_riley_high_pass_2_minimum,ACOUSTIC_WORKBENCH,,,1025,5.578e-13,,,,0.015,,,true
+1062,Acoustic workbench,xo_linkwitz_riley_high_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,1.016e-12,,,,0.01472,,,true
+1063,Acoustic workbench,xo_linkwitz_riley_high_pass_4_minimum,ACOUSTIC_WORKBENCH,,,1025,7.319e-13,,,,0.07389,,,true
+1064,Acoustic workbench,xo_linkwitz_riley_band_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,5.151e-13,,,,,,,true
+1065,Acoustic workbench,xo_linkwitz_riley_band_pass_2_minimum,ACOUSTIC_WORKBENCH,,,1025,5.294e-13,,,,,,,true
+1066,Acoustic workbench,xo_linkwitz_riley_band_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,7.105e-13,,,,,,,true
+1067,Acoustic workbench,xo_linkwitz_riley_band_pass_4_minimum,ACOUSTIC_WORKBENCH,,,1025,5.826e-13,,,,,,,true
+1068,Acoustic workbench,xo_bessel_low_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,5.329e-13,,,,,,,true
+1069,Acoustic workbench,xo_bessel_low_pass_2_minimum,ACOUSTIC_WORKBENCH,,,1025,5.4e-13,,,,,,,true
+1070,Acoustic workbench,xo_bessel_low_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,8.299e-12,,,,,,,true
+1071,Acoustic workbench,xo_bessel_low_pass_4_minimum,ACOUSTIC_WORKBENCH,,,1025,1.022e-11,,,,,,,true
+1072,Acoustic workbench,xo_bessel_high_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,5.4e-13,,,,,,,true
+1073,Acoustic workbench,xo_bessel_high_pass_2_minimum,ACOUSTIC_WORKBENCH,,,1025,6.501e-13,,,,,,,true
+1074,Acoustic workbench,xo_bessel_high_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,1.478e-12,,,,,,,true
+1075,Acoustic workbench,xo_bessel_high_pass_4_minimum,ACOUSTIC_WORKBENCH,,,1025,1.478e-12,,,,,,,true
+1076,Acoustic workbench,xo_bessel_band_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,8.065e-13,,,,,,,true
+1077,Acoustic workbench,xo_bessel_band_pass_2_minimum,ACOUSTIC_WORKBENCH,,,1025,4.619e-13,,,,,,,true
+1078,Acoustic workbench,xo_bessel_band_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,1.492e-12,,,,,,,true
+1079,Acoustic workbench,xo_bessel_band_pass_4_minimum,ACOUSTIC_WORKBENCH,,,1025,1.073e-12,,,,,,,true
+1080,Acoustic workbench,xo_brickwall_low_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,5.322e-11,,,,,,,true
+1081,Acoustic workbench,xo_brickwall_low_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,5.322e-11,,,,,,,true
+1082,Acoustic workbench,xo_brickwall_high_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,1.589e-10,,,,,,,true
+1083,Acoustic workbench,xo_brickwall_high_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,2.02e-10,,,,,,,true
+1084,Acoustic workbench,xo_brickwall_band_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,4.045e-10,,,,,,,true
+1085,Acoustic workbench,xo_brickwall_band_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,4.045e-10,,,,,,,true
+1086,Acoustic workbench,xo_hermite_c2_low_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,5.203e-11,,,,,,,true
+1087,Acoustic workbench,xo_hermite_c2_low_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,3.843e-11,,,,,,,true
+1088,Acoustic workbench,xo_hermite_c2_high_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,4.957e-13,,,,,,,true
+1089,Acoustic workbench,xo_hermite_c2_high_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,4.957e-13,,,,,,,true
+1090,Acoustic workbench,xo_hermite_c2_band_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,5.276e-11,,,,,,,true
+1091,Acoustic workbench,xo_hermite_c2_band_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,5.276e-11,,,,,,,true
+1092,Acoustic workbench,xo_horbach_keele_low_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,5.75e-11,,,,,,,true
+1093,Acoustic workbench,xo_horbach_keele_low_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,6.024e-11,,,,,,,true
+1094,Acoustic workbench,xo_horbach_keele_high_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,1.214e-10,,,,,,,true
+1095,Acoustic workbench,xo_horbach_keele_high_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,1.214e-10,,,,,,,true
+1096,Acoustic workbench,xo_horbach_keele_band_pass_2_linear,ACOUSTIC_WORKBENCH,,,1025,8.404e-11,,,,,,,true
+1097,Acoustic workbench,xo_horbach_keele_band_pass_4_linear,ACOUSTIC_WORKBENCH,,,1025,6.742e-11,,,,,,,true
+1098,Acoustic workbench,allpass_o1_q0.5_true,ACOUSTIC_WORKBENCH,,,1025,5.42e-13,,,,,,,true
+1099,Acoustic workbench,allpass_o1_q0.5_false,ACOUSTIC_WORKBENCH,,,1025,5.265e-13,,,,,,,true
+1100,Acoustic workbench,allpass_o1_q0.707_true,ACOUSTIC_WORKBENCH,,,1025,5.429e-13,,,,,,,true
+1101,Acoustic workbench,allpass_o1_q0.707_false,ACOUSTIC_WORKBENCH,,,1025,5.265e-13,,,,,,,true
+1102,Acoustic workbench,allpass_o1_q2.0_true,ACOUSTIC_WORKBENCH,,,1025,5.429e-13,,,,,,,true
+1103,Acoustic workbench,allpass_o1_q2.0_false,ACOUSTIC_WORKBENCH,,,1025,5.265e-13,,,,,,,true
+1104,Acoustic workbench,allpass_o2_q0.5_true,ACOUSTIC_WORKBENCH,,,1025,5.072e-13,,,,,,,true
+1105,Acoustic workbench,allpass_o2_q0.5_false,ACOUSTIC_WORKBENCH,,,1025,5.323e-13,,,,,,,true
+1106,Acoustic workbench,allpass_o2_q0.707_true,ACOUSTIC_WORKBENCH,,,1025,5.053e-13,,,,,,,true
+1107,Acoustic workbench,allpass_o2_q0.707_false,ACOUSTIC_WORKBENCH,,,1025,5.362e-13,,,,,,,true
+1108,Acoustic workbench,allpass_o2_q2.0_true,ACOUSTIC_WORKBENCH,,,1025,5.641e-13,,,,,,,true
+1109,Acoustic workbench,allpass_o2_q2.0_false,ACOUSTIC_WORKBENCH,,,1025,4.976e-13,,,,,,,true
+1110,Acoustic workbench,linkwitz_linear_true,ACOUSTIC_WORKBENCH,,,2049,1.025e-12,,,,,,,true
+1111,Acoustic workbench,linkwitz_linear_false,ACOUSTIC_WORKBENCH,,,2049,1.025e-12,,,,,,,true
+1112,Acoustic workbench,linkwitz_minimum_true,ACOUSTIC_WORKBENCH,,,2049,1.037e-12,,,,,,,true
+1113,Acoustic workbench,linkwitz_minimum_false,ACOUSTIC_WORKBENCH,,,2049,1.037e-12,,,,,,,true
+1114,Acoustic workbench,phase_bell_raised_cosine_q1.0,ACOUSTIC_WORKBENCH,,,1025,5.16e-13,,,,,,,true
+1115,Acoustic workbench,phase_bell_raised_cosine_q2.0,ACOUSTIC_WORKBENCH,,,1025,5.311e-13,,,,,,,true
+1116,Acoustic workbench,phase_bell_gaussian_q1.0,ACOUSTIC_WORKBENCH,,,1025,5.178e-13,,,,,,,true
+1117,Acoustic workbench,phase_bell_gaussian_q2.0,ACOUSTIC_WORKBENCH,,,1025,5.227e-13,,,,,,,true
+1118,Acoustic workbench,phase_shelf_raised_cosine_q1.0,ACOUSTIC_WORKBENCH,,,1025,5.169e-13,,,,,,,true
+1119,Acoustic workbench,phase_shelf_raised_cosine_q2.0,ACOUSTIC_WORKBENCH,,,1025,5.236e-13,,,,,,,true
+1120,Acoustic workbench,phase_shelf_gaussian_q1.0,ACOUSTIC_WORKBENCH,,,1025,5.169e-13,,,,,,,true
+1121,Acoustic workbench,phase_shelf_gaussian_q2.0,ACOUSTIC_WORKBENCH,,,1025,5.236e-13,,,,,,,true
+1122,Acoustic workbench,group_delay_bell_raised_cosine_q1.0,ACOUSTIC_WORKBENCH,,,1025,5.302e-13,,,,,,,true
+1123,Acoustic workbench,group_delay_bell_raised_cosine_q2.0,ACOUSTIC_WORKBENCH,,,1025,5.2e-13,,,,,,,true
+1124,Acoustic workbench,group_delay_bell_gaussian_q1.0,ACOUSTIC_WORKBENCH,,,1025,5.125e-13,,,,,,,true
+1125,Acoustic workbench,group_delay_bell_gaussian_q2.0,ACOUSTIC_WORKBENCH,,,1025,5.218e-13,,,,,,,true
+1126,Acoustic workbench,ways2_linkwitz_riley_linear,ACOUSTIC_WORKBENCH,,,1025,4.976e-13,,,,,,,true
+1127,Acoustic workbench,ways2_linkwitz_riley_minimum,ACOUSTIC_WORKBENCH,,,1025,5.188e-13,,,,,,,true
+1128,Acoustic workbench,ways3_linkwitz_riley_linear,ACOUSTIC_WORKBENCH,,,1025,4.899e-13,,,,,,,true
+1129,Acoustic workbench,ways3_linkwitz_riley_minimum,ACOUSTIC_WORKBENCH,,,1025,5.072e-13,,,,,,,true
+1130,Acoustic workbench,ways4_linkwitz_riley_linear,ACOUSTIC_WORKBENCH,,,1025,5.111e-13,,,,,,,true
+1131,Acoustic workbench,ways4_linkwitz_riley_minimum,ACOUSTIC_WORKBENCH,,,1025,5.418e-13,,,,,,,true
+1132,Acoustic workbench,ways2_butterworth_linear,ACOUSTIC_WORKBENCH,,,1025,4.899e-13,,,,,,,true
+1133,Acoustic workbench,ways2_butterworth_minimum,ACOUSTIC_WORKBENCH,,,1025,5.072e-13,,,,,,,true
+1134,Acoustic workbench,ways3_butterworth_linear,ACOUSTIC_WORKBENCH,,,1025,4.974e-13,,,,,,,true
+1135,Acoustic workbench,ways3_butterworth_minimum,ACOUSTIC_WORKBENCH,,,1025,5.11e-13,,,,,,,true
+1136,Acoustic workbench,ways4_butterworth_linear,ACOUSTIC_WORKBENCH,,,1025,4.967e-13,,,,,,,true
+1137,Acoustic workbench,ways4_butterworth_minimum,ACOUSTIC_WORKBENCH,,,1025,5.078e-13,,,,,,,true
+1138,Acoustic workbench,ways2_bessel_linear,ACOUSTIC_WORKBENCH,,,1025,4.921e-13,,,,,,,true
+1139,Acoustic workbench,ways2_bessel_minimum,ACOUSTIC_WORKBENCH,,,1025,4.921e-13,,,,,,,true
+1140,Acoustic workbench,ways3_bessel_linear,ACOUSTIC_WORKBENCH,,,1025,5.123e-13,,,,,,,true
+1141,Acoustic workbench,ways3_bessel_minimum,ACOUSTIC_WORKBENCH,,,1025,5.49e-13,,,,,,,true
+1142,Acoustic workbench,ways4_bessel_linear,ACOUSTIC_WORKBENCH,,,1025,5.239e-13,,,,,,,true
+1143,Acoustic workbench,ways4_bessel_minimum,ACOUSTIC_WORKBENCH,,,1025,5.283e-13,,,,,,,true
+1144,Acoustic workbench,ways2_brickwall_linear,ACOUSTIC_WORKBENCH,,,1025,4.937e-13,,,,,,,true
+1145,Acoustic workbench,ways3_brickwall_linear,ACOUSTIC_WORKBENCH,,,1025,4.937e-13,,,,,,,true
+1146,Acoustic workbench,ways4_brickwall_linear,ACOUSTIC_WORKBENCH,,,1025,5.053e-13,,,,,,,true
+1147,Acoustic workbench,ways2_hermite_c2_linear,ACOUSTIC_WORKBENCH,,,1025,4.937e-13,,,,,,,true
+1148,Acoustic workbench,ways3_hermite_c2_linear,ACOUSTIC_WORKBENCH,,,1025,4.995e-13,,,,,,,true
+1149,Acoustic workbench,ways4_hermite_c2_linear,ACOUSTIC_WORKBENCH,,,1025,4.793e-13,,,,,,,true
+1150,Acoustic workbench,ways2_horbach_keele_linear,ACOUSTIC_WORKBENCH,,,1025,4.899e-13,,,,,,,true
+1151,Acoustic workbench,ways3_horbach_keele_linear,ACOUSTIC_WORKBENCH,,,1025,4.986e-13,,,,,,,true
+1152,Acoustic workbench,ways4_horbach_keele_linear,ACOUSTIC_WORKBENCH,,,1025,4.851e-13,,,,,,,true
+1153,Acoustic workbench,ways2_every_option,ACOUSTIC_WORKBENCH,windowed,Q2.22,1025,4.974e-13,,,,,,,true
+1154,Acoustic workbench,measured_raised_cosine,ACOUSTIC_WORKBENCH,,,1025,4.938e-13,,,,,,,true
+1155,Acoustic workbench,measured_bendat_piersol,ACOUSTIC_WORKBENCH,,,1025,4.938e-13,,,,,,,true
+1156,Acoustic workbench,measured_impulse_gated,ACOUSTIC_WORKBENCH,,,1025,5.489e-13,,,,,,,true
+1157,Acoustic workbench,every_planner_option,ACOUSTIC_WORKBENCH,windowed,,2001,1.021e-12,,,,,,,true
+1158,Export options,export_mpl_2.0_openstrata_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1159,Export options,export_mpl_2.0_openstrata_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1160,Export options,export_mpl_2.0_tesserasyn_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1161,Export options,export_mpl_2.0_tesserasyn_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1162,Export options,export_mpl_2.0_shared_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1163,Export options,export_mpl_2.0_shared_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1164,Export options,export_cern_ohl_w_2.0_openstrata_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1165,Export options,export_cern_ohl_w_2.0_openstrata_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1166,Export options,export_cern_ohl_w_2.0_tesserasyn_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1167,Export options,export_cern_ohl_w_2.0_tesserasyn_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1168,Export options,export_cern_ohl_w_2.0_shared_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1169,Export options,export_cern_ohl_w_2.0_shared_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1170,Export options,export_gpl_3.0_or_later_openstrata_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1171,Export options,export_gpl_3.0_or_later_openstrata_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1172,Export options,export_gpl_3.0_or_later_tesserasyn_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1173,Export options,export_gpl_3.0_or_later_tesserasyn_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1174,Export options,export_gpl_3.0_or_later_shared_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1175,Export options,export_gpl_3.0_or_later_shared_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1176,Export options,export_apache_2.0_openstrata_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1177,Export options,export_apache_2.0_openstrata_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1178,Export options,export_apache_2.0_tesserasyn_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1179,Export options,export_apache_2.0_tesserasyn_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1180,Export options,export_apache_2.0_shared_auto,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1181,Export options,export_apache_2.0_shared_dense,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1182,Export options,options_adjoint_grad,FIR_SYNTHESIS,adjoint_grad,Q1.23,1023,9.059e-14,,,,,,,true
+1183,Export options,options_allpass,FRACTIONAL_DELAY,thiran_allpass,,256,3.857e-15,,1.929e-15,,,3.158e-05,0.25,true
+1184,Export options,options_cic_comp,MULTIRATE_FIR,,Q3.20,47,1.081e-10,0.0002246,0.000118,92.52,,,,true
+1185,Export options,options_convex_autocorr,FIR_SYNTHESIS,convex_lp,Q1.17,21,1.307e-12,0.5881,0.2942,57.2,,,,true
+1186,Export options,options_convex_socp,FIR_SYNTHESIS,convex_socp,Q1.17,41,1.705e-13,0.2224,0.123,36.91,,,,true
+1187,Export options,options_csd_local_search,FIR_SYNTHESIS,csd_local_search,Q1.11,41,4.05e-13,0.2696,0.1451,35.39,,,,true
+1188,Export options,options_farrow,FRACTIONAL_DELAY,modified_farrow,Q5.23,8,7.105e-14,0.0001443,0.0001258,96.68,,,,true
+1189,Export options,options_half_band,MULTIRATE_FIR,,Q1.17,15,1.094e-12,0.09981,0.05004,44.81,,,,true
+1190,Export options,options_iir,IIR_SYNTHESIS,adjoint_grad,Q2.30,4,1.51e-13,,,,3.609e-06,,0.9655,true
+1191,Export options,options_lagrange_farrow,FRACTIONAL_DELAY,lagrange_farrow,Q5.23,2,7.105e-14,0.0715,0.0715,51.22,,,,true
+1192,Export options,options_milp,FIR_SYNTHESIS,milp,Q1.9,15,2.018e-12,0.6616,0.3348,28.31,,,,true
+1193,Export options,options_multistage,MULTIRATE_FIR,,Q1.23,535,6.821e-13,5.861e-05,3.576e-05,111.6,,,,true
+1194,Export options,options_multiway,ACOUSTIC_WORKBENCH,,,1025,4.976e-13,,,,,,,true
+1195,Export options,options_narrowband,MULTIRATE_FIR,,Q1.17,295,4.462e-11,0.1124,0.05697,53.67,,,,true
+1196,Export options,options_omoms5,FRACTIONAL_DELAY,omoms5,,257,4.425e-11,,,,,,,true
+1197,Export options,options_phase_policy,FIR_SYNTHESIS,,Q1.23,63,8.967e-12,0.04593,0.0246,50.75,,,,true
+1198,Export options,options_rational_sinc,MULTIRATE_FIR,,Q1.23,15360,1.579e-11,0.000505,0.0003405,91.62,,,,true
+1199,Export options,options_sobol,FIR_SYNTHESIS,sobol_qmc,Q1.23,141,7.674e-13,,,,,,,true
+1200,Export options,options_sparse,FIR_SYNTHESIS,sobol_qmc,Q1.15,25,4.263e-14,,,,,,,true
+1201,Export options,options_warped,WARPED_FIR,,Q1.17,24,3.109e-15,,,,,,,true
+1202,Export options,options_wls_qr,FIR_SYNTHESIS,wls_qr,Q1.17,41,1.427e-11,0.3357,0.2426,32.87,,,,true
+1203,Export options,options_workbench,ACOUSTIC_WORKBENCH,windowed,,511,2.673e-13,,,,0.0002299,,,true
+1204,Export options,export_plots,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
+1205,Search,search_measured_radians,FIR_SYNTHESIS,sobol_qmc,Q1.23,87,1.776e-13,,,,,,,true

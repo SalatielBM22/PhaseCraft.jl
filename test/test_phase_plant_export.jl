@@ -14,7 +14,7 @@ using PhaseCraft.AcousticImporters: MeasurementRecord
 using PhaseCraft.PlantValidation
 using PhaseCraft.ExportGate
 
-@testset "PhaseEngine + Operator C + PlantValidation + ExportGate (rePhase)" begin
+@testset "PhaseEngine + Operator C + PlantValidation + ExportGate" begin
 
     @testset "Contracts: SHA-256 & CRC32 determinism" begin
         h1 = [0.5, -0.0, 0.25, -0.125]
@@ -275,7 +275,7 @@ using PhaseCraft.ExportGate
         @test all(isfinite, h_arb)
     end
 
-    @testset "PlantValidation + Fail-Closed ExportGate (rePhase Formats, NO SMIR v2)" begin
+    @testset "PlantValidation + Fail-Closed ExportGate (Impulse Files, NO SMIR v2)" begin
         fs = 48_000.0
         freqs = exp.(range(log(20.0), log(20_000.0); length=256))
         flat = FrequencyResponse(freqs, zeros(Float64, 256))
@@ -335,19 +335,19 @@ using PhaseCraft.ExportGate
         @test_throws ProductionExportBlockedError assert_export_allowed(rep_fail, h_unity; force=false)
         @test assert_export_allowed(rep_fail, h_unity; force=true) === nothing
 
-        # Export complete rePhase industry-standard bundle (NO SMIR v2)
+        # Export impulse-response bundle (NO SMIR v2)
         out_dir = mktempdir()
         all_fmts = (
-            REPHASE_WAV_F32,
-            REPHASE_WAV_F64,
-            REPHASE_WAV_PCM24,
-            REPHASE_WAV_PCM16,
-            REPHASE_TXT_ASCII,
-            REPHASE_BIN_F32,
-            REPHASE_BIN_F64,
-            REPHASE_C_HEADER,
+            IMPULSE_WAV_F32,
+            IMPULSE_WAV_F64,
+            IMPULSE_WAV_PCM24,
+            IMPULSE_WAV_PCM16,
+            IMPULSE_TXT_ASCII,
+            IMPULSE_BIN_F32,
+            IMPULSE_BIN_F64,
+            IMPULSE_C_HEADER,
         )
-        receipt = export_rephase_bundle(h_unity, rep_pass, out_dir, "test_unity"; formats=all_fmts)
+        receipt = export_impulse_bundle(h_unity, rep_pass, out_dir, "test_unity"; formats=all_fmts)
         @test receipt.gate_status == VALIDATION_PASS
         @test !receipt.forced_override
         @test isfile(receipt.manifest_path)
@@ -356,25 +356,25 @@ using PhaseCraft.ExportGate
         out_files = readdir(out_dir)
         @test !any(f -> occursin("smir", lowercase(f)), out_files)
 
-        # Round-trip verification of rePhase WAV f32, f64, TXT ASCII, BIN f64
-        y32, fs32 = WAV.wavread(receipt.paths[REPHASE_WAV_F32])
+        # Round-trip verification of WAV f32, f64, TXT ASCII, BIN f64
+        y32, fs32 = WAV.wavread(only(receipt.paths[IMPULSE_WAV_F32]))
         @test fs32 == fs && length(y32) == length(h_unity)
         @test maximum(abs.(vec(y32) .- h_unity)) < 1e-6
 
-        y64, fs64 = WAV.wavread(receipt.paths[REPHASE_WAV_F64])
+        y64, fs64 = WAV.wavread(only(receipt.paths[IMPULSE_WAV_F64]))
         @test fs64 == fs && maximum(abs.(vec(y64) .- h_unity)) < 1e-14
 
-        txt_vals = parse.(Float64, filter(!isempty, split(read(receipt.paths[REPHASE_TXT_ASCII], String), '\n')))
+        txt_vals = parse.(Float64, filter(!isempty, split(read(only(receipt.paths[IMPULSE_TXT_ASCII]), String), '\n')))
         @test length(txt_vals) == length(h_unity)
         @test maximum(abs.(txt_vals .- h_unity)) < 1e-14
 
-        bin_bytes = read(receipt.paths[REPHASE_BIN_F64])
+        bin_bytes = read(only(receipt.paths[IMPULSE_BIN_F64]))
         bin_vals = reinterpret(Float64, bin_bytes)
         @test maximum(abs.(bin_vals .- h_unity)) < 1e-14
 
-        @test occursin("FIR_SHA256", read(receipt.paths[REPHASE_C_HEADER], String))
+        @test occursin("FIR_SHA256", read(only(receipt.paths[IMPULSE_C_HEADER]), String))
         manifest = JSON3.read(read(receipt.manifest_path, String))
-        @test manifest["format_family"] == "rephase_compatible_export"
+        @test manifest["format_family"] == "impulse_response_export"
         @test manifest["gate_status"] == "VALIDATION_PASS"
     end
 end
