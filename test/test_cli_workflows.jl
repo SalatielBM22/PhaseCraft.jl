@@ -250,6 +250,7 @@ end
         # The search scales the passband, so the manifest states that gain and the attenuation counts from it
         @test parse(Float64, csd.manifest["payload"]["bitGrowthAndGain"]["nominalPassbandGainDecimal"]) ≈ rep["scale_alpha"]
         @test csd.realized.atten_db ≈ rep["csd_stopband_atten_db_rel_alpha"] atol = 0.1
+        @test 0 <= csd.realized.atten_db - only(rep["continuous_post_quantization_bound"]["bands"])["stopband_atten_lower_db"] < 0.5 # a bound, on the same scale
         @test rep["gain_db_vs_direct"] > 0.0 && all(d -> count(!=(0), d) <= 3, rep["csd_digits_lsb_first"])
         _cli_check_artifacts(csd, joinpath(tmp, "csd"))
 

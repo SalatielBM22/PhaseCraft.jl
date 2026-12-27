@@ -126,7 +126,7 @@ function emit_manifest_v0_bundle(
     return (manifest=manifest, manifest_path=mpath, mem_path=mem, coe_path=coe, codegen=cg, max_oracle_ulps=ulps)
 end
 
-function _continuous_bound_report_dict(cert; certified_on="quantized_manifest_taps")::Dict{String, Any}
+function _continuous_bound_report_dict(cert; certified_on="quantized_manifest_taps", gain::Float64=1.0)::Dict{String, Any}
     return Dict{String, Any}(
         "certified_on" => certified_on,
         "status" => String(cert.status),
@@ -141,7 +141,7 @@ function _continuous_bound_report_dict(cert; certified_on="quantized_manifest_ta
             "nominal_max_db" => b.nominal_max_db,
             "upper_bound_db" => b.upper_bound_db,
             "inter_sample_margin_db" => b.inter_sample_margin_db,
-            "stopband_atten_lower_db" => b.summary.continuous_stopband_atten_db,
+            "stopband_atten_lower_db" => b.summary.continuous_stopband_atten_db + 20.0 * log10(gain), # counts from the passband
         ) for b in cert.bands],
         (String(k) => cert[k] for k in (:quantized_l1_norm, :min_acc_bits_l1_bound) if haskey(cert, k))..., # one manifest bank only
     )
@@ -193,7 +193,7 @@ function _emit_lowpass(recipe, out_dir, targets, spdx, wf, taps_int, q_coeff, wp
         "workflow" => wf,
         "n_taps" => length(taps_int), "coeff_format" => "Q$(q_coeff.int_bits).$(q_coeff.frac_bits)",
         "quantized_passband_ripple_db" => m.ripple_db, "quantized_stopband_atten_db" => m.atten_db,
-        "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb),
+        "continuous_post_quantization_bound" => _continuous_bound_report_dict(cb; gain=gain),
         "continuous_passband_bound" => _continuous_passband_report_dict(cp)), report)
     ret = merge((workflow=wf,
         realized=m, continuous_bound=cb,
