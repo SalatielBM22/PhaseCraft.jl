@@ -43,9 +43,9 @@
         {
             "stage": "solve",
             "step": "Spectral factorization N=16, h*h against r with its lift",
-            "max_tap_error": 3.5791486997062674e-17,
-            "response_error": 1.2538150747847085e-16,
-            "response_error_db": -159.01766512885592,
+            "max_tap_error": 1.1574392489143547e-16,
+            "response_error": 9.490129191890173e-16,
+            "response_error_db": -150.2272787535531,
             "note": "change of the power spectrum"
         },
         {

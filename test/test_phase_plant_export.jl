@@ -11,6 +11,7 @@ using PhaseCraft.SpectralFFTL
 using PhaseCraft.Contracts
 using PhaseCraft.PhaseEngine
 using PhaseCraft.AcousticImporters: MeasurementRecord
+using PhaseCraft.FilipRemez: RemezBand, design_filip_remez
 using PhaseCraft.PlantValidation
 using PhaseCraft.ExportGate
 
@@ -110,6 +111,51 @@ using PhaseCraft.ExportGate
         res_hpf = factor_minimum_phase_a9(h_hpf; method=MP_AUTO_A9, certify_bits=256)
         @test all(isfinite, res_hpf.taps)
         @test res_hpf.schur_cohn.status == :strictly_minimum_phase
+    end
+
+    @testset "PhaseEngine: Orchard-Willson converges to the minimum-phase factor" begin
+        # Zero-phase lowpass of 2n - 1 taps, used as a power spectrum: its stopband ripple dips below zero, also between FFT bins
+        lowpass(n, wp, ws, weight=50.0) =
+            design_filip_remez(2n - 1, [RemezBand(0.0, wp * π, 1.0, 1.0), RemezBand(ws * π, 1.0 * π, 0.0, weight)]).taps_f64
+        # First half of the 25-tap filter in Table 2 of Olivier & Barnard (2022)
+        half = [-0.00033409853951949, -0.002489549410806, -0.007656350824928, -0.011354989160955, -0.002981767473881,
+            0.018180581093311, 0.026333770707396, -0.008295888670961, -0.062043244763120, -0.047371546549295,
+            0.095349066618093, 0.295504051520742, 0.391016383693520]
+        published = [half; reverse(half[1:12])]
+        equiripple = design_filip_remez(63, [RemezBand(0.0, 0.20π, 1.0, 1.0), RemezBand(0.28π, 1.0 * π, 0.0, 50.0)]).taps_f64
+        spectra = [
+            "Olivier-Barnard, 25 taps" => published,
+            "double zeros on the unit circle, N = 63" => PhaseEngine._full_autocorrelation(equiripple),
+            ("N = $n, $(wp)pi to $(ws)pi" => lowpass(n, wp, ws) for (n, wp, ws) in (
+                (25, 0.20, 0.28), (63, 0.20, 0.28), (63, 0.30, 0.40), (63, 0.30, 0.32),
+                (127, 0.20, 0.24), (127, 0.30, 0.32), (255, 0.20, 0.24), (255, 0.30, 0.32)))...,
+            # Here the FFT grid misses the lowest valley by more than 1e-5 r_0, ten times the default margin
+            "N = 63, 0.25pi to 0.28pi, valley between bins" => lowpass(63, 0.25, 0.28, 1.0),
+        ]
+        @testset "$name, gamma_eps = $gamma_eps" for (name, p) in spectra, gamma_eps in (1e-6, 1e-8, 1e-10)
+            res = factor_minimum_phase_orchard_willson(p; gamma_eps=gamma_eps)
+            @test res.schur_cohn.status == :strictly_minimum_phase
+            @test res.lifted_rel_residual < 1e-12
+        end
+
+        # A factor that is not reached is an error, never a result with a poor residual
+        @test_throws ErrorException factor_minimum_phase_orchard_willson(published; gamma_eps=1e-8, max_iter=1)
+        for gamma_eps in (0.0, -1e-6, NaN)
+            @test_throws ArgumentError factor_minimum_phase_orchard_willson(published; gamma_eps=gamma_eps)
+        end
+        @test_throws ArgumentError factor_minimum_phase_orchard_willson([0.1, NaN, 0.1])
+        @test_throws ArgumentError factor_minimum_phase_orchard_willson([0.1, 0.0, 0.1])
+        # 1 + 1.8 cos(w) is -0.8 at w = pi: no factor exists, and the recursion must say so
+        @test PhaseEngine._min_power_spectrum([1.0, 0.9]) ≈ -0.8
+        # 1 + T_127 of a stretched cosine: its first zero lies at 0.6 of a bin, and w = 0 is a local maximum
+        M, w0 = 127, 0.6 * 2π / 4096
+        a = (1 + cos(π / M)) / (1 + cos(w0))
+        R(w) = 1 + cos(M * acos(clamp(a * cos(w) + a - 1, -1.0, 1.0)))
+        r = [sum(R(2π * j / 512) * cos(2π * j * k / 512) for j in 0:511) / 512 for k in 0:M]
+        @test minimum(r[1] + 2sum(r[k + 1] * cos(2π * i * k / 4096) for k in 1:M) for i in 0:2) > 1e-6 * r[1]
+        @test abs(PhaseEngine._min_power_spectrum(r)) < 1e-10 * r[1]
+        @test abs(PhaseEngine._min_power_spectrum(r .* (-1.0) .^ (0:M))) < 1e-10 * r[1] # the same valley next to w = pi
+        @test_throws ErrorException PhaseEngine._toeplitz_cholesky_row([1.0, 0.9], 16)
     end
 
     @testset "PhaseEngine: Natural Phase & Operator C Canonical Invariants" begin

@@ -17,7 +17,7 @@ This page says where a coefficient loses bits between the recipe and the filter 
 | MILP | HiGHS in `Float64`; the variables are integers | Nothing in the taps: the solver value is rounded to the nearest integer. The reported objective is `Float64` | Band errors are measured again on the integer taps | `SparseAndFWL.jl` |
 | Weighted least squares | Householder QR in `Float64`, never the normal equations | A few hundred ulp | The audit | `LinearWLS.jl` |
 | Lagrange, Thiran, O-MOMS, half-band windows | `BigFloat(256)`, then one rounding to `Float64` | Half an ulp per coefficient | Schur–Cohn in `BigFloat(256)` for the all-pass filters | `LagrangeAndSincInterp.jl`, `FractionalDelayIIR.jl`, `QuinticOMOMS.jl`, `MultistageCascade.jl` |
-| Spectral factorization | `Float64` Cholesky and Levenberg–Marquardt; unit-circle zeros are refined in `Double64` | A deliberate lift of $r_0$ by $10^{-6} r_0$ keeps the matrix positive definite. It is far larger than the rounding error | Autocorrelation residual and Schur–Cohn in `BigFloat(256)` | `SpectralFactorization.jl`, `ZeroExtraction.jl` |
+| Spectral factorization | `Float64` Schur recursion (one Cholesky row) and Newton steps by Householder QR; unit-circle zeros are refined in `Double64` | A deliberate lift of $r_0$ by $10^{-6} r_0$ keeps the matrix positive definite. It is far larger than the rounding error | Autocorrelation residual and Schur–Cohn in `BigFloat(256)` | `SpectralFactorization.jl`, `ZeroExtraction.jl` |
 | **Coefficient word** | Exact product in `BigFloat(256)`, then rounding half to even | **The main loss:** up to $2^{-(f+1)}$ per tap with $f$ fractional bits. A tap out of range is an error, never a silent clip | The audit runs on the rounded taps, not on the design | `ManifestV0Exporter.jl` |
 | Manifest | Integers, plus decimal strings for the gains | Nothing | SHA-256 and an exact comparison in `BigFloat(256)` | `ManifestV0Exporter.jl` |
 | Rust, SystemVerilog, Amaranth and C sources | Integers. Float constants are printed with at least 9 (`f32`) or 17 (`f64`) significant digits, enough to read back the same value | `f32` constants: half an ulp of `Float32` | Compiled and simulated in the tests | `CodegenRust.jl`, `ImpulseWriters.jl` |
@@ -37,7 +37,7 @@ The filter is a 63-tap Remez lowpass (passband to π/6, stopband from π/3) unle
 | solve | Remez N=63, BigFloat(256) taps -> Float64 | 1.36e-17 | 7.24e-17 (-322.8 dB) | first rounding of an escalated design |
 | solve | Autocorrelation LP N=16, Clarabel Float64 against BigFloat(256) | 1.40e-09 | 1.79e-08 (-77.5 dB) | stopping tolerance 1e-10, not rounding; change of the power spectrum |
 | solve | WLS Householder QR N=63, Float64 against BigFloat(256) | 9.41e-15 | 1.70e-13 (-255.4 dB) |  |
-| solve | Spectral factorization N=16, h⋆h against r with its lift | 3.58e-17 | 1.25e-16 (-159.0 dB) | change of the power spectrum |
+| solve | Spectral factorization N=16, h⋆h against r with its lift | 1.16e-16 | 9.49e-16 (-150.2 dB) | change of the power spectrum |
 | solve | Spectral factorization N=16, positive lift of r0 | 2.67e-07 | 2.67e-07 (-65.7 dB) | deliberate: gamma_eps*r0, not rounding; change of the power spectrum |
 | solve | Lagrange N=10, BigFloat(256) -> Float64 against exact | 4.30e-17 | 8.23e-17 (-321.7 dB) |  |
 | solve | Thiran N=8, BigFloat(256) -> Float64 against exact | 1.20e-17 | — | coefficients of a denominator |

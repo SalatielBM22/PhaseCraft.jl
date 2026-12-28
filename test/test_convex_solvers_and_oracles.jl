@@ -73,6 +73,12 @@ using PhaseCraft.OracleBMOA
         @test mp_sdp.factor.lifted_rel_residual < 1e-10
         @test mp_sdp.factor.autocorr_rel_residual < 1e-4
 
+        # Designs whose factor once came out non-minimum-phase, with the residual at rounding level
+        for (form, n, wp, ws) in ((:lp, 21, 0.10, 0.30), (:lp, 41, 0.20, 0.30), (:lp, 81, 0.20, 0.25), (:kyp_sdp, 15, 0.20, 0.50))
+            d = design_convex_minphase_fir(n, wp * π, ws * π; formulation=form)
+            @test d.schur_cohn.status == :strictly_minimum_phase
+        end
+
         # BigFloat Clarabel convex autocorrelation LP
         ac_bf = setprecision(BigFloat, 128) do
             design_convex_autocorr_lp(7, 0.30 * π, 0.55 * π; passband_ripple_db=0.5, n_grid=48, intersample_eps=1e-6, precision=BigFloat)
