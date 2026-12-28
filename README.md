@@ -95,9 +95,11 @@ The main workflow ([`ci.yml`](.github/workflows/ci.yml)) runs on every pull requ
 
 | Open item | State today |
 | :--- | :--- |
-| Human audit of the bibliography | 0 of 40 entries reviewed by a person: every row of [`provenance.csv`](docs/references/provenance.csv) says `verified_by = ai_assistant`. 15 sources were read in full and 25 by abstract only. Four of those 25 support constants or formulas in the code: Higham (2002), Glasberg & Moore (1990), Terhardt (1979) and Joe & Kuo (2008). |
+| Human audit of the bibliography | 9 of 40 entries reviewed by a person (`verified_by = SalatielBM22` in [`provenance.csv`](docs/references/provenance.csv)), 8 of them among the 20 critical (Tier 1) sources; 12 critical sources still await that review. 20 sources were read as full text, book or standard, and 20 by abstract only. Of the latter, only Terhardt (1979) is critical: it supports constants in the code. |
 | ESP32-P4 measurements | Firmware and host harness written; no result from the board published. |
-| FPGA measurements (`XC7A50T`) | RTL, constraints and build script written; no place-and-route timing and no loopback measurement published. |
+| FPGA measurements (`XC7A50T`) | RTL, constraints and build script written; no place-and-route timing published. |
+
+**Exit criterion for `v0.1.0`:** a person has reviewed all 20 critical (Tier 1) sources, and a first digital hardware result is published: `0 LSB` with measured cycles on the ESP32-P4, or place-and-route timing closure on the `XC7A50T`. Analog loopback (GUM) and acoustic measurements come after `v0.1.0`.
 
 **External baseline** (`ubuntu-latest`, Linux x86_64; `PhaseCraft.jl v0.1.0` on Julia `1.11.9` vs. `scipy.signal v1.18.1` / NumPy `2.5.5` and MATLAB `R2025b`; `Q1.23` taps; stopband nominal / continuous upper bound):
 
