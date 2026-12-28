@@ -404,8 +404,8 @@ end
 
 End-to-end Problem C convex minimum-phase FIR synthesis:
 1. Solves Fejer-Riesz convex autocorrelation (`:lp` or `:kyp_sdp`) via `JuMP + Clarabel`.
-2. Factors `p_full` into `n_taps` minimum-phase coefficients via Olivier-Barnard PD Cholesky +
-   Orchard-Willson LM refinement.
+2. Factors `p_full` into `n_taps` minimum-phase coefficients via the strictly positive lift of Olivier-Barnard, a Schur
+   recursion and full Orchard-Willson Newton steps.
 3. Certifies strict minimum-phase confinement via 256-bit `BigFloat` Schur-Cohn.
 """
 function design_convex_minphase_fir(

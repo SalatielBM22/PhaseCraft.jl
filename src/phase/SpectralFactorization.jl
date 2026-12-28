@@ -3,7 +3,7 @@
 # Minimum-Phase Spectral Factorization (Problems B & C)
 # Strict invariants:
 # - Zero DC-gain normalization (valid for HPF, BPF, notch, arbitrary EQ).
-# - Olivier-Barnard (2022) strictly PD Cholesky + Orchard-Willson LM, with a fixed margin, not their sweep.
+# - Olivier-Barnard (2022) strictly PD lift with a fixed margin, not their sweep; Schur recursion + full Newton steps.
 # - Mian-Nainer (1982) order-scaled off-circle complex cepstrum & Pei-Lin real cepstrum.
 
 struct MinimumPhaseFactorResult
@@ -151,17 +151,88 @@ function factor_minimum_phase_mian_nainer(
     return MinimumPhaseFactorResult(best_h, MP_MIAN_NAINER_OFFCIRCLE, best_res, sc, 0.0)
 end
 
+# Minimum over [0, π] of R(ω) = r_0 + 2 Σ r_k cos(kω). The FFT grid alone misses the bottom of the valleys between its bins,
+# by more than the default lift in some filters, so each local minimum is refined between its neighbours: Newton on R', or
+# bisection where that fails. The ends count too: they can be local maxima with a valley before the next bin.
+function _min_power_spectrum(r::Vector{Float64})::Float64
+    M = length(r) - 1
+    L = next_pow2(max(2048, 16 * (2M + 1)))
+    ws = SpectralWorkspace(L)
+    fill!(ws.real_buf, 0.0)
+    ws.real_buf[1] = r[1]
+    @inbounds for k in 1:M
+        ws.real_buf[k + 1] = ws.real_buf[L - k + 1] = r[k + 1]
+    end
+    v = real.(rfft!(ws.spec_buf, ws, ws.real_buf))
+    dw = 2π / L
+    R(ω) = r[1] + 2.0 * sum(r[k + 1] * cos(k * ω) for k in 1:M)
+    n = length(v)
+    lowest = min(v[1], v[n])
+    for i in 1:n
+        (v[i] <= v[i == 1 ? 2 : i - 1] && v[i] <= v[i == n ? n - 1 : i + 1]) || continue
+        lo, hi = max(i - 2, 0) * dw, min(i, n - 1) * dw
+        w = 0.5 * (lo + hi)
+        for _ in 1:40
+            d1 = d2 = 0.0 # R' and R''
+            z = zk = cis(w)
+            @inbounds for k in 1:M
+                d1 -= 2k * r[k + 1] * imag(zk)
+                d2 -= 2.0 * k^2 * r[k + 1] * real(zk)
+                zk *= z
+            end
+            d1 > 0.0 ? (hi = w) : (lo = w)
+            next = w - d1 / d2
+            (d2 > 0.0 && lo < next < hi) || (next = 0.5 * (lo + hi))
+            done = abs(next - w) <= 1e-7 * dw
+            w = next
+            done && break
+        end
+        lowest = min(lowest, v[i], R(w))
+    end
+    return lowest
+end
+
+# Row `order - N + 1` of the upper Cholesky factor of the banded Toeplitz matrix with first row `r` (N lags), by the Schur
+# recursion: O(N) memory and O(N) work per row, instead of the whole matrix.
+function _toeplitz_cholesky_row(r::Vector{Float64}, order::Int)::Vector{Float64}
+    N = length(r)
+    u = r ./ sqrt(r[1])
+    v = copy(u)
+    v[1] = 0.0
+    for _ in 1:(order - N)
+        k = v[2] / u[1]
+        pivot = (1.0 - k) * (1.0 + k)
+        pivot > 0.0 || throw(ErrorException("Schur recursion: the power spectrum is not positive (pivot $pivot)"))
+        c = 1.0 / sqrt(pivot)
+        @inbounds for i in 1:N
+            a, b = u[i], i < N ? v[i + 1] : 0.0
+            u[i] = c * (a - k * b)
+            v[i] = c * (b - k * a)
+        end
+    end
+    return u
+end
+
 """
     factor_minimum_phase_orchard_willson(p_autocorr; gamma_eps=1e-6, max_iter=80, tol=1e-13, certify_bits=256)
 
-Problem C: Olivier & Barnard (2022) strictly positive-definite Toeplitz lifting (`W = G + gamma*I`,
-`gamma = max(0, -lambda_min) + gamma_eps * max(|r_0|, 1e-30)`) + Cholesky warm-start (`Q = 2N`) +
-dense Householder QR Levenberg-Marquardt refinement over the Wilson / Orchard-Willson Jacobian
-(not the O(N^2) Toeplitz+Hankel solver). The paper finds the margin by sweeping `gamma` until the residual
-collapses, and reads the taps at the center of a matrix padded with `10N` zeros on each side; here the margin is
-`gamma_eps * r_0` and the taps are the last column of a matrix of order `2N`, refined afterwards.
-`autocorr_rel_residual` is measured against the original unlifted `p_autocorr`; `lifted_rel_residual`
-reports the residual against lifted `p_pd`.
+Problem C: strictly positive-definite lift (Olivier & Barnard, 2022), start from a Cholesky factor, then full Newton steps
+on the autocorrelation equations (Wilson / Orchard-Willson), each solved by dense Householder QR.
+
+The lift is `gamma = max(0, -min R) + gamma_eps * r_0`, with `R` the power spectrum of `p_autocorr` and its minimum refined
+between the FFT bins. The paper sweeps `gamma` instead, until the residual collapses.
+
+With `R + gamma > 0` every iterate `H` is minimum phase, in exact arithmetic:
+- *Start.* The Schur recursion keeps `|U|^2 - |V|^2 = R + gamma` on the unit circle, so `|V| < |U|` there and, by Rouché's
+  theorem, no step moves a zero of `U` across the circle. The first `U` has positive real part, hence no zero outside. This
+  holds for a **row** of the upper Cholesky factor at any order; `8N` only saves Newton steps. The paper reads a column at
+  the center of a padded matrix, which is sure to be minimum phase only in the limit of a large matrix.
+- *Step.* `Re(H_new / H) = ((R + gamma) / |H|^2 + 1) / 2 > 0` on the circle, so `H_new` has no zero outside either. No
+  damping is needed, and a Levenberg-Marquardt step would not have this property.
+
+Throws `ArgumentError` if an input is not finite, `r_0 <= 0` or `gamma_eps <= 0`, and `ErrorException` if the lifted spectrum
+is not positive, a step is not finite or `lifted_rel_residual` stays above `1e-10`. The Schur-Cohn status is reported as
+measured. `autocorr_rel_residual` is against the original `p_autocorr`, `lifted_rel_residual` against the lifted one.
 """
 function factor_minimum_phase_orchard_willson(
     p_autocorr::AbstractVector{Float64};
@@ -172,126 +243,45 @@ function factor_minimum_phase_orchard_willson(
 )::MinimumPhaseFactorResult
     Lp = length(p_autocorr)
     isodd(Lp) && Lp >= 3 || throw(ArgumentError("p_autocorr must have odd length 2M+1 >= 3"))
-    M = (Lp - 1) >> 1
-    N = M + 1
+    N = (Lp + 1) >> 1
+    all(isfinite, p_autocorr) && p_autocorr[N] > 0.0 ||
+        throw(ArgumentError("p_autocorr must be finite, with a positive central lag"))
+    isfinite(gamma_eps) && gamma_eps > 0.0 || throw(ArgumentError("gamma_eps must be finite and positive (got $gamma_eps)"))
 
-    r_raw = Float64[p_autocorr[M + 1 + k] for k in 0:M]
-
-    L_spec = next_pow2(max(2048, 16 * Lp))
-    ws = SpectralWorkspace(L_spec)
-    fill!(ws.real_buf, 0.0)
-    ws.real_buf[1] = r_raw[1]
-    @inbounds for k in 1:M
-        ws.real_buf[k + 1] = r_raw[k + 1]
-        ws.real_buf[L_spec - k + 1] = r_raw[k + 1]
-    end
-    rfft!(ws.spec_buf, ws, ws.real_buf)
-    min_spec = minimum(real, ws.spec_buf)
-    gamma = max(0.0, -min_spec) + gamma_eps * max(abs(r_raw[1]), 1e-30)
-
-    r_pd = copy(r_raw)
+    r_pd = Float64[p_autocorr[k] for k in N:Lp]
+    gamma = max(0.0, -_min_power_spectrum(r_pd)) + gamma_eps * r_pd[1]
     r_pd[1] += gamma
+    r_norm = norm(r_pd)
 
-    # Strictly PD locally-Toeplitz Cholesky warm-start (Q = 2N; no 128 cap so N >= 129 never BoundsErrors)
-    Q = 2 * N
-    W = Matrix{Float64}(undef, Q, Q)
-    @inbounds for j in 1:Q, i in 1:Q
-        lag = abs(i - j)
-        W[i, j] = lag <= M ? r_pd[lag + 1] : 0.0
-    end
-    F = cholesky(Symmetric(W))
-    U = F.U
-    h = Vector{Float64}(undef, N)
-    @inbounds for k in 0:M
-        h[k + 1] = U[Q - k, Q]
-    end
-    if h[1] < 0.0
-        h .= -h
-    end
-
-    lambda_lm = 1e-10
-    e = Vector{Float64}(undef, N)
-    e_try = Vector{Float64}(undef, N)
-    h_try = Vector{Float64}(undef, N)
-    J = zeros(Float64, N, N)
-
-    function eval_err!(err::Vector{Float64}, c::Vector{Float64})
-        @inbounds for k in 0:M
-            s = 0.0
-            for i in 1:(N - k)
-                s += c[i] * c[i + k]
-            end
-            err[k + 1] = s - r_pd[k + 1]
-        end
-        return norm(err)
-    end
-
-    r_norm = max(norm(r_pd), 1e-30)
-    err_norm = eval_err!(e, h)
-
+    lag_error(c) = _full_autocorrelation(c)[N:Lp] .- r_pd
+    c = h = _toeplitz_cholesky_row(r_pd, 8N)
+    e = lag_error(c)
+    best = norm(e)
+    J = Matrix{Float64}(undef, N, N)
     for _ in 1:max_iter
-        if err_norm / r_norm <= tol
-            break
-        end
+        best <= tol * r_norm && break
         fill!(J, 0.0)
-        @inbounds for k in 0:M
-            for i in 1:(N - k)
-                J[k + 1, i] += h[i + k]
-                J[k + 1, i + k] += h[i]
-            end
+        @inbounds for k in 0:(N - 1), i in 1:(N - k)
+            J[k + 1, i] += c[i + k]
+            J[k + 1, i + k] += c[i]
         end
-        # Backtracking Newton step achieves quadratic convergence near unit-circle zeros;
-        # fall back to Levenberg-Marquardt damping if J is singular or Newton stalls.
-        accepted = false
-        try
-            d_n = qr(J) \ (-e)
-            if all(isfinite, d_n)
-                alpha = 1.0
-                while alpha >= 1e-6
-                    @. h_try = h + alpha * d_n
-                    new_norm = eval_err!(e_try, h_try)
-                    if new_norm < err_norm
-                        h .= h_try
-                        e .= e_try
-                        err_norm = new_norm
-                        lambda_lm = max(lambda_lm * 0.25, 1e-14)
-                        accepted = true
-                        break
-                    end
-                    alpha *= 0.5
-                end
-            end
-        catch
-        end
-        accepted && continue
-
-        delta = try
-            A_aug = vcat(J, sqrt(lambda_lm) * Matrix{Float64}(I, N, N))
-            b_aug = vcat(-e, zeros(Float64, N))
-            qr(A_aug) \ b_aug
-        catch
-            lambda_lm *= 10.0
-            continue
-        end
-        @. h_try = h + delta
-        new_norm = eval_err!(e_try, h_try)
-        if new_norm < err_norm
-            h .= h_try
-            e .= e_try
-            err_norm = new_norm
-            lambda_lm = max(lambda_lm * 0.25, 1e-14)
-        else
-            lambda_lm = min(lambda_lm * 8.0, 1e6)
+        step = qr(J) \ e
+        all(isfinite, step) || throw(ErrorException("Newton step of the spectral factorization is not finite"))
+        c = c .- step
+        e = lag_error(c)
+        err = norm(e)
+        if err < best
+            best, h = err, c
+        elseif best <= 1e-10 * r_norm
+            break # rounding floor; before it, the first steps may raise the residual
         end
     end
 
-    if h[1] < 0.0
-        h .= -h
-    end
-
-    p_pd = copy(p_autocorr)
-    p_pd[M + 1] += gamma
+    p_pd = Vector{Float64}(p_autocorr)
+    p_pd[N] += gamma
     res_lifted = scaled_autocorrelation_residual(h, p_pd)
+    res_lifted <= 1e-10 || throw(ErrorException(
+        "Spectral factorization did not converge: relative residual $res_lifted after at most $max_iter steps"))
     res_unlifted = scaled_autocorrelation_residual(h, p_autocorr)
     sc = certify_schur_cohn(h; bits=certify_bits)
     return MinimumPhaseFactorResult(h, MP_ORCHARD_WILLSON_PD, res_unlifted, sc, gamma, res_lifted)
