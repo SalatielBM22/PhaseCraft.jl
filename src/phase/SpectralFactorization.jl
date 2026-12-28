@@ -3,7 +3,7 @@
 # Minimum-Phase Spectral Factorization (Problems B & C)
 # Strict invariants:
 # - Zero DC-gain normalization (valid for HPF, BPF, notch, arbitrary EQ).
-# - Olivier-Barnard (2022) strictly PD Cholesky + Orchard-Willson LM at waterfall point.
+# - Olivier-Barnard (2022) strictly PD Cholesky + Orchard-Willson LM, with a fixed margin, not their sweep.
 # - Mian-Nainer (1982) order-scaled off-circle complex cepstrum & Pei-Lin real cepstrum.
 
 struct MinimumPhaseFactorResult
@@ -157,8 +157,11 @@ end
 Problem C: Olivier & Barnard (2022) strictly positive-definite Toeplitz lifting (`W = G + gamma*I`,
 `gamma = max(0, -lambda_min) + gamma_eps * max(|r_0|, 1e-30)`) + Cholesky warm-start (`Q = 2N`) +
 dense Householder QR Levenberg-Marquardt refinement over the Wilson / Orchard-Willson Jacobian
-(not the O(N^2) Toeplitz+Hankel solver). `autocorr_rel_residual` is measured against the original
-unlifted `p_autocorr`; `lifted_rel_residual` reports the residual against lifted `p_pd`.
+(not the O(N^2) Toeplitz+Hankel solver). The paper finds the margin by sweeping `gamma` until the residual
+collapses, and reads the taps at the center of a matrix padded with `10N` zeros on each side; here the margin is
+`gamma_eps * r_0` and the taps are the last column of a matrix of order `2N`, refined afterwards.
+`autocorr_rel_residual` is measured against the original unlifted `p_autocorr`; `lifted_rel_residual`
+reports the residual against lifted `p_pd`.
 """
 function factor_minimum_phase_orchard_willson(
     p_autocorr::AbstractVector{Float64};
@@ -316,7 +319,7 @@ function herrmann_schuessler_power_poly(
         p[M + 1 - k] = avg
         p[M + 1 + k] = avg
     end
-    # Lift center tap strictly above semi-definite boundary (Olivier-Barnard waterfall margin)
+    # Lift center tap strictly above semi-definite boundary (margin `gamma_eps`; Olivier-Barnard sweep for it)
     p[M + 1] += abs(delta_2) + abs(gamma_eps)
     return p
 end
