@@ -1,11 +1,11 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
-# Included by FilipRemez: angular-omega reference placement, extrema scan & parabolic/golden
+# Included by FilipRemez: start references (uniform, approximate Fekete points, reference scaling), extrema scan & parabolic/golden
 # refinement, deterministic 1-point Remez exchange fallback, fast DCT-I, precision ladder,
 # Type-II/III parity promotion, and LP/HP/BP/BS/Multiband/Diff/Hilbert helpers.
 
-# Guaranteed >= 2 reference nodes per band with uniform spacing in angular omega
-# (which maps via x = cos(w) directly to optimal Chebyshev spacing, avoiding O(1/L^4) double-clustering).
+# Guaranteed >= 2 reference nodes per band with uniform spacing in angular omega. On one band that covers [0, pi] these are the
+# Chebyshev nodes; with several bands the share of each band drifts from the final one as L grows (Filip, 2016, Table I).
 function _init_reference_nodes_omega(w_bands::Vector{Tuple{T, T, RemezBand}}, n_ref::Int)::Vector{T} where {T<:AbstractFloat}
     n_bands = length(w_bands)
     n_ref >= 2 * n_bands || throw(ArgumentError(
@@ -34,19 +34,75 @@ function _init_reference_nodes_omega(w_bands::Vector{Tuple{T, T, RemezBand}}, n_
     return sort!(w_ref)
 end
 
-# Safeguarded parabolic + golden-section peak refinement directly in angular omega (4-8 evals).
+# Approximate Fekete points (Filip, 2016, Alg. 2): the L + 2 points that a pivoted QR picks from the weighted cosine basis, sampled
+# on L + 2 Chebyshev nodes of each band.
+function _fekete_reference(w_bands::Vector{Tuple{Float64, Float64, RemezBand}}, n_ref::Int, ftype::Symbol)::Vector{Float64}
+    w, wt = Float64[], Float64[]
+    for (wa, wb, b) in w_bands
+        ca, cb = cos(wa), cos(wb)
+        for j in 0:(n_ref - 1)
+            x = (ca + cb) / 2 + (ca - cb) / 2 * cospi(j / (n_ref - 1))
+            push!(w, clamp(acos(clamp(x, -1.0, 1.0)), wa, wb))
+            push!(wt, b.weight(w[end]) * _q_factor(ftype, w[end]))
+        end
+    end
+    basis = [wt[i] * cos(k * w[i]) for k in 0:(n_ref - 1), i in eachindex(w)]
+    return sort!(w[qr!(basis, ColumnNorm()).p[1:n_ref]])
+end
+
+# Reference scaling (Filip, 2016, Sec. 4.3): every band keeps the share of nodes that it has in the half-degree solution `old`. Here
+# they are resampled by linear interpolation in the node index, instead of adding new nodes between the old ones.
+function _scaled_reference(old::Vector{Float64}, w_bands::Vector{Tuple{Float64, Float64, RemezBand}}, n_ref::Int)::Vector{Float64}
+    parts = [filter(w -> wa - 1e-9 <= w <= wb + 1e-9, old) for (wa, wb, _) in w_bands]
+    share = [n_ref * length(p) / length(old) for p in parts]
+    counts = max.(floor.(Int, share), 2)
+    while sum(counts) < n_ref
+        counts[argmax(share .- counts)] += 1
+    end
+    while sum(counts) > n_ref
+        counts[argmax([c > 2 ? c - s : -Inf for (c, s) in zip(counts, share)])] -= 1
+    end
+    out = Float64[]
+    for (p, c, (wa, wb, _)) in zip(parts, counts, w_bands)
+        q = length(p) >= 2 ? p : [wa, wb]
+        for t in range(1, length(q); length=c)
+            k = min(floor(Int, t), length(q) - 1)
+            push!(out, q[k] + (t - k) * (q[k + 1] - q[k]))
+        end
+    end
+    return out
+end
+
+# Fekete points cost O(L^3), so above L = 300 (measured; the article suggests 500) the half-degree problem is solved first.
+function _start_reference(bands::Vector{RemezBand}, ftype::Symbol, L::Int)::Vector{Float64}
+    w_bands = _working_bands(bands, ftype, Float64)
+    n_ref = L + 2
+    uniform = _init_reference_nodes_omega(w_bands, n_ref)
+    w = if L <= 300
+        _fekete_reference(w_bands, n_ref, ftype)
+    else
+        half = L >> 1
+        n_half = ftype == :type1 ? 2half + 1 : ftype == :type3 ? 2half + 3 : 2half + 2
+        r = _solve_filip_core(n_half, bands, ftype, half, Float64; w_start=_start_reference(bands, ftype, half))
+        _scaled_reference(r.extrema_omega, w_bands, n_ref)
+    end
+    # In a band of about 1e-8 rad the samples coincide, and an exchange over repeated nodes levels to a wrong filter
+    return all(>(1e-13), diff(w)) ? w : uniform
+end
+
+# Safeguarded parabolic + golden-section peak refinement directly in angular omega (at most 8 evals).
 function _refine_peak_omega(err_w::Function, w_l::T, w_m::T, w_r::T, e_m::T)::Tuple{T, T} where {T<:AbstractFloat}
     inv_phi = T(0.3819660112501051) # (3 - sqrt(5)) / 2
     a, b, xm, em_raw = w_l, w_r, w_m, e_m
     sg = sign(e_m)
     fm = abs(e_m)
     tol_br = eps(T) * T(64)
+    ea, eb = sg * err_w(a), sg * err_w(b)
     for _ in 1:6
         (b - a) <= tol_br * max(one(T), abs(xm)) && break
-        el, er = sg * err_w(a), sg * err_w(b)
-        denom = (a - xm) * (el - er) - (a - b) * (el - fm)
+        denom = (a - xm) * (ea - eb) - (a - b) * (ea - fm)
         xn = if abs(denom) > eps(T) * T(16)
-            num = (a - xm)^2 * (el - er) - (a - b)^2 * (el - fm)
+            num = (a - xm)^2 * (ea - eb) - (a - b)^2 * (ea - fm)
             cand = a - T(0.5) * num / denom
             (a < cand < b) ? cand : (xm - a > b - xm ? xm - inv_phi * (xm - a) : xm + inv_phi * (b - xm))
         else
@@ -55,10 +111,10 @@ function _refine_peak_omega(err_w::Function, w_l::T, w_m::T, w_r::T, e_m::T)::Tu
         en_raw = err_w(xn)
         fn = sg * en_raw
         if fn >= fm
-            xn < xm ? (b = xm) : (a = xm)
+            xn < xm ? ((b, eb) = (xm, fm)) : ((a, ea) = (xm, fm))
             xm, em_raw, fm = xn, en_raw, fn
         else
-            xn < xm ? (a = xn) : (b = xn)
+            xn < xm ? ((a, ea) = (xn, fn)) : ((b, eb) = (xn, fn))
         end
     end
     return xm, em_raw
@@ -136,7 +192,8 @@ function _scan_extrema_omega(
                 pop!(alt_w); pop!(alt_e)
             end
         else
-            idx = argmin([min(abs(alt_e[i]), abs(alt_e[i + 1])) for i in 1:(length(alt_e) - 1)])
+            # The pair whose larger peak is the smallest: the global extremum always stays
+            idx = argmin([max(abs(alt_e[i]), abs(alt_e[i + 1])) for i in 1:(length(alt_e) - 1)])
             deleteat!(alt_w, idx:(idx + 1)); deleteat!(alt_e, idx:(idx + 1))
         end
     end
@@ -248,11 +305,19 @@ _min_transition_rad(bands::AbstractVector{RemezBand})::Float64 =
                        target_stopband_delta=1e-3, target_stopband_db=0.0,
                        precision_bits=0, auto_adjust_parity=false) -> FilipRemezResult
 
-Angular-omega barycentric adaptation inspired by Filip (2016, ACM TOMS 43(1)) and Pachón & Trefethen (2009)
-across Linear-Phase Types I-IV. Uses dense angular-omega extrema scan, safeguarded parabolic/golden-section
-peak refinement, DCT-I tap recovery, deterministic 2-cycle detection with single-point exchange fallback, and
-staged precision escalation (`Float64` -> `BigFloat(128)` -> `BigFloat(256)`). Does NOT use Filip's Chebyshev
-colleague matrix eigenvalues or Clenshaw evaluation. Throws `ErrorException` if the error is still not level to 1 percent.
+Parks-McClellan exchange after Filip (2016, ACM TOMS 43(1), Article 7) and Pachón & Trefethen (2009, read as Oxford report
+08/20 of 2008) for Linear-Phase Types I-IV, with nodes in angular omega. The levelled error and the second barycentric formula use
+the same weights on all `L + 2` nodes. The first reference comes from approximate Fekete points for `L <= 300` and from reference
+scaling above that; if the `Float64` exchange is not level from there, it starts again from uniform nodes.
+
+Precision: `Float64` first. If only the taps lose the levelled error, they are computed again in `BigFloat(128)` at the same
+reference; if the exchange does, it goes on in `BigFloat(128)` from the best `Float64` reference, and then starts again in `BigFloat(256)`. `precision_bits` in the result
+is the precision of the taps, and `iterations` counts the exchange steps. Transitions under 2e-3 rad and
+deep targets always get a `BigFloat` exchange.
+
+Different from Filip (2016): extrema come from a dense scan with safeguarded parabolic/golden-section refinement, not from
+colleague-matrix eigenvalues; a 2-cycle or a stall moves on to single-point exchanges; the stopping gap is relative to the
+levelled error and much smaller. Throws `ErrorException` if the error is still not level to 1 percent.
 """
 function design_filip_remez(
     n_taps::Int,
@@ -279,22 +344,36 @@ function design_filip_remez(
     need_bf128 = (min_tr < 2e-3) || (sb_db > 140.0) || (target_stopband_delta < 1e-8)
     esc_tol = max(tol * 100.0, 1e-6)
     best = nothing
-    if !need_bf128 && !need_bf256
-        r64 = _solve_filip_core(n_eff, bvec, ftype, L, Float64; max_iter=max_iter, tol=tol)
-        (isfinite(r64.leveling_gap) && r64.leveling_gap <= esc_tol) && return r64
-        best = r64
-    end
+    better(r) = best === nothing || (isfinite(r.leveling_gap) && (!isfinite(best.leveling_gap) || r.leveling_gap < best.leveling_gap))
     if !need_bf256
-        r128 = setprecision(BigFloat, 128) do
-            _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
+        # The Float64 exchange also runs when its result may not be used: BigFloat(128) then starts from its reference
+        w128 = _start_reference(bvec, ftype, L)
+        gap128 = 1e-2
+        for w_start in (w128, nothing)
+            r64 = _solve_filip_core(n_eff, bvec, ftype, L, Float64; max_iter=max_iter, tol=tol, w_start=w_start)
+            gap = r64.max_error / r64.delta - 1.0
+            gap < gap128 && ((w128, gap128) = (r64.extrema_omega, gap))
+            if need_bf128
+                gap <= esc_tol && break
+                continue
+            end
+            (isfinite(r64.leveling_gap) && r64.leveling_gap <= esc_tol) && return r64
+            better(r64) && (best = r64)
+            # The interpolant is ill-conditioned in the free transition bands, so a level exchange can still lose the taps in Float64
+            gap <= esc_tol || continue
+            r = setprecision(() -> _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; level=r64), BigFloat, 128)
+            r.leveling_gap <= esc_tol && return r
         end
-        (best === nothing || (isfinite(r128.leveling_gap) && (!isfinite(best.leveling_gap) || r128.leveling_gap < best.leveling_gap))) && (best = r128)
+        r128 = setprecision(BigFloat, 128) do
+            _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol, w_start=w128)
+        end
+        better(r128) && (best = r128)
         (isfinite(r128.leveling_gap) && r128.leveling_gap <= esc_tol) && return r128
     end
     r256 = setprecision(BigFloat, 256) do
         _solve_filip_core(n_eff, bvec, ftype, L, BigFloat; max_iter=max_iter, tol=tol)
     end
-    (best === nothing || (isfinite(r256.leveling_gap) && (!isfinite(best.leveling_gap) || r256.leveling_gap < best.leveling_gap))) && (best = r256)
+    better(r256) && (best = r256)
     return _require_level(best)
 end
 
