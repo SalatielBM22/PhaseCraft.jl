@@ -164,7 +164,8 @@ end
 """
     smooth_erb(freqs_hz, mag_db; width_erb=1.0) -> Vector{Float64}
 
-Perceptual ERB-scale power-domain smoothing (Glasberg & Moore 1990).
+Power-domain smoothing with a raised-cosine window `width_erb` ERBs wide. Only the ERB formula is from
+Glasberg & Moore (1990), not the window.
 """
 function smooth_erb(
     freqs_hz::AbstractVector{Float64},

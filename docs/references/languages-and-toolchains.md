@@ -45,7 +45,7 @@ All dependencies of `PhaseCraft` are permissively licensed (`MIT`, `Apache-2.0`,
 
 ## 4. Interoperability Notes & Citation
 
-* **[`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl)** (concept DOI `10.5281/zenodo.24430374`, pinned `v0.3.5` `10.5281/zenodo.24732026`; benchmarked by its authors in [arXiv:2612.00427](https://arxiv.org/abs/2612.00427) at `v0.2.0` `10.5281/zenodo.24430375`): every FFT in `PhaseCraft.jl` runs on `FFTL.jl`, with zero `FFTW`.
+* **[`FFTL.jl`](https://github.com/JuliaMath/FFTL.jl)** (concept DOI `10.5281/zenodo.24430374`, pinned `v0.3.5` `10.5281/zenodo.24732026`; benchmarked by its author in [arXiv:2612.00427](https://arxiv.org/abs/2612.00427) at `v0.2.0` `10.5281/zenodo.24430375`): every FFT in `PhaseCraft.jl` runs on `FFTL.jl`, with zero `FFTW`.
 * **[Open Sound Meter](https://github.com/psmokotnin/osm)** (Pavel Smokotnin): third-party measurement tool whose exports `AcousticImporters.jl` parses (converting linear coherence $\lvert\gamma\rvert$ to $\gamma^2$ on import). Not a dependency.
 
 ```bibtex
