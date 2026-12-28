@@ -7,17 +7,17 @@ blu2001moms,1,fulltext_verified,2001,kernel recurrence; reproduces the constants
 candes2008reweighted,1,fulltext_verified,"arXiv:0711.1612v1 (2007), preprint of the 2008 article",reweighting rule w = 1/(|x| + eps),ai_assistant,2026-12-27
 dekker1971floating,1,fulltext_verified,"report MR 118/70 (1970), preprint of the 1971 article","exact product with the splitting constant 2^(t - t/2) + 1, 4097 for binary32",ai_assistant,2026-12-27
 dumitrescu2017positive,2,abstract_only,2nd ed. 2017,Gram-matrix (semidefinite) description of non-negative trigonometric polynomials,ai_assistant,2026-12-27
-filip2016robust,1,fulltext_verified,"2016, ACM TOMS 43(1) Art. 7 publisher PDF","all L+2 nodes, C_n, Fekete start, reference scaling and Examples 2.6-2.8",ai_assistant,2026-12-28
+filip2016robust,1,fulltext_verified,"2016, ACM TOMS 43(1) Art. 7 publisher PDF","all L+2 nodes, C_n, Fekete start, reference scaling and Examples 2.6-2.8",SalatielBM22,2026-12-28
 getreuer2011spline,1,fulltext_verified,2011,prefilter poles and mirror boundary; quintic o-MOMS formula,ai_assistant,2026-12-27
-glasberg1990erb,1,abstract_only,1990,new formulae for the auditory filter bandwidth; the coefficients come from secondary sources,ai_assistant,2026-12-27
-higham2002accuracy,1,abstract_only,2nd ed. 2002,notation gamma_k = k u / (1 - k u); the bounds used here are derived in the code,ai_assistant,2026-12-27
+glasberg1990erb,1,fulltext_verified,"1990, Hearing Research 47(1-2) publisher PDF","Eqs. 3 and 4 against WindowingAndEQ.jl, Eq. 3 against PlantValidation.jl; the code uses the rounded constants 24.7, 4.37 and 21.4 printed there",SalatielBM22,2026-12-28
+higham2002accuracy,1,book_checked,"2nd ed. 2002, SIAM; Ch. 1-6 checked","Lemma 3.1 (gamma_n), Lemma 3.5 (complex arithmetic) and Section 4.2 (summation error) against ContinuousBounds.jl",SalatielBM22,2026-12-28
 hogenauer1981cic,2,abstract_only,1981,cascaded integrator-comb decimator and interpolator,ai_assistant,2026-12-27
 ieee2018std1800,2,abstract_only,1800-2017,"language of the generated RTL, checked by simulation and synthesis",ai_assistant,2026-12-27
 ieee2019std754,2,abstract_only,2019,binary32 and binary64 arithmetic,ai_assistant,2026-12-27
 itur2023bs1770,2,abstract_only,BS.1770-5 (2023),true peak on a 4x oversampled signal,ai_assistant,2026-12-27
 jcgm2008gum,1,standard_checked,JCGM 100:2008,combined uncertainty for uncorrelated input quantities,ai_assistant,2026-12-27
-jiang2026bmoa,1,fulltext_verified,2026 preprint,"deviation bound, controlled pair and mechanism rules",ai_assistant,2026-12-27
-joe2008sobol,1,abstract_only,2008,direction numbers; the authors' separate notes on their use were read,ai_assistant,2026-12-27
+jiang2026bmoa,1,fulltext_verified,arXiv:2607.27270v1,"Sec. 2.1 and Secs. 3.2-3.3, Eqs. 1-3 (deviation, controlled pair, supported set), and the diagnostic, non-proof scope",SalatielBM22,2026-12-28
+joe2008sobol,1,fulltext_verified,"2008, SIAM J. Sci. Comput. 30(5) publisher PDF","Eqs. 2.1-2.4 and the search criterion D^(6)(d; 1, 31) of Sec. 3; the appendix (dimensions 2-100) equals the data in Sobol.jl. 21201 is the target dimension and the search had reached 8300 at press; the data up to 21201 come from the authors' site",SalatielBM22,2026-12-28
 joldes2017doubleword,1,fulltext_verified,author version (HAL v3),"algorithms 6, 7 and 10 and their error bounds",ai_assistant,2026-12-27
 kodek1980fwl,2,abstract_only,1980,finite wordlength FIR design as an integer program,ai_assistant,2026-12-27
 laakso1992errorfeedback,2,abstract_only,1992,error feedback against roundoff noise in recursive filters,ai_assistant,2026-12-27
@@ -28,14 +28,14 @@ lipshitz1992dither,1,fulltext_verified,1992,triangular dither of 2 LSB peak to p
 mian1982cepstrum,2,abstract_only,1982,equiripple minimum-phase FIR design without root finding,ai_assistant,2026-12-27
 neuvo1984ifir,2,abstract_only,1984,interpolated FIR filters,ai_assistant,2026-12-27
 nocedal2006optimization,2,abstract_only,2nd ed. 2006,augmented Lagrangian and L-BFGS,ai_assistant,2026-12-27
-olivier2022minphase,1,fulltext_verified,2022 (publisher version in the NWU repository),"strict lift gamma = tau + eps, Cholesky start, then Levenberg-Marquardt; our margin is fixed, theirs is found by a sweep",ai_assistant,2026-12-27
-pachon2009barycentric,1,fulltext_verified,"Oxford report 08/20 (2008), preprint of the 2009 article","Remez exchange on barycentric interpolants, same weights on all n+2 nodes, one-point fallback",ai_assistant,2026-12-28
+olivier2022minphase,1,fulltext_verified,"2022, IET Signal Processing e12166 publisher PDF","Eqs. 8-10 (strict lift, Cholesky), Eq. 24 (gamma = tau + eps) and Table 2, digit by digit, against test/test_phase_plant_export.jl; our margin is fixed, theirs is found by a sweep",SalatielBM22,2026-12-28
+pachon2009barycentric,1,fulltext_verified,"Oxford report 08/20 (December 2008), preprint of the 2009 article","Remez exchange on barycentric interpolants, same weights on all n+2 nodes, one-point fallback",SalatielBM22,2026-12-28
 rump2010verification,1,fulltext_verified,author's corrected copy of the 2010 article,bounds from directed rounding,ai_assistant,2026-12-27
 simper2013svf,1,fulltext_verified,2013,"state-variable filter algorithm, same equations as the code",ai_assistant,2026-12-27
 smith1999bark,1,fulltext_verified,accepted draft of the 1999 article,closed form for the all-pass coefficient of the Bark map,ai_assistant,2026-12-27
 terhardt1979virtual,1,abstract_only,1979,threshold in quiet; the coefficients come from secondary sources and were not compared with the article,ai_assistant,2026-12-27
 vaidyanathan1987halfband,1,fulltext_verified,1987,half-band filter from a one-band prototype G(z^2),ai_assistant,2026-12-27
 vesma2007farrow,2,abstract_only,2007,symmetric polynomial subfilters of the modified Farrow structure,ai_assistant,2026-12-27
-volkova2017reliable,2,abstract_only,2017,rigorous verification of a filter against band specifications,ai_assistant,2026-12-27
+volkova2017reliable,2,fulltext_verified,"2017, IEEE ARITH 24, pp. 180-187, publisher PDF","Sec. III Eq. 16 (positivity by Sturm sequences in Sollya), Sec. IV SIF and the WCPG bound, Eqs. 29-30, and the scope: two-sided bounds, FIR and IIR, static quantization of the coefficients",SalatielBM22,2026-12-28
 wilson1969factorization,2,abstract_only,1969,Newton iteration for the covariance generating function of a moving average,ai_assistant,2026-12-27
-wu1999spectral,1,fulltext_verified,1999,FIR design in autocorrelation variables; discretization with about 15 N points,ai_assistant,2026-12-27
+wu1999spectral,1,fulltext_verified,1997 Stanford preprint of the 1999 chapter,"Sec. 2 Eqs. 1.5-1.9 (autocorrelation variables), Sec. 3 N = 15n points and Eq. 1.12 (margin between points); the preprint mentions linear matrix inequalities but does not develop them",SalatielBM22,2026-12-28
