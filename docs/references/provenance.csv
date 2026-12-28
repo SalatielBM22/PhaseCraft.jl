@@ -7,7 +7,7 @@ blu2001moms,1,fulltext_verified,2001,kernel recurrence; reproduces the constants
 candes2008reweighted,1,fulltext_verified,"arXiv:0711.1612v1 (2007), preprint of the 2008 article",reweighting rule w = 1/(|x| + eps),ai_assistant,2026-12-27
 dekker1971floating,1,fulltext_verified,"report MR 118/70 (1970), preprint of the 1971 article","exact product with the splitting constant 2^(t - t/2) + 1, 4097 for binary32",ai_assistant,2026-12-27
 dumitrescu2017positive,2,abstract_only,2nd ed. 2017,Gram-matrix (semidefinite) description of non-negative trigonometric polynomials,ai_assistant,2026-12-27
-filip2016robust,2,abstract_only,2016,robust Parks-McClellan implementation for multi-interval weighted problems,ai_assistant,2026-12-27
+filip2016robust,1,fulltext_verified,"2016, ACM TOMS 43(1) Art. 7 publisher PDF","all L+2 nodes, C_n, Fekete start, reference scaling and Examples 2.6-2.8",ai_assistant,2026-12-28
 getreuer2011spline,1,fulltext_verified,2011,prefilter poles and mirror boundary; quintic o-MOMS formula,ai_assistant,2026-12-27
 glasberg1990erb,1,abstract_only,1990,new formulae for the auditory filter bandwidth; the coefficients come from secondary sources,ai_assistant,2026-12-27
 higham2002accuracy,1,abstract_only,2nd ed. 2002,notation gamma_k = k u / (1 - k u); the bounds used here are derived in the code,ai_assistant,2026-12-27
@@ -29,7 +29,7 @@ mian1982cepstrum,2,abstract_only,1982,equiripple minimum-phase FIR design withou
 neuvo1984ifir,2,abstract_only,1984,interpolated FIR filters,ai_assistant,2026-12-27
 nocedal2006optimization,2,abstract_only,2nd ed. 2006,augmented Lagrangian and L-BFGS,ai_assistant,2026-12-27
 olivier2022minphase,1,fulltext_verified,2022 (publisher version in the NWU repository),"strict lift gamma = tau + eps, Cholesky start, then Levenberg-Marquardt; our margin is fixed, theirs is found by a sweep",ai_assistant,2026-12-27
-pachon2009barycentric,1,fulltext_verified,"Oxford report 08/20 (2008), preprint of the 2009 article",Remez exchange on barycentric interpolants,ai_assistant,2026-12-27
+pachon2009barycentric,1,fulltext_verified,"Oxford report 08/20 (2008), preprint of the 2009 article","Remez exchange on barycentric interpolants, same weights on all n+2 nodes, one-point fallback",ai_assistant,2026-12-28
 rump2010verification,1,fulltext_verified,author's corrected copy of the 2010 article,bounds from directed rounding,ai_assistant,2026-12-27
 simper2013svf,1,fulltext_verified,2013,"state-variable filter algorithm, same equations as the code",ai_assistant,2026-12-27
 smith1999bark,1,fulltext_verified,accepted draft of the 1999 article,closed form for the all-pass coefficient of the Bark map,ai_assistant,2026-12-27

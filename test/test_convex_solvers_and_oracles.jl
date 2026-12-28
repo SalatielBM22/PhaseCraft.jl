@@ -46,6 +46,92 @@ using PhaseCraft.OracleBMOA
         @test r_bf.delta < 0.05
     end
 
+    @testset "Remez exchange on hard specifications" begin
+        F = PhaseCraft.FilipRemez
+        lp(n, wp, ws) = (2n + 1, [RemezBand(0.0, wp * π, 1.0, 1.0), RemezBand(ws * π, π, 0.0, 1.0)])
+        bs(n) = (2n + 1, [RemezBand(0.0, 0.2π, 1.0, 1.0), RemezBand(0.3π, 0.5π, 0.0, 1.0), RemezBand(0.6π, π, 1.0, 1.0)])
+        hp(N) = (N, [RemezBand(0.0, 2π * 25 / 48_000, 0.0, 1.0), RemezBand(2π * 45 / 48_000, π, 1.0, 1.0)])
+        # Filip (2016), Example 2.8 has a stopband "centered at π" and gives no width: [π - 1e-6, π] stands for the single point
+        comb = (1041, [RemezBand(0.0, 0.99π, 1.0, 1.0), RemezBand(π - 1e-6, π, 0.0, 1.0)])
+        response(h, w) = (n = (length(h) - 1) ÷ 2; h[n + 1] + 2sum(h[n + 1 - k] * cos(k * w) for k in 1:n))
+
+        # Alternation theorem, checked on the delivered taps: n + 2 alternating errors of size delta, and none larger in the bands
+        function check_minimax(r, bands)
+            err(w) = (b = argmin(b -> max(b.w_lo - w, w - b.w_hi), bands); b.weight(w) * (b.desired(w) - response(r.taps_f64, w)))
+            at_ref = err.(r.extrema_omega)
+            @test length(at_ref) == (length(r.taps_f64) - 1) ÷ 2 + 2
+            @test all(<(0), at_ref[1:(end - 1)] .* at_ref[2:end])
+            @test all(e -> isapprox(abs(e), r.delta; rtol=1e-4), at_ref)
+            @test maximum(abs(err(w)) for b in bands for w in range(b.w_lo, b.w_hi; length=1500)) <= r.delta * (1 + 1e-4)
+        end
+
+        @testset "$name" for (name, (n_taps, bands), bits) in (
+            ("hpf_narrow_257", hp(257), 53),
+            ("Filip (2016) Example 2.6, n = 50", lp(50, 0.4, 0.5), 53), ("Filip (2016) Example 2.6, n = 80", lp(80, 0.4, 0.5), 128),
+            ("Filip (2016) Example 2.6, n = 100", lp(100, 0.4, 0.5), 128), ("Filip (2016) Example 2.7, n = 80", bs(80), 128),
+            ("Filip (2016) Example 2.7, n = 100", bs(100), 128), ("Filip (2016) Example 2.8, n = 520", comb, 128),
+        )
+            r = design_filip_remez(n_taps, bands)
+            @test r.precision_bits == bits
+            @test r.leveling_gap <= 1e-6 # The same limit for every precision
+            @test !r.used_single_exchange
+            check_minimax(r, bands)
+            # The exchange itself is level in Float64: the 128-bit cases only recover the taps again
+            ftype, L = F._classify_type(n_taps, :even)
+            r64 = F._solve_filip_core(n_taps, bands, ftype, L, Float64; w_start=F._start_reference(bands, ftype, L))
+            @test r64.max_error / r64.delta - 1 <= 1e-6 && r64.iterations == r.iterations <= 20
+            name == "Filip (2016) Example 2.8, n = 520" && @test isapprox(r.delta, 1.6067e-7; rtol=2e-4) # Value printed in the article
+        end
+
+        @testset "Interpolation on all L + 2 nodes" begin
+            # Without the node at ω = π this exchange does not converge, even though the condition number of rho is 1
+            r = F._solve_filip_core(hp(257)..., :type1, 128, Float64)
+            @test r.leveling_gap <= 1e-9 && !r.used_single_exchange
+            # Same reference, taps in Float64 and in 256 bits
+            r = design_filip_remez(hp(1025)...)
+            r256 = setprecision(() -> F._solve_filip_core(hp(1025)..., :type1, 512, BigFloat; level=r), BigFloat, 256)
+            @test r.precision_bits == 53 && maximum(abs, r.taps_f64 - r256.taps_f64) < 2e-10
+        end
+
+        @testset "A long candidate list keeps its largest peak" begin
+            peaks = [2.0, 3.0, 9.0, 1.0, 3.0, 2.0] # The largest one is next to the smallest
+            err(w) = peaks[clamp(floor(Int, 6w / π) + 1, 1, 6)] * sin(6w)
+            alt_w, alt_e, _, _ = F._scan_extrema_omega(err, [(0.0, Float64(π), RemezBand(0.0, π, 0.0, 1.0))], collect(range(0.3, 2.8; length=4)), 1.0, 1e-13)
+            @test length(alt_w) == 4 && maximum(abs, alt_e) ≈ 9.0
+            @test all(<(0), alt_e[1:3] .* alt_e[2:4])
+        end
+
+        @testset "The rounding floor does not relax the escalation limit" begin
+            # The Float64 exchange stops at its floor 64 u C_n with a gap near 1e-4: BigFloat has to finish it
+            bands = [RemezBand(0.0, 0.26π, 1.0, 1.0), RemezBand(0.37π, π, 0.0, 1.0)]
+            r = design_filip_remez(249, bands)
+            @test r.precision_bits >= 128 && r.leveling_gap <= 1e-6
+        end
+
+        @testset "Uniform nodes are the second attempt" begin
+            bands = [RemezBand(0.0, 0.96π, 0.0, 100.0), RemezBand(0.98π, π, 1.0, 1.0)]
+            r64 = F._solve_filip_core(79, bands, :type1, 39, Float64; w_start=F._start_reference(bands, :type1, 39))
+            @test r64.leveling_gap > 1e-2 # The default start does not converge here
+            r = design_filip_remez(79, bands)
+            @test r.precision_bits == 53 && r.leveling_gap <= 1e-6
+            check_minimax(r, bands)
+        end
+
+        @testset "Start reference: distinct nodes inside the bands" begin
+            narrow = [RemezBand(0.0, 3e-9, 1.0, 1.0), RemezBand(π - 3e-9, π, 0.0, 1.0)]
+            for (n_taps, bands) in (lp(4, 0.3, 0.6), bs(100), hp(1025), comb, (15, narrow)), ftype in (:type1, :type2, :type3, :type4)
+                ftype != :type1 && (bands === comb[2] || bands === narrow) && continue # Their structural zeros leave no band there
+                L = (n_taps - 1) ÷ 2
+                w = F._start_reference(bands, ftype, L)
+                @test length(w) == L + 2 && all(>(1e-13), diff(w))
+                @test all(x -> any(b -> b.w_lo - 1e-9 <= x <= b.w_hi + 1e-9, bands), w)
+            end
+            # Repeated nodes used to level at a wrong filter with delta = 7
+            h = design_filip_remez(15, narrow).taps_f64
+            @test abs(response(h, 0.0) - 1) < 1e-9 && abs(response(h, Float64(π))) < 1e-9
+        end
+    end
+
     @testset "Convex Autocorrelation (LP, SOCP, KYP-SDP D=r[0]/2, Float64 & BigFloat)" begin
         # Discretized LP + Olivier-Barnard PD Cholesky + Orchard-Willson + 256-bit Schur-Cohn
         mp_lp = design_convex_minphase_fir(15, 0.30 * π, 0.50 * π; formulation=:lp, passband_ripple_db=0.3, intersample_eps=1e-6, gamma_eps=1e-5)

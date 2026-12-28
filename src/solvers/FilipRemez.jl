@@ -1,9 +1,14 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 module FilipRemez
-# Angular-omega barycentric adaptation inspired by Filip (2016) and Pachón & Trefethen (2009):
-# uses dense angular-omega extrema scan + parabolic/golden refinement + DCT-I + anti-2-cycle
-# single-point exchange (NOT Filip's Chebyshev colleague matrix eigenvalues or Clenshaw recovery).
+# Parks-McClellan exchange after Filip (2016) and Pachón & Trefethen (2009; read as Oxford report 08/20, 2008).
+# From both: the levelled error and the second barycentric formula share one weight vector over all L + 2 nodes, and a new
+# reference keeps the global extremum. From Filip (2016): approximate Fekete points and reference scaling as the start, and
+# the condition number of the numerator of the levelled error. From the report: weights summed as logarithms, and the
+# one-point exchange as a fallback.
+# Different from both: nodes live in angular omega with half-angle cosine differences, extrema come from a dense scan with
+# parabolic/golden refinement (not from colleague-matrix eigenvalues), local extrema below the levelled error stay
+# candidates, and only the taps are computed again in 128 bits when the exchange is level and the Float64 taps are not.
 
 using LinearAlgebra
 
@@ -238,6 +243,16 @@ function _amplitude(h::Vector{Float64}, ftype::Symbol, w::T)::T where {T<:Abstra
     return a
 end
 
+function _working_bands(bands::Vector{RemezBand}, ftype::Symbol, ::Type{T}) where {T<:AbstractFloat}
+    return Tuple{T, T, RemezBand}[(
+        (ftype in (:type3, :type4) && b.w_lo < 1e-7) ? T(1e-6) : T(b.w_lo),
+        (ftype in (:type2, :type3) && b.w_hi > Float64(π) - 1e-7) ? T(π) - T(1e-6) : min(T(b.w_hi), T(π)),
+        b,
+    ) for b in bands]
+end
+
+# `w_start` is the first reference (uniform per band by default). With `level`, a result whose exchange is already level, no
+# exchange runs: the weights, rho and the interpolated values are computed again in `T` at its reference, and then the taps.
 function _solve_filip_core(
     n_taps::Int,
     bands::Vector{RemezBand},
@@ -247,16 +262,13 @@ function _solve_filip_core(
     max_iter::Int=60,
     max_single_iters::Int=40,
     tol::Float64=1e-9,
+    w_start::Union{Nothing, Vector{Float64}}=nothing,
+    level::Union{Nothing, FilipRemezResult}=nothing,
 )::FilipRemezResult{T} where {T<:AbstractFloat}
     n_ref = L + 2
     pi_T = T(π)
-    w_bands = Tuple{T, T, RemezBand}[]
-    for b in bands
-        w_lo = (ftype in (:type3, :type4) && b.w_lo < 1e-7) ? T(1e-6) : T(b.w_lo)
-        w_hi = (ftype in (:type2, :type3) && b.w_hi > Float64(π) - 1e-7) ? pi_T - T(1e-6) : min(T(b.w_hi), pi_T)
-        push!(w_bands, (w_lo, w_hi, b))
-    end
-    w_ref = _init_reference_nodes_omega(w_bands, n_ref)
+    w_bands = _working_bands(bands, ftype, T)
+    w_ref = w_start === nothing ? _init_reference_nodes_omega(w_bands, n_ref) : T.(w_start)
     band_eps = T === Float64 ? 1e-13 : eps(T) * T(1024)
     tol_w = T === Float64 ? 1e-13 : max(eps(T) * T(1024), T(1e-32))
 
@@ -285,23 +297,25 @@ function _solve_filip_core(
         @inbounds for k in 1:n_ref
             D_ref[k], W_ref[k] = eval_dw_hat_w(wr[k])
         end
-        num = zero(T); den = zero(T)
+        num = zero(T); den = zero(T); mag = zero(T)
         @inbounds for k in 1:n_ref
             sgn = isodd(k) ? one(T) : -one(T)
             num += bw[k] * D_ref[k]
+            mag += abs(bw[k] * D_ref[k])
             den += sgn * bw[k] / W_ref[k]
         end
         rho_k = den == zero(T) ? zero(T) : num / den
-        wi = wr[1:(L + 1)]
-        s2i, c2i = s2r[1:(L + 1)], c2r[1:(L + 1)]
-        yi = T[D_ref[k] - (isodd(k) ? one(T) : -one(T)) * rho_k / W_ref[k] for k in 1:(L + 1)]
-        bwi = _barycentric_weights_omega(s2i, c2i)
+        # C_n = mag / |num| bounds the relative rounding error of rho by u C_n (Filip, 2016, Sec. 5.2.1), and a gap near that
+        # level cannot shrink further. The factor 64 is empirical. This only stops the exchange: escalation has its own limit.
+        floor_gap = num == zero(T) ? 0.0 : Float64(64 * eps(T) / 2 * mag / abs(num))
+        # All L + 2 nodes: leaving out the one at a band edge is unstable (Filip, 2016, Sec. 5.2)
+        y = T[D_ref[k] - (isodd(k) ? one(T) : -one(T)) * rho_k / W_ref[k] for k in 1:n_ref]
         e_ref = T[(isodd(k) ? one(T) : -one(T)) * rho_k for k in 1:n_ref]
         err_w(wq::T) = begin
             Dh, Wh = eval_dw_hat_w(wq)
-            Wh * (Dh - _barycentric_eval_omega(wq, wi, s2i, c2i, yi, bwi, tol_w))
+            Wh * (Dh - _barycentric_eval_omega(wq, wr, s2r, c2r, y, bw, tol_w))
         end
-        return rho_k, e_ref, wi, s2i, c2i, yi, bwi, err_w
+        return rho_k, e_ref, s2r, c2r, y, bw, floor_gap, err_w
     end
 
     best_gap = Inf
@@ -311,18 +325,26 @@ function _solve_filip_core(
     used_single = false
     need_single = false
 
+    if level !== nothing
+        w_ref = T.(level.extrema_omega)
+        rho_k, _, s2r, c2r, y, bw, _, _ = solve_ref_step(w_ref)
+        best_gap = max(level.max_error / level.delta - 1.0, 0.0)
+        best_state = (w_ref, rho_k, abs(rho_k) * (1 + T(best_gap)), s2r, c2r, y, bw)
+        iters, used_single, max_iter = level.iterations, level.used_single_exchange, 0
+    end
+
     for iter in 1:max_iter
         iters = iter
-        rho_k, e_ref, wi, s2i, c2i, yi, bwi, err_w = solve_ref_step(w_ref)
+        rho_k, e_ref, s2r, c2r, y, bw, floor_gap, err_w = solve_ref_step(w_ref)
         alt_w, alt_e, cand_w, cand_e = _scan_extrema_omega(err_w, w_bands, w_ref, rho_k, tol_w; grid_density=8)
         max_err = isempty(cand_e) ? abs(rho_k) : maximum(abs, cand_e)
         abs_rho = Float64(abs(rho_k))
         gap = abs_rho > 0.0 ? Float64((max_err - abs(rho_k)) / abs(rho_k)) : Float64(max_err)
         if best_state === nothing || (isfinite(gap) && gap < best_gap)
             best_gap = gap
-            best_state = (copy(w_ref), rho_k, max_err, wi, s2i, c2i, yi, bwi)
+            best_state = (copy(w_ref), rho_k, max_err, s2r, c2r, y, bw)
         end
-        (isfinite(gap) && gap < tol && iter >= 2) && break
+        (isfinite(gap) && gap < max(tol, floor_gap) && iter >= 2) && break
         # De la Vallee Poussin: |rho| increases monotonically while shifting band-edge nodes even if gap spikes.
         progressed = (abs_rho > prev_abs_rho * (1.0 + 1e-10)) || (isfinite(gap) && gap < prev_gap * (1.0 - 1e-4))
         stagnant = progressed ? 0 : stagnant + 1
@@ -340,40 +362,40 @@ function _solve_filip_core(
         w_ref = copy(best_state[1])
         for _ in 1:max_single_iters
             iters += 1
-            rho_k, e_ref, wi, s2i, c2i, yi, bwi, err_w = solve_ref_step(w_ref)
+            rho_k, e_ref, s2r, c2r, y, bw, floor_gap, err_w = solve_ref_step(w_ref)
             _, _, cand_w, cand_e = _scan_extrema_omega(err_w, w_bands, w_ref, rho_k, tol_w; grid_density=8)
             max_err = isempty(cand_e) ? abs(rho_k) : maximum(abs, cand_e)
             gap = abs(rho_k) > zero(T) ? Float64((max_err - abs(rho_k)) / abs(rho_k)) : Float64(max_err)
             if isfinite(gap) && gap < best_gap
                 best_gap = gap
-                best_state = (copy(w_ref), rho_k, max_err, wi, s2i, c2i, yi, bwi)
+                best_state = (copy(w_ref), rho_k, max_err, s2r, c2r, y, bw)
             end
-            (isfinite(gap) && gap < tol) && break
+            (isfinite(gap) && gap < max(tol, floor_gap)) && break
             next_w = _single_point_exchange(w_ref, e_ref, cand_w, cand_e, rho_k, tol_w)
             next_w === nothing && break
             w_ref = next_w
         end
     end
 
-    bw_ref, rho_b, max_err_b, wi_b, s2i_b, c2i_b, yi_b, bwi_b = best_state
-    vals = T[_barycentric_eval_omega(T(j) * pi_T / T(L), wi_b, s2i_b, c2i_b, yi_b, bwi_b, tol_w) for j in 0:L]
+    w_best, rho_b, max_err_b, s2_b, c2_b, y_b, bw_b = best_state
+    vals = T[_barycentric_eval_omega(T(j) * pi_T / T(L), w_best, s2_b, c2_b, y_b, bw_b, tol_w) for j in 0:L]
     a_cos = _dct1_from_vals(vals)
     taps_T = _taps_from_cosine_poly(a_cos, ftype, n_taps)
     taps64 = Float64.(taps_T)
     # An error at the rounding level of the target cannot be levelled further, and counts as level.
-    goals = [(d=dq * _q_factor(ftype, w), wt=wq / _q_factor(ftype, w)) for (w, (dq, wq)) in zip(bw_ref, eval_dw_hat_w.(bw_ref))]
+    goals = [(d=dq * _q_factor(ftype, w), wt=wq / _q_factor(ftype, w)) for (w, (dq, wq)) in zip(w_best, eval_dw_hat_w.(w_best))]
     top = maximum(g -> abs(g.d), goals)
     max_err_b <= 64 * eps(T) * top * minimum(g -> g.wt, goals) && (best_gap = 0.0)
     # A free transition band can reach thousands of times the passband, and the Float64 taps then lose the levelled error.
     # The gap reported is therefore that of these taps at the reference, and a loss there calls for more precision.
-    for (w, g) in zip(bw_ref, goals)
+    for (w, g) in zip(w_best, goals)
         err = abs(g.d - _amplitude(taps64, ftype, w))
         gap = err <= 64 * eps(Float64) * top ? 0.0 : Float64(g.wt * err / max(abs(rho_b), T(floatmin(Float64)))) - 1.0
         best_gap = max(best_gap, gap)
     end
     return FilipRemezResult{T}(
         taps_T, taps64, ftype, Float64(abs(rho_b)), Float64(max_err_b),
-        best_gap, iters, T === Float64 ? 53 : precision(BigFloat), Float64.(bw_ref), used_single,
+        best_gap, iters, T === Float64 ? 53 : precision(BigFloat), Float64.(w_best), used_single,
     )
 end
 
