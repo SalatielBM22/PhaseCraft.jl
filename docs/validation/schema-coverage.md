@@ -38,9 +38,9 @@ Before each run the script checks that these rules refuse an all-zero filter, a 
 | Phase policies | 324 | 63 to 1023 | 41.0 to 144.7 | 0.0 to 0.099 | 1.4e-10 |
 | Solvers | 142 | 15 to 81 | 28.3 to 70.0 | 0.0053 to 0.6616 | 1.7e-10 |
 | Search | 70 | 18 to 189 |  |  | 2.4e-03 |
-| Gradient descent | 109 | 2 to 1023 |  |  | 1.0e-10 |
+| Gradient descent | 109 | 2 to 1023 |  |  | 3.9e-11 |
 | Multirate | 145 | 15 to 20480 | 32.5 to 166.4 | 0.0 to 0.4133 | 1.2e-09 |
-| Fractional delay | 97 | 2 to 257 | 36.7 to 148.5 | 0.0 to 0.3472 | 4.4e-11 |
+| Fractional delay | 97 | 2 to 257 | 36.7 to 147.8 | 0.0 to 0.3472 | 4.4e-11 |
 | Warped FIR | 49 | 24 to 65 |  |  | 4.7e-13 |
 | Acoustic workbench | 222 | 255 to 2049 |  |  | 4.0e-10 |
 | Export options | 47 | 2 to 15360 | 28.3 to 111.6 | 0.0001 to 0.6616 | 1.1e-10 |
