@@ -17,7 +17,7 @@ end
 function _sobol_matrix(lb::Vector{Float64}, ub::Vector{Float64}, n_pts::Int)::Matrix{Float64}
     d = length(lb)
     seq = SobolSeq(lb, ub)
-    Sobol.next!(seq) # skip corner origin to sample strictly inside the open box
+    Sobol.next!(seq) # Sobol.jl already omits the origin; this drops its first point, the center of the box
     X = Matrix{Float64}(undef, n_pts, d)
     @inbounds for i in 1:n_pts
         pt = Sobol.next!(seq)

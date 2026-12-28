@@ -93,8 +93,10 @@ end
                               intersample_eps=1e-9, precision=Float64) -> ConvexAutocorrResult
 
 Fejer-Riesz convex autocorrelation LP (Wu, Boyd & Vandenberghe 1999) over `JuMP + Clarabel`
-supporting both `Float64` and `BigFloat`. Enforces dense grid `N_grid >= 15 * n_taps` and strict
-intersample non-negativity margin `R(w_k) >= intersample_eps > 0`.
+supporting both `Float64` and `BigFloat`, with a strict intersample non-negativity margin
+`R(w_k) >= intersample_eps > 0`. The grid is uniform with `max(16 * n_taps, 160)` intervals or, with
+`adaptive_grid` (default above 512 taps), clustered at the band edges: `K = max(4 * n_taps, 512)` points per
+`pi` of passband and stopband width, `K / 16` in the transition. `n_grid > 0` replaces the 16n rule or `K`.
 """
 function _adaptive_band_grid(w_lo::T, w_hi::T, n_pts::Int; concentrate_edge::Symbol=:hi)::Vector{T} where {T<:AbstractFloat}
     n = max(n_pts, 4)
@@ -254,8 +256,8 @@ end
     design_convex_autocorr_kyp_sdp(n_taps, wp, ws; passband_ripple_db=0.25, n_grid=0,
                                    intersample_eps=1e-7, precision=Float64) -> ConvexAutocorrResult
 
-KYP-SDP Fejer-Riesz formulation (Wu, Boyd & Vandenberghe 1999; Dumitrescu 2017) over
-`JuMP + Clarabel`. The exact LMI implies `R(w) - intersample_eps >= 0`
+KYP-SDP Fejer-Riesz formulation (Dumitrescu 2017) in the autocorrelation variables of Wu, Boyd &
+Vandenberghe (1999), over `JuMP + Clarabel`. The exact LMI implies `R(w) - intersample_eps >= 0`
 for all `w in [0, pi]` via the Positive-Real half-spectrum
 `F(z) = (r[0] - eps)/2 + sum_{t=1}^{n-1} r[t] z^{-t}` with **`D = (r[0] - eps) / 2`**
 (so `D + D' = r[0] - eps`, never doubling DC!). Passband and stopband magnitude bounds remain
