@@ -5,7 +5,7 @@
 
 using JSONSchema
 using ..AutoPlanner: plan_solver_budget
-using ..FixedPoint: QFormatSpec
+using ..FixedPoint: QFormatSpec, default_sample_format
 
 const RECIPE_SCHEMA_PATH = normpath(joinpath(@__DIR__, "..", "..", "spec", "compiler-recipe.schema.json"))
 
@@ -83,6 +83,10 @@ function _parse_qformat(s::AbstractString)::QFormatSpec
     return QFormatSpec(parse(Int, m[1]), parse(Int, m[2]))
 end
 
+# Manifest v0.1.0 stores integers only: the format that holds each coefficient format there
+_manifest_coeff_format(s::AbstractString)::QFormatSpec =
+    _parse_qformat(s in ("FLOAT64", "DS32") ? "Q1.31" : s == "FLOAT32" ? "Q1.23" : s)
+
 function _target_db(recipe, base_dir, f)
     t = String(get(_block(recipe, "specification"), "target", "FLAT"))
     u = uppercase(t)
@@ -123,7 +127,7 @@ const _RTL_TARGETS = ("systemverilog", "amaranth", "coe", "mem")
 const _SEARCH_FORMATS = ("Q1.23", "Q1.31", "FLOAT32", "FLOAT64", "DS32")
 # Coefficient formats of the routes that do not take every Qm.n: the first three judge the filter in a fixed set of formats
 const _ROUTE_FORMATS = Dict(:sobol => _SEARCH_FORMATS, :adjoint_grad => ("Q1.23", "Q1.31"), :iir => ("Q2.30",))
-const _FLOAT_FORMATS = Dict(:phase_policy => ("FLOAT32", "FLOAT64", "DS32"), :multistage => ("DS32",))
+const _FLOAT_FORMATS = Dict(:phase_policy => ("FLOAT32", "FLOAT64", "DS32"), :sparse => ("FLOAT32", "FLOAT64", "DS32"), :multistage => ("DS32",))
 
 function _check_coeff_format(fmt::String, route::Symbol, label, targets)
     ok = get(_ROUTE_FORMATS, route, nothing)
@@ -294,13 +298,14 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     for k in ("coeff_format", "input_format", "output_format", "lambda_format")
         startswith(String(get(quant, k, "")), "Q") && _parse_qformat(String(quant[k]))
     end
-    if get(quant, "coeff_format", "") != "DS32" &&
-        ("input_format" in RECIPE_ROUTES[route]["quantization"] || route in (:multistage, :workbench, :multiway))
-        in16 = route in (:multistage, :cic_comp)
-        q_c = _parse_qformat(String(get(quant, "coeff_format", "Q1.23")))
-        q_in = _parse_qformat(String(get(quant, "input_format", in16 ? "Q1.15" : "Q1.23")))
+    # A sparse search without files writes no manifest, and only the manifest limits the accumulator
+    if route in (:multistage, :workbench, :multiway, :phase_policy) || "input_format" in RECIPE_ROUTES[route]["quantization"] &&
+        !(route === :sparse && isempty(targets) && !haskey(quant, "output_quantizer"))
+        q_c = _manifest_coeff_format(String(get(quant, "coeff_format", "Q1.23")))
+        q_in = haskey(quant, "input_format") ? _parse_qformat(String(quant["input_format"])) :
+            route in (:sparse, :phase_policy) ? default_sample_format(q_c) : QFormatSpec(1, route in (:multistage, :cic_comp) ? 15 : 23)
         q_c.frac_bits + q_in.frac_bits <= 47 || throw(ArgumentError("$label: the accumulator holds 47 fractional bits, but coefficients have " *
-            "$(q_c.frac_bits) and samples $(q_in.frac_bits) (Q1.$(q_in.frac_bits)). Choose a shorter format in [quantization]"))
+            "$(q_c.frac_bits) and samples $(q_in.frac_bits) (Q$(q_in.int_bits).$(q_in.frac_bits)). Choose a shorter format in [quantization]"))
     end
     check_export_capabilities(get(_ROUTE_IR_CLASS, route, :fir_single), canonicalize_export_targets(targets))
     _check_sizes(spec, des, route)
@@ -311,10 +316,8 @@ function normalize_recipe(recipe::AbstractDict)::Dict{String, Any}
     route in (:multiway, :warped) && get(des, "phase_mode", "minimum") == "mixed" && throw(ArgumentError(
         "$label supports [design].phase_mode linear or minimum, not mixed"))
     if route === :sparse
-        q = _parse_qformat(quant["coeff_format"])
-        # sticky bit of the RTL rounding needs 2 fractional bits; the Q1.17 x coefficient accumulator holds at most 47
-        (2 <= q.frac_bits <= 30 && q.total_bits <= 48) || throw(ArgumentError("Sparse FIR needs [quantization].coeff_format " *
-            "with 2 to 30 fractional bits and at most 48 bits in total, got $(quant["coeff_format"])"))
+        _manifest_coeff_format(quant["coeff_format"]).total_bits <= 48 || throw(ArgumentError(
+            "Sparse FIR needs [quantization].coeff_format with at most 48 bits in total, got $(quant["coeff_format"])"))
         rtl_only = [k for k in ("rtl_architecture", "module_name") if haskey(exp_d, k)]
         isempty(rtl_only) || "systemverilog" in targets || throw(ArgumentError(
             "[export].$(join(rtl_only, ", ")) needs the systemverilog target"))

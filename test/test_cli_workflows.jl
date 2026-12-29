@@ -91,7 +91,7 @@ end
             ("FIR_SYNTHESIS", spec48 * "[design]\nn_min = 300\nn_max = 100\n", r"n_min = 300 is above"),
             ("FIR_SYNTHESIS", spec48 * "[design]\nn_objectives = 4\nmcdm_weights = [0.5, 0.2, 0.3]\n", r"needs 4 values"),
             ("FIR_SYNTHESIS", spec48 * "[design]\nn_objectives = 2\n", r"violates"),
-            ("FIR_SYNTHESIS", spec48 * "[quantization]\ncoeff_format = \"Q1.31\"\n[quantization.sparsity]\nmode = \"l1_reweighted\"\n", r"2 to 30 fractional bits"),
+            ("FIR_SYNTHESIS", spec48 * "[quantization]\ncoeff_format = \"Q1.31\"\ninput_format = \"Q1.17\"\n[quantization.sparsity]\nmode = \"l1_reweighted\"\n[export]\ntargets = [\"manifest\"]\n", r"47 fractional bits"),
             ("FIR_SYNTHESIS", spec48 * "[export]\nmodule_name = \"../../x\"\n", r"violates"),
             ("FIR_SYNTHESIS", spec48 * "passband_edge = 0.2\n[specification.phase]\npolicy = \"linear\"\n", r"passband_edge and stopband_edge together"),
             ("FIR_SYNTHESIS", spec48 * peq * "[specification.phase]\npolicy = \"linear\"\n", r"max_passband_ripple_db needs passband_edge"),
@@ -127,6 +127,7 @@ end
         # and accepts the options that belong to the given response
         phase = "[specification.phase]\npolicy = \"linear\"\n"
         for (wf, body) in (("FIR_SYNTHESIS", edges * "[design]\nmethod = \"milp\"\nn_taps = 41\n[quantization]\ninput_format = \"Q1.31\"\n"),
+            ("FIR_SYNTHESIS", spec48 * "[quantization]\ncoeff_format = \"Q1.31\"\n[quantization.sparsity]\nmode = \"l1_reweighted\"\n[export]\ntargets = [\"systemverilog\"]\n"),
             ("MULTIRATE_FIR", spec48 * "passband_edge = 0.4\n[design]\ntopology = \"half_band\"\nn_taps = 31\n[quantization]\ninput_format = \"Q1.30\"\n"),
             ("ACOUSTIC_WORKBENCH", spec48 * "target_sample_rates_hz = [96000.0]\n[design]\nmethod = \"minphase_dhct\"\nwindow = {kind = \"kaiser\"}\n"))
             @test check_recipe(_cli_write_recipe(tmp, "accepted_$(lowercase(wf))", "workflow = \"$wf\"\n" * body)) isa AbstractDict

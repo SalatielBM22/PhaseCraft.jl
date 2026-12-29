@@ -5,6 +5,7 @@ module FixedPoint
 using ..Spec: QuantizationMode, QUANT_FLOAT64, QUANT_FLOAT32, QUANT_Q1_23, QUANT_Q1_31
 
 export QFormatSpec,
+    default_sample_format,
     quantize_taps,
     quantize_qmn,
     compute_preringing_db,
@@ -32,6 +33,14 @@ struct QFormatSpec
         return new(true, int_bits, frac_bits, total)
     end
 end
+
+"""
+    default_sample_format(coeff_format::QFormatSpec) -> QFormatSpec
+
+Samples of a search or a phase policy whose recipe names no `input_format`: `Q1.23`, or `Q1.15` above 24 fractional coefficient bits, because
+the accumulator of the manifest holds 47 fractional bits.
+"""
+default_sample_format(coeff_format::QFormatSpec) = QFormatSpec(1, coeff_format.frac_bits > 24 ? 15 : 23)
 
 """
     quantize_qmn(h, fmt::QFormatSpec) -> (h_q::Vector{Float64}, q_ints::Vector{Int64})

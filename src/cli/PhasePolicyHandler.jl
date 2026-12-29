@@ -247,13 +247,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
     pd_lift_opt = pd_raw === nothing ? nothing : Float64(pd_raw)
 
     q_str = uppercase(String(get(rqnt, "coeff_format", "Q1.23")))
-    q_coeff = if q_str in ("FLOAT64", "Q1.31", "DS32")
-        QFormatSpec(1, 31)
-    elseif q_str == "FLOAT32"
-        QFormatSpec(1, 23)
-    else
-        _parse_qformat(q_str)
-    end
+    q_coeff = _manifest_coeff_format(q_str)
 
     min_tgt = build_phase_target(PHASE_POLICY_MINIMUM, mag_rfft, fs_hz, ws)
     phi_min = min_tgt.intrinsic_phase_rad
@@ -380,7 +374,7 @@ function _run_phase_policy_fir_recipe(recipe::AbstractDict, base_dir::AbstractSt
 
     # Emit verified manifest v0.1.0 through fail-closed ExportGate before writing any bytes or invoking GlobalExporter.
     sym = h_q == reverse(h_q) ? "EVEN_SYMMETRIC" : "NONE"
-    q_io = q_coeff.frac_bits > 24 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
+    q_io = default_sample_format(q_coeff)
     fs_i = round(Int, fs_hz)
     sm_req = lowercase(String(get(rdes, "resolved_method", "")))
     syn_enum, syn_backend = if policy == "linear" && sm_req == "remez" && lp_edges !== nothing

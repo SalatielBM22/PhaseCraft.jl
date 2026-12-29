@@ -92,7 +92,10 @@ function emit_manifest_v0_bundle(
     end
     max_l1 = maximum(sum(abs(BigInt(t)) for t in b.taps_int; init=BigInt(0)) for b in banks)
     acc_frac = q_in.frac_bits + q_coeff.frac_bits
-    q_acc = QFormatSpec(max(2, compute_l1_acc_bits(q_in.total_bits, max_l1) - acc_frac + 1), acc_frac)
+    acc_int = max(2, compute_l1_acc_bits(q_in.total_bits, max_l1) - acc_frac + 1)
+    acc_int <= 32 && acc_int + acc_frac <= 54 || throw(ArgumentError("This filter needs an accumulator of $(acc_int + acc_frac) bits, " *
+        "$acc_int of them before the point; the manifest holds 54 and 32. Choose a shorter [quantization].input_format or coeff_format"))
+    q_acc = QFormatSpec(acc_int, acc_frac)
 
     fold = all(b.symmetry in _FOLDABLE_SYMMETRIES for b in banks)
     n_mult = sum(count(!=(0), fold ? b.taps_int[1:cld(length(b.taps_int), 2)] : b.taps_int) for b in banks)

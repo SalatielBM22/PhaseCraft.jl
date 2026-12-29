@@ -1,25 +1,38 @@
 # SPDX-FileCopyrightText: Copyright © 2026 SalatielBM22
 # SPDX-License-Identifier: MPL-2.0
 # Boundary: direct SparseConvexResult (parallel/TDM, any coefficient format) sparse FIR SystemVerilog emitter (non-manifest companion to CodegenSystemVerilog.jl).
+# The shift, the rounding and the accumulator follow the coefficient and sample formats, so no format is refused here.
 # Both reference emitters enforce strict synchronous reset (`syncResetRequired: true`) and
 # registered synchronous BRAM reads for clean DSP48E1 / MULT18X18D / RAMB36E1 / DP16KD inference.
 
-"""
-    export_sv_sparse_fir(sp::SparseConvexResult, out_path::AbstractString; module_name="sparse_fir") -> String
+# Accumulator bits beyond one product: enough for the sum over the active taps and for the exact L1 bound of the manifest.
+# The first is never below the second, whatever DATA_W is, so ACC_W = DATA_W + COEFF_W + growth also holds if DATA_W is overridden.
+# At least one bit, so that the sign extension is never an empty replication.
+function _acc_growth(sp::SparseConvexResult, sample::QFormatSpec, min_bits::Int)
+    l1_bits = compute_l1_acc_bits(sample.total_bits, sum(abs ∘ big, sp.coeffs_int))
+    prod_bits = sample.total_bits + sp.coeff_format.total_bits
+    return max(prod_bits + ceil(Int, log2(max(sp.n_active_taps, 2))), l1_bits, min_bits) - prod_bits, l1_bits
+end
 
-Generate synthesizable IEEE Std 1800-2017 SystemVerilog RTL for a sparse FIR filter (18-bit `Q1.17` samples,
+"""
+    export_sv_sparse_fir(sp::SparseConvexResult, out_path::AbstractString; module_name="sparse_fir",
+                         sample_format=default_sample_format(sp.coeff_format)) -> String
+
+Generate synthesizable IEEE Std 1800-2017 SystemVerilog RTL for a sparse FIR filter (input and output in `sample_format`,
 convergent round-half-to-even, symmetric saturation `[-(2^(B-1)-1), 2^(B-1)-1]`, instantiating multipliers only for active taps).
 """
 function export_sv_sparse_fir(
     sp::SparseConvexResult,
     out_path::AbstractString;
     module_name::AbstractString="sparse_fir",
+    sample_format::QFormatSpec=default_sample_format(sp.coeff_format),
 )::String
     mkpath(dirname(out_path))
     q = sp.coeff_format
     N_eff = sp.n_taps_effective
     K_act = sp.n_active_taps
-    W_acc = max(sp.acc_bits_required, 40)
+    growth, l1_bits = _acc_growth(sp, sample_format, 40)
+    W_acc = sample_format.total_bits + q.total_bits + growth
 
     open(out_path, "w") do io
         println(io, "// =============================================================================")
@@ -28,17 +41,16 @@ function export_sv_sparse_fir(
         println(io, "// Effective Order: $(N_eff - 1) ($N_eff taps) | Active Non-Zero Taps: $K_act")
         @printf(io, "// Compute: %.3f MMAC/s (%.1f%% MAC reduction vs dense N=%d)\n",
             sp.macs_per_sec / 1e6, sp.mac_reduction_pct, sp.n_taps_nominal)
-        @printf(io, "// L1 norm = %.5f | Required accumulator width = %d bits\n",
-            sp.l1_norm, W_acc)
-        println(io, "// Samples: signed Q1.17 (18-bit), Round-Half-to-Even, Symmetric Saturation [-(2^(B-1)-1), 2^(B-1)-1]")
+        @printf(io, "// L1 norm = %.5f | Accumulator: %d bits (exact L1 bound: %d)\n", sp.l1_norm, W_acc, l1_bits)
+        println(io, "// Samples: signed Q$(sample_format.int_bits).$(sample_format.frac_bits) ($(sample_format.total_bits)-bit), Round-Half-to-Even, Symmetric Saturation [-(2^(B-1)-1), 2^(B-1)-1]")
         println(io, "// =============================================================================")
         println(io, "`timescale 1ns/1ps")
         println(io)
         println(io, "module $(module_name) #(")
-        println(io, "    parameter int DATA_W = 18,")
+        println(io, "    parameter int DATA_W = $(sample_format.total_bits),")
         println(io, "    parameter int COEFF_W = $(q.total_bits),")
         println(io, "    parameter int FRAC_BITS = $(q.frac_bits),")
-        println(io, "    parameter int ACC_W = $(W_acc)")
+        println(io, "    parameter int ACC_W = DATA_W + COEFF_W + $(growth)")
         println(io, ") (")
         println(io, "    input  logic                     clk,")
         println(io, "    input  logic                     rst_n,")
@@ -91,6 +103,7 @@ function export_sv_sparse_fir(
         println(io, "        end")
         println(io, "    end")
         println(io)
+        println(io, "    logic [FRAC_BITS+2:0] low_bits; // two zeros below the point: also valid for FRAC_BITS 0 and 1")
         println(io, "    logic        guard_bit;")
         println(io, "    logic        round_bit;")
         println(io, "    logic        sticky_bit;")
@@ -100,9 +113,10 @@ function export_sv_sparse_fir(
         println(io, "        for (int j = 0; j < K_ACTIVE; j++) begin")
         println(io, "            acc_comb = acc_comb + {{(ACC_W-(DATA_W+COEFF_W)){prod[j][DATA_W+COEFF_W-1]}}, prod[j]};")
         println(io, "        end")
-        println(io, "        guard_bit  = acc_comb[FRAC_BITS];")
-        println(io, "        round_bit  = acc_comb[FRAC_BITS-1];")
-        println(io, "        sticky_bit = |acc_comb[FRAC_BITS-2:0];")
+        println(io, "        low_bits   = {acc_comb[FRAC_BITS:0], 2'b00};")
+        println(io, "        guard_bit  = low_bits[FRAC_BITS+2];")
+        println(io, "        round_bit  = low_bits[FRAC_BITS+1];")
+        println(io, "        sticky_bit = |low_bits[FRAC_BITS:0];")
         println(io, "        round_up   = round_bit & (sticky_bit | guard_bit);")
         println(io, "        rounded_val = (acc_comb >>> FRAC_BITS) + \$signed({{(ACC_W-1){1'b0}}, round_up});")
         println(io, "    end")
@@ -133,7 +147,8 @@ function export_sv_sparse_fir(
 end
 
 """
-    export_sv_sparse_fir_tdm(sp::SparseConvexResult, out_path::AbstractString; module_name="sparse_fir_tdm") -> String
+    export_sv_sparse_fir_tdm(sp::SparseConvexResult, out_path::AbstractString; module_name="sparse_fir_tdm",
+                             sample_format=default_sample_format(sp.coeff_format)) -> String
 
 Generate a Time-Multiplexed Sparse FIR Engine in synthesizable IEEE Std 1800-2017 SystemVerilog (1 multiplier,
 `K_active` cycles/sample, circular RAM, convergent round-half-to-even, symmetric saturation `[-(2^(B-1)-1), 2^(B-1)-1]`).
@@ -142,12 +157,14 @@ function export_sv_sparse_fir_tdm(
     sp::SparseConvexResult,
     out_path::AbstractString;
     module_name::AbstractString="sparse_fir_tdm",
+    sample_format::QFormatSpec=default_sample_format(sp.coeff_format),
 )::String
     mkpath(dirname(out_path))
     q = sp.coeff_format
     N_eff = sp.n_taps_effective
     K_act = sp.n_active_taps
-    W_acc = max(sp.acc_bits_required, 44)
+    growth, l1_bits = _acc_growth(sp, sample_format, 44)
+    W_acc = sample_format.total_bits + q.total_bits + growth
     buf_pow2 = next_pow2(max(N_eff, 16))
     addr_w = round(Int, log2(buf_pow2))
     cnt_w = max(ceil(Int, log2(max(K_act + 1, 2))), 2)
@@ -158,16 +175,16 @@ function export_sv_sparse_fir_tdm(
         println(io, "// Effective Length: N_eff = $(N_eff) (Order $(N_eff - 1)) | Active Taps: K = $(K_act)")
         @printf(io, "// Compute: %.3f MMAC/s (%d cycles/sample; %.1f%% MAC reduction vs dense N=%d)\n",
             sp.macs_per_sec / 1e6, K_act, sp.mac_reduction_pct, sp.n_taps_nominal)
-        @printf(io, "// Exact accumulator: %d bits\n", W_acc)
-        println(io, "// Samples: signed Q1.17 (18-bit), Round-Half-to-Even, Symmetric Saturation [-(2^(B-1)-1), 2^(B-1)-1]")
+        @printf(io, "// Accumulator: %d bits (exact L1 bound: %d)\n", W_acc, l1_bits)
+        println(io, "// Samples: signed Q$(sample_format.int_bits).$(sample_format.frac_bits) ($(sample_format.total_bits)-bit), Round-Half-to-Even, Symmetric Saturation [-(2^(B-1)-1), 2^(B-1)-1]")
         println(io, "// =============================================================================")
         println(io, "`timescale 1ns/1ps")
         println(io)
         println(io, "module $(module_name) #(")
-        println(io, "    parameter int DATA_W    = 18,")
+        println(io, "    parameter int DATA_W    = $(sample_format.total_bits),")
         println(io, "    parameter int COEFF_W   = $(q.total_bits),")
         println(io, "    parameter int FRAC_BITS = $(q.frac_bits),")
-        println(io, "    parameter int ACC_W     = $(W_acc),")
+        println(io, "    parameter int ACC_W     = DATA_W + COEFF_W + $(growth),")
         println(io, "    parameter int ADDR_W    = $(addr_w),")
         println(io, "    parameter int K_ACTIVE  = $(K_act)")
         println(io, ") (")
@@ -223,15 +240,17 @@ function export_sv_sparse_fir_tdm(
         println(io, "        rd_sample <= sample_ram[rd_addr];")
         println(io, "    end")
         println(io)
+        println(io, "    logic [FRAC_BITS+2:0]    low_bits; // two zeros below the point: also valid for FRAC_BITS 0 and 1")
         println(io, "    logic                    guard_bit, round_bit, sticky_bit, round_up;")
         println(io, "    logic signed [ACC_W-1:0] rounded_val;")
         println(io, "    localparam logic signed [ACC_W-1:0] MAX_POS = {{(ACC_W-DATA_W+1){1'b0}}, {(DATA_W-1){1'b1}}};")
         println(io, "    localparam logic signed [ACC_W-1:0] MIN_NEG = -MAX_POS;")
         println(io)
         println(io, "    always_comb begin")
-        println(io, "        guard_bit   = acc[FRAC_BITS];")
-        println(io, "        round_bit   = acc[FRAC_BITS-1];")
-        println(io, "        sticky_bit  = |acc[FRAC_BITS-2:0];")
+        println(io, "        low_bits    = {acc[FRAC_BITS:0], 2'b00};")
+        println(io, "        guard_bit   = low_bits[FRAC_BITS+2];")
+        println(io, "        round_bit   = low_bits[FRAC_BITS+1];")
+        println(io, "        sticky_bit  = |low_bits[FRAC_BITS:0];")
         println(io, "        round_up    = round_bit & (sticky_bit | guard_bit);")
         println(io, "        rounded_val = (acc >>> FRAC_BITS) + \$signed({{(ACC_W-1){1'b0}}, round_up});")
         println(io, "    end")

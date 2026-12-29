@@ -26,7 +26,7 @@ const _FPGA = "fabric_clock_hz silicon_families "
 const RECIPE_ROUTES = Dict{Symbol, Dict{String, Set{String}}}(
     :sobol => _keys(specification=_SEARCH_SPEC, design=_SEARCH * "phase_classes n_objectives spectral_backend memetic_polish",
         quantization="coeff_format sparsity.mode", exports="fabric_clock_hz rust_layout"),
-    :sparse => _keys(specification=_SEARCH_SPEC, design=_SEARCH, quantization="coeff_format sparsity",
+    :sparse => _keys(specification=_SEARCH_SPEC, design=_SEARCH, quantization="coeff_format input_format sparsity",
         exports="fabric_clock_hz rust_layout rtl_architecture module_name"),
     :phase_policy => _keys(
         specification=_LOWPASS * _CURVE * _GAIN_LIMITS * "phase target_delay_samples parametric_eq preamp_db align_band_hz " *

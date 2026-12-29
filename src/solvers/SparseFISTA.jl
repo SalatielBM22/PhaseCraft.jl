@@ -16,7 +16,6 @@ struct SparseConvexResult
     dense_macs_per_sec::Float64
     mac_reduction_pct::Float64
     l1_norm::Float64
-    acc_bits_required::Int
 end
 
 function _build_minphase_complex_target(
@@ -234,8 +233,6 @@ function convex_sparse_fir_fista(
     macs_s = Float64(n_active) * fs
     dense_macs_s = Float64(N) * fs
     red_pct = 100.0 * (1.0 - Float64(n_active) / Float64(N))
-    # 18-bit input x coefficient product + tap-accumulation guard bits
-    acc_bits = 18 + coeff_format.total_bits + ceil(Int, log2(max(n_active, 1)))
 
     return SparseConvexResult(
         h_sparse[1:n_eff],
@@ -251,7 +248,6 @@ function convex_sparse_fir_fista(
         dense_macs_s,
         red_pct,
         sum(abs, h_q_trim),
-        acc_bits,
     )
 end
 

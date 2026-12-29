@@ -7,7 +7,7 @@ using Printf
 using Statistics
 using ..Spec
 using ..SpectralFFTL
-using ..FixedPoint: QFormatSpec, quantize_qmn
+using ..FixedPoint: QFormatSpec, compute_l1_acc_bits, default_sample_format, quantize_qmn
 using ..PolynomialRoots: fir_zeros
 using ..Synthesis
 using ..MCDM
