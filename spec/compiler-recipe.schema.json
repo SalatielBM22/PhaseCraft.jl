@@ -483,9 +483,9 @@
         "coeff_format": {
           "type": "string",
           "pattern": "^(FLOAT64|FLOAT32|DS32|Q[0-9]+\\.[0-9]+)$",
-          "description": "Coefficient format. Default Q1.23, except cic_comp Q2.16, half_band Q1.17, milp and csd_local_search Q1.15, Farrow Q5.23, ACOUSTIC_WORKBENCH single way Q4.20, IIR_SYNTHESIS Q2.30."
+          "description": "Coefficient format. Default Q1.23, except cic_comp Q2.16, half_band Q1.17, milp and csd_local_search Q1.15, Farrow Q5.23, ACOUSTIC_WORKBENCH single way Q4.20, IIR_SYNTHESIS Q2.30. The manifest holds FLOAT32 as Q1.23, and FLOAT64 and DS32 as Q1.31; these three cannot be combined with the targets systemverilog, amaranth, coe and mem."
         },
-        "input_format": {"type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$", "description": "Input sample format."},
+        "input_format": {"type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$", "description": "Input sample format. A sparse FIR uses it for the output too, and by default takes Q1.23, or Q1.15 above 24 fractional coefficient bits. With a manifest, at most 47 fractional bits together with the coefficients."},
         "output_format": {"type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$", "description": "Output sample format."},
         "lambda_format": {"type": "string", "pattern": "^Q[0-9]+\\.[0-9]+$", "description": "WARPED_FIR: format of the warping coefficient (default Q1.23)."},
         "sparsity": {
@@ -509,7 +509,7 @@
               "description": "Pruning threshold relative to the peak coefficient. When absent, the search chooses it. The 9 largest coefficients are always kept."
             }
           },
-          "description": "Sparse FIR design, with method sobol_qmc or sobol_refine."
+          "description": "Sparse FIR design, with method sobol_qmc or sobol_refine, in any coefficient format of at most 48 bits."
         },
         "output_quantizer": {
           "type": "object",

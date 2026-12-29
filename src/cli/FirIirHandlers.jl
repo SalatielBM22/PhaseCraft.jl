@@ -41,15 +41,15 @@ function _certify_search_stopband(h_q::Vector{Float64}, c, label)
     return merge(_continuous_bound_report_dict(cb; certified_on="quantized_taps", gain=exp10(gain / 20.0)), Dict("mean_passband_gain_db" => gain))
 end
 
-function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_dir::AbstractString, targets, spdx)
-    taps_int, q_c = sp.coeffs_int, sp.coeff_format
+function _emit_sparse_manifest(recipe::AbstractDict, sp, w, fs_hz::Float64, out_dir::AbstractString, targets, spdx, q_io)
+    taps_int = sp.coeffs_int
     sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
     sc = certify_minphase_auto(sp.taps_q; bits=256)
     fs = round(Int, fs_hz)
     return emit_manifest_v0_bundle(
         recipe, out_dir, String(recipe["name"]); topology=sym == "NONE" ? "FIR_TRANSPOSED" : "FIR_SYMMETRIC_FOLDED",
         synthesis="SPARSE_REWEIGHTED_L1", fs_in=fs, fs_out=fs,
-        q_in=QFormatSpec(1, 17), q_coeff=q_c, q_out=QFormatSpec(1, 17), # sample format of the sparse RTL
+        q_in=q_io, q_coeff=sp.coeff_format, q_out=q_io,
         banks=[ManifestBankSpec("sparse_main", sym, taps_int)],
         ripple_db=w.max_band_err_db, atten_db=max(0.0, w.stopband_atten_db),
         schur_ref=sc.status == :strictly_minimum_phase ? sc.max_reflection_coeff : nothing,
@@ -60,7 +60,9 @@ end
 function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir::AbstractString; render_plots::Bool=true)
     rdes, rqnt, rexp = _block(recipe, "design"), _block(recipe, "quantization"), _block(recipe, "export")
     sparsity = rqnt["sparsity"]
-    q_coeff = _parse_qformat(String(rqnt["coeff_format"]))
+    # FLOAT32, FLOAT64 and DS32 become integers before the search, so the filter that is judged is the one in every file
+    q_coeff = _manifest_coeff_format(String(rqnt["coeff_format"]))
+    q_io = haskey(rqnt, "input_format") ? _parse_qformat(String(rqnt["input_format"])) : default_sample_format(q_coeff)
     min_zeros = Float64(get(sparsity, "min_zeros", 0.0))
     threshold_db = haskey(sparsity, "threshold_db") ? Float64(sparsity["threshold_db"]) : nothing
     alg = Symbol(uppercase(rdes["resolved_method"]))
@@ -85,19 +87,19 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     bf_rel_err = norm(H_f64_bf .- H_ref) / max(norm(H_ref), 1e-30)
 
     arch = uppercase(String(get(rexp, "rtl_architecture", "PARALLEL")))
-    mod_name = String(get(rexp, "module_name", "$(spec.name)_fir"))
+    mod_name = String(get(rexp, "module_name", sanitize_snake_ident("$(spec.name)_fir")))
     exp_targets = lowercase.(String.(get(rexp, "targets", String[])))
     fs = spec.constraints.fs_hz
     # The sparse emitter below writes the only RTL; the generic exporters would add a dense one under the same name
     generic = merge(recipe, Dict("export" => merge(rexp, Dict("targets" => filter(!=("systemverilog"), exp_targets)))))
     tgts, spdx = parse_recipe_codegen_config(generic)
-    mf = !isempty(exp_targets) || haskey(rqnt, "output_quantizer") ? _emit_sparse_manifest(generic, sp, w, fs, out_dir, tgts, spdx) : nothing # its export gate runs first
+    mf = !isempty(exp_targets) || haskey(rqnt, "output_quantizer") ? _emit_sparse_manifest(generic, sp, w, fs, out_dir, tgts, spdx, q_io) : nothing # its export gate runs first
     mkpath(out_dir)
     sv_path = ""
     if "systemverilog" in exp_targets
         sv_path = joinpath(out_dir, "$(mod_name).sv")
-        arch == "TDM" ? export_sv_sparse_fir_tdm(sp, sv_path; module_name=mod_name) :
-            export_sv_sparse_fir(sp, sv_path; module_name=mod_name)
+        arch == "TDM" ? export_sv_sparse_fir_tdm(sp, sv_path; module_name=mod_name, sample_format=q_io) :
+            export_sv_sparse_fir(sp, sv_path; module_name=mod_name, sample_format=q_io)
     end
 
     stem = spec.name
@@ -115,13 +117,14 @@ function _run_sparse_fir_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_d
     summary = Dict{String, Any}(
         "name" => stem, "workflow" => "FIR_SYNTHESIS",
         "solver_method" => lowercase(String(alg)), "sparsity_mode" => String(sparsity["mode"]),
-        "coeff_format" => String(rqnt["coeff_format"]), "zero_fraction" => abnt_round(sp.zero_fraction, 4),
+        "coeff_format" => String(rqnt["coeff_format"]), "manifest_coeff_format" => "Q$(q_coeff.int_bits).$(q_coeff.frac_bits)",
+        "sample_format" => "Q$(q_io.int_bits).$(q_io.frac_bits)", "zero_fraction" => abnt_round(sp.zero_fraction, 4),
         "rtl_architecture" => isempty(sv_path) ? nothing : arch, "fs_hz" => fs, "seed" => Int(spec.seed), "feasible" => w.feasible,
         "erb_rms_db" => abnt_round(w.erb_rms_err_db, 4), "max_gd_ms" => abnt_round(w.max_gd_ms, 4),
         "true_peak_dbtp" => abnt_round(w.true_peak_dbtp, 3), "n_nominal" => sp.n_taps_nominal,
         "n_eff" => sp.n_taps_effective, "n_active" => sp.n_active_taps,
         "mac_reduction_pct" => abnt_round(sp.mac_reduction_pct, 2),
-        "acc_bits_required" => sp.acc_bits_required, "bigfloat_rel_err" => bf_rel_err,
+        "acc_bits_required" => compute_l1_acc_bits(q_io.total_bits, sum(abs ∘ big, sp.coeffs_int)), "bigfloat_rel_err" => bf_rel_err,
         "schur_status" => String(pz.schur_status), "hypervolume" => abnt_round(moo.hypervolume, 4),
         "continuous_post_quantization_bound" => cb,
     )
@@ -171,10 +174,8 @@ function _run_fir_moo_recipe(recipe::AbstractDict, spec::FIRDesignSpec, out_dir:
     mf = nothing
     tgts, spdx = parse_recipe_codegen_config(recipe)
     if !isempty(raw_targets) || oq_cfg !== nothing # the manifest goes first: its export gate can still refuse the filter
-        rep_str = uppercase(String(rqnt["coeff_format"]))
-        q_coeff = rep_str in ("FLOAT64", "Q1.31", "DS32") ? QFormatSpec(1, 31) :
-            (rep_str in ("FLOAT32", "Q1.23") ? QFormatSpec(1, 23) : _parse_qformat(rep_str))
-        q_io = q_coeff.frac_bits > 24 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
+        q_coeff = _manifest_coeff_format(String(rqnt["coeff_format"]))
+        q_io = default_sample_format(q_coeff)
         taps_int = quantize_taps_to_int64(moo.winner.taps_q, q_coeff; saturate=true)
         sym = taps_int == reverse(taps_int) ? "EVEN_SYMMETRIC" : "NONE"
         # FLOAT32 and FLOAT64 taps are rounded again for the manifest: certify the integers that are delivered
@@ -336,10 +337,10 @@ function _run_diff_fir_recipe(recipe, base_dir, out_dir, targets, spdx)
         n_outer=Int(get(rdes, "n_outer", 4)), iterations=Int(get(rdes, "iterations", 150)))
     sel = res.accepted ? res.opt : res.warm
     sel.feasible || throw(ArgumentError("No design meets the recipe limits: $(join(res.diagnostics, "; ")). Relax the [specification] or raise [design].n_taps"))
-    q31 = contract.quantization == Spec.QUANT_Q1_31 # normalize_recipe admits Q1.23 and Q1.31 here
-    q_io = q31 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
+    q_coeff = _parse_qformat(String(get(rqnt, "coeff_format", "Q1.23")))
+    q_io = default_sample_format(q_coeff)
     m = diff_fir_to_manifest_v0(res; manifest_id="$(name)_v0", input_format=q_io, output_format=q_io,
-        coeff_format=q31 ? QFormatSpec(1, 31) : QFormatSpec(1, 23), project_scope=uppercase(String(get(rexp, "project_scope", "SHARED"))))
+        coeff_format=q_coeff, project_scope=uppercase(String(get(rexp, "project_scope", "SHARED"))))
     assert_export_allowed(m) # fail-closed schema/SHA-256/L1 gate before disk write
     mkpath(out_dir)
     mpath = write_manifest_v0(joinpath(out_dir, "$(name).manifest.json"), m)

@@ -425,7 +425,7 @@ function export_latex_bundle_from_recipe_result(res, out_dir::AbstractString, st
         meta = (
             name=String(stem), workflow=wf, topology=topo, fs_hz=fs, length_str="$(length(taps_q)) taps", n_banks=1,
             coeff_format=hasproperty(w, :sparse) ? "Q$(w.sparse.coeff_format.int_bits).$(w.sparse.coeff_format.frac_bits)" : string(res.spec.constraints.quantization),
-            min_acc_bits=hasproperty(w, :sparse) ? "$(w.sparse.acc_bits_required) bits" : "---", dsp_slices="---",
+            min_acc_bits=hasproperty(w, :sparse) ? "$(res.summary["acc_bits_required"]) bits" : "---", dsp_slices="---",
             ripple_db=w.erb_rms_err_db, stopband_db=hasproperty(w, :stopband_atten_db) ? w.stopband_atten_db : nothing,
             max_gd_ms=_max_inband_gd_ms(ds), preringing_db=ds.time.preringing_db,
             true_peak_dbtp=ds.time.true_peak_4x_dbtp, oracle_ulps=nothing,

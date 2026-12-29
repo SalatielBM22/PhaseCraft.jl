@@ -389,30 +389,8 @@ print("AMARANTH_HASH_CHECK_PASS")
         has_amaranth = success(`python3 -c "import amaranth"`)
         @test has_amaranth || !haskey(ENV, "CI")
         if has_amaranth
-            sim_code = """
-import importlib.util, json, sys
-from amaranth.sim import Simulator
-path, cls, ports, xs = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), json.loads(sys.argv[4])
-spec = importlib.util.spec_from_file_location("dut_mod", path)
-mod = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(mod)
-dut = getattr(mod, cls)()
-rows = []
-async def bench(ctx):
-    for i in range(len(xs) + 6):
-        ctx.set(dut.in_valid, 1 if i < len(xs) else 0)
-        ctx.set(dut.in_sample, xs[i] if i < len(xs) else 0)
-        await ctx.tick()
-        if ctx.get(dut.out_valid):
-            rows.append([ctx.get(getattr(dut, p)) for p in ports])
-sim = Simulator(dut)
-sim.add_clock(1e-8)
-sim.add_testbench(bench)
-sim.run()
-print(json.dumps(rows))
-"""
             amaranth_rows(path, cls, ports, x) =
-                JSON3.read(read(`python3 -c $sim_code $path $cls $(JSON3.write(ports)) $(JSON3.write(x))`, String), Vector{Vector{Int64}})
+                JSON3.read(read(`python3 $(joinpath(@__DIR__, "simulate_amaranth.py")) $path $cls $(JSON3.write(ports)) $(JSON3.write(x))`, String), Vector{Vector{Int64}})
             lcg(n, w, seed) = (st = UInt64(seed); Int64[(st = st * 0x5851f42d4c957f2d + 0x14057b7ef767814f; Int64(st >> (64 - w)) - (Int64(1) << (w - 1))) for _ in 1:n])
             ir_os = extract_codegen_ir(m_os; schema_path=CG_SCHEMA_PATH, require_fir_policy=true)
             x_os = vcat(Int64[32767, 0, -32768, -32768, -32768, 16384, -16384, 1, -1, 32767, -32767, 12345, -23456], lcg(96, ir_os.w_in, 7))

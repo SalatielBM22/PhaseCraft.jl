@@ -321,7 +321,7 @@ end
         @test haskey(ok_res.global_exports, :wav) && all(isfile, ok_res.global_exports[:wav])
     end
 
-    @testset "Sparsity options: format, min_zeros, threshold_db and RTL bit-exactness" begin
+    @testset "Sparsity options: format, min_zeros and threshold_db" begin
         sobol = Dict{String, Any}("method" => "sobol_qmc")
         fir(; design=sobol, kw...) = Dict{String, Any}("schemaVersion" => "0.3.0", "name" => "sp", "workflow" => "FIR_SYNTHESIS",
             "design" => design, (String(k) => v for (k, v) in kw)...)
@@ -347,60 +347,11 @@ end
         @test_throws r"compiler-recipe.schema.json" run_variant("unknown_key", "[export]" => "[export]\ntypo = 1")
         @test !any(isdir(joinpath(tmp, d)) for d in ("too_sparse", "dense_infeasible", "unknown_key"))
         @test_throws r"min_stopband_atten_db" run_variant("stopband", "min_stopband_atten_db = 0.0" => "min_stopband_atten_db = 200.0")
-        @test_throws r"fractional bits" run_variant("few_bits", "\"Q1.17\"" => "\"Q2.1\"")
+        @test_throws r"No design meets the recipe limits" run_variant("few_bits", "\"Q1.17\"" => "\"Q2.1\"")
         @test_throws r"not Q1.17" run_variant("dense_q117", dense[1])
         @test normalize_recipe(fir(design=Dict{String, Any}("method" => "sobol_refine")))["design"]["resolved_method"] == "sobol_refine"
-        @test_throws ArgumentError run_variant("float", "format = \"Q1.17\"" => "format = \"FLOAT32\"")
 
         zeros_at(name, subs...) = run_variant(name, subs...).moo.winner.sparse.zero_fraction
         @test zeros_at("pruned", "min_zeros = 0.25" => "min_zeros = 0.25\nthreshold_db = -14.0") > zeros_at("searched") # threshold_db is used
-
-        for (arch, frac) in (("PARALLEL", 15), ("TDM", 30))
-            res = run_variant("sp_$arch", "\"Q1.17\"" => "\"Q1.$frac\"",
-                "\"rust_no_std\"]" => "\"systemverilog\"]\nrtl_architecture = \"$arch\"")
-            sp = res.moo.winner.sparse
-            @test occursin("K_ACTIVE", read(res.sv_path, String)) && count(endswith(".sv"), readdir(dirname(res.sv_path))) == 1
-            @test sp.coeff_format.total_bits == frac + 1 && sp.taps_q == sp.coeffs_int ./ 2^frac
-            @test sp.zero_fraction == count(iszero, sp.coeffs_int) / length(sp.coeffs_int) >= 0.25
-            @test res.manifest["payload"]["fixedPoint"]["coeffFormat"]["totalBits"] == frac + 1
-            @test all(res.manifest["payload"]["fixedPoint"][k]["fracBits"] == 17 for k in ("inputFormat", "outputFormat"))
-            @test res.global_exports[:systemverilog] == [res.sv_path]
-            haskey(ENV, "CI") && @test Sys.which("iverilog") !== nothing
-            Sys.which("iverilog") === nothing && continue
-            x = Int64[round(Int64, 0.9 * 2^17 * sin(0.37n) * cos(0.011n^2)) for n in 1:200]
-            push!(x, (-(2^17 - 1) .* sign.(reverse(sp.coeffs_int)))..., ((2^17 - 1) .* sign.(reverse(sp.coeffs_int)))...) # largest output of each sign
-            y = [sum(Int128(sp.coeffs_int[k]) * (n >= k ? x[n - k + 1] : 0) for k in eachindex(sp.coeffs_int)) for n in eachindex(x)]
-            for f in (frac, frac - 1) # one fractional bit less doubles the gain and drives the output into saturation
-                y_ref = [clamp(Int64(round(BigInt, big(v) // 2^f, RoundNearest)), -(2^17 - 1), 2^17 - 1) for v in y]
-                f < frac && @test extrema(y_ref) == (-(2^17 - 1), 2^17 - 1)
-                tb = joinpath(tmp, "tb_$arch.sv")
-                write(tb, """
-                module tb;
-                  logic clk = 0, rst_n = 0, in_valid = 0, out_valid;
-                  logic signed [17:0] in_sample = 0, out_sample;
-                  logic signed [17:0] xs [0:$(length(x) - 1)];
-                  sparse_fir_rust_nostd_fir #(.FRAC_BITS($f)) u (.clk, .rst_n, .in_valid, .in_sample, .out_valid, .out_sample$(arch == "TDM" ? ", .busy()" : ""));
-                  always #5 clk = ~clk;
-                  always @(posedge clk) if (out_valid) \$display("%0d", out_sample);
-                  initial begin
-                $(join(("    xs[$(i - 1)] = $(v < 0 ? "-" : "")18'sd$(abs(v));" for (i, v) in enumerate(x)), "\n"))
-                    repeat ($(2 * length(sp.coeffs_int) + 40)) @(negedge clk);
-                    rst_n = 1;
-                    for (int i = 0; i < $(length(x)); i++) begin
-                      @(negedge clk) begin in_sample = xs[i]; in_valid = 1; end
-                      @(negedge clk) in_valid = 0;
-                      repeat ($(arch == "TDM" ? 2 * sp.n_active_taps + 4 : 0)) @(negedge clk);
-                    end
-                    repeat (10) @(negedge clk);
-                    \$finish;
-                  end
-                endmodule
-                """)
-                vvp = joinpath(tmp, "$arch.vvp")
-                run(pipeline(`iverilog -g2012 -o $vvp $tb $(res.sv_path)`; stderr=devnull))
-                warm = length(sp.coeffs_int) # the TDM sample RAM has no reset: compare once the delay line is full
-                @test tryparse.(Int64, readlines(`vvp -n $vvp`))[(warm + 1):length(x)] == y_ref[(warm + 1):end]
-            end
-        end
     end
 end

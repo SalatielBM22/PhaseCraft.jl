@@ -5,6 +5,7 @@ module CodegenRustDoubleSingle
 using Printf
 using ..ManifestV0Exporter: DEFAULT_MANIFEST_SCHEMA_PATH
 using ..CodegenCommon
+using ..CodegenRust: _SPARSE_ZERO_FRAC_THRESHOLD
 
 export split_f64_to_ds_f32,
     export_rust_fir_double_single,
@@ -153,17 +154,41 @@ function _emit_ds_bank_const(io::IO, const_name::String, taps_f64::AbstractVecto
     println(io)
 end
 
+_skips_zeros(taps) = count(iszero, taps) >= _SPARSE_ZERO_FRAC_THRESHOLD * length(taps)
+
+# Positions of the non-zero taps, for a bank with enough zeros
+function _emit_ds_active_const(io::IO, const_name::String, taps::Vector{Float64}, ind::String)
+    active = findall(!iszero, taps) .- 1
+    println(io, ind, "pub const ", const_name, "_ACTIVE: [", length(taps) <= 65_536 ? "u16" : "u32", "; ", length(active), "] = [", join(active, ", "), "];")
+    println(io)
+end
+
+# A zero tap adds +-0 to a normalized sum, so leaving it out keeps every bit of the result for |x| < 2^128 / 4097, where
+# the products do not overflow. Beyond that the full loop gives NaN at a zero tap and this one does not.
+function _emit_ds_mac(io::IO, const_name::String, taps::Vector{Float64}, skip::Bool, ind::String)
+    if skip && _skips_zeros(taps)
+        println(io, ind, "for &k in ", const_name, "_ACTIVE.iter() {")
+        println(io, ind, "    acc = ds_add(acc, ds_mul(self.delay[k as usize], ", const_name, "[k as usize]));")
+    else
+        println(io, ind, "for (&d, &c) in self.delay.iter().zip(", const_name, ".iter()) {")
+        println(io, ind, "    acc = ds_add(acc, ds_mul(d, c));")
+    end
+    println(io, ind, "}")
+end
+
 function _emit_ds_fir_struct(
     io::IO,
     sname::String,
-    n_taps::Int,
     bank_consts::Vector{String},
+    bank_taps::Vector{Vector{Float64}},
     farrow_mode::Symbol,
     ind::String,
 )
-    n_banks = length(bank_consts)
-    b0 = bank_consts[1]
+    n_banks, n_taps = length(bank_consts), length(bank_taps[1])
     is_trans = farrow_mode === :transposed
+    for (bc, taps) in Iterators.take(zip(bank_consts, bank_taps), farrow_mode === :modified ? n_banks : 1) # the banks that a loop reads
+        !is_trans && _skips_zeros(taps) && _emit_ds_active_const(io, bc, taps, ind)
+    end
 
     println(io, ind, "#[derive(Clone, Debug)]")
     println(io, ind, "pub struct ", sname, " {")
@@ -204,9 +229,7 @@ function _emit_ds_fir_struct(
     println(io, ind, "    pub fn process_sample_ds(&mut self, x: DsF32) -> DsF32 {")
     println(io, ind, "        self.push_delay(x);")
     println(io, ind, "        let mut acc = DsF32::ZERO;")
-    println(io, ind, "        for (&d, &c) in self.delay.iter().zip(", b0, ".iter()) {")
-    println(io, ind, "            acc = ds_add(acc, ds_mul(d, c));")
-    println(io, ind, "        }")
+    _emit_ds_mac(io, bank_consts[1], bank_taps[1], !is_trans, ind * "        ")
     println(io, ind, "        acc")
     println(io, ind, "    }")
     println(io)
@@ -237,9 +260,7 @@ function _emit_ds_fir_struct(
             bidx = bidx0 - 1
             println(io, ind, "        {")
             println(io, ind, "            let mut acc = DsF32::ZERO;")
-            println(io, ind, "            for (&d, &c) in self.delay.iter().zip(", bc, ".iter()) {")
-            println(io, ind, "                acc = ds_add(acc, ds_mul(d, c));")
-            println(io, ind, "            }")
+            _emit_ds_mac(io, bc, bank_taps[bidx0], true, ind * "            ")
             println(io, ind, "            sub[", bidx, "] = acc;")
             println(io, ind, "        }")
         end
@@ -357,7 +378,7 @@ function export_rust_fir_double_single(
         for (bc, tf) in zip(bank_consts, bank_taps)
             _emit_ds_bank_const(io, bc, tf, ind)
         end
-        _emit_ds_fir_struct(io, sname, n_taps, bank_consts, farrow_mode, ind)
+        _emit_ds_fir_struct(io, sname, bank_consts, bank_taps, farrow_mode, ind)
         if module_name !== nothing
             mname = sanitize_snake_ident(module_name)
             println(io, "}")
@@ -414,7 +435,7 @@ function export_rust_fir_double_single_taps(
         println(io)
         _emit_ds_preamble(io, ind)
         _emit_ds_bank_const(io, "BANK_0_MAIN_DS", h64, ind)
-        _emit_ds_fir_struct(io, sname, length(h64), ["BANK_0_MAIN_DS"], :none, ind)
+        _emit_ds_fir_struct(io, sname, ["BANK_0_MAIN_DS"], [h64], :none, ind)
         if module_name !== nothing
             mname = sanitize_snake_ident(module_name)
             println(io, "}")

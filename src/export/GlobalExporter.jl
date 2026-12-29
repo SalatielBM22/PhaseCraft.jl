@@ -6,7 +6,7 @@ using JSON3
 using Printf
 using WAV
 using ..Contracts: IMPULSE_WAV_F32, IMPULSE_WAV_F64, IMPULSE_TXT_ASCII
-using ..FixedPoint: QFormatSpec, compute_l1_acc_bits, estimate_dsp_slices
+using ..FixedPoint: QFormatSpec, default_sample_format, compute_l1_acc_bits, estimate_dsp_slices
 using ..ManifestV0Exporter: ManifestBankSpec, OracleProvenanceSpec, ParhiFoldedEdge, ParhiScheduleSpec,
     SiliconResourceBudget, build_manifest_v0, export_verilog_memh, export_xilinx_coe, verify_manifest_v0, write_manifest_v0
 using ..CodegenCommon: validate_spdx_license, sanitize_snake_ident, sanitize_pascal_ident
@@ -131,7 +131,7 @@ function _build_aux_manifest_v0(
     oracle_bits::Int=256, ripple_db::Float64=0.0, schur_ref::Union{Nothing, Float64}=nothing,
     seed::Union{Nothing, Int}=nothing,
 )::Dict{String, Any}
-    q_in = q_c.frac_bits > 24 ? QFormatSpec(1, 15) : QFormatSpec(1, 23)
+    q_in = default_sample_format(q_c)
     max_l1 = maximum(sum(abs(BigInt(t)) for t in b.taps_int; init=BigInt(0)) for b in banks)
     acc_frac = q_in.frac_bits + q_c.frac_bits
     q_acc = QFormatSpec(max(2, min(54 - acc_frac, compute_l1_acc_bits(q_in.total_bits, max_l1) - acc_frac + 1)), acc_frac)
