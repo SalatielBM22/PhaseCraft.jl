@@ -8,8 +8,10 @@ using TOML
 using WAV: wavread
 using PhaseCraft
 using PhaseCraft.CodegenCommon: extract_codegen_ir, eval_fixed_point_fir_reference
+using PhaseCraft.CodegenRustDoubleSingle: export_rust_fir_double_single, export_rust_fir_double_single_taps
 using PhaseCraft.FixedPoint: QFormatSpec, compute_l1_acc_bits
-using PhaseCraft.ManifestV0Exporter: verify_manifest_v0
+using PhaseCraft.GlobalExporter: _build_aux_manifest_v0
+using PhaseCraft.ManifestV0Exporter: ManifestBankSpec, verify_manifest_v0
 using PhaseCraft.RecipeRunner: compile_recipe, normalize_recipe
 using PhaseCraft.SparseConvexFIR: SparseConvexResult, export_sv_sparse_fir, export_sv_sparse_fir_tdm
 
@@ -221,5 +223,57 @@ end
         x = _sf_stimulus(sp.coeffs_int, ir.w_in, Xoshiro(3))
         y = _sf_simulate(tmp, res.sv_path, splitext(basename(res.sv_path))[1], x, ir.w_in; tdm_cycles=arch == "TDM" ? 2 * sp.n_active_taps + 4 : 0)
         y === nothing || @test warm(y, length(sp.coeffs_int)) == warm(eval_fixed_point_fir_reference(x, sp.coeffs_int, ir), length(sp.coeffs_int))
+    end
+
+    @testset "Double-Single Rust skips zero taps without changing one bit" begin
+        rng = Xoshiro(4)
+        noise = (rand(rng, 64) .- 0.5) .* exp10.(-9 .* rand(rng, 64))
+        half = [isodd(i) ? noise[i] : 0.0 for i in 1:64]
+        few = [i % 4 == 0 ? 0.0 : noise[i] for i in 1:64] # 25 % zeros: below the threshold of the integer layouts
+        source(taps) = read(export_rust_fir_double_single_taps(taps, joinpath(tmp, "ds.rs"); struct_name="Fir"), String)
+        @test occursin("BANK_0_MAIN_DS_ACTIVE: [u16; 32]", source(half)) && !occursin("_ACTIVE", source(few))
+        # A modified Farrow structure decides for each subfilter: half zeros, all zeros, no zeros
+        ints(taps) = round.(Int64, taps .* 2^23)
+        farrow = _build_aux_manifest_v0("farrow", "SHARED", "FARROW_MODIFIED", "HOUSEHOLDER_QR_WLS", 48000.0, QFormatSpec(1, 23),
+            [ManifestBankSpec("c$i", "NONE", ints(taps)) for (i, taps) in enumerate((half, zeros(64), noise .+ 0.01))])
+        horner = export_rust_fir_double_single(farrow, joinpath(tmp, "horner.rs"))
+        @test [m[1] for m in eachmatch(r"pub const BANK_(\d)_\w+_ACTIVE:", read(horner, String))] == ["0", "1"]
+        if Sys.which("rustc") !== nothing
+            files = map(((nm, taps),) -> export_rust_fir_double_single_taps(taps, joinpath(tmp, "$nm.rs"); struct_name="Fir"),
+                (("half", half), ("few", few), ("none", zeros(5))))
+            banks = [m[1] for m in eachmatch(r"pub const (BANK_\w+_DS):", read(horner, String))]
+            type = match(r"impl Default for (\w+)", read(horner, String))[1]
+            write(joinpath(tmp, "skip.rs"), """
+            $(join(("#[path = $(repr(f))] mod $m;" for (f, m) in zip(files, ("half", "few", "none"))), "\n"))
+            #[path = $(repr(horner))] mod farrow;
+            macro_rules! parity { (\$m:ident, \$t:ident, \$banks:expr, \$run:expr) => {{
+                let (mut f, mut seed) = (\$m::\$t::new(), 1u64);
+                let mut past = [\$m::DsF32::ZERO; \$m::N_TAPS];
+                for i in 0..20000 {
+                    seed = seed.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                    let u = (seed >> 40) as f32 / 8388608.0 - 1.0;
+                    let x = [u, u * 1e30, u * 1e-38, 0.0, -0.0][i % 5]; // up to 2^128 / 4097 the split of a product is exact
+                    let x = \$m::DsF32::new(x, x * 1e-8);
+                    past.rotate_right(1);
+                    past[0] = x;
+                    let mu = \$m::DsF32::from_f32(0.3);
+                    let mut all = \$m::DsF32::ZERO;
+                    for bank in \$banks.iter().rev() {
+                        let sub = past.iter().zip(bank.iter()).fold(\$m::DsF32::ZERO, |s, (&d, &c)| \$m::ds_add(s, \$m::ds_mul(d, c)));
+                        all = if \$banks.len() > 1 { \$m::ds_add(\$m::ds_mul(all, mu), sub) } else { sub };
+                    }
+                    let y: \$m::DsF32 = \$run(&mut f, x, mu);
+                    assert_eq!((y.hi.to_bits(), y.lo.to_bits()), (all.hi.to_bits(), all.lo.to_bits()), "{} at {i}", stringify!(\$m));
+                }
+            }}; }
+            fn main() {
+                $(join(("parity!($m, Fir, [$m::BANK_0_MAIN_DS], |f: &mut $m::Fir, x, _| f.process_sample_ds(x));" for m in ("half", "few", "none")), "\n    "))
+                parity!(farrow, $type, [$(join("farrow::" .* banks, ", "))], |f: &mut farrow::$type, x, mu| f.eval_horner_ds(x, mu));
+            }
+            """)
+            @test success(pipeline(`rustc --edition=2024 -O -A dead_code -A unused_attributes -o $(joinpath(tmp, "skip")) $(joinpath(tmp, "skip.rs"))`; stderr))
+            @test success(pipeline(`$(joinpath(tmp, "skip"))`; stderr))
+            @test all(f -> success(`rustc --edition=2024 --crate-type=lib -D warnings -o $(joinpath(tmp, "lib.rlib")) $f`), [files...; horner])
+        end
     end
 end
