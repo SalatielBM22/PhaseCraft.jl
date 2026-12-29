@@ -301,6 +301,12 @@ function atlas_cases()
     add!(c, "Export options", "FIR_SYNTHESIS", "export_plots"; spec=(passband_edge=0.2, stopband_edge=0.4), design=(method="wls_qr", n_taps=31), quant=(coeff_format="Q1.17",), exports=(targets=["manifest", "plots"],))
     add!(c, "Search", "FIR_SYNTHESIS", "search_measured_radians"; spec=(target="harman", align_band_hz=[500.0, 2000.0], measurement=(file="headphone_rad.csv", phase_unit="rad"), SEARCH_LIMITS...),
         design=(method="sobol_qmc", phase_classes=["LINEAR"], n_min=63, n_max=255, f_calls_limit=48, pop_size=16), quant=(coeff_format="Q1.23",))
+    # Sparse designs in the formats that the search above leaves out, with samples of their own in one of them. Here so that the filters keep their numbers
+    for (fmt, more, exports) in (("Q1.31", (;), (targets=EVERY_FIR_TARGET, rtl_architecture="PARALLEL")), ("Q1.31", (input_format="Q1.16",), (targets=EVERY_FIR_TARGET, rtl_architecture="TDM")),
+        ((f, (;), (targets=["manifest", "wav", "txt", "rust_no_std", "rust_ds32", "latex"],)) for f in ("FLOAT32", "FLOAT64", "DS32"))...)
+        add!(c, "Search", "FIR_SYNTHESIS", "sparse_$(slug(fmt))$(isempty(more) ? "" : "_$(slug(more.input_format))_samples")"; spec=(target="harman", SEARCH_LIMITS...),
+            design=(method="sobol_qmc", n_min=15, n_max=64, pop_size=16, f_calls_limit=64, eq_policy=EQ_POLICY), quant=(coeff_format=fmt, sparsity=(mode="l1_reweighted", min_zeros=0.2), more...), exports=exports)
+    end
     allunique(x.name for x in c) || error("repeated names: ", [x.name for x in c if count(y -> y.name == x.name, c) > 1])
     return c
 end

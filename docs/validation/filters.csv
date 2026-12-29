@@ -1204,3 +1204,8 @@ number,group,name,workflow,method,coeff_format,size,plot_error_db,passband_rippl
 1203,Export options,options_workbench,ACOUSTIC_WORKBENCH,windowed,,511,2.673e-13,,,,0.0002299,,,true
 1204,Export options,export_plots,FIR_SYNTHESIS,wls_qr,Q1.17,31,2.397e-11,0.03011,0.02142,46.2,,,,true
 1205,Search,search_measured_radians,FIR_SYNTHESIS,sobol_qmc,Q1.23,87,1.776e-13,,,,,,,true
+1206,Search,sparse_q1.31,FIR_SYNTHESIS,sobol_qmc,Q1.31,25,2.132e-14,,,,,,,true
+1207,Search,sparse_q1.31_q1.16_samples,FIR_SYNTHESIS,sobol_qmc,Q1.31,25,2.132e-14,,,,,,,true
+1208,Search,sparse_float32,FIR_SYNTHESIS,sobol_qmc,FLOAT32,25,2.842e-14,,,,,,,true
+1209,Search,sparse_float64,FIR_SYNTHESIS,sobol_qmc,FLOAT64,25,2.132e-14,,,,,,,true
+1210,Search,sparse_ds32,FIR_SYNTHESIS,sobol_qmc,DS32,25,2.132e-14,,,,,,,true
