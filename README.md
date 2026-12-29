@@ -101,19 +101,19 @@ The main workflow ([`ci.yml`](.github/workflows/ci.yml)) runs on every pull requ
 
 **Exit criterion for `v0.1.0`:** a person has reviewed all 20 critical (Tier 1) sources, and a first digital hardware result is published: `0 LSB` with measured cycles on the ESP32-P4, or place-and-route timing closure on the `XC7A50T`. Analog loopback (GUM) and acoustic measurements come after `v0.1.0`.
 
-**External baseline** (`ubuntu-latest`, Linux x86_64; `PhaseCraft.jl v0.1.0` on Julia `1.11.9` vs. `scipy.signal v1.18.1` / NumPy `2.5.5` and MATLAB `R2025b`; `Q1.23` taps; stopband nominal / continuous upper bound):
+**External baseline** (`ubuntu-latest`, Linux x86_64; `PhaseCraft.jl v0.1.0` on Julia `1.11.9` vs. `scipy.signal v1.18.1` / NumPy `2.6.0` and MATLAB `R2025b`; `Q1.23` taps; stopband nominal / continuous upper bound):
 
 | Case | `PhaseCraft.jl` (dB) | `scipy.signal` (dB) | MATLAB (dB) | Post-quantization structure | Median synthesis, PC / SciPy / MATLAB (ms) |
 | :--- | ---: | ---: | ---: | :--- | ---: |
-| `lpf_minimax_65` | `-68.05 / -67.94` | `-68.02 / -67.91` | `-68.02 / -67.91` | `minAcc = 48` bits for all | `4.45 / 0.09 / 2.42` |
-| `lpf_ls_65` | `-57.96 / -57.83` | `-57.93 / -57.81` | `-57.93 / -57.81` | `minAcc = 48` bits for all | `1.03 / 0.12 / 0.52` |
-| `hpf_narrow_257` | `-6.86 / -6.86` | `-6.86 / -6.86` | `-6.86 / -6.86` | infeasible specification, same optimum; PC used 128-bit Remez | `1830 / 0.71 / 5.64` |
-| `hpf_narrow_1025` | `-13.98 / -13.97` | `-13.98 / -13.97` | `-13.98 / -13.97` | infeasible specification, same optimum | `178 / 14.8 / 88.8` |
-| `minphase_pd_63` | `-93.30 / -93.04` | `-94.35 / -94.04` | no result (`firminphase` returned 46 of 63 taps) | PC `strictly_minimum_phase` (`max_k = 0.7692`); SciPy `non_minimum_phase` (`max_k = 1.7801`) | `6.11 / 1.10 / —` |
-| `minphase_pd_63_lifted` | `-93.30 / -93.04` | `-93.29 / -93.03` | `-93.22 / -92.95` | all `strictly_minimum_phase` | `6.11 / 1.83 / 9.25` |
-| `halfband_decim_31` | `-57.37 / -57.34` | `-57.33 / -57.30` | `-57.34 / -57.31` | exact structural zeros: PC `14/14`, SciPy `0/14`, MATLAB `14/14` | `0.72 / 0.05 / 0.45` |
+| `lpf_minimax_65` | `-68.05 / -67.94` | `-68.02 / -67.91` | `-68.02 / -67.91` | `minAcc = 48` bits for all | `2.27 / 0.09 / 2.93` |
+| `lpf_ls_65` | `-57.96 / -57.83` | `-57.93 / -57.81` | `-57.93 / -57.81` | `minAcc = 48` bits for all | `1.29 / 0.15 / 0.61` |
+| `hpf_narrow_257` | `-6.86 / -6.86` | `-6.86 / -6.86` | `-6.86 / -6.86` | infeasible specification, same optimum | `14.2 / 0.76 / 3.79` |
+| `hpf_narrow_1025` | `-13.98 / -13.97` | `-13.98 / -13.97` | `-13.98 / -13.97` | infeasible specification, same optimum | `120 / 15.0 / 92.3` |
+| `minphase_pd_63` | `-93.30 / -93.04` | `-94.35 / -94.04` | no result (`firminphase` returned 46 of 63 taps) | PC `strictly_minimum_phase` (`max_k = 0.7692`); SciPy `non_minimum_phase` (`max_k = 1.7801`) | `3.63 / 1.11 / —` |
+| `minphase_pd_63_lifted` | `-93.30 / -93.04` | `-93.29 / -93.03` | `-93.22 / -92.95` | all `strictly_minimum_phase` | `3.63 / 1.92 / 10.0` |
+| `halfband_decim_31` | `-57.37 / -57.34` | `-57.33 / -57.30` | `-57.34 / -57.31` | exact structural zeros: PC `14/14`, SciPy `0/14`, MATLAB `14/14` | `0.53 / 0.05 / 0.45` |
 
-*Timing:* floating-point synthesis only, in a warm process: one call is discarded, then the median of 7, 5 or 3 calls is taken. Quantization, certification and the manifest are not included for any tool, so the extra time does not pay for the certificate. The slowest case is `hpf_narrow_257`, where `FilipRemez` moves up to 128-bit arithmetic. The certificate alone took a median of `4.88 ms` per filter on a phone ([600-filter benchmark](experiments/baselines/README.md#certification-benchmark-600-filters)).
+*Timing:* floating-point synthesis only, in a warm process: one call is discarded, then the median of 7, 5 or 3 calls is taken. Quantization, certification and the manifest are not included for any tool, so the extra time does not pay for the certificate. The slowest case is `hpf_narrow_1025`. Both narrow HPFs converge in `Float64`. The certificate alone took a median of `4.88 ms` per filter on a phone ([600-filter benchmark](experiments/baselines/README.md#certification-benchmark-600-filters)).
 
 *Narrow HPFs:* a 20 Hz transition at 48 kHz is far too narrow for 257 or 1 025 taps, so no tool delivers a usable high-pass there.
 

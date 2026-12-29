@@ -8,7 +8,7 @@
       "scipy.signal": "1.18.1",
       "MATLAB": "25.2.0.3360999 (R2025b) Update 7"
     },
-    "numpy": "2.5.5"
+    "numpy": "2.6.0"
   },
   "cases": [
     {
@@ -28,7 +28,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 4.445505,
+        "synth_median_ms": 2.267911,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.006962074085675797,
         "n_taps": 65,
@@ -51,7 +51,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 0.091168,
+        "synth_median_ms": 0.094823,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.006994110280964039,
         "n_taps": 65,
@@ -73,7 +73,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 2.421,
+        "synth_median_ms": 2.934,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.006994110280964039,
         "n_taps": 65,
@@ -98,7 +98,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 1.030289,
+        "synth_median_ms": 1.294182,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.018740595079661467,
         "n_taps": 65,
@@ -121,7 +121,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 0.117037,
+        "synth_median_ms": 0.148229,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.018773392207642573,
         "n_taps": 65,
@@ -143,7 +143,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 0.515,
+        "synth_median_ms": 0.61,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.018773392207642573,
         "n_taps": 65,
@@ -158,19 +158,19 @@
           0,
           0.003272492347489368
         ],
-        "remez_iters": 8,
+        "remez_iters": 6,
         "case": "hpf_narrow_257",
         "quantized_l1_norm": 1.5880918502807617,
         "min_acc_bits_l1_bound": 48,
         "stopband_nominal_db": -6.860445446918371,
         "stopband_atten_lower_db": 6.8575,
         "n_fft_cert": 16384,
-        "remez_precision_bits": 128,
+        "remez_precision_bits": 53,
         "passband_rad": [
           0.005890486225480863,
           3.141592653589793
         ],
-        "synth_median_ms": 1830.057587,
+        "synth_median_ms": 14.19491,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 8.508969035809896,
         "n_taps": 257,
@@ -193,7 +193,7 @@
           0.005890486225480863,
           3.141592653589793
         ],
-        "synth_median_ms": 0.71491,
+        "synth_median_ms": 0.756685,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 8.544526160128212,
         "n_taps": 257,
@@ -215,7 +215,7 @@
           0.005890486225480863,
           3.141592653589793
         ],
-        "synth_median_ms": 5.641,
+        "synth_median_ms": 3.7880000000000003,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 8.544526160128212,
         "n_taps": 257,
@@ -230,11 +230,11 @@
           0,
           0.003272492347489368
         ],
-        "remez_iters": 7,
+        "remez_iters": 6,
         "case": "hpf_narrow_1025",
-        "quantized_l1_norm": 2.589746117591858,
+        "quantized_l1_norm": 2.589746356010437,
         "min_acc_bits_l1_bound": 49,
-        "stopband_nominal_db": -13.982328131576224,
+        "stopband_nominal_db": -13.982328441405375,
         "stopband_atten_lower_db": 13.973,
         "n_fft_cert": 65536,
         "remez_precision_bits": 53,
@@ -242,14 +242,14 @@
           0.005890486225480863,
           3.141592653589793
         ],
-        "synth_median_ms": 178.122811,
+        "synth_median_ms": 120.192691,
         "coeff_format": "Q1.23",
-        "passband_ripple_upper_db": 3.5244864552382107,
+        "passband_ripple_upper_db": 3.5244808983725777,
         "n_taps": 1025,
-        "stopband_upper_bound_db": -13.973020846519494,
-        "inter_sample_margin_db": 0.009307285056729953
+        "stopband_upper_bound_db": -13.973021153406732,
+        "inter_sample_margin_db": 0.009307287998643332
       },
-      "numpy_rfft_delta_db": 8.881784197001252e-15,
+      "numpy_rfft_delta_db": 7.105427357601002e-15,
       "scipy.signal": {
         "stopband_rad": [
           0,
@@ -265,7 +265,7 @@
           0.005890486225480863,
           3.141592653589793
         ],
-        "synth_median_ms": 14.801407,
+        "synth_median_ms": 14.993564,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 3.540932197168213,
         "n_taps": 1025,
@@ -287,7 +287,7 @@
           0.005890486225480863,
           3.141592653589793
         ],
-        "synth_median_ms": 88.765,
+        "synth_median_ms": 92.266,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 3.540932197168213,
         "n_taps": 1025,
@@ -316,7 +316,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 6.113159,
+        "synth_median_ms": 3.631936,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.003300246852829771,
         "n_taps": 63,
@@ -343,7 +343,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 1.100652,
+        "synth_median_ms": 1.106497,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.003305148563658065,
         "n_taps": 63,
@@ -373,7 +373,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 0.718886,
+        "synth_median_ms": 0.532275,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.023594853561870414,
         "n_taps": 31,
@@ -398,7 +398,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 0.05301,
+        "synth_median_ms": 0.051074,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.02367861173798906,
         "n_taps": 31,
@@ -422,7 +422,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 0.45199999999999996,
+        "synth_median_ms": 0.45399999999999996,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.023650495425993814,
         "n_taps": 31,
@@ -454,7 +454,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 1.825265,
+        "synth_median_ms": 1.923351,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.00330478967194681,
         "n_taps": 63,
@@ -480,7 +480,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 9.248,
+        "synth_median_ms": 10.018,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.0033041918997096156,
         "n_taps": 63,
@@ -506,7 +506,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 54.868,
+        "synth_median_ms": 57.785000000000004,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.006994110280964039,
         "n_taps": 65,
@@ -536,7 +536,7 @@
           0,
           1.2566370614359172
         ],
-        "synth_median_ms": 9.431999999999999,
+        "synth_median_ms": 11.479,
         "coeff_format": "Q1.23",
         "passband_ripple_upper_db": 0.0049696429285420955,
         "n_taps": 63,

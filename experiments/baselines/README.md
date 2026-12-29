@@ -19,38 +19,38 @@ Reproducible, *apples-to-apples* comparison harness evaluating **`PhaseCraft.jl`
 | `minphase_pd_63_direct` | Minimum-phase minimax design without a linear-phase prototype (`firgr`) | 63 | same bands as `minphase_pd_63` | MATLAB only |
 | `halfband_decim_31` | Half-band decimator | 31 | $f_p = 0.20\thinspace f_s$, $f_s^{\text{stop}} = 0.30\thinspace f_s$ | Exact post-quantization structural zeros + `minAccBitsL1Bound` |
 
-## Measured Results ([run `52118266556`](https://github.com/SalatielBM22/PhaseCraft.jl/actions/runs/52118266556))
+## Measured Results ([run `52388644235`](https://github.com/SalatielBM22/PhaseCraft.jl/actions/runs/52388644235))
 
-GitHub Actions `ubuntu-latest` (Linux x86_64): `PhaseCraft.jl v0.1.0` (Julia `1.11.9`), `scipy.signal v1.18.1` (NumPy `2.5.5`, Python `3.12.16`) and MATLAB `R2025b` Update 7. All tap sets are `Q1.23` and audited by the same certifier. Stopband columns are nominal grid peak / continuous upper bound; passband ripple is the continuous upper bound. Times cover floating-point synthesis only (no quantization, certification or manifest), in a warm process: one call is discarded, then the median of 7 (`lpf`, `halfband`), 5 (`minphase`) or 3 (`hpf`) calls is taken, with the same protocol for every tool; each tool ran in its own process, and MATLAB on another runner, so its times are not from the same machine. Raw data: [`comparison_compact.json`](results/comparison_compact.json). The [run on the code merged into `main`](https://github.com/SalatielBM22/PhaseCraft.jl/actions/runs/52171017806) gave the same values, except the times.
+GitHub Actions `ubuntu-latest` (Linux x86_64), on `main` at commit `a3032ef`: `PhaseCraft.jl v0.1.0` (Julia `1.11.9`), `scipy.signal v1.18.1` (NumPy `2.6.0`, Python `3.12.16`) and MATLAB `R2025b` Update 7. All tap sets are `Q1.23` and audited by the same certifier. Stopband columns are nominal grid peak / continuous upper bound; passband ripple is the continuous upper bound. Times cover floating-point synthesis only (no quantization, certification or manifest), in a warm process: one call is discarded, then the median of 7 (`lpf`, `halfband`), 5 (`minphase`) or 3 (`hpf`) calls is taken, with the same protocol for every tool; each tool ran in its own process, and MATLAB on another runner, so its times are not from the same machine. Raw data: [`comparison_compact.json`](results/comparison_compact.json).
 
 | Case | Tool | Stopband peak / upper bound (dB) | Passband ripple (dB) | Time (ms) | `minAcc` | Structure |
 | :--- | :--- | ---: | ---: | ---: | ---: | :--- |
-| `lpf_minimax_65` | PhaseCraft.jl | -68.05 / -67.94 | 0.0070 | 4.45 | 48 | — |
+| `lpf_minimax_65` | PhaseCraft.jl | -68.05 / -67.94 | 0.0070 | 2.27 | 48 | — |
 | `lpf_minimax_65` | scipy.signal | -68.02 / -67.91 | 0.0070 | 0.09 | 48 | — |
-| `lpf_minimax_65` | MATLAB | -68.02 / -67.91 | 0.0070 | 2.42 | 48 | — |
-| `lpf_ls_65` | PhaseCraft.jl | -57.96 / -57.83 | 0.0187 | 1.03 | 48 | — |
-| `lpf_ls_65` | scipy.signal | -57.93 / -57.81 | 0.0188 | 0.12 | 48 | — |
-| `lpf_ls_65` | MATLAB | -57.93 / -57.81 | 0.0188 | 0.52 | 48 | — |
-| `hpf_narrow_257` | PhaseCraft.jl | -6.86 / -6.86 | 8.5090 | 1830.06 | 48 | 128-bit Remez |
-| `hpf_narrow_257` | scipy.signal | -6.86 / -6.86 | 8.5445 | 0.71 | 48 | — |
-| `hpf_narrow_257` | MATLAB | -6.86 / -6.86 | 8.5445 | 5.64 | 48 | — |
-| `hpf_narrow_1025` | PhaseCraft.jl | -13.98 / -13.97 | 3.5245 | 178.12 | 49 | 53-bit Remez |
-| `hpf_narrow_1025` | scipy.signal | -13.98 / -13.97 | 3.5409 | 14.80 | 49 | — |
-| `hpf_narrow_1025` | MATLAB | -13.98 / -13.97 | 3.5409 | 88.77 | 49 | — |
-| `minphase_pd_63` | PhaseCraft.jl | -93.30 / -93.04 | 0.0033 | 6.11 | 49 | `strictly_minimum_phase` (`max_k` 0.7692) |
-| `minphase_pd_63` | scipy.signal | -94.35 / -94.04 | 0.0033 | 1.10 | 49 | `non_minimum_phase` (`max_k` 1.7801) |
+| `lpf_minimax_65` | MATLAB | -68.02 / -67.91 | 0.0070 | 2.93 | 48 | — |
+| `lpf_ls_65` | PhaseCraft.jl | -57.96 / -57.83 | 0.0187 | 1.29 | 48 | — |
+| `lpf_ls_65` | scipy.signal | -57.93 / -57.81 | 0.0188 | 0.15 | 48 | — |
+| `lpf_ls_65` | MATLAB | -57.93 / -57.81 | 0.0188 | 0.61 | 48 | — |
+| `hpf_narrow_257` | PhaseCraft.jl | -6.86 / -6.86 | 8.5090 | 14.19 | 48 | 53-bit Remez |
+| `hpf_narrow_257` | scipy.signal | -6.86 / -6.86 | 8.5445 | 0.76 | 48 | — |
+| `hpf_narrow_257` | MATLAB | -6.86 / -6.86 | 8.5445 | 3.79 | 48 | — |
+| `hpf_narrow_1025` | PhaseCraft.jl | -13.98 / -13.97 | 3.5245 | 120.19 | 49 | 53-bit Remez |
+| `hpf_narrow_1025` | scipy.signal | -13.98 / -13.97 | 3.5409 | 14.99 | 49 | — |
+| `hpf_narrow_1025` | MATLAB | -13.98 / -13.97 | 3.5409 | 92.27 | 49 | — |
+| `minphase_pd_63` | PhaseCraft.jl | -93.30 / -93.04 | 0.0033 | 3.63 | 49 | `strictly_minimum_phase` (`max_k` 0.7692) |
+| `minphase_pd_63` | scipy.signal | -94.35 / -94.04 | 0.0033 | 1.11 | 49 | `non_minimum_phase` (`max_k` 1.7801) |
 | `minphase_pd_63` | MATLAB | failed: firminphase returned 46 taps instead of 63 | — | — | — | — |
-| `halfband_decim_31` | PhaseCraft.jl | -57.37 / -57.34 | 0.0236 | 0.72 | 48 | exact zeros 14/14 |
+| `halfband_decim_31` | PhaseCraft.jl | -57.37 / -57.34 | 0.0236 | 0.53 | 48 | exact zeros 14/14 |
 | `halfband_decim_31` | scipy.signal | -57.33 / -57.30 | 0.0237 | 0.05 | 48 | exact zeros 0/14 |
 | `halfband_decim_31` | MATLAB | -57.34 / -57.31 | 0.0237 | 0.45 | 48 | exact zeros 14/14 |
-| `minphase_pd_63_lifted` | scipy.signal | -93.29 / -93.03 | 0.0033 | 1.83 | 49 | `strictly_minimum_phase` (`max_k` 0.7691) |
-| `minphase_pd_63_lifted` | MATLAB | -93.22 / -92.95 | 0.0033 | 9.25 | 49 | `strictly_minimum_phase` (`max_k` 0.7695) |
-| `lpf_minimax_65_designfilt` | MATLAB | -68.02 / -67.91 | 0.0070 | 54.87 | 48 | — |
-| `minphase_pd_63_direct` | MATLAB | -87.62 / -87.45 | 0.0050 | 9.43 | 49 | `non_minimum_phase` (`max_k` 1.1959) |
+| `minphase_pd_63_lifted` | scipy.signal | -93.29 / -93.03 | 0.0033 | 1.92 | 49 | `strictly_minimum_phase` (`max_k` 0.7691) |
+| `minphase_pd_63_lifted` | MATLAB | -93.22 / -92.95 | 0.0033 | 10.02 | 49 | `strictly_minimum_phase` (`max_k` 0.7695) |
+| `lpf_minimax_65_designfilt` | MATLAB | -68.02 / -67.91 | 0.0070 | 57.79 | 48 | — |
+| `minphase_pd_63_direct` | MATLAB | -87.62 / -87.45 | 0.0050 | 11.48 | 49 | `non_minimum_phase` (`max_k` 1.1959) |
 
 * **The three tools agree.** On the cases that all of them solve with the same method, the stopband peaks differ by at most 0.04 dB and the passband ripples by at most 0.04 dB.
 * **Narrow HPFs are limited by physics, not by a solver.** With a 20 Hz transition at 48 kHz, $\Delta f \cdot N / f_s$ is only 0.11 (`N = 257`) and 0.43 (`N = 1025`), far below the several units a deep stopband needs. All tools therefore reach the same `-6.86` and `-13.98 dB`; no result is a usable high-pass.
-* **SciPy synthesizes fastest in every case, and MATLAB is faster than `PhaseCraft.jl` in most.** The differences of `PhaseCraft.jl` are the structure after quantization (strict minimum phase, exact half-band zeros, which MATLAB also delivers) and the certificate.
+* **SciPy synthesizes fastest in every case, and MATLAB is faster than `PhaseCraft.jl` in four of the six cases that both solve.** The differences of `PhaseCraft.jl` are the structure after quantization (strict minimum phase, exact half-band zeros, which MATLAB also delivers) and the certificate.
 * **MATLAB has no result for `minphase_pd_63`.** Without a lift, `firminphase` needs the number of zeros on the unit circle. The factor that it returned had 46 taps (29 when each double zero is counted twice), not 63. `firgr` with its `'minphase'` option solves the same bands directly, about 6 dB less deep, and rounding to `Q1.23` moves its unit-circle zeros outside.
 * **Independent FFT check:** NumPy (`pocketfft`) and `FFTL.jl` agree on the nominal stopband peak of the `PhaseCraft.jl` designs within `1.7e-11 dB`.
 
