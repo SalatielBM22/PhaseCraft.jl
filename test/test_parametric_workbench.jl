@@ -401,6 +401,50 @@ const WB_PY_VERIFIER = joinpath(WB_ROOT, "scripts", "verify_manifest_python.py")
         @test abs(20.0 * log10(abs(H_lt_c[1])) - 12.0) < 1e-10
     end
 
+    @testset "Minimum-phase targets carry no bulk delay (issue #15)" begin
+        fs, N = 48_000.0, 511
+        xo(pass) = CrossoverSpec(:linkwitz_riley, pass, 8, 3000.0; phase_mode=:minimum)
+        comp(method; kw...) = compile_parametric_workbench(WorkbenchSpec("mp"; fs_hz=fs, n_taps=N, synthesis_method=method, kw...))
+        # analog group delay of the prototype, in samples
+        gd_analog(x, f) = -angle(prod(eval_crossover_response(x, [f + 0.01]) .* conj.(eval_crossover_response(x, [f - 0.01])))) / (2π * 0.02) * fs
+        for method in (:windowed, :iterative_wls_irls)
+            lp, hp = comp(method; crossovers=[xo(:low_pass)]), comp(method; crossovers=[xo(:high_pass)])
+            ws = SpectralWorkspace(lp.spec.n_fft)
+            for (res, pass, f) in ((lp, :low_pass, 1500.0), (lp, :low_pass, 3000.0), (hp, :high_pass, 3000.0), (hp, :high_pass, 12_000.0))
+                k = round(Int, f / fs * ws.n_fft) + 1
+                gd = PhaseCraft.SpectralFFTL.group_delay_samples!(Vector{Float64}(undef, ws.n_rfft), ws, res.taps_f64)[k]
+                @test abs(gd - gd_analog(xo(pass), res.freqs_hz[k])) < 3.0 # the defect adds (N-1)/2 = 255 samples
+            end
+            # low-pass + high-pass stay an all-pass, as the analog Linkwitz-Riley pair does
+            @test maximum(abs.(20.0 .* log10.(abs.(lp.H_realized .+ hp.H_realized)))) < 0.2
+        end
+        # the magnitude-only routes never had the delay and keep the analog magnitude
+        kolm = comp(:minphase_kolmogorov; crossovers=[xo(:low_pass)])
+        @test kolm.H_target ≈ eval_crossover_response(xo(:low_pass), kolm.freqs_hz)
+        # fs/2 must not round past Nyquist in the prewarp (48 048 Hz does), and high orders must not overflow
+        for (family, order) in ((:bessel, 4), (:butterworth, 96))
+            res = compile_parametric_workbench(WorkbenchSpec("mp_hp"; fs_hz=48_048.0, n_taps=N, crossovers=[
+                CrossoverSpec(family, :high_pass, order, 3000.0; phase_mode=:minimum)]))
+            @test all(isfinite, res.taps_f64) && abs(res.H_target[end] - 1) < 0.01
+        end
+        # a disabled block changes nothing
+        off = [ParametricEQBand(BAND_PEAKING, 8000.0, 6.0, 2.0; enabled=false)]
+        @test comp(:windowed; eq_bands=off).taps_f64 == comp(:windowed).taps_f64
+        eq(mode) = [ParametricEQBand(BAND_PEAKING, 8000.0, 6.0, 2.0; phase_mode=mode)]
+        # the planner knows the design starts at n = 0: a 5 ms cap does not force another method
+        capped = only(compile_multirate_set(WorkbenchSpec("mp_plan"; fs_hz=fs, eq_bands=eq(:minimum)), [fs];
+            auto_plan=AutoPlanConfig(f_res_hz=20.0, max_group_delay_ms=5.0)))
+        @test capped.plan.phase_mode == :minimum && capped.result.spec.synthesis_method == :windowed
+        for method in (:windowed, :iterative_wls_irls)
+            res = comp(method; eq_bands=eq(:minimum))
+            @test argmax(abs.(res.taps_f64)) == 1
+            @test res.max_band_err_db < 0.01
+            # any linear-phase block needs the response centred on (N-1)/2
+            mixed = comp(method; crossovers=[xo(:low_pass)], eq_bands=eq(:linear))
+            @test abs(argmax(abs.(mixed.taps_f64)) - 1 - (N - 1) ÷ 2) <= 16
+        end
+    end
+
     @testset "End-to-End Workbench + TOML Recipe + Manifest v0.1.0 + Python Parity + Rust Codegen" begin
         tmp = mktempdir()
         rew_path = joinpath(tmp, "autoeq.txt")

@@ -275,8 +275,8 @@ end
 
     @testset "192 kHz, N = 8193: v0 manifests (linear + minimum phase) in seconds, Python-verified" begin
         tmp = mktempdir()
-        eqb = [ParametricEQBand(BAND_PEAKING, 1000.0, -4.0, 2.0)]
         for m in (:windowed, :minphase_kolmogorov)
+            eqb = [ParametricEQBand(BAND_PEAKING, 1000.0, -4.0, 2.0; phase_mode=m == :windowed ? :linear : :minimum)]
             wb(n) = WorkbenchSpec("ap_192k_$(m)_$n"; fs_hz=192_000.0, n_taps=n, synthesis_method=m, eq_bands=eqb)
             workbench_to_manifest_v0(compile_parametric_workbench(wb(1025))) # JIT warm-up of the N > 512/1024 paths
             t = @elapsed begin

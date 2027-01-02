@@ -10,7 +10,7 @@ using ..ParametricEQ: EQGainAlgorithm, EQ_CONSTANT_Q, EQ_PROPORTIONAL_Q, EQ_CONS
 using ..ParametricPhaseEQ: PhaseBandKind, PHASE_BELL, PHASE_SHELF, GROUP_DELAY_BELL, ParametricPhaseBand
 using ..CrossoversAndPhase: CrossoverSpec, AllpassSection, LinkwitzTransformSpec
 using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, workbench_to_manifest_v0, _active_band_mask
-using ..AutoPlanner: AutoPlanConfig, estimate_auto_f_res, plan_filter_dimensions, compile_multirate_set
+using ..AutoPlanner: AutoPlanConfig, estimate_auto_f_res, plan_filter_dimensions, compile_multirate_set, _planner_phase_mode
 using ..MultiWayCrossover: CrossoverWaySpec, MultiWayCrossoverSpec, compile_multiway_crossover,
     multiway_to_manifest_v0, export_multiway_impulses
 using ..WarpedFIR: bark_warping_lambda, design_wfir, certify_wfir, export_wfir_rust_const
@@ -123,7 +123,7 @@ function _run_parametric_workbench_recipe(recipe::AbstractDict, base_dir::Abstra
     if Bool(get(rdes, "auto_taps", false)) || Bool(get(rdes, "auto_fft", false))
         f_res = ap.f_res_hz === nothing ? estimate_auto_f_res(wb; config=ap) : ap.f_res_hz
         plan = plan_filter_dimensions(fs_hz; f_res_hz=f_res, window_kind=win_kind, window_beta=wb.window_beta,
-            phase_mode=synth_m in (:minphase_kolmogorov, :minphase_dhct) ? :minimum : :linear, max_group_delay_ms=gd_ms, config=ap)
+            phase_mode=_planner_phase_mode(wb), max_group_delay_ms=gd_ms, config=ap)
         wb = WorkbenchSpec(name; wb_kw...,
             n_taps=Bool(get(rdes, "auto_taps", false)) ? plan.recommended_n_taps : n_taps,
             n_fft=Bool(get(rdes, "auto_fft", false)) ? plan.recommended_n_fft : 0,
