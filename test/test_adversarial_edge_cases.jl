@@ -78,7 +78,7 @@ end
         peak_lin = max(maximum(abs, H_lin), 1e-6)
         w_rel_lin = Float64[max(w_erb_lin[k], 1e-4) / max(abs(H_lin[k]) / peak_lin, 0.05)^2 for k in eachindex(f_lin)]
         h_lin = ParametricWorkbench._synthesize_complex_wls_irls_qr(
-            f_lin, H_lin, w_rel_lin, wb.fs_hz, wb.n_taps; irls_iters=wb.irls_iters, lp=wb.irls_lp,
+            f_lin, H_lin, w_rel_lin, wb.fs_hz, wb.n_taps; irls_iters=wb.irls_iters, lp=wb.irls_lp, delay=0.0,
         )
         ws = SpectralWorkspace(wb.n_fft)
         H_real_lin = eval_freq_response!(zeros(ComplexF64, n_rfft), ws, h_lin)
@@ -90,10 +90,10 @@ end
         err_bass_hyb = rms_db(res_hyb.H_realized, res_hyb.H_target, bass)
         err_bass_lin = rms_db(H_real_lin, res_hyb.H_target, bass)
         @test err_bass_hyb < err_bass_lin
-        # Damped Burrus-Barreto-Selesnick L_4 IRLS converges to rms_band_err_db ≈ 0.59 dB (L_4 fixed pt ≈ 0.56 dB)
-        # while cutting peak band error from 9.79 dB (L_2) to < 7.0 dB
-        @test res_hyb.rms_band_err_db < 0.75
-        @test res_hyb.max_band_err_db < 7.0
+        # Damped Burrus-Barreto-Selesnick L_4 IRLS, minimum phase from n = 0: rms_band_err_db ≈ 0.85 dB and peak ≈ 4.1 dB
+        # (centred on (N-1)/2 it gave 0.59 dB and 6.7 dB: at 255 taps L_4 trades full-band RMS for bass and peak)
+        @test res_hyb.rms_band_err_db < 0.95
+        @test res_hyb.max_band_err_db < 4.5
     end
 
     @testset "Adversarial 1: Fail-closed ArgumentError on NaN / Inf inputs" begin

@@ -16,8 +16,8 @@ using PhaseCraft.SparseAndFWL: FWLMILPResult
 
 @testset "Order-Guarded Minimum Phase, Trapezoid Oracle, SOCP, CSD, IFIR/FRM" begin
     @testset "certify_minphase_auto + PlantValidation at N = 8193 (WLS weights: test 10.6)" begin
-        eqb = [ParametricEQBand(BAND_PEAKING, 1000.0, -4.0, 2.0)]
-        wb(n, m) = WorkbenchSpec("order_guard_$(m)_$n"; fs_hz=192_000.0, n_taps=n, synthesis_method=m, eq_bands=eqb)
+        eqb(m) = [ParametricEQBand(BAND_PEAKING, 1000.0, -4.0, 2.0; phase_mode=m == :windowed ? :linear : :minimum)]
+        wb(n, m) = WorkbenchSpec("order_guard_$(m)_$n"; fs_hz=192_000.0, n_taps=n, synthesis_method=m, eq_bands=eqb(m))
         small, mp, lin = (compile_parametric_workbench(wb(n, m)).taps_f64
             for (n, m) in ((255, :minphase_kolmogorov), (8193, :minphase_kolmogorov), (8193, :windowed)))
         @test certify_minphase_auto(small).status == :strictly_minimum_phase && certify_minphase_auto(small).bits == 256

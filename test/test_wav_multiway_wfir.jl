@@ -115,6 +115,24 @@ const MW_PY = joinpath(MW_ROOT, "scripts", "verify_manifest_python.py")
         @test res_2lr2.sum_audit.max_sum_ripple_db < 0.25
         @test !res_2lr2.sum_audit.passband_null_detected
 
+        # :minimum adds no bulk delay: each way starts at n = 0 and the sum stays flat (issue #15)
+        min_2way(; way_kw...) = compile_multiway_crossover(MultiWayCrossoverSpec(
+            "lr4_2way_min"; fs_hz=fs, n_taps=1025, crossover_freqs_hz=[1000.0], order=4, phase_mode=:minimum,
+            ways=[CrossoverWaySpec("woofer"), CrossoverWaySpec("tweeter"; way_kw...)],
+        ))
+        res_lr4 = min_2way()
+        @test res_lr4.sum_audit.shared_delay_samples == 0.0
+        @test res_lr4.sum_audit.max_sum_ripple_db < 0.01
+        @test all(w -> argmax(abs.(w.taps_q)) <= 64, res_lr4.ways)
+        k10 = round(Int, 10_000.0 / fs * spec_3min.n_fft) + 1
+        @test abs(res_lr4.ways[2].analysis.freq.group_delay_ms[k10]) < 0.05
+        # A minimum-phase way EQ keeps the crossover causal; a linear-phase one or an acoustic offset needs the bulk delay
+        pk(mode) = [ParametricEQBand(BAND_PEAKING, 6000.0, 4.0, 2.0; phase_mode=mode)]
+        res_eq = min_2way(eq_bands=pk(:minimum))
+        @test res_eq.sum_audit.shared_delay_samples == 0.0 && argmax(abs.(res_eq.ways[2].taps_q)) <= 4
+        @test min_2way(eq_bands=pk(:linear)).sum_audit.shared_delay_samples == 512.0
+        @test min_2way(acoustic_delay_ms=0.1).sum_audit.shared_delay_samples > 512.0
+
         # 4. 4-way Hermite-C2 with physical acoustic_delay_ms offsets
         spec_4h = MultiWayCrossoverSpec(
             "hermite_4way_delayed"; fs_hz=fs, n_taps=1025, crossover_freqs_hz=[120.0, 600.0, 3500.0],

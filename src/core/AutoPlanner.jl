@@ -9,7 +9,7 @@ using ..FixedPoint: estimate_dsp_slices
 using ..WindowCatalog: build_window
 using ..Synthesis: makima_interp, synthesize_fir
 using ..CrossoversAndPhase: CrossoverSpec
-using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench
+using ..ParametricWorkbench: WorkbenchSpec, compile_parametric_workbench, _is_minimum_phase_design
 
 export AutoPlanConfig,
     AutoPlanResult,
@@ -259,6 +259,10 @@ function _with_rate(wb::WorkbenchSpec, fs::Float64, n::Int, n_fft::Int, method::
     )
 end
 
+# Phase class that sizes the plan: minimum when the taps start at n = 0, by method or because every block is minimum phase
+_planner_phase_mode(wb::WorkbenchSpec)::Symbol =
+    wb.synthesis_method in (:minphase_kolmogorov, :minphase_dhct) || _is_minimum_phase_design(wb) ? :minimum : :linear
+
 """
     compile_multirate_set(wb_or_spec, sample_rates_hz; auto_plan=AutoPlanConfig()) -> Vector{NamedTuple}
 
@@ -271,7 +275,7 @@ escalates to minimum phase switches the synthesis to its minimum-phase method. R
 function compile_multirate_set(wb::WorkbenchSpec, sample_rates_hz::AbstractVector{<:Real}; auto_plan::AutoPlanConfig=AutoPlanConfig())
     isempty(sample_rates_hz) && throw(ArgumentError("sample_rates_hz cannot be empty"))
     f_res = auto_plan.f_res_hz === nothing ? estimate_auto_f_res(wb; config=auto_plan, fs_hz=maximum(sample_rates_hz)) : auto_plan.f_res_hz
-    pm = wb.synthesis_method in (:minphase_kolmogorov, :minphase_dhct) ? :minimum : :linear
+    pm = _planner_phase_mode(wb)
     return map(Float64.(sample_rates_hz)) do fs
         plan = plan_filter_dimensions(fs; f_res_hz=f_res, window_kind=wb.window_kind, window_beta=wb.window_beta,
             phase_mode=pm, max_group_delay_ms=auto_plan.max_group_delay_ms, config=auto_plan)

@@ -144,6 +144,8 @@ end
 
 @inline function _eval_butterworth_point(u::Float64, poles::Vector{ComplexF64}, is_hp::Bool)::ComplexF64
     s = ComplexF64(0.0, u)
+    # where u^order leaves the Float64 range, numerator and denominator are accumulated as one ratio
+    abs(u)^length(poles) > 1e300 && return prod(p -> (is_hp ? s : one(s)) / (s - p), poles)
     den = one(ComplexF64)
     @inbounds for p in poles
         den *= (s - p)
@@ -289,21 +291,26 @@ no driver directivity or baffle diffraction; the transition is defined only for
 `(R + 1)*arccos(a) < 2*pi` (enforced; monotonicity in `[0, 1]` is checked numerically in tests, not proven).
 Part 2 recommends `R` in 2..2.5 and pair spacing 0.4-0.6 wavelength at `f_c` (up to 4:1 at the expense of
 polar uniformity).
+
+With `bilinear_fs_hz`, each corner of a `:minimum` prototype is evaluated as its bilinear-transform digital
+filter (prewarped at that corner): causal, discrete minimum phase, and a low/high-pass pair keeps its analog
+sum. Magnitude departs from the analog prototype towards Nyquist.
 """
 function eval_crossover_response(
     xo::CrossoverSpec,
-    freqs_hz::AbstractVector{Float64},
+    freqs_hz::AbstractVector{Float64};
+    bilinear_fs_hz::Union{Nothing, Float64}=nothing,
 )::Vector{ComplexF64}
-    if xo.pass_type == :low_pass
-        return _eval_single_pass(xo, false, xo.fc_hz, freqs_hz)
-    elseif xo.pass_type == :high_pass
-        return _eval_single_pass(xo, true, xo.fc_hz, freqs_hz)
-    else # :band_pass = HP(fc_hz) * LP(fc_high_hz)
-        H_hp = _eval_single_pass(xo, true, xo.fc_hz, freqs_hz)
-        H_lp = _eval_single_pass(xo, false, xo.fc_high_hz::Float64, freqs_hz)
-        return H_hp .* H_lp
-    end
+    pass(is_hp, fc) = _eval_single_pass(xo, is_hp, fc, bilinear_fs_hz === nothing ? freqs_hz : _prewarp(freqs_hz, fc, bilinear_fs_hz))
+    xo.pass_type == :low_pass && return pass(false, xo.fc_hz)
+    xo.pass_type == :high_pass && return pass(true, xo.fc_hz)
+    return pass(true, xo.fc_hz) .* pass(false, xo.fc_high_hz::Float64) # :band_pass
 end
+
+# Analog frequencies at which the prototype equals its bilinear-transform digital filter with the corner kept at fc < fs/2.
+# The ratio cap keeps the prototype finite at Nyquist.
+_prewarp(freqs_hz, fc::Float64, fs_hz::Float64) =
+    Float64[fc * min(tan(π * min(f / fs_hz, 0.5)) / tan(π * fc / fs_hz), 1e6) for f in freqs_hz] # π * 0.5 < π/2: tan stays positive
 
 """
     eval_allpass_response(ap::AllpassSection, freqs_hz) -> Vector{ComplexF64}

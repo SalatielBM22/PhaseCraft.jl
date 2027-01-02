@@ -137,7 +137,7 @@ end
         @test H2 ≈ [0.0, 0.5, 1.0] atol = 1e-15
     end
 
-    @testset "Windowed synthesis: exact (N-1)/2 centering for even and odd N" begin
+    @testset "Windowed synthesis: (N-1)/2 centering (linear) and n = 0 onset (minimum), even and odd N" begin
         fs = 48_000.0
         xo_lin = CrossoverSpec(:linkwitz_riley, :low_pass, 4, 2000.0; phase_mode=:linear)
         xo_min = CrossoverSpec(:linkwitz_riley, :low_pass, 4, 2000.0; phase_mode=:minimum)
@@ -146,7 +146,7 @@ end
             res = compile_parametric_workbench(WorkbenchSpec("adv_win_$(N)"; fs_hz=fs, n_taps=N, synthesis_method=:windowed,
                 window_kind=:blackman_harris_4term, crossovers=[xo]))
             pb = findall(fk -> 50.0 <= fk <= 1500.0, res.freqs_hz)
-            resid = maximum(abs(angle(res.H_realized[k] * conj(res.H_target[k]) * cis(2π * res.freqs_hz[k] / fs * 0.5 * (N - 1)))) for k in pb)
+            resid = maximum(abs(angle(res.H_realized[k] * conj(res.H_target[k]) * cis(2π * res.freqs_hz[k] / fs * (xo === xo_lin ? 0.5 * (N - 1) : 0.0)))) for k in pb)
             # a 0.5-sample bias would leave 2*pi*1500/48000*0.5 = 0.098 rad here
             @test resid < (xo === xo_lin ? 1e-9 : 0.02)
             xo === xo_lin && @test res.taps_f64 == reverse(res.taps_f64)

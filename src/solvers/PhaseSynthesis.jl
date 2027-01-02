@@ -43,6 +43,14 @@ function synthesize_minphase_kolmogorov(
 end
 
 """
+    minphase_response(H, ws) -> Vector{ComplexF64}
+
+Discrete minimum-phase spectrum with the magnitude of `H` (Kolmogorov factorization on the `ws` grid).
+"""
+minphase_response(H::AbstractVector{ComplexF64}, ws::SpectralWorkspace)::Vector{ComplexF64} =
+    eval_freq_response!(Vector{ComplexF64}(undef, ws.n_rfft), ws, synthesize_minphase_kolmogorov(abs.(H), ws, ws.n_fft))
+
+"""
     synthesize_minphase_dhct(mag_rfft, ws, N; mag_floor=1e-12) -> Vector{Float64}
 
 Problem A: Purely real minimum-phase FIR synthesis via Bracewell's Discrete Hartley / Cosine Transform

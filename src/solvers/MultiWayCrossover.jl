@@ -5,6 +5,7 @@ module MultiWayCrossover
 using LinearAlgebra
 using ..SpectralFFTL: SpectralWorkspace, next_pow2, eval_freq_response!, irfft!, unwrap_phase!, group_delay_samples!
 using ..WindowCatalog: build_window
+using ..Synthesis: minphase_response
 using ..ParametricEQ: ParametricEQBand, eval_eq_bank_response
 using ..ParametricPhaseEQ: ParametricPhaseBand, eval_phase_bank_response
 using ..CrossoversAndPhase: CrossoverSpec, LinkwitzTransformSpec, eval_crossover_response, eval_linkwitz_transform
@@ -168,7 +169,8 @@ end
 
 Synthesize coordinated FIR filters for 2, 3, or 4 ways with exact all-pass tree compensation
 (D'Appolito) for `:minimum` Linkwitz-Riley (Linkwitz, 1976; including automatic odd-`m` polarity inversion
-for LR2/LR6/LR10), shared causal delay with fractional acoustic-delay alignment, per-way
+for LR2/LR6/LR10), shared causal delay with fractional acoustic-delay alignment (none when every block is
+`:minimum` and no way needs alignment: the crossovers are then bilinear filters starting at `n = 0`), per-way
 `RealizationDataset` + `BigFloat(256)` BMOA audits, and quantized `AcousticSumAudit`.
 """
 function compile_multiway_crossover(spec::MultiWayCrossoverSpec)::MultiWayCrossoverResult
@@ -176,6 +178,14 @@ function compile_multiway_crossover(spec::MultiWayCrossoverSpec)::MultiWayCrosso
     ws = SpectralWorkspace(spec.n_fft)
     freqs = Float64[(k - 1) * spec.fs_hz / spec.n_fft for k in 1:(ws.n_rfft)]
     nf = length(freqs)
+
+    # All-minimum-phase trees with no alignment delay are causal from n = 0. Anything linear-phase, all-pass or
+    # time-aligned keeps the shared (N-1)/2 delay.
+    min_phase = spec.phase_mode == :minimum && allequal(w.acoustic_delay_ms for w in spec.ways) &&
+        all(w -> !any(b -> b.enabled, w.phase_bands) && all(b -> !b.enabled || b.phase_mode == :minimum, w.eq_bands) &&
+            all(lt -> lt.phase_mode == :minimum, w.linkwitz_transforms), spec.ways)
+    causal(H) = min_phase ? minphase_response(H, ws) : H
+    bilinear_fs_hz = min_phase ? spec.fs_hz : nothing
 
     # Evaluate LP / HP pair at each split frequency fc_k
     H_lp = Vector{Vector{ComplexF64}}(undef, K - 1)
@@ -187,8 +197,8 @@ function compile_multiway_crossover(spec::MultiWayCrossoverSpec)::MultiWayCrosso
             phase_mode=spec.phase_mode, hk_ratio=spec.hk_ratio, hk_atten_db=spec.hk_atten_db)
         xo_hp = CrossoverSpec(spec.family, :high_pass, spec.order, spec.crossover_freqs_hz[j];
             phase_mode=spec.phase_mode, hk_ratio=spec.hk_ratio, hk_atten_db=spec.hk_atten_db)
-        H_lp[j] = eval_crossover_response(xo_lp, freqs)
-        H_hp[j] = eval_crossover_response(xo_hp, freqs)
+        H_lp[j] = eval_crossover_response(xo_lp, freqs; bilinear_fs_hz=bilinear_fs_hz)
+        H_hp[j] = eval_crossover_response(xo_hp, freqs; bilinear_fs_hz=bilinear_fs_hz)
         # For minimum-phase Linkwitz-Riley order 2m: odd m (LR2, LR6, LR10) requires s = -1 for exact all-pass sum
         if spec.phase_mode == :minimum && spec.family == :linkwitz_riley && isodd(spec.order >> 1)
             s_pol[j] = -1
@@ -197,8 +207,11 @@ function compile_multiway_crossover(spec::MultiWayCrossoverSpec)::MultiWayCrosso
     end
 
     # Exact D'Appolito telescoping all-pass tree (also exact unity sum for linear-phase families where A_j == 1)
-    win = build_window(spec.window_kind, spec.n_taps; beta=spec.window_beta, alpha=spec.window_alpha)
-    d_shared = 0.5 * (spec.n_taps - 1)
+    # A causal response is tapered by the right half of the window only
+    win = min_phase ?
+        build_window(spec.window_kind, 2 * spec.n_taps - 1; beta=spec.window_beta, alpha=spec.window_alpha)[spec.n_taps:end] :
+        build_window(spec.window_kind, spec.n_taps; beta=spec.window_beta, alpha=spec.window_alpha)
+    d_shared = min_phase ? 0.0 : 0.5 * (spec.n_taps - 1)
     max_d_ms = maximum(w.acoustic_delay_ms for w in spec.ways)
     compiled = Vector{CompiledWay}(undef, K)
     H_ways_q = Vector{Vector{ComplexF64}}(undef, K)
@@ -219,10 +232,10 @@ function compile_multiway_crossover(spec::MultiWayCrossoverSpec)::MultiWayCrosso
         end
         wspec.polarity_invert && (Hw .*= -1.0)
         wspec.gain_db != 0.0 && (Hw .*= 10.0^(wspec.gain_db / 20.0))
-        !isempty(wspec.eq_bands) && (Hw .*= eval_eq_bank_response(wspec.eq_bands, freqs, ws))
+        !isempty(wspec.eq_bands) && (Hw .*= causal(eval_eq_bank_response(wspec.eq_bands, freqs, ws)))
         !isempty(wspec.phase_bands) && (Hw .*= eval_phase_bank_response(wspec.phase_bands, freqs))
         for lt in wspec.linkwitz_transforms
-            Hw .*= eval_linkwitz_transform(lt, freqs)
+            Hw .*= causal(eval_linkwitz_transform(lt, freqs))
         end
 
         delta_d_ms = max_d_ms - wspec.acoustic_delay_ms

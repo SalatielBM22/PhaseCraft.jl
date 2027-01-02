@@ -11,7 +11,8 @@ using ..PhaseEngine: SchurCohnCertification, PhaseEvidenceItem, ArbitraryPhaseCu
     certify_schur_cohn, compute_operator_c, certify_minphase_auto,
     osm_measurement_to_phase_evidence, build_arbitrary_phase_target
 using ..WindowCatalog: build_window
-using ..Synthesis: synthesize_linear_wls_qr, synthesize_minphase_kolmogorov, synthesize_minphase_dhct, compute_erb_weights
+using ..Synthesis: synthesize_linear_wls_qr, synthesize_minphase_kolmogorov, synthesize_minphase_dhct, minphase_response,
+    compute_erb_weights
 using ..AcousticImporters: MeasurementRecord, REWFilterBank, coherence_to_operator_c_support
 using ..ParametricEQ: EQGainAlgorithm, EQ_CONSTANT_Q, ParametricEQBand, from_rew_filter_bank, eval_eq_bank_response
 using ..ParametricPhaseEQ: ParametricPhaseBand, eval_phase_bank_response, phase_bands_to_evidence_item
@@ -137,58 +138,7 @@ struct WorkbenchResult
     schur_cohn::SchurCohnCertification
 end
 
-function _synthesize_complex_wls_irls_qr(
-    freqs_hz::Vector{Float64},
-    H_des::Vector{ComplexF64},
-    weights::Vector{Float64},
-    fs_hz::Float64,
-    N::Int;
-    irls_iters::Int=4,
-    lp::Float64=4.0,
-)::Vector{Float64}
-    K = length(freqs_hz)
-    delay = 0.5 * (N - 1)
-    A = Matrix{Float64}(undef, 2K, N)
-    b = Vector{Float64}(undef, 2K)
-    @inbounds for k in 1:K
-        w = 2π * freqs_hz[k] / fs_hz
-        H_c = H_des[k] * cis(-w * delay)
-        b[k] = real(H_c)
-        b[K + k] = imag(H_c)
-        for n in 0:(N - 1)
-            s, c = sincos(w * n)
-            A[k, n + 1] = c
-            A[K + k, n + 1] = -s
-        end
-    end
-
-    w_cur = Float64[max(wi, 1e-12) for wi in weights]
-    h = zeros(Float64, N)
-    n_passes = max(1, 1 + irls_iters)
-    sw2 = Vector{Float64}(undef, 2K)
-    for iter in 1:n_passes
-        @inbounds for k in 1:K
-            s = sqrt(w_cur[k])
-            sw2[k] = s
-            sw2[K + k] = s
-        end
-        h_new = qr(A .* sw2) \ (b .* sw2)
-        if iter > 1 && lp > 2.0 # Burrus-Barreto-Selesnick IRLS damping
-            tau = 1.0 / (lp - 1.0)
-            h .= tau .* h_new .+ (1.0 - tau) .* h
-        else
-            h = h_new
-        end
-        if iter < n_passes
-            res = A * h .- b
-            @inbounds for k in 1:K
-                r = hypot(res[k], res[K + k])
-                w_cur[k] = max(weights[k] * (r + 1e-6)^(lp - 2.0), 1e-12)
-            end
-        end
-    end
-    return h
-end
+include("ComplexWLS.jl")
 
 function _compute_true_peak_4x_dbtp(taps::Vector{Float64})::Float64
     n_fft = next_pow2(max(length(taps), 128))
@@ -232,6 +182,20 @@ function _stopband_atten_db(H::Vector{ComplexF64}, H_target::Vector{ComplexF64})
     return -20.0 * log10(max(maximum(k -> abs(abs(H[k]) - abs(H_target[k])), stop), 1e-15) / peak_t)
 end
 
+# Every block is minimum phase, so the target has a causal discrete form and needs no centring delay.
+# The :minphase_* routes are magnitude-only, never had that delay, and keep the analog magnitude.
+function _is_minimum_phase_design(wb::WorkbenchSpec)::Bool
+    is_min(x) = x.phase_mode == :minimum
+    has_block = !isempty(wb.crossovers) || any(b -> b.enabled, wb.eq_bands) || !isempty(wb.linkwitz_transforms) ||
+        wb.rew_filters !== nothing
+    return wb.synthesis_method in (:windowed, :iterative_wls_irls) && has_block &&
+        all(x -> is_min(x) && max(x.fc_hz, something(x.fc_high_hz, 0.0)) < 0.5 * wb.fs_hz, wb.crossovers) &&
+        all(b -> !b.enabled || is_min(b), wb.eq_bands) && all(is_min, wb.linkwitz_transforms) &&
+        (wb.rew_filters === nothing || wb.rew_eq_phase_mode == :minimum) &&
+        isempty(wb.allpass_sections) && isempty(wb.phase_linearizers) && !any(b -> b.enabled, wb.phase_bands) &&
+        wb.arbitrary_phase === nothing && wb.excess_phase_bulk_delay_ms === nothing
+end
+
 """
     compile_parametric_workbench(wb::WorkbenchSpec) -> WorkbenchResult
 
@@ -244,21 +208,24 @@ function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
     n_rfft = ws.n_rfft
     freqs = Float64[(k - 1) * wb.fs_hz / wb.n_fft for k in 1:n_rfft]
 
-    # 1. Assemble complex target response H_target(w)
+    # 1. Assemble complex target response H_target(w). A pure minimum-phase design is targeted as a causal digital
+    # filter: EQ/LT keep their analog magnitude with the discrete minimum phase, crossovers are bilinear.
+    min_phase = _is_minimum_phase_design(wb)
+    causal(H) = min_phase ? minphase_response(H, ws) : H
     H_target = fill(ComplexF64(10.0^(wb.preamp_db / 20.0), 0.0), n_rfft)
     if wb.rew_filters !== nothing
         rew_bands = from_rew_filter_bank(wb.rew_filters; algorithm=wb.rew_eq_algorithm, phase_mode=wb.rew_eq_phase_mode)
         H_rew = eval_eq_bank_response(rew_bands, freqs, ws; preamp_db=wb.rew_filters.preamp_db)
-        H_target .*= H_rew
+        H_target .*= causal(H_rew)
     end
     if !isempty(wb.eq_bands)
-        H_target .*= eval_eq_bank_response(wb.eq_bands, freqs, ws)
+        H_target .*= causal(eval_eq_bank_response(wb.eq_bands, freqs, ws))
     end
     for xo in wb.crossovers
-        H_target .*= eval_crossover_response(xo, freqs)
+        H_target .*= eval_crossover_response(xo, freqs; bilinear_fs_hz=min_phase ? wb.fs_hz : nothing)
     end
     for lt in wb.linkwitz_transforms
-        H_target .*= eval_linkwitz_transform(lt, freqs)
+        H_target .*= causal(eval_linkwitz_transform(lt, freqs))
     end
     for ap in wb.allpass_sections
         H_target .*= eval_allpass_response(ap, freqs)
@@ -306,8 +273,19 @@ function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
 
     # 2. Synthesize N-tap FIR via requested synthesis_method
     N = wb.n_taps
-    is_zero_phase = maximum(abs.(imag.(H_target))) < 1e-11
-    taps = if wb.synthesis_method == :windowed
+    is_zero_phase = !min_phase && maximum(abs.(imag.(H_target))) < 1e-11
+    taps = if wb.synthesis_method == :windowed && min_phase
+        # Causal impulse response from n = 0, tapered by the right half of the window
+        H_w = copy(H_target)
+        H_w[1] = ComplexF64(real(H_w[1]), 0.0)
+        H_w[end] = ComplexF64(real(H_w[end]), 0.0)
+        irfft!(ws.real_buf, ws, H_w)
+        win = build_window(
+            wb.window_kind, 2N - 1;
+            beta=wb.window_beta, atten_db=wb.window_atten_db, alpha=wb.window_alpha, nw=wb.window_nw,
+        )
+        ws.real_buf[1:N] .* win[N:end]
+    elseif wb.synthesis_method == :windowed
         H_w = copy(H_target)
         if iseven(N)
             # Exact half-sample centering at (N-1)/2: an integer index shift would leave a 0.5-sample bias
@@ -359,7 +337,8 @@ function compile_parametric_workbench(wb::WorkbenchSpec)::WorkbenchResult
         if is_zero_phase && isodd(N)
             synthesize_linear_wls_qr(f_sub, real.(H_sub), w_rel, wb.fs_hz, N; irls_iters=wb.irls_iters, lp=wb.irls_lp)
         else
-            h_c = _synthesize_complex_wls_irls_qr(f_sub, H_sub, w_rel, wb.fs_hz, N; irls_iters=wb.irls_iters, lp=wb.irls_lp)
+            h_c = _synthesize_complex_wls_irls_qr(f_sub, H_sub, w_rel, wb.fs_hz, N; irls_iters=wb.irls_iters, lp=wb.irls_lp,
+                delay=min_phase ? 0.0 : 0.5 * (N - 1))
             is_zero_phase ? 0.5 .* (h_c .+ reverse(h_c)) : h_c
         end
     elseif wb.synthesis_method == :minphase_kolmogorov
